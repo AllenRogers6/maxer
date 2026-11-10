@@ -134,7 +134,7 @@
     </section>
     <section class="panel">
       <h2>Compensation</h2>
-      <p class="muted">Minimum pay is stored as a preference. Pay parsing and pay-based filtering are not yet implemented.</p>
+      <p class="muted">Explicit hourly pay ranges from Greenhouse listings are saved. Minimum-pay filtering is not yet implemented.</p>
       <label>Minimum compensation amount
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>
