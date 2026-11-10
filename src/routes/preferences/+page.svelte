@@ -134,8 +134,8 @@
     </section>
     <section class="panel">
       <h2>Compensation</h2>
-      <p class="muted">Explicit hourly pay ranges from Greenhouse listings are saved. Minimum-pay filtering is not yet implemented.</p>
-      <label>Minimum compensation amount
+      <p class="muted">The minimum is compared with confirmed USD hourly ranges from Greenhouse. Jobs with overlapping or undisclosed pay remain eligible.</p>
+      <label>Minimum hourly pay (USD)
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>
     </section>
