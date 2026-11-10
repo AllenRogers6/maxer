@@ -163,7 +163,7 @@
               <article class="job-card">
                 <div class="job-main">
                   <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p></div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
-                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span>{#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}</div>
+                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span>{#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}{#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}</div>
                   {#if job.descriptionText}<p class="description">{job.descriptionText.slice(0, 260)}{job.descriptionText.length > 260 ? '…' : ''}</p>{/if}
                   <p class="fine-print">Last checked {new Date(job.lastSeenAt).toLocaleString()}</p>
                 </div>
@@ -189,6 +189,7 @@
                 <div class="job-main">
                   <h3>{job.title}</h3>
                   <p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>
+                  {#if job.distanceMiles !== null}<p class="fine-print">~{Math.round(job.distanceMiles)} mi straight-line</p>{/if}
                   {#if formatHourlyPay(job)}<p class="fine-print">{formatHourlyPay(job)}</p>{/if}
                   <p class="fine-print">Last seen {new Date(job.lastSeenAt).toLocaleString()}</p>
                 </div>
