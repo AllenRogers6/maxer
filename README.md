@@ -31,13 +31,13 @@ The web app and worker share one codebase and database. They run as separate pro
 - SQLite schema, versioned SQL migrations, WAL mode, foreign keys, restrictive data-directory permissions.
 - Nonce-based Content Security Policy and loopback/Host/origin checks.
 - Greenhouse and Lever employer-board adapters with bounded requests, timeouts, redirect restrictions, and runtime payload validation.
-- Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, and minimum-pay filtering for confirmed Greenhouse hourly USD ranges.
+- Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
 - APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, and application tracking.
 - Dashboard, source management, search preference editor, and application tracker.
 
 ## Remaining Phase 1 work
 
-- Reliable geographic-distance filtering.
+- Offline geographic filtering using Census ZIP-area points and supported Minnesota city points, with unknown locations retained.
 - Better source discovery/configuration guidance and full source-health history.
 - Application follow-up date editing and richer notes.
 - Export and permanent deletion workflows.
