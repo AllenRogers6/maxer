@@ -54,7 +54,7 @@ Use Node.js 26.13 or later. Install dependencies when npm registry access is ava
 ```bash
 nvm install
 nvm use
-npm install
+npm ci
 cp .env.example .env
 npm run db:migrate
 npm run dev
@@ -72,7 +72,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. The CI workflow installs Chromium and runs the browser suite automatically. Run the worker separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
+The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. The CI workflow installs Chromium and runs the browser suite automatically. Run the worker separately with `npm run worker`. `package-lock.json` is committed and generated with Node.js 26; use `npm ci` to install the exact locked dependency tree.
 
 ## Privacy and safety
 
