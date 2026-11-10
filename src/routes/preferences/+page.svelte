@@ -1,144 +1,30 @@
 <script lang="ts">
-  import type { PageData } from './$types.js';
-  export let data: PageData;
-
-  let locationLabel = data.preferences.locationLabel;
-  let postalCode = data.preferences.postalCode ?? '';
-  let radiusMiles = data.preferences.radiusMiles;
-  let employmentTypes = [...data.preferences.employmentTypes];
-  let includeRemote = data.preferences.includeRemote;
-  let includeContract = data.preferences.includeContract;
-  let minimumPay = data.preferences.minimumPayCents === null ? '' : String(data.preferences.minimumPayCents / 100);
-  let notice = '';
-  let errorMessage = '';
-  let saving = false;
-  let scheduleEnabled = data.schedule.enabled;
-  let intervalMinutes = data.schedule.intervalMinutes;
-  let scheduleNotice = '';
-  let scheduleError = '';
-  let scheduleSaving = false;
-
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    notice = '';
-    errorMessage = '';
-    const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
-    if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
-      errorMessage = 'Enter a valid minimum amount, or leave it blank.';
-      return;
-    }
-    saving = true;
-    try {
-      const response = await fetch('/api/preferences', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          locationLabel,
-          postalCode: postalCode.trim() === '' ? null : postalCode.trim(),
-          radiusMiles,
-          employmentTypes,
-          includeRemote,
-          includeContract,
-          minimumPayCents: minimum === null ? null : Math.round(minimum * 100)
-        })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
-      notice = 'Preferences saved. Existing matches were recalculated.';
-    } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Preferences could not be saved.';
-    } finally {
-      saving = false;
-    }
-  }
-  async function saveSchedule(event: SubmitEvent) {
-    event.preventDefault();
-    scheduleNotice = '';
-    scheduleError = '';
-    scheduleSaving = true;
-    try {
-      const response = await fetch('/api/schedule', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled: scheduleEnabled, intervalMinutes })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? 'Schedule could not be saved.');
-      scheduleNotice = scheduleEnabled ? 'Scheduled searches enabled.' : 'Scheduled searches disabled.';
-    } catch (error) {
-      scheduleError = error instanceof Error ? error.message : 'Schedule could not be saved.';
-    } finally {
-      scheduleSaving = false;
-    }
-  }
+  import type { PageProps } from './$types';
+  let {data,form}:PageProps=$props();
+  const p=data.preferences,dollars=p.minimum_pay_cents==null?'':String(p.minimum_pay_cents/100);
 </script>
-
-<svelte:head><title>Preferences · Maxer</title></svelte:head>
-<main class="content standalone">
-  <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">SEARCH CONFIGURATION</p>
-  <h1>Search preferences</h1>
-  <p class="muted">These settings affect future searches and recalculate scores for saved postings. They do not change source coverage.</p>
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  <section class="panel">
-    <h2>Automatic search</h2>
-      <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
-      <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
-      {#if data.schedule.lastCompletedAt}<p class="fine-print">Last scheduled run: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
-      {#if data.schedule.lastError}<p class="error">Last worker error: {data.schedule.lastError}</p>{/if}
-      <form class="schedule-form" onsubmit={saveSchedule}>
-        <label class="check-option"><input type="checkbox" bind:checked={scheduleEnabled} /> Enable scheduled searches</label>
-        <label>Search interval
-          <select bind:value={intervalMinutes}>
-            <option value={60}>Every hour</option>
-            <option value={360}>Every 6 hours</option>
-            <option value={720}>Every 12 hours</option>
-            <option value={1440}>Daily</option>
-            <option value={10080}>Weekly</option>
-          </select>
-        </label>
-        {#if data.schedule.nextRunAt}<p class="fine-print">Next run: {new Date(data.schedule.nextRunAt).toLocaleString()}</p>{/if}
-        {#if scheduleNotice}<p class="notice" role="status">{scheduleNotice}</p>{/if}
-        {#if scheduleError}<p class="error" role="alert">{scheduleError}</p>{/if}
-        <button class="secondary" type="submit" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save schedule'}</button>
-    </form>
+<div class="mb-7"><p class="mb-2 text-sm font-bold uppercase tracking-[.16em] text-[#0f766e]">Personalization</p><h1 class="text-3xl font-bold tracking-tight">Search preferences</h1><p class="mt-2 text-[#637673]">Hard exclusions and ranking settings affect future searches. Unknown job details are not treated as confirmed mismatches.</p></div>
+{#if form&&'error' in form}<p class="mb-4 text-sm text-red-700" role="alert">{form.error}</p>{/if}
+{#if form&&'saved' in form}<p class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">Preferences saved.</p>{/if}
+<form method="POST" action="?/save" class="grid gap-5 lg:grid-cols-2">
+  <section class="card grid gap-4 p-6"><h2 class="text-lg font-bold">Location</h2>
+    <div class="field"><label for="location">Search area</label><input class="control" id="location" name="location" maxlength="160" value={p.location_text} required /></div>
+    <div class="field"><label for="radius">Preferred commute radius (miles)</label><input class="control" id="radius" name="radius" type="number" min="1" max="150" value={p.radius_miles} required /><p class="text-xs text-[#637673]">Stored as a preference. Current connectors do not provide reliable coordinates for distance filtering.</p></div>
+    <div class="field"><label for="minimumPay">Minimum pay target (USD/hour, optional)</label><input class="control" id="minimumPay" name="minimumPay" type="number" min="0" max="1000000" step="0.01" value={dollars} placeholder="No minimum" /><p class="text-xs text-[#637673]">Current employer-board connectors do not expose structured pay data, so Maxer flags pay as unverified rather than filtering on this value.</p></div>
   </section>
-  <form class="preferences-form" onsubmit={save}>
-    <section class="panel">
-      <h2>Location</h2>
-      <div class="form-grid">
-        <label>Search area
-          <input bind:value={locationLabel} maxlength="120" required placeholder="Minneapolis–Saint Paul, MN" />
-        </label>
-        <label>ZIP code (optional)
-          <input bind:value={postalCode} inputmode="numeric" maxlength="5" pattern="[0-9]{5}" placeholder="55420" />
-        </label>
-        <label>Search radius
-          <span class="input-suffix"><input type="number" bind:value={radiusMiles} min="1" max="150" required /><span>miles</span></span>
-        </label>
-      </div>
-    </section>
-    <section class="panel">
-      <h2>Employment type</h2>
-      <p class="muted">At least one type must be selected. Listings with unknown employment type remain eligible.</p>
-      <div class="check-grid">
-        <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="fulltime" /> Full-time</label>
-        <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="parttime" /> Part-time</label>
-        <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="internship" /> Internship</label>
-        <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="contract" /> Contract</label>
-        <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="temporary" /> Temporary / seasonal</label>
-      </div>
-      <label class="check-option"><input type="checkbox" bind:checked={includeContract} /> Include identified contract, temporary, and seasonal roles</label>
-      <label class="check-option"><input type="checkbox" bind:checked={includeRemote} /> Include remote positions</label>
-    </section>
-    <section class="panel">
-      <h2>Compensation</h2>
-      <p class="muted">Minimum pay is stored as a preference. Pay parsing and pay-based filtering are not yet implemented.</p>
-      <label>Minimum compensation amount
-        <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
-      </label>
-    </section>
-    <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
-  </form>
-</main>
+  <section class="card grid gap-4 p-6"><h2 class="text-lg font-bold">Employment type</h2>
+    {#each [{value:'fulltime',label:'Full-time'},{value:'parttime',label:'Part-time'},{value:'contract',label:'Contract'}] as item}<label class="flex items-center gap-3 text-sm"><input type="checkbox" name="employmentTypes" value={item.value} checked={p.employmentTypes.includes(item.value)}/>{item.label}</label>{/each}
+    <div class="border-t border-[#e7eeeb] pt-4"><h3 class="mb-3 font-semibold">Work arrangement</h3>
+      {#each [{value:'onsite',label:'On-site'},{value:'hybrid',label:'Hybrid'},{value:'remote',label:'Remote'}] as item}<label class="mb-3 flex items-center gap-3 text-sm"><input type="checkbox" name="workArrangements" value={item.value} checked={p.workArrangements.includes(item.value)}/>{item.label}</label>{/each}
+    </div>
+  </section>
+  <section class="card grid gap-4 p-6"><h2 class="text-lg font-bold">Additional filters</h2>
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="includeTemporary" checked={Boolean(p.include_temporary)}/><span><strong>Include temporary and seasonal roles</strong><span class="mt-1 block text-[#637673]">Otherwise obvious temporary/staffing listings are excluded.</span></span></label>
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="includeContract" checked={Boolean(p.include_contract)}/><span><strong>Include contractor and freelance roles</strong><span class="mt-1 block text-[#637673]">Otherwise likely 1099 and contract roles are excluded.</span></span></label>
+  </section>
+  <section class="card grid gap-4 p-6"><h2 class="text-lg font-bold">Scheduled searches</h2>
+    <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="autoSearch" checked={Boolean(p.auto_search)}/><span><strong>Enable automatic searches</strong><span class="mt-1 block text-[#637673]">Requires the separate Maxer worker process to be running.</span></span></label>
+    <div class="field"><label for="interval">Repeat interval (minutes)</label><input class="control" id="interval" name="interval" type="number" min="60" max="10080" step="60" value={p.search_interval_minutes} required /></div>
+  </section>
+  <div class="flex justify-end lg:col-span-2"><button class="primary" type="submit">Save preferences</button></div>
+</form>
