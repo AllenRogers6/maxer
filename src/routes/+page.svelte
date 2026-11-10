@@ -14,6 +14,16 @@
   let manualLocation = '';
   let manualUrl = '';
 
+  function formatHourlyPay(job: PageData['jobs'][number]): string | null {
+    if (job.payPeriod !== 'hour' || job.currency !== 'USD'
+      || !Number.isSafeInteger(job.payMinCents) || !Number.isSafeInteger(job.payMaxCents)
+      || job.payMinCents === null || job.payMaxCents === null
+      || job.payMinCents < 0 || job.payMaxCents < job.payMinCents) return null;
+
+    const format = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+    return format.format(job.payMinCents / 100) + '–' + format.format(job.payMaxCents / 100) + ' per hour';
+  }
+
   async function submitAuth(event: SubmitEvent) {
     event.preventDefault();
     authError = '';
@@ -153,7 +163,7 @@
               <article class="job-card">
                 <div class="job-main">
                   <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p></div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
-                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span></div>
+                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span>{#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}</div>
                   {#if job.descriptionText}<p class="description">{job.descriptionText.slice(0, 260)}{job.descriptionText.length > 260 ? '…' : ''}</p>{/if}
                   <p class="fine-print">Last checked {new Date(job.lastSeenAt).toLocaleString()}</p>
                 </div>
@@ -179,6 +189,7 @@
                 <div class="job-main">
                   <h3>{job.title}</h3>
                   <p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>
+                  {#if formatHourlyPay(job)}<p class="fine-print">{formatHourlyPay(job)}</p>{/if}
                   <p class="fine-print">Last seen {new Date(job.lastSeenAt).toLocaleString()}</p>
                 </div>
                 <div class="job-actions">
