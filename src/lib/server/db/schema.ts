@@ -1,0 +1,135 @@
+import { sql } from 'drizzle-orm';
+import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+export const owners = sqliteTable('owners', {
+  id: integer('id').primaryKey(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [check('owners_singleton', sql`${table.id} = 1`)]);
+
+export const sessions = sqliteTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
+  createdAt: text('created_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  lastSeenAt: text('last_seen_at').notNull()
+}, (table) => [index('sessions_expiry_idx').on(table.expiresAt)]);
+
+export const preferences = sqliteTable('preferences', {
+  id: integer('id').primaryKey(),
+  locationLabel: text('location_label').notNull().default('Minneapolis–Saint Paul, MN'),
+  postalCode: text('postal_code'),
+  radiusMiles: integer('radius_miles').notNull().default(25),
+  employmentTypesJson: text('employment_types_json').notNull().default('["fulltime","parttime"]'),
+  includeRemote: integer('include_remote', { mode: 'boolean' }).notNull().default(false),
+  includeContract: integer('include_contract', { mode: 'boolean' }).notNull().default(false),
+  minimumPayCents: integer('minimum_pay_cents'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+});
+
+export const sourceConfigurations = sqliteTable('source_configurations', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  displayName: text('display_name').notNull(),
+  identifier: text('identifier').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  lastSuccessAt: text('last_success_at'),
+  lastErrorAt: text('last_error_at'),
+  lastErrorCode: text('last_error_code')
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever')`)]);
+
+export const jobPostings = sqliteTable('job_postings', {
+  id: text('id').primaryKey(),
+  canonicalKey: text('canonical_key').notNull().unique(),
+  title: text('title').notNull(),
+  employerName: text('employer_name').notNull(),
+  locationText: text('location_text'),
+  employmentType: text('employment_type'),
+  employmentRelationship: text('employment_relationship'),
+  workArrangement: text('work_arrangement'),
+  payMinCents: integer('pay_min_cents'),
+  payMaxCents: integer('pay_max_cents'),
+  payPeriod: text('pay_period'),
+  currency: text('currency'),
+  descriptionText: text('description_text'),
+  postedAt: text('posted_at'),
+  status: text('status').notNull().default('unknown'),
+  firstSeenAt: text('first_seen_at').notNull(),
+  lastSeenAt: text('last_seen_at').notNull(),
+  lastVerifiedAt: text('last_verified_at')
+}, (table) => [index('job_postings_last_seen_idx').on(table.lastSeenAt), check('job_status_check', sql`${table.status} in ('active','stale','closed','unknown')`)]);
+
+export const jobSourceRecords = sqliteTable('job_source_records', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  sourceConfigurationId: text('source_configuration_id').notNull().references(() => sourceConfigurations.id, { onDelete: 'cascade' }),
+  sourceJobId: text('source_job_id').notNull(),
+  sourceUrl: text('source_url'),
+  applyUrl: text('apply_url'),
+  retrievedAt: text('retrieved_at').notNull()
+}, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId)]);
+
+export const jobMatches = sqliteTable('job_matches', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  score: integer('score').notNull(),
+  breakdownJson: text('breakdown_json').notNull(),
+  reasonsJson: text('reasons_json').notNull(),
+  scoringVersion: integer('scoring_version').notNull().default(1),
+  evaluatedAt: text('evaluated_at').notNull()
+}, (table) => [uniqueIndex('job_match_unique').on(table.jobPostingId), check('job_match_score_check', sql`${table.score} between 0 and 100`)]);
+
+export const jobDispositions = sqliteTable('job_dispositions', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  state: text('state').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [uniqueIndex('job_disposition_unique').on(table.jobPostingId), check('job_disposition_state_check', sql`${table.state} in ('saved','hidden','seen','applied')`)]);
+
+export const applications = sqliteTable('applications', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id),
+  status: text('status').notNull(),
+  appliedAt: text('applied_at'),
+  followUpAt: text('follow_up_at'),
+  notes: text('notes'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [uniqueIndex('application_job_unique').on(table.jobPostingId), check('application_status_check', sql`${table.status} in ('saved','preparing','ready','applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn','closed')`)]);
+
+export const applicationStatusEvents = sqliteTable('application_status_events', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status').notNull(),
+  occurredAt: text('occurred_at').notNull(),
+  note: text('note')
+}, (table) => [index('application_events_app_idx').on(table.applicationId, table.occurredAt)]);
+
+export const searchRuns = sqliteTable('search_runs', {
+  id: text('id').primaryKey(),
+  status: text('status').notNull(),
+  startedAt: text('started_at').notNull(),
+  completedAt: text('completed_at'),
+  sourceCount: integer('source_count').notNull().default(0),
+  resultCount: integer('result_count').notNull().default(0),
+  errorCount: integer('error_count').notNull().default(0)
+});
+
+export const auditEvents = sqliteTable('audit_events', {
+  id: text('id').primaryKey(),
+  eventType: text('event_type').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  createdAt: text('created_at').notNull()
+}, (table) => [index('audit_created_idx').on(table.createdAt)]);
+
+export const loginAttempts = sqliteTable('login_attempts', {
+  id: integer('id').primaryKey(),
+  windowStartedAt: text('window_started_at').notNull(),
+  attempts: integer('attempts').notNull().default(0)
+});
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, auditEvents, loginAttempts };

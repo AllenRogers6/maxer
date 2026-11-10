@@ -1,0 +1,91 @@
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { getDatabase } from './db/index.js';
+
+const scrypt = promisify(scryptCallback);
+const PASSWORD_PARAMS = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
+const SESSION_SECONDS = 12 * 60 * 60;
+const COOKIE_NAME = 'maxer_session';
+
+export function sessionCookieName(): string { return COOKIE_NAME; }
+export function ownerExists(): boolean {
+  return Boolean(getDatabase().sqlite.prepare('SELECT 1 FROM owners WHERE id = 1').get());
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scrypt(password, salt, 64, PASSWORD_PARAMS) as Buffer;
+  return ['scrypt', PASSWORD_PARAMS.N, PASSWORD_PARAMS.r, PASSWORD_PARAMS.p, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt' || parts[1] !== String(PASSWORD_PARAMS.N) || parts[2] !== String(PASSWORD_PARAMS.r) || parts[3] !== String(PASSWORD_PARAMS.p)) return false;
+  const salt = Buffer.from(parts[4] ?? '', 'base64url');
+  const expected = Buffer.from(parts[5] ?? '', 'base64url');
+  if (salt.length !== 16 || expected.length !== 64) return false;
+  const actual = await scrypt(password, salt, expected.length, PASSWORD_PARAMS) as Buffer;
+  return timingSafeEqual(actual, expected);
+}
+
+export async function createOwner(password: string): Promise<void> {
+  const passwordHash = await hashPassword(password);
+  const client = getDatabase().sqlite;
+  try {
+    client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run(passwordHash, new Date().toISOString());
+    client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(new Date().toISOString(), new Date().toISOString());
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('UNIQUE')) throw new Error('Owner account has already been initialized.');
+    throw error;
+  }
+}
+
+export async function authenticate(password: string): Promise<boolean> {
+  const client = getDatabase().sqlite;
+  const now = Date.now();
+  const row = client.prepare('SELECT window_started_at, attempts FROM login_attempts WHERE id = 1').get() as { window_started_at: string; attempts: number } | undefined;
+  const windowStarted = row ? Date.parse(row.window_started_at) : 0;
+  const activeWindow = row && now - windowStarted < 15 * 60 * 1000;
+  if (activeWindow && row.attempts >= 5) throw new Error('Too many attempts. Wait 15 minutes before trying again.');
+  const owner = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
+  if (!owner || !(await verifyPassword(password, owner.password_hash))) {
+    const start = activeWindow ? row.window_started_at : new Date(now).toISOString();
+    const attempts = activeWindow ? row.attempts + 1 : 1;
+    client.prepare('INSERT INTO login_attempts (id, window_started_at, attempts) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET window_started_at = excluded.window_started_at, attempts = excluded.attempts').run(start, attempts);
+    return false;
+  }
+  client.prepare('DELETE FROM login_attempts WHERE id = 1').run();
+  return true;
+}
+
+export function createSession(): string {
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const now = new Date();
+  getDatabase().sqlite.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)').run(tokenHash, now.toISOString(), new Date(now.getTime() + SESSION_SECONDS * 1000).toISOString(), now.toISOString());
+  return token;
+}
+
+export function getSessionOwner(token: string | undefined): number | null {
+  if (!token || token.length > 128) return null;
+  const hash = createHash('sha256').update(token).digest('hex');
+  const now = new Date().toISOString();
+  const row = getDatabase().sqlite.prepare('SELECT owner_id, expires_at FROM sessions WHERE token_hash = ?').get(hash) as { owner_id: number; expires_at: string } | undefined;
+  if (!row) return null;
+  if (row.expires_at <= now) {
+    getDatabase().sqlite.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
+    return null;
+  }
+  getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(now, hash);
+  return row.owner_id;
+}
+
+export function revokeSession(token: string | undefined): void {
+  if (!token || token.length > 128) return;
+  const hash = createHash('sha256').update(token).digest('hex');
+  getDatabase().sqlite.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
+}
+
+export function sessionCookieOptions() {
+  return { path: '/', httpOnly: true, sameSite: 'strict' as const, secure: process.env.COOKIE_SECURE === 'true', maxAge: SESSION_SECONDS };
+}

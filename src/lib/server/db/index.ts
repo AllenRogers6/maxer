@@ -1,0 +1,48 @@
+import Database from 'better-sqlite3';
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { mkdirSync, chmodSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
+import { schema } from './schema.js';
+
+export type MaxerDatabase = BetterSQLite3Database<typeof schema>;
+
+let sqlite: Database.Database | undefined;
+let orm: MaxerDatabase | undefined;
+
+export function getDataDirectory(): string {
+  const configured = process.env.MAXER_DATA_DIR?.trim();
+  if (configured) return resolve(configured);
+  return resolve(homedir(), '.local', 'share', 'maxer');
+}
+
+function runMigrations(client: Database.Database): void {
+  client.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const name = '0001_initial.sql';
+  const alreadyApplied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
+  if (alreadyApplied) return;
+  const migrationPath = resolve(process.cwd(), 'drizzle', name);
+  const migration = readFileSync(migrationPath, 'utf8');
+  client.transaction(() => {
+    client.exec(migration);
+    client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
+  })();
+}
+
+export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase } {
+  if (sqlite && orm) return { sqlite, orm };
+  process.umask(0o077);
+  const directory = getDataDirectory();
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  try { chmodSync(directory, 0o700); } catch { /* Windows does not support POSIX modes. */ }
+  const filePath = resolve(directory, 'maxer.sqlite');
+  sqlite = new Database(filePath);
+  try { chmodSync(filePath, 0o600); } catch { /* Windows does not support POSIX modes. */ }
+  sqlite.pragma('journal_mode = WAL');
+  sqlite.pragma('foreign_keys = ON');
+  sqlite.pragma('busy_timeout = 5000');
+  sqlite.pragma('synchronous = NORMAL');
+  runMigrations(sqlite);
+  orm = drizzle(sqlite, { schema });
+  return { sqlite, orm };
+}
