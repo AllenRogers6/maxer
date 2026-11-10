@@ -56,6 +56,12 @@ export interface JobListItem {
   applyUrl: string | null;
 }
 
+export interface ApplicationStatusEvent {
+  fromStatus: string | null;
+  toStatus: string;
+  occurredAt: string;
+}
+
 export interface ApplicationListItem {
   id: string;
   status: string;
@@ -66,13 +72,30 @@ export interface ApplicationListItem {
   title: string;
   employerName: string;
   locationText: string | null;
+  history: ApplicationStatusEvent[];
 }
 
 const nowIso = () => new Date().toISOString();
 
-export function canonicalJobKey(employer: string, title: string, location: string | null): string {
+async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      const item = items[index];
+      if (item !== undefined) results[index] = await work(item);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+export function canonicalJobKey(employer: string, title: string, location: string | null, unknownLocationDisambiguator: string | null = null): string {
   const normalize = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  return [normalize(employer), normalize(title), normalize(location ?? '')].join('|');
+  const normalizedLocation = normalize(location ?? '');
+  const locationKey = normalizedLocation || 'unknown:' + normalize(unknownLocationDisambiguator ?? '');
+  return [normalize(employer), normalize(title), locationKey].join('|');
 }
 
 export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt'>, preferences: SearchPreferences): ScoredJob {
@@ -80,9 +103,10 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   const temporary = /\b(temporary|temp-to-hire|seasonal|day labor|gig work|independent contractor)\b/.test(text);
   const contract = /\b(contract role|contract position|1099)\b/.test(text) || job.employmentType === 'contract';
   const unpaid = /\b(unpaid|volunteer position|unpaid internship)\b/.test(text);
+  const remoteExcluded = job.workArrangement?.toLowerCase() === 'remote' && !preferences.includeRemote;
   const typeNotSelected = Boolean(job.employmentType && !preferences.employmentTypes.includes(job.employmentType));
-  const excluded = unpaid || ((temporary || contract) && !preferences.includeContract) || typeNotSelected;
-  const exclusionReason = unpaid ? 'Unpaid work' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : null;
+  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected;
+  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : null;
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
@@ -94,7 +118,7 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   breakdown.stability = stability;
   if (stability === 20) reasons.push('Regular or permanent employment is identified');
 
-  const normalizeLocation = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalizeLocation = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const location = normalizeLocation(job.locationText ?? '');
   const preferredLocation = normalizeLocation(preferences.locationLabel);
   const locality = preferredLocation.split(' ').filter((part) => part.length > 3 && !['united', 'states', 'minnesota'].includes(part));
@@ -110,12 +134,15 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   breakdown.employmentType = employment;
   if (employment === 10) reasons.push('Employment type matches your preferences');
 
-  breakdown.pay = 6;
+  const payDisclosed = /(?:\$\s?\d[\d,.]*|\b(?:salary|compensation|pay range|hourly rate|starting pay)\b)/i.test(text);
+  breakdown.pay = payDisclosed ? 10 : 6;
+  if (payDisclosed) reasons.push('Pay information is present in listing text');
+
   let freshness = 6;
   if (job.postedAt) {
     const ageDays = (Date.now() - Date.parse(job.postedAt)) / 86400000;
     if (Number.isFinite(ageDays) && ageDays >= 0 && ageDays <= 14) freshness = 10;
-    else if (Number.isFinite(ageDays) && ageDays <= 30) freshness = 8;
+    else if (Number.isFinite(ageDays) && ageDays > 14 && ageDays <= 30) freshness = 8;
   }
   breakdown.freshness = freshness;
   const score = Math.max(0, Math.min(100, Object.values(breakdown).reduce((sum, value) => sum + value, 0)));
@@ -161,7 +188,14 @@ export function listSources(): SourceListItem[] {
 
 export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: string; identifier: string }) {
   const id = randomUUID();
-  getDatabase().sqlite.prepare('INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(id, input.kind, input.displayName, input.identifier, nowIso());
+  const result = getDatabase().sqlite.prepare(`
+    INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
+    SELECT ?, ?, ?, ?, 1, ?
+    WHERE NOT EXISTS (
+      SELECT 1 FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)
+    )
+  `).run(id, input.kind, input.displayName, input.identifier, nowIso(), input.kind, input.identifier);
+  if (result.changes !== 1) throw new Error('This employer board is already configured.');
   return { id };
 }
 
@@ -194,7 +228,7 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
 export function addManualJob(input: { title: string; employerName: string; locationText: string; url: string; descriptionText?: string | undefined }) {
   if (!isSafeJobUrl(input.url)) throw new Error('Job URL must use HTTPS.');
   const client = getDatabase().sqlite;
-  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null);
+  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null, input.locationText ? null : input.url);
   const existing = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
   const id = existing?.id ?? randomUUID();
   const time = nowIso();
@@ -214,13 +248,14 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   const startedAt = nowIso();
   const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sources.length);
-  const fetched = await Promise.all(sources.map(async (source) => {
+  const fetched = await mapWithConcurrency(sources, 4, async (source) => {
     try { return { source, jobs: await fetchSourceJobs(source), error: null as string | null }; }
     catch (error) { return { source, jobs: [] as RemoteJob[], error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.' }; }
-  }));
+  });
   const pref = getSearchPreferences();
   let resultCount = 0;
   let errorCount = 0;
+  const successfulSourceIds: string[] = [];
   for (const result of fetched) {
     const retrievedAt = nowIso();
     if (result.error) {
@@ -229,9 +264,10 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
       continue;
     }
     client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(retrievedAt, result.source.id);
+    successfulSourceIds.push(result.source.id);
     for (const job of result.jobs) {
       const match = scoreJob(job, pref);
-      const key = canonicalJobKey(job.employerName, job.title, job.locationText);
+      const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
       const prior = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
       const jobId = prior?.id ?? randomUUID();
       if (prior) {
@@ -258,6 +294,24 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
       resultCount++;
     }
   }
+  if (successfulSourceIds.length > 0) {
+    const placeholders = successfulSourceIds.map(() => '?').join(', ');
+    client.prepare(`
+      UPDATE job_postings SET status = 'stale'
+      WHERE status = 'active'
+        AND EXISTS (SELECT 1 FROM job_source_records r WHERE r.job_posting_id = job_postings.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM job_source_records r
+          WHERE r.job_posting_id = job_postings.id
+            AND r.source_configuration_id NOT IN (${placeholders})
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM job_source_records r
+          WHERE r.job_posting_id = job_postings.id AND r.retrieved_at >= ?
+        )
+    `).run(...successfulSourceIds, startedAt);
+  }
+
   const status = sources.length > 0 && errorCount === sources.length ? 'failed' : errorCount ? 'partial' : 'completed';
   client.prepare('UPDATE search_runs SET status = ?, completed_at = ?, result_count = ?, error_count = ? WHERE id = ?')
     .run(status, nowIso(), resultCount, errorCount, runId);
@@ -265,10 +319,13 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
 }
 
 export function listApplications(): ApplicationListItem[] {
-  return getDatabase().sqlite.prepare(`SELECT a.id, a.status, a.applied_at AS appliedAt, a.follow_up_at AS followUpAt,
+  const client = getDatabase().sqlite;
+  const applications = client.prepare(`SELECT a.id, a.status, a.applied_at AS appliedAt, a.follow_up_at AS followUpAt,
     a.notes, a.updated_at AS updatedAt, j.title, j.employer_name AS employerName, j.location_text AS locationText
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as ApplicationListItem[];
+    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history'>>;
+  const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');
+  return applications.map((application) => ({ ...application, history: readHistory.all(application.id) as ApplicationStatusEvent[] }));
 }
 
 export function createApplication(jobId: string) {
