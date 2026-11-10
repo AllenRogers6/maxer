@@ -34,6 +34,23 @@ export interface SourceListItem {
   lastErrorCode: string | null;
 }
 
+export interface SourceHealthHistoryItem {
+  id: number;
+  searchRunId: string | null;
+  status: 'success' | 'failure';
+  startedAt: string;
+  completedAt: string;
+  durationMs: number;
+  jobsReturned: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export interface SourceHealthHistoryPage {
+  events: SourceHealthHistoryItem[];
+  hasMore: boolean;
+}
+
 export interface JobListItem {
   id: string;
   title: string;
@@ -230,6 +247,31 @@ export function listSources(): SourceListItem[] {
   return rows.map((source) => ({ ...source, enabled: source.enabled === 1 }));
 }
 
+export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?: number): SourceHealthHistoryPage {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const query = beforeId === undefined
+    ? getDatabase().sqlite.prepare(`
+        SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
+          completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          error_code AS errorCode, error_message AS errorMessage
+        FROM source_health_events
+        WHERE source_configuration_id = ?
+        ORDER BY id DESC LIMIT ?
+      `)
+    : getDatabase().sqlite.prepare(`
+        SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
+          completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          error_code AS errorCode, error_message AS errorMessage
+        FROM source_health_events
+        WHERE source_configuration_id = ? AND id < ?
+        ORDER BY id DESC LIMIT ?
+      `);
+  const rows = (beforeId === undefined
+    ? query.all(sourceId, safeLimit + 1)
+    : query.all(sourceId, beforeId, safeLimit + 1)) as SourceHealthHistoryItem[];
+  return { events: rows.slice(0, safeLimit), hasMore: rows.length > safeLimit };
+}
+
 export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: string; identifier: string }) {
   const id = randomUUID();
   const result = getDatabase().sqlite.prepare(`
@@ -308,8 +350,21 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sources.length);
   const fetched = await mapWithConcurrency(sources, 4, async (source) => {
-    try { return { source, jobs: await fetchSourceJobs(source), error: null as string | null }; }
-    catch (error) { return { source, jobs: [] as RemoteJob[], error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.' }; }
+    const requestStartedAt = Date.now();
+    const startedAt = new Date(requestStartedAt).toISOString();
+    try {
+      const jobs = await fetchSourceJobs(source);
+      return { source, jobs, error: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+    } catch (error) {
+      return {
+        source,
+        jobs: [] as RemoteJob[],
+        error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
+        startedAt,
+        completedAt: nowIso(),
+        durationMs: Math.max(0, Date.now() - requestStartedAt)
+      };
+    }
   });
   if (ownerAtStart && !client.prepare('SELECT 1 FROM owners WHERE id = 1').get()) {
     return { id: runId, status: 'cancelled', sourceCount: sources.length, resultCount: 0, errorCount: 0 };
@@ -322,10 +377,22 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     const retrievedAt = nowIso();
     if (result.error) {
       errorCount++;
-      client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(retrievedAt, 'FETCH_FAILED', result.source.id);
+      client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, 'FETCH_FAILED', result.source.id);
+      client.prepare(`
+        INSERT INTO source_health_events (
+          source_configuration_id, search_run_id, status, started_at, completed_at,
+          duration_ms, jobs_returned, error_code, error_message
+        ) VALUES (?, ?, 'failure', ?, ?, ?, 0, 'FETCH_FAILED', ?)
+      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.error);
       continue;
     }
-    client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(retrievedAt, result.source.id);
+    client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
+    client.prepare(`
+      INSERT INTO source_health_events (
+        source_configuration_id, search_run_id, status, started_at, completed_at,
+        duration_ms, jobs_returned
+      ) VALUES (?, ?, 'success', ?, ?, ?, ?)
+    `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.jobs.length);
     successfulSourceIds.push(result.source.id);
     for (const job of result.jobs) {
       const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
