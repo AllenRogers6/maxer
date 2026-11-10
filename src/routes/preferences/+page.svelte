@@ -91,7 +91,12 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Workspace data could not be deleted.');
-      location.assign('/');
+      if (result.storageCompacted) location.assign('/');
+      else {
+        accountNotice = 'Workspace records and sessions were deleted, but SQLite could not compact the database file. Stop other Maxer processes and retry cleanup before reusing this data directory.';
+        deletePassword = '';
+        deleteConfirmation = '';
+      }
     } catch (error) {
       accountError = error instanceof Error ? error.message : 'Workspace data could not be deleted.';
     } finally {
@@ -177,7 +182,7 @@
       <h3>Permanent deletion</h3>
       <p>This removes your local owner account, preferences, employer boards, jobs, saved and hidden states, applications and notes, search history, and worker state. It cannot be undone. You will return to the initial setup screen.</p>
     </div>
-    {#if accountNotice}<p class="notice" role="status">{accountNotice}</p>{/if}
+    {#if accountNotice}<p class="notice" role="status">{accountNotice}</p><a class="back-link" href="/">Return to setup</a>{/if}
     {#if accountError}<p class="error" role="alert">{accountError}</p>{/if}
     <form class="compact-form" onsubmit={deleteWorkspace}>
       <label for="delete-password">Current password</label>
