@@ -122,7 +122,7 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="/"><span class="brand-mark small">M</span> Maxer</a>
-      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a></nav>
+      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a><a href="/preferences">Preferences</a></nav>
       <button class="quiet-button" onclick={logout}>Lock</button>
     </header>
     <main class="content">
@@ -134,7 +134,7 @@
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
         <article><span>Visible jobs</span><strong>{data.jobs.length}</strong></article>
-        <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
+        <article><span>Tracked applications</span><strong>{data.applications}</strong></article>
       </section>
       <section class="section">
         <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Recent jobs</h2></div><a href="/applications">View applications</a></div>

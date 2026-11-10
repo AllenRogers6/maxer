@@ -2,85 +2,85 @@
 
 **A local-first job discovery and application assistant.**
 
-Maxer is designed to help find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on reliable job discovery, explainable matching, saved jobs, and application tracking. Resume assistance and browser-assisted application workflows are later phases.
+Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on job discovery, explainable matching, saved jobs, and application tracking.
 
-> **Project status:** Documentation foundation created. Application code has not been started.
-
-## Goals
-
-- Find suitable entry-level and low-barrier job opportunities.
-- Prefer regular, direct-hire employment by default.
-- Show the source, freshness, pay transparency, and match reasons for each listing.
-- Avoid duplicates and distinguish unknown information from confirmed facts.
-- Track saved jobs, applications, interviews, and follow-ups.
-- Keep personal information local and require user approval for external actions.
+> **Project status:** Phase 1 is under active development on `feat/phase-1-foundation`. Do not treat this branch as production-ready.
 
 ## Technology stack
 
 | Area | Technology |
 |---|---|
 | Runtime | Node.js 26 LTS |
-| Language | TypeScript |
-| Application | SvelteKit + Svelte 5 |
+| Language | TypeScript 6, strict mode |
+| Application | SvelteKit 3 + Svelte 5 |
 | Styling | Tailwind CSS 4 |
 | Server deployment | `@sveltejs/adapter-node` |
 | Database | SQLite + `better-sqlite3` |
-| ORM and migrations | Drizzle ORM / Drizzle Kit |
+| ORM and migrations | Drizzle ORM with reviewed SQL migrations |
 | Validation | Zod |
 | Package manager | npm |
 | Unit/integration testing | Vitest |
 | Browser/E2E testing | Playwright |
-| Background work | Separate Node worker with persisted SQLite tasks |
 
-The initial deployment is a local application bound to loopback. No Redis, hosted database, or microservice architecture is required for the first release.
+The web app and worker share one codebase and database. They run as separate processes. No Redis, hosted database, or microservices are required.
 
-## Job data sources
+## Implemented foundation
 
-The initial integrations are employer-board connectors:
+- SvelteKit application configuration, strict TypeScript, Tailwind CSS 4, Node 26 engine requirement.
+- Local owner setup/login/logout, scrypt password hashing, hashed session tokens, login throttling, absolute and idle session expiry.
+- SQLite schema, versioned SQL migrations, WAL mode, foreign keys, restrictive data-directory permissions.
+- Nonce-based Content Security Policy and loopback/Host/origin checks.
+- Greenhouse and Lever employer-board adapters with bounded requests, timeouts, redirect restrictions, and runtime payload validation.
+- Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions.
+- APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, and application tracking.
+- Dashboard, source management, search preference editor, and application tracker.
 
-- **Greenhouse:** public job-board API for a configured employer board token.
-- **Lever:** public postings API for a configured employer site.
-- **Manual capture:** enter a job's title, employer, location, URL, and available details.
+## Remaining Phase 1 work
 
-These employer APIs do not provide a universal search of every job opening. Broader aggregator support requires a documented, permitted API/feed and a separate terms/licensing review. Maxer will not bypass site restrictions or scrape prohibited sources.
+- Persisted scheduled searches and the restart-safe background worker.
+- Preferences: pay parsing/filtering and reliable geographic-distance filtering.
+- Better source discovery/configuration guidance and full source-health history.
+- Application follow-up date editing and richer notes.
+- Export and permanent deletion workflows.
+- Unit/integration/API/E2E test coverage and production build verification.
+- Dependency lockfile (must be generated with Node 26 and npm registry access).
 
-## Documentation
+## Job-source limits
 
-| File | Purpose |
-|---|---|
-| [`spec.md`](spec.md) | Product requirements, architecture, data model, milestones, and acceptance criteria |
-| [`AGENTS.md`](AGENTS.md) | Instructions and engineering rules for coding agents and contributors |
-| [`SECURITY.md`](SECURITY.md) | Threat model, data handling rules, security controls, and review checklist |
-
-Read all three documents before making implementation changes. The specification is the product source of truth; the security policy defines non-negotiable security boundaries.
-
-## Current implementation status
-
-| Phase | Status |
-|---|---|
-| Documentation foundation | Complete |
-| Phase 1 — Search and application tracking | Not started |
-| Phase 2 — Resume and document assistance | Planned |
-| Phase 3 — Permitted browser assistance | Planned |
-| Phase 4 — Expanded sources and operational polish | Planned |
+Greenhouse and Lever endpoints expose postings for an employer board/site identifier, not a universal index of all employers. Add a board identifier only for employers whose public board you know. Broader aggregator support requires a documented, permitted API/feed and a separate terms/licensing review. Maxer does not bypass source restrictions or scrape prohibited sources.
 
 ## Development setup
 
-Development commands will be added when the application scaffold is created. Do not install packages or initialize the application based on this README alone; follow the implementation plan in `spec.md` and the required workflow in `AGENTS.md`.
+Use Node.js 26.13 or later. Install dependencies when npm registry access is available:
 
-Target environment: Node.js 26 LTS and a current Linux distribution. Dependency versions and compatibility must be checked at bootstrap and committed in `package-lock.json`.
+```bash
+nvm install
+nvm use
+npm install
+cp .env.example .env
+npm run db:migrate
+npm run dev
+```
+
+The development server binds to `127.0.0.1`. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory.
+
+Run checks with:
+
+```bash
+npm run check
+npm run test:run
+npm run build
+```
+
+After the worker is implemented, run it separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
 
 ## Privacy and safety
 
-- Local-only by default; no public listener.
-- Profile, application, and future resume data remain in a private local data directory.
+- Loopback binding and a single local owner account by default.
+- Profile and application data remain outside the web root.
 - No employer passwords are stored.
 - No automatic application submission or employer messaging.
 - No CAPTCHA, MFA, bot-detection, or access-control bypass.
-- Optional AI processing must be explicitly configured and must disclose what personal data leaves the device.
+- Optional AI processing is not implemented and must be explicitly configured before personal data may leave the device.
 
-See [`SECURITY.md`](SECURITY.md) for the complete policy.
-
-## Project status
-
-Maxer is at the documentation and design stage. No application features should be considered implemented until they exist in source code and pass their documented tests.
+Read [`SECURITY.md`](SECURITY.md), [`AGENTS.md`](AGENTS.md), and [`spec.md`](spec.md) before making changes.
