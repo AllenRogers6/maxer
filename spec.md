@@ -233,6 +233,7 @@ The MVP must support manually adding a job with title, employer, location, job U
 - **FR-014:** Store source retrieval time separately from source-provided posting/update times.
 - **FR-015:** Support on-demand and persisted scheduled searches.
 - **FR-016:** Show source health, last successful retrieval, and per-source errors.
+- **FR-017:** Persist every attempted source fetch with its outcome, start/completion times, duration, returned-posting count, and bounded error details. Preserve the complete history until its source is removed or the workspace is deleted, and make older events pageable.
 - **FR-017:** Continue a search when one or more sources fail.
 - **FR-018:** Enforce source-specific request timeouts, rate limits, and retry policies.
 
@@ -485,7 +486,8 @@ Routes may change during implementation, but equivalent capabilities must exist.
 | PUT | `/api/profile` | Update local profile |
 | GET | `/api/preferences` | Read preferences |
 | PUT | `/api/preferences` | Update preferences |
-| GET | `/api/sources` | List configured source boards and health |
+| GET | `/api/sources` | List configured source boards and current health summary |
+| GET | `/api/sources/:id/history` | Read paginated source-health history |
 | POST | `/api/sources` | Add a source configuration |
 | PATCH | `/api/sources/:id` | Edit/enable/disable a source |
 | POST | `/api/searches` | Start an on-demand search |
@@ -533,7 +535,7 @@ Keep scanning efficient. Avoid decorative metrics, oversized cards, and redundan
 
 ### 12.3 Dashboard
 
-Show new high-match jobs, saved jobs, active applications, upcoming follow-ups, recent changes, and source health. Empty states must explain how to add sources or start a search.
+Show new high-match jobs, saved jobs, active applications, upcoming follow-ups, recent changes, and source health. Source details must expose the full paginated history of fetch attempts. Empty states must explain how to add sources or start a search.
 
 ### 12.4 Application tracker
 
