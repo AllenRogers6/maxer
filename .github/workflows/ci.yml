@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Typecheck, tests, and production build
+    name: Typecheck, tests (2 passes), and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,14 +31,14 @@ jobs:
         with:
           node-version: 26
 
-      - name: Install dependencies
+      - name: Install dependencies and generate SvelteKit config
         run: npm install --no-audit --no-fund
 
       - name: Typecheck
         run: npm run check
 
-      - name: Run tests
-        run: npm test
+      - name: Run full test suite twice
+        run: npm run test:twice
 
       - name: Build production application
         run: npm run build
