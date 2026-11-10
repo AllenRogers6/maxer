@@ -345,3 +345,49 @@ describe('geographic radius filtering', () => {
   });
 });
 
+
+describe('workspace deletion during an active search', () => {
+  it('does not write results from a deleted owner into a reinitialized workspace', async () => {
+    const client = getDatabase().sqlite;
+    deleteWorkspaceData();
+    await createOwner('initial-owner-password');
+    addSource({
+      kind: 'greenhouse',
+      displayName: 'Deletion Race Employer',
+      identifier: 'deletion-race-employer'
+    });
+
+    let markFetchStarted!: () => void;
+    let releaseResponse!: (response: Response) => void;
+    const fetchStarted = new Promise<void>((resolve) => { markFetchStarted = resolve; });
+    const pendingResponse = new Promise<Response>((resolve) => { releaseResponse = resolve; });
+    vi.stubGlobal('fetch', vi.fn(() => {
+      markFetchStarted();
+      return pendingResponse;
+    }));
+
+    try {
+      const search = runSearch();
+      await fetchStarted;
+      deleteWorkspaceData();
+      await createOwner('recreated-owner-password');
+      releaseResponse(new Response(JSON.stringify({
+        jobs: [{
+          id: 10001,
+          title: 'Stale Owner Job',
+          absolute_url: 'https://boards.greenhouse.io/deletion-race-employer/jobs/10001',
+          location: { name: 'Minneapolis, MN' }
+        }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+      await expect(search).resolves.toMatchObject({ status: 'cancelled' });
+      expect(client.prepare('SELECT COUNT(*) AS count FROM job_postings').get()).toEqual({ count: 0 });
+      expect(client.prepare('SELECT COUNT(*) AS count FROM search_runs').get()).toEqual({ count: 0 });
+      expect(client.prepare('SELECT COUNT(*) AS count FROM source_configurations').get()).toEqual({ count: 0 });
+      expect(client.prepare('SELECT COUNT(*) AS count FROM owners').get()).toEqual({ count: 1 });
+    } finally {
+      vi.unstubAllGlobals();
+      deleteWorkspaceData();
+    }
+  });
+});

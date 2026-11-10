@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { ownerExists, getSessionOwner } from './auth.js';
+import { ownerExists, getSessionOwner, createSession } from './auth.js';
 import { GET as authStatus } from '../../routes/api/auth/status/+server.js';
 import { POST as setupOwner } from '../../routes/api/auth/setup/+server.js';
 import { POST as loginOwner } from '../../routes/api/auth/login/+server.js';
@@ -97,11 +97,20 @@ describe('authenticated API contracts and persistence', () => {
 
     const loginFailure = await loginOwner(requestEvent('POST', '/api/auth/login', { ownerId: null, body: { password: 'wrong password' } }).event);
     expect(loginFailure.status).toBe(401);
-    const loginContext = requestEvent('POST', '/api/auth/login', { ownerId: null, body: { password: testPassword } });
+    const previousSession = createSession();
+    const loginCookies = new Map([['maxer_session', previousSession]]);
+    const loginContext = requestEvent('POST', '/api/auth/login', {
+      ownerId: null,
+      body: { password: testPassword },
+      cookies: loginCookies
+    });
     const login = await loginOwner(loginContext.event);
     expect(login.status).toBe(200);
     const sessionToken = loginContext.cookies.get('maxer_session');
     expect(sessionToken).toBeTruthy();
+    expect(sessionToken).not.toBe(previousSession);
+    expect(getSessionOwner(previousSession)).toBeNull();
+    expect(getSessionOwner(sessionToken)).toBe(1);
 
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     expect(await readJson(sourceList)).toMatchObject({ sources: [] });

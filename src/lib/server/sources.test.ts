@@ -146,6 +146,20 @@ describe('Lever source adapter', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('rejects HTTPS listing links containing embedded credentials', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{
+      id: 'credential-url',
+      text: 'Credential URL Test',
+      hostedUrl: 'https://trusted.example@evil.example/posting',
+      applyUrl: 'https://user:password@jobs.lever.co/example/posting'
+    }])));
+
+    const jobs = await fetchLever(lever);
+
+    expect(jobs[0]?.sourceUrl).toBeNull();
+    expect(jobs[0]?.applyUrl).toBeNull();
+  });
+
   it('rejects malformed postings', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{ id: 'missing-title' }])));
 
