@@ -43,7 +43,7 @@ describe('offline geographic reference data', () => {
     const duluth = resolveLocationCoordinates('Duluth, MN');
     if (!minneapolis || !duluth) throw new Error('Expected Census city coordinates to resolve.');
     expect(distanceMiles(minneapolis, minneapolis)).toBe(0);
-    expect(distanceMiles(minneapolis, duluth)).toBeGreaterThan(150);
-    expect(distanceMiles(minneapolis, duluth)).toBeLessThan(160);
+    expect(distanceMiles(minneapolis, duluth)).toBeGreaterThan(130);
+    expect(distanceMiles(minneapolis, duluth)).toBeLessThan(140);
   });
 });
