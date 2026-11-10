@@ -11,7 +11,9 @@ let testDirectory: string | undefined;
 beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-jobs-'));
   process.env.MAXER_DATA_DIR = testDirectory;
-  getDatabase();
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
 });
 
 afterAll(() => {
