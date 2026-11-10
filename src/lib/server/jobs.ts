@@ -43,6 +43,8 @@ export interface JobListItem {
   workArrangement: string | null;
   payMinCents: number | null;
   payMaxCents: number | null;
+  payPeriod: string | null;
+  currency: string | null;
   descriptionText: string | null;
   manualUrl: string | null;
   postedAt: string | null;
@@ -203,7 +205,8 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
   return getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
-      j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents, j.description_text AS descriptionText,
+      j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
+      j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
       m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
       COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
