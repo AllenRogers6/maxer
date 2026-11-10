@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
+
+const greenhouse: SourceConfig = {
+  id: 'greenhouse-source',
+  kind: 'greenhouse',
+  displayName: 'Example Employer',
+  identifier: 'example',
+  enabled: true
+};
+
+const lever: SourceConfig = {
+  id: 'lever-source',
+  kind: 'lever',
+  displayName: 'Example Employer',
+  identifier: 'example',
+  enabled: true
+};
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('Greenhouse source adapter', () => {
+  it('normalizes job fields and strips markup from descriptions', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [{
+        id: 42,
+        title: 'Warehouse Associate',
+        absolute_url: 'https://boards.greenhouse.io/example/jobs/42',
+        updated_at: '2026-11-10T12:00:00Z',
+        content: '<p>Training provided</p><script>alert(1)</script>',
+        location: { name: 'Bloomington, MN' },
+        metadata: [{ name: 'Employment Type', value: 'Full-time' }]
+      }]
+    })));
+
+    const jobs = await fetchGreenhouse(greenhouse);
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '42',
+      title: 'Warehouse Associate',
+      employerName: 'Example Employer',
+      locationText: 'Bloomington, MN',
+      employmentType: 'fulltime',
+      descriptionText: 'Training provided',
+      sourceUrl: 'https://boards.greenhouse.io/example/jobs/42'
+    });
+  });
+
+  it('rejects invalid board identifiers before making a request', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+
+    await expect(fetchGreenhouse({ ...greenhouse, identifier: '../private' }))
+      .rejects.toThrow('Invalid Greenhouse board identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed job-board payloads', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ jobs: 'not-an-array' })));
+
+    await expect(fetchGreenhouse(greenhouse))
+      .rejects.toThrow('Greenhouse response did not match the expected format.');
+  });
+});
+
+describe('Lever source adapter', () => {
+  it('normalizes postings and ignores non-HTTPS listing links', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{
+      id: 'posting-7',
+      text: 'Customer Support Associate',
+      hostedUrl: 'javascript:alert(1)',
+      applyUrl: 'https://jobs.lever.co/example/posting-7',
+      descriptionPlain: 'High school diploma accepted',
+      createdAt: 1794312000000,
+      workplaceType: 'hybrid',
+      categories: {
+        location: 'Minneapolis, MN',
+        commitment: 'Full-time'
+      }
+    }])));
+
+    const jobs = await fetchLever(lever);
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'posting-7',
+      title: 'Customer Support Associate',
+      employmentType: 'fulltime',
+      workArrangement: 'hybrid',
+      locationText: 'Minneapolis, MN',
+      descriptionText: 'High school diploma accepted',
+      sourceUrl: null,
+      applyUrl: 'https://jobs.lever.co/example/posting-7'
+    });
+    expect(jobs[0]?.postedAt).toBe(new Date(1794312000000).toISOString());
+  });
+
+  it('rejects invalid site identifiers before making a request', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+
+    await expect(fetchLever({ ...lever, identifier: 'example site' }))
+      .rejects.toThrow('Invalid Lever site identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed postings', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([{ id: 'missing-title' }])));
+
+    await expect(fetchLever(lever))
+      .rejects.toThrow('Lever response did not match the expected format.');
+  });
+});
