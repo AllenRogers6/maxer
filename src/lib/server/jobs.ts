@@ -276,14 +276,23 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
       const jobId = prior?.id ?? randomUUID();
       if (prior) {
         client.prepare(`UPDATE job_postings SET employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
-          work_arrangement = COALESCE(?, work_arrangement), description_text = COALESCE(?, description_text),
-          posted_at = COALESCE(?, posted_at), status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
-          .run(job.employmentType, job.employmentRelationship, job.workArrangement, job.descriptionText, job.postedAt, retrievedAt, retrievedAt, jobId);
+          work_arrangement = COALESCE(?, work_arrangement), pay_min_cents = COALESCE(?, pay_min_cents),
+          pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
+          description_text = COALESCE(?, description_text), posted_at = COALESCE(?, posted_at),
+          status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
+          .run(job.employmentType, job.employmentRelationship, job.workArrangement,
+            job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
+            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
+            job.descriptionText, job.postedAt, retrievedAt, retrievedAt, jobId);
       } else {
         client.prepare(`INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, employment_type, employment_relationship,
-          work_arrangement, description_text, posted_at, status, first_seen_at, last_seen_at, last_verified_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
-          .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement, job.descriptionText, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
+          work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, posted_at,
+          status, first_seen_at, last_seen_at, last_verified_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship,
+            job.workArrangement, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
+            job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
+            job.descriptionText, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
       }
       client.prepare(`INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
