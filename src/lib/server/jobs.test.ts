@@ -85,6 +85,46 @@ describe('job scoring', () => {
     expect(result.breakdown.pay).toBe(10);
   });
 
+  it('rewards confirmed hourly pay at or above the configured minimum', () => {
+    const result = scoreJob({
+      ...job,
+      hourlyPayRange: { minCents: 2000, maxCents: 2400 }
+    }, { ...preferences, minimumPayCents: 2000 });
+
+    expect(result.excluded).toBe(false);
+    expect(result.breakdown.pay).toBe(10);
+    expect(result.reasons).toContain('Confirmed hourly pay meets your minimum');
+  });
+
+  it('excludes a confirmed hourly range entirely below the configured minimum', () => {
+    const result = scoreJob({
+      ...job,
+      hourlyPayRange: { minCents: 1700, maxCents: 1999 }
+    }, { ...preferences, minimumPayCents: 2000 });
+
+    expect(result.excluded).toBe(true);
+    expect(result.exclusionReason).toBe('Hourly pay is below your minimum');
+    expect(result.breakdown.pay).toBe(0);
+  });
+
+  it('keeps pay ranges overlapping the minimum eligible with a neutral pay score', () => {
+    const result = scoreJob({
+      ...job,
+      hourlyPayRange: { minCents: 1800, maxCents: 2200 }
+    }, { ...preferences, minimumPayCents: 2000 });
+
+    expect(result.excluded).toBe(false);
+    expect(result.breakdown.pay).toBe(6);
+    expect(result.reasons).not.toContain('Confirmed hourly pay meets your minimum');
+  });
+
+  it('keeps listings with unknown hourly pay eligible when a minimum is configured', () => {
+    const result = scoreJob(job, { ...preferences, minimumPayCents: 2000 });
+
+    expect(result.excluded).toBe(false);
+    expect(result.breakdown.pay).toBe(6);
+  });
+
   it('does not reward a future posting date as fresh', () => {
     const result = scoreJob({ ...job, postedAt: '2999-01-01T00:00:00.000Z' }, preferences);
     expect(result.breakdown.freshness).toBe(6);
