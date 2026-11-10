@@ -12,7 +12,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
 
   await page.getByLabel('Job title').fill('E2E Customer Support Associate');
-  await page.getByLabel('Employer').fill('E2E Test Employer');
+  await page.getByLabel('Employer', { exact: true }).fill('E2E Test Employer');
   await page.getByLabel('Location').fill('Bloomington, MN');
   await page.getByLabel('Posting URL (HTTPS)').fill('https://example.com/jobs/e2e-support');
   await page.getByRole('button', { name: 'Save job' }).click();
