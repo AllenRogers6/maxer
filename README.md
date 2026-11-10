@@ -41,7 +41,6 @@ The web app and worker share one codebase and database. They run as separate pro
 ## Remaining Phase 1 work
 
 - Better source discovery and configuration guidance.
-- Application follow-up date editing and richer notes.
 - Dependency lockfile (must be generated with Node 26 and npm registry access).
 
 ## Job-source limits
