@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -65,6 +65,61 @@ describe('persisted job dispositions', () => {
     expect(stored?.history).toHaveLength(1);
   });
 
+});
+
+describe('source health history', () => {
+  it('persists every successful and failed fetch and pages through older attempts', async () => {
+    const previousSources = listSources();
+    for (const source of previousSources) updateSourceEnabled(source.id, false);
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Health History Employer',
+      identifier: 'health-history-employer'
+    });
+
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      }))
+      .mockRejectedValueOnce(new Error('network unavailable')));
+
+    try {
+      expect(await runSearch()).toMatchObject({ status: 'completed', resultCount: 0, errorCount: 0 });
+      expect(await runSearch()).toMatchObject({ status: 'failed', resultCount: 0, errorCount: 1 });
+
+      const latest = listSourceHealthHistory(source.id, 1);
+      expect(latest.events).toHaveLength(1);
+      expect(latest.hasMore).toBe(true);
+      expect(latest.events[0]).toMatchObject({
+        status: 'failure',
+        jobsReturned: 0,
+        errorCode: 'FETCH_FAILED',
+        errorMessage: 'network unavailable'
+      });
+      expect(latest.events[0]?.durationMs).toBeGreaterThanOrEqual(0);
+      expect(latest.events[0]?.startedAt).toBeTruthy();
+      expect(latest.events[0]?.completedAt).toBeTruthy();
+
+      const older = listSourceHealthHistory(source.id, 1, latest.events[0]?.id);
+      expect(older).toMatchObject({ hasMore: false });
+      expect(older.events).toHaveLength(1);
+      expect(older.events[0]).toMatchObject({
+        status: 'success',
+        jobsReturned: 0,
+        errorCode: null,
+        errorMessage: null
+      });
+      expect(older.events[0]?.id).toBeLessThan(latest.events[0]?.id ?? 0);
+
+      const summary = listSources().find((item) => item.id === source.id);
+      expect(summary?.lastSuccessAt).toBeTruthy();
+      expect(summary?.lastErrorCode).toBe('FETCH_FAILED');
+    } finally {
+      updateSourceEnabled(source.id, false);
+      for (const prior of previousSources) updateSourceEnabled(prior.id, prior.enabled);
+    }
+  });
 });
 
 describe('persisted source compensation', () => {
