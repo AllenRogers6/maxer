@@ -107,11 +107,12 @@
   <form class="preferences-form" onsubmit={save}>
     <section class="panel">
       <h2>Location</h2>
+      <p class="muted">Radius filtering uses offline Census ZIP-area points and supported Minnesota city points. Distances are approximate straight-line miles, not driving routes. Unknown locations remain eligible.</p>
       <div class="form-grid">
         <label>Search area
           <input bind:value={locationLabel} maxlength="120" required placeholder="Minneapolis–Saint Paul, MN" />
         </label>
-        <label>ZIP code (optional)
+        <label>ZIP code (recommended for radius filtering)
           <input bind:value={postalCode} inputmode="numeric" maxlength="5" pattern="[0-9]{5}" placeholder="55420" />
         </label>
         <label>Search radius
