@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const dataDirectory = process.env.PLAYWRIGHT_DATA_DIR ?? resolve('.playwright-data');
+const dataDirectory = process.env.MAXER_DATA_DIR?.trim() || resolve('.playwright-data');
 rmSync(dataDirectory, { recursive: true, force: true });
 
 const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'build/index.js'], {
