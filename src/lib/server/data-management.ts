@@ -10,6 +10,7 @@ const EXPORT_TABLES = [
   'applications',
   'application_status_events',
   'search_runs',
+  'source_health_events',
   'audit_events',
   'scheduled_tasks',
   'worker_heartbeats'
@@ -20,6 +21,7 @@ const DELETE_TABLES = [
   'scheduled_tasks',
   'application_status_events',
   'applications',
+  'source_health_events',
   'job_dispositions',
   'job_matches',
   'job_source_records',
