@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -34,11 +35,17 @@
     working = true;
     try {
       const response = await fetch('/api/searches', { method: 'POST' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? 'Search failed.');
-      notice = result.sourceCount === 0 ? 'No employer boards are configured yet. Add one below.' :
-        'Search finished: ' + result.resultCount + ' postings processed; ' + result.errorCount + ' source errors.';
-      location.reload();
+      const result = await response.json() as { sourceCount: number; resultCount: number; errorCount: number; status: string };
+      if (!response.ok) throw new Error('error' in result ? String(result.error) : 'Search failed.');
+      const enabledSources = data.sources.filter((source) => source.enabled).length;
+      if (enabledSources === 0) {
+        notice = data.sources.length === 0 ? 'No employer boards are configured yet. Add one below.' : 'All employer boards are disabled. Enable a board before searching.';
+      } else {
+        notice = result.errorCount > 0
+          ? 'Search completed with ' + result.errorCount + ' source errors. ' + result.resultCount + ' postings were processed.'
+          : 'Search completed. ' + result.resultCount + ' postings were processed across ' + result.sourceCount + ' employer boards.';
+      }
+      await invalidateAll();
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Search failed.';
     } finally { working = false; }
@@ -134,7 +141,7 @@
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
         <article><span>Visible jobs</span><strong>{data.jobs.length}</strong></article>
-        <article><span>Tracked applications</span><strong>{data.applications}</strong></article>
+        <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
       </section>
       <section class="section">
         <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Recent jobs</h2></div><a href="/applications">View applications</a></div>
