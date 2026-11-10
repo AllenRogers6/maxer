@@ -304,12 +304,16 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   const client = getDatabase().sqlite;
   const runId = randomUUID();
   const startedAt = nowIso();
+  const ownerAtStart = Boolean(client.prepare('SELECT 1 FROM owners WHERE id = 1').get());
   const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sources.length);
   const fetched = await mapWithConcurrency(sources, 4, async (source) => {
     try { return { source, jobs: await fetchSourceJobs(source), error: null as string | null }; }
     catch (error) { return { source, jobs: [] as RemoteJob[], error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.' }; }
   });
+  if (ownerAtStart && !client.prepare('SELECT 1 FROM owners WHERE id = 1').get()) {
+    return { id: runId, status: 'cancelled', sourceCount: sources.length, resultCount: 0, errorCount: 0 };
+  }
   const pref = getSearchPreferences();
   let resultCount = 0;
   let errorCount = 0;
