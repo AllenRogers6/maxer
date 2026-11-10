@@ -25,6 +25,16 @@ describe('job normalization', () => {
     expect(canonicalJobKey('Example, Inc.', 'Warehouse Associate!', 'Bloomington, MN'))
       .toBe(canonicalJobKey('example inc', 'warehouse associate', 'Bloomington MN'));
   });
+
+  it('normalizes diacritics in employer and title keys', () => {
+    expect(canonicalJobKey('Café Logistics', 'Warehouse Associate', 'Bloomington, MN'))
+      .toBe(canonicalJobKey('Cafe Logistics', 'Warehouse Associate', 'Bloomington, MN'));
+  });
+
+  it('keeps jobs without a known location separate when their source identifiers differ', () => {
+    expect(canonicalJobKey('Example Logistics', 'Warehouse Associate', null, 'greenhouse:101'))
+      .not.toBe(canonicalJobKey('Example Logistics', 'Warehouse Associate', null, 'lever:202'));
+  });
 });
 
 describe('job scoring', () => {
@@ -51,5 +61,32 @@ describe('job scoring', () => {
     const result = scoreJob({ ...job, descriptionText: 'Temporary seasonal role.' }, preferences);
     expect(result.excluded).toBe(true);
     expect(result.exclusionReason).toBe('Temporary or seasonal work');
+  });
+
+  it('excludes remote jobs unless remote work is enabled', () => {
+    const result = scoreJob({ ...job, workArrangement: 'remote' }, preferences);
+    expect(result.excluded).toBe(true);
+    expect(result.exclusionReason).toBe('Remote work is excluded by preferences');
+
+    const included = scoreJob({ ...job, workArrangement: 'remote' }, { ...preferences, includeRemote: true });
+    expect(included.excluded).toBe(false);
+  });
+
+  it('can reach the full 100-point score when every positive signal is supported', () => {
+    const result = scoreJob({
+      ...job,
+      title: 'Entry Level Warehouse Associate',
+      locationText: 'Minneapolis, MN',
+      employmentRelationship: 'permanent',
+      descriptionText: 'No experience required. High school diploma accepted. Pay range $18-$22 per hour.',
+      postedAt: new Date().toISOString()
+    }, preferences);
+    expect(result.score).toBe(100);
+    expect(result.breakdown.pay).toBe(10);
+  });
+
+  it('does not reward a future posting date as fresh', () => {
+    const result = scoreJob({ ...job, postedAt: '2999-01-01T00:00:00.000Z' }, preferences);
+    expect(result.breakdown.freshness).toBe(6);
   });
 });
