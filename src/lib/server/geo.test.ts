@@ -41,10 +41,9 @@ describe('offline geographic reference data', () => {
   it('calculates great-circle distances in miles', () => {
     const minneapolis = resolveLocationCoordinates('Minneapolis, MN');
     const duluth = resolveLocationCoordinates('Duluth, MN');
-    expect(minneapolis).not.toBeNull();
-    expect(duluth).not.toBeNull();
-    expect(distanceMiles(minneapolis!, minneapolis!)).toBe(0);
-    expect(distanceMiles(minneapolis!, duluth!)).toBeGreaterThan(150);
-    expect(distanceMiles(minneapolis!, duluth!)).toBeLessThan(160);
+    if (!minneapolis || !duluth) throw new Error('Expected Census city coordinates to resolve.');
+    expect(distanceMiles(minneapolis, minneapolis)).toBe(0);
+    expect(distanceMiles(minneapolis, duluth)).toBeGreaterThan(150);
+    expect(distanceMiles(minneapolis, duluth)).toBeLessThan(160);
   });
 });
