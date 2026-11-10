@@ -90,6 +90,15 @@ function normalizeRelationship(value: string | undefined): string | null {
   return null;
 }
 
+function normalizeWorkArrangement(value: string | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.toLowerCase().replace(/[_-]+/g, ' ').trim();
+  if (normalized.includes('remote')) return 'remote';
+  if (normalized.includes('hybrid')) return 'hybrid';
+  if (normalized.includes('on site') || normalized.includes('onsite') || normalized.includes('office')) return 'onsite';
+  return null;
+}
+
 async function readBoundedBody(response: Response, limit = 5 * 1024 * 1024): Promise<string> {
   if (!response.body) throw new Error('Source returned an empty response.');
   if (Number(response.headers.get('content-length') ?? 0) > limit) throw new Error('Source response exceeded the size limit.');
@@ -131,10 +140,11 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
   if (!payload.success) throw new Error('Greenhouse response did not match the expected format.');
   return payload.data.jobs.map((job) => {
     const jobType = job.metadata?.find((item) => (item.name ?? '').toLowerCase().includes('employment'))?.value;
+    const arrangement = job.metadata?.find((item) => /workplace|work arrangement|location type/i.test(item.name ?? ''))?.value;
     return {
       sourceJobId: String(job.id), title: job.title, employerName: config.displayName,
       locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(jobType),
-      employmentRelationship: normalizeRelationship(jobType), workArrangement: null,
+      employmentRelationship: normalizeRelationship(jobType), workArrangement: normalizeWorkArrangement(arrangement),
       descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
       sourceUrl: safeExternalUrl(job.absolute_url), applyUrl: safeExternalUrl(job.absolute_url)
     };
@@ -150,7 +160,7 @@ export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
     sourceJobId: job.id, title: job.text, employerName: config.displayName,
     locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
     employmentRelationship: normalizeRelationship(job.categories?.commitment),
-    workArrangement: job.workplaceType?.toLowerCase() ?? null,
+    workArrangement: normalizeWorkArrangement(job.workplaceType),
     descriptionText: plainText(job.descriptionPlain ?? job.description),
     postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
     sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
