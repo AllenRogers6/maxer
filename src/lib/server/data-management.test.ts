@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,8 @@ beforeAll(() => {
   process.env.MAXER_DATA_DIR = testDirectory;
   getDatabase();
 });
+
+afterEach(() => deleteWorkspaceData());
 
 afterAll(() => {
   getDatabase().sqlite.close();
