@@ -81,6 +81,13 @@ small, .fine-print { color: #738184; font-size: 11px; }
 .back-link { display: inline-block; margin-bottom: 28px; color: #087e78; font-size: 12px; font-weight: 750; }
 .status-select { min-width: 190px; font-size: 11px; }
 .status-select select { margin-top: 5px; font-size: 11px; }
+.application-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf1f0; }
+.application-details summary { color: #087e78; cursor: pointer; font-size: 12px; font-weight: 700; }
+.application-details textarea { min-height: 88px; resize: vertical; font-size: 12px; }
+.application-history { margin-top: 18px; }
+.application-history ol { display: grid; gap: 8px; margin: 8px 0 0; padding-left: 18px; }
+.application-history li { padding-left: 4px; color: #536568; font-size: 11px; }
+.application-history time { display: block; margin-top: 3px; color: #829093; font-size: 10px; }
 .preferences-form { display: grid; gap: 16px; max-width: 820px; }
 .preferences-form .panel h2 { margin-bottom: 8px; }
 .preferences-form .panel > .muted { margin: 8px 0 16px; font-size: 12px; }
