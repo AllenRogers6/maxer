@@ -142,20 +142,26 @@ describe('minimum hourly pay filtering', () => {
       { id: 913, title: 'Pay Filter Overlaps Minimum', pay: '$18.00-$22.00 per hour' },
       { id: 914, title: 'Pay Filter Unknown', pay: null }
     ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const response = (includePay: boolean) => new Response(JSON.stringify({
       jobs: listings.map((listing) => ({
         id: listing.id,
         title: listing.title,
         location: { name: 'Minneapolis, MN' },
-        ...(listing.pay === null ? {} : { metadata: [{ name: 'Salary Range', value: listing.pay }] })
+        ...(includePay && listing.pay !== null ? { metadata: [{ name: 'Salary Range', value: listing.pay }] } : {})
       }))
-    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response(true))
+      .mockResolvedValueOnce(response(false)));
 
     const run = await runSearch();
     expect(run).toMatchObject({ status: 'completed', resultCount: 4, errorCount: 0 });
 
     try {
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: 2000 });
+
+      const refresh = await runSearch();
+      expect(refresh).toMatchObject({ status: 'completed', resultCount: 4, errorCount: 0 });
 
       const visibleTitles = listJobs()
         .filter((item) => item.title.startsWith('Pay Filter '))
