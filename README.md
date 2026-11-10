@@ -2,7 +2,7 @@
 
 **A local-first job discovery and application assistant.**
 
-Maxer is designed to help find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on reliable job discovery, explainable matching, saved jobs, and application tracking. Resume assistance and browser-assisted applications are later phases.
+Maxer is designed to help find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on reliable job discovery, explainable matching, saved jobs, and application tracking. Resume assistance and browser-assisted application workflows are later phases.
 
 > **Project status:** Documentation foundation created. Application code has not been started.
 
