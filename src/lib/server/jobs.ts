@@ -244,6 +244,10 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
 }
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
+  const client = getDatabase().sqlite;
+  if (client.prepare('SELECT 1 FROM job_matches WHERE scoring_version < ? LIMIT 1').get(SCORING_VERSION)) {
+    updateSearchPreferences(getSearchPreferences());
+  }
   const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
