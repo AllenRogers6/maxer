@@ -32,14 +32,13 @@ The web app and worker share one codebase and database. They run as separate pro
 - Nonce-based Content Security Policy and loopback/Host/origin checks.
 - Greenhouse and Lever employer-board adapters with bounded requests, timeouts, redirect restrictions, and runtime payload validation.
 - Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
-- APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, and application tracking.
-- Dashboard, source management, search preference editor, and application tracker.
+- APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, application tracking, JSON data export, and password-confirmed permanent deletion.
+- Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
 
 ## Remaining Phase 1 work
 
 - Better source discovery/configuration guidance and full source-health history.
 - Application follow-up date editing and richer notes.
-- Export and permanent deletion workflows.
 - Unit/integration/API/E2E test coverage and production build verification.
 - Dependency lockfile (must be generated with Node 26 and npm registry access).
 
@@ -76,6 +75,8 @@ Run the worker separately with `npm run worker`. A package lockfile is not commi
 
 - Loopback binding and a single local owner account by default.
 - Profile and application data remain outside the web root.
+- JSON export excludes password hashes, session tokens, and login-attempt records.
+- Permanent deletion removes workspace records and the owner account, clears the session cookie, and attempts SQLite secure-delete, WAL checkpoint, and database compaction; schema migration metadata remains so setup can be repeated.
 - No employer passwords are stored.
 - No automatic application submission or employer messaging.
 - No CAPTCHA, MFA, bot-detection, or access-control bypass.
