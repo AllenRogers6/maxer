@@ -18,10 +18,17 @@ export const GET: RequestHandler = ({ locals }) => {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+
   let body: unknown;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Invalid request body.' }, { status: 400 });
+  }
+
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete the job title, employer, and HTTPS posting URL.' }, { status: 400 });
+
   try {
     const result = addManualJob(parsed.data);
     return json({ ok: true, ...result }, { status: 201 });
