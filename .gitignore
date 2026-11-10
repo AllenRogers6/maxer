@@ -3,6 +3,7 @@ node_modules/
 build/
 dist/
 coverage/
+.playwright-data/
 playwright-report/
 test-results/
 .env
