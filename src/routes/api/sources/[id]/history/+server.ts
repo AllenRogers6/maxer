@@ -1,6 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { listSources } from '#lib/server/jobs.js';
-import { listSourceHealthHistory } from '#lib/server/jobs.js';
+import { listSources, listSourceHealthHistory } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types.js';
 
 export const GET: RequestHandler = ({ locals, params, url }) => {
