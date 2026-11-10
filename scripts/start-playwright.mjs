@@ -12,7 +12,7 @@ const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'scripts/st
   stdio: 'inherit'
 });
 
-function cleanup(): void {
+function cleanup() {
   rmSync(dataDirectory, { recursive: true, force: true });
 }
 
