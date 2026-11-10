@@ -121,6 +121,25 @@ export const searchRuns = sqliteTable('search_runs', {
   errorCount: integer('error_count').notNull().default(0)
 });
 
+export const sourceHealthEvents = sqliteTable('source_health_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sourceConfigurationId: text('source_configuration_id').notNull().references(() => sourceConfigurations.id, { onDelete: 'cascade' }),
+  searchRunId: text('search_run_id').references(() => searchRuns.id, { onDelete: 'set null' }),
+  status: text('status').notNull(),
+  startedAt: text('started_at').notNull(),
+  completedAt: text('completed_at').notNull(),
+  durationMs: integer('duration_ms').notNull(),
+  jobsReturned: integer('jobs_returned').notNull().default(0),
+  errorCode: text('error_code'),
+  errorMessage: text('error_message')
+}, (table) => [
+  check('source_health_status_check', sql`${table.status} in ('success','failure')`),
+  check('source_health_duration_check', sql`${table.durationMs} >= 0`),
+  check('source_health_jobs_check', sql`${table.jobsReturned} >= 0`),
+  index('source_health_history_source_idx').on(table.sourceConfigurationId, table.id),
+  index('source_health_history_run_idx').on(table.searchRunId)
+]);
+
 export const auditEvents = sqliteTable('audit_events', {
   id: text('id').primaryKey(),
   eventType: text('event_type').notNull(),
@@ -160,4 +179,4 @@ export const workerHeartbeats = sqliteTable('worker_heartbeats', {
   heartbeatAt: text('heartbeat_at').notNull()
 }, (table) => [index('worker_heartbeat_time_idx').on(table.heartbeatAt)]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats };
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats };
