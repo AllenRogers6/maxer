@@ -1,8 +1,8 @@
 import { redirect } from '@sveltejs/kit';
-import { listSources } from '#lib/server/jobs.js';
+import { listSources, listSourceHealthHistory } from '#lib/server/jobs.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
-  return { sources: listSources() };
+  return { sources: listSources().map((source) => ({ ...source, healthHistory: listSourceHealthHistory(source.id, 5) })) };
 };
