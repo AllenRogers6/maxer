@@ -246,6 +246,7 @@ Known limitations remain:
 - This is a code-level review, not an independent penetration test or formal security certification.
 - SQLite is not encrypted by the application. Use full-disk encryption and a private OS account.
 - SQLite secure-delete and compaction cannot guarantee physical erasure from SSD remapping, filesystem snapshots, backups, or storage outside Maxer's control.
+- The full dependency audit identifies the low-severity GHSA-gcqx-w48m-w2h4 advisory in `deepmerge@4.3.1`, pulled only by the development-time Svelte Vite plugin. The GitHub Advisory Database lists no patched upstream release. CI fails on high/critical findings across the full dependency tree and separately fails on any reported vulnerability in production dependencies.
 - Provider-specific request throttling and immediate per-source retry policies are not yet implemented. Requests are time-bounded, size-bounded, redirects are disabled, and failures are isolated per source; scheduled search retries depend on the persisted schedule.
 - The audit-event table is present, but comprehensive event recording for every authentication and mutation action is not yet wired.
 - Remote hosting, reverse-proxy deployment, and multi-user access remain unsupported. The production launcher rejects nonlocal bind and proxy-header overrides.
