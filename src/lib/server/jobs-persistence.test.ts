@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, runSearch, updateApplication, updateDisposition, updateSearchPreferences } from './jobs.js';
+import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -135,6 +135,9 @@ describe('minimum hourly pay filtering', () => {
       displayName: 'Minimum Pay Filter Employer',
       identifier: 'minimum-pay-filter-employer'
     });
+    for (const source of listSources()) {
+      if (source.identifier !== 'minimum-pay-filter-employer') updateSourceEnabled(source.id, false);
+    }
 
     const listings = [
       { id: 911, title: 'Pay Filter Below Minimum', pay: '$15.00-$19.00 per hour' },
