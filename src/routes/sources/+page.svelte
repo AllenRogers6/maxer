@@ -1,8 +1,44 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
   export let data: PageData;
+  type HealthEvent = PageData['sources'][number]['healthHistory']['events'][number];
   let errorMessage = '';
   let savingId = '';
+  let histories = Object.fromEntries(data.sources.map((source) => [
+    source.id,
+    { ...source.healthHistory, loading: false, error: '' }
+  ])) as Record<string, { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string }>;
+
+  function formatDuration(milliseconds: number): string {
+    if (milliseconds < 1000) return milliseconds + ' ms';
+    return (milliseconds / 1000).toFixed(milliseconds < 10000 ? 1 : 0) + ' s';
+  }
+
+  async function loadMoreHistory(id: string) {
+    const current = histories[id];
+    const before = current?.events.at(-1)?.id;
+    if (!current || !current.hasMore || before === undefined || current.loading) return;
+    histories = { ...histories, [id]: { ...current, loading: true, error: '' } };
+    try {
+      const response = await fetch('/api/sources/' + id + '/history?before=' + before);
+      const result = await response.json() as { events?: HealthEvent[]; hasMore?: boolean; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'History could not be loaded.');
+      histories = {
+        ...histories,
+        [id]: {
+          events: [...current.events, ...result.events],
+          hasMore: Boolean(result.hasMore),
+          loading: false,
+          error: ''
+        }
+      };
+    } catch (error) {
+      histories = {
+        ...histories,
+        [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'History could not be loaded.' }
+      };
+    }
+  }
 
   async function setEnabled(id: string, enabled: boolean) {
     savingId = id;
@@ -40,7 +76,43 @@
   {#if data.sources.length}
     <div class="job-list">
       {#each data.sources as source}
-        <article class="job-card"><div><h3>{source.displayName}</h3><p>{source.kind} · {source.identifier}</p><small>{source.lastSuccessAt ? 'Last successful retrieval: ' + new Date(source.lastSuccessAt).toLocaleString() : 'Not searched yet'}</small>{#if source.lastErrorAt}<small class="error">Last fetch failed: {source.lastErrorCode ?? 'Unknown error'}</small>{/if}</div><div class="job-actions"><span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span><button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button></div></article>
+        <article class="job-card source-card">
+          <div class="source-card-heading">
+            <div>
+              <h3>{source.displayName}</h3>
+              <p>{source.kind} · {source.identifier}</p>
+              <small>{source.lastSuccessAt ? 'Last successful retrieval: ' + new Date(source.lastSuccessAt).toLocaleString() : 'Not searched yet'}</small>
+              {#if source.lastErrorAt}<small class="error">Most recent failure: {source.lastErrorCode ?? 'Unknown error'}</small>{/if}
+            </div>
+            <div class="job-actions">
+              <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
+              <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
+            </div>
+          </div>
+          <section class="source-history" aria-label={'Health history for ' + source.displayName}>
+            <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>
+            {#if histories[source.id].events.length}
+              <ol class="health-events">
+                {#each histories[source.id].events as event (event.id)}
+                  <li class:health-failure={event.status === 'failure'}>
+                    <div class="health-event-heading">
+                      <strong>{event.status === 'success' ? 'Successful fetch' : 'Failed fetch'}</strong>
+                      <time datetime={event.completedAt}>{new Date(event.completedAt).toLocaleString()}</time>
+                    </div>
+                    <p>{event.jobsReturned} postings · {formatDuration(event.durationMs)}</p>
+                    {#if event.errorMessage}<small class="error">{event.errorCode}: {event.errorMessage}</small>{/if}
+                  </li>
+                {/each}
+              </ol>
+            {:else}
+              <p class="fine-print">No search attempts have been recorded for this board yet.</p>
+            {/if}
+            {#if histories[source.id].error}<p class="error" role="alert">{histories[source.id].error}</p>{/if}
+            {#if histories[source.id].hasMore}
+              <button class="secondary history-more" disabled={histories[source.id].loading} onclick={() => loadMoreHistory(source.id)}>{histories[source.id].loading ? 'Loading…' : 'Load older attempts'}</button>
+            {/if}
+          </section>
+        </article>
       {/each}
     </div>
   {:else}
