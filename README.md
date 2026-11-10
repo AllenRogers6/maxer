@@ -37,7 +37,6 @@ The web app and worker share one codebase and database. They run as separate pro
 
 ## Remaining Phase 1 work
 
-- Offline geographic filtering using Census ZIP-area points and supported Minnesota city points, with unknown locations retained.
 - Better source discovery/configuration guidance and full source-health history.
 - Application follow-up date editing and richer notes.
 - Export and permanent deletion workflows.
