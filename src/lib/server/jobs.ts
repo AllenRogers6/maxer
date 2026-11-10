@@ -354,7 +354,7 @@ export function updateApplication(id: string, input: { status?: string; followUp
   const notes = input.notes === undefined ? current.notes : input.notes;
   const time = nowIso();
   client.transaction(() => {
-    client.prepare('UPDATE applications SET status = ?, follow_up_at = ?, notes = ?, applied_at = CASE WHEN ? = "applied" THEN COALESCE(applied_at, ?) ELSE applied_at END, updated_at = ? WHERE id = ?')
+    client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?, notes = ?, applied_at = CASE WHEN ? = 'applied' THEN COALESCE(applied_at, ?) ELSE applied_at END, updated_at = ? WHERE id = ?`)
       .run(status, followUpAt, notes, status, time, time, id);
     if (status !== current.status) {
       client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)')
