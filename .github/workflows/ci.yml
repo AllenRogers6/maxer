@@ -31,8 +31,8 @@ jobs:
         with:
           node-version: 26
 
-      - name: Install dependencies and generate SvelteKit config
-        run: npm install --no-audit --no-fund
+      - name: Install locked dependencies and generate SvelteKit config
+        run: npm ci --no-audit --no-fund
 
       - name: Typecheck
         run: npm run check
