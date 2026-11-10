@@ -23,6 +23,51 @@ export interface ScoredJob {
   exclusionReason: string | null;
 }
 
+export interface SourceListItem {
+  id: string;
+  kind: SourceConfig['kind'];
+  displayName: string;
+  identifier: string;
+  enabled: boolean;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  lastErrorCode: string | null;
+}
+
+export interface JobListItem {
+  id: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  employmentType: string | null;
+  workArrangement: string | null;
+  payMinCents: number | null;
+  payMaxCents: number | null;
+  descriptionText: string | null;
+  manualUrl: string | null;
+  postedAt: string | null;
+  status: 'active' | 'stale' | 'closed' | 'unknown';
+  firstSeenAt: string;
+  lastSeenAt: string;
+  score: number | null;
+  reasonsJson: string | null;
+  disposition: 'saved' | 'hidden' | 'seen' | 'applied' | null;
+  sourceUrl: string | null;
+  applyUrl: string | null;
+}
+
+export interface ApplicationListItem {
+  id: string;
+  status: string;
+  appliedAt: string | null;
+  followUpAt: string | null;
+  notes: string | null;
+  updatedAt: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+}
+
 const nowIso = () => new Date().toISOString();
 
 export function canonicalJobKey(employer: string, title: string, location: string | null): string {
@@ -109,8 +154,9 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   return result.changes > 0;
 }
 
-export function listSources() {
-  return getDatabase().sqlite.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled, last_success_at AS lastSuccessAt, last_error_at AS lastErrorAt, last_error_code AS lastErrorCode FROM source_configurations ORDER BY display_name').all();
+export function listSources(): SourceListItem[] {
+  const rows = getDatabase().sqlite.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled, last_success_at AS lastSuccessAt, last_error_at AS lastErrorAt, last_error_code AS lastErrorCode FROM source_configurations ORDER BY display_name').all() as Array<Omit<SourceListItem, 'enabled'> & { enabled: number }>;
+  return rows.map((source) => ({ ...source, enabled: source.enabled === 1 }));
 }
 
 export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: string; identifier: string }) {
@@ -119,7 +165,7 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
   return { id };
 }
 
-export function listJobs(limit = 50) {
+export function listJobs(limit = 50): JobListItem[] {
   return getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
@@ -134,7 +180,7 @@ export function listJobs(limit = 50) {
     WHERE COALESCE(d.state, '') != 'hidden' AND COALESCE(m.excluded, 0) = 0
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(Math.max(1, Math.min(limit, 100)));
+  `).all(Math.max(1, Math.min(limit, 100))) as JobListItem[];
 }
 
 export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
@@ -145,7 +191,7 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
   return true;
 }
 
-export function addManualJob(input: { title: string; employerName: string; locationText: string; url: string; descriptionText?: string }) {
+export function addManualJob(input: { title: string; employerName: string; locationText: string; url: string; descriptionText?: string | undefined }) {
   if (!isSafeJobUrl(input.url)) throw new Error('Job URL must use HTTPS.');
   const client = getDatabase().sqlite;
   const key = canonicalJobKey(input.employerName, input.title, input.locationText || null);
@@ -218,11 +264,11 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   return { id: runId, status, sourceCount: sources.length, resultCount, errorCount };
 }
 
-export function listApplications() {
+export function listApplications(): ApplicationListItem[] {
   return getDatabase().sqlite.prepare(`SELECT a.id, a.status, a.applied_at AS appliedAt, a.follow_up_at AS followUpAt,
     a.notes, a.updated_at AS updatedAt, j.title, j.employer_name AS employerName, j.location_text AS locationText
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all();
+    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as ApplicationListItem[];
 }
 
 export function createApplication(jobId: string) {
