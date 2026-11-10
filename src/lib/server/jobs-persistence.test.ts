@@ -104,10 +104,22 @@ describe('persisted source compensation', () => {
       payPeriod: 'hour',
       currency: 'USD'
     });
+    expect(listJobs().find((job) => job.title === 'Customer Service Representative')).toMatchObject({
+      payMinCents: 1850,
+      payMaxCents: 2275,
+      payPeriod: 'hour',
+      currency: 'USD'
+    });
 
     const secondRun = await runSearch();
     expect(secondRun).toMatchObject({ status: 'completed', resultCount: 1, errorCount: 0 });
     expect(readPay()).toEqual({
+      payMinCents: 1950,
+      payMaxCents: 2350,
+      payPeriod: 'hour',
+      currency: 'USD'
+    });
+    expect(listJobs().find((job) => job.title === 'Customer Service Representative')).toMatchObject({
       payMinCents: 1950,
       payMaxCents: 2350,
       payPeriod: 'hour',
