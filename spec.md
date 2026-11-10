@@ -271,6 +271,8 @@ Initial ranking weights (configurable):
 
 For minimum-pay filtering, the initial supported comparison is confirmed USD hourly ranges from Greenhouse. Exclude a listing only when the maximum of its confirmed hourly range is below the user's minimum. A range that overlaps the minimum, an unsupported pay period or currency, or undisclosed pay remains eligible. Award the full pay-fit weight when the confirmed range minimum meets or exceeds the user's minimum; use a neutral pay score when the range is overlapping or unknown.
 
+For geographic filtering, use the offline 2025 U.S. Census ZCTA internal points for ZIP/ZIP+4 values and 2025 Minnesota incorporated-place internal points for recognized Minnesota city/state locations. Calculate great-circle (straight-line) miles between the search ZIP or supported city origin and a recognized job-location point. Exclude only when both points resolve and the distance exceeds the configured radius. A metro-area label without a ZIP does not define a unique center; ask for a ZIP instead of inventing a centroid. Unknown or unsupported locations remain eligible and receive a neutral location score. Display approximate straight-line distance, never driving distance.
+
 The score must be stored with its breakdown and scoring version. Missing information may reduce confidence but must not be represented as evidence of a poor employer.
 
 ### 8.5 Listing freshness
