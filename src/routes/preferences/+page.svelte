@@ -71,6 +71,33 @@
       scheduleSaving = false;
     }
   }
+
+  let accountNotice = '';
+  let accountError = '';
+  let deleting = false;
+  let deletePassword = '';
+  let deleteConfirmation = '';
+
+  async function deleteWorkspace(event: SubmitEvent) {
+    event.preventDefault();
+    accountNotice = '';
+    accountError = '';
+    deleting = true;
+    try {
+      const response = await fetch('/api/data/delete', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword, confirmation: deleteConfirmation })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Workspace data could not be deleted.');
+      location.assign('/');
+    } catch (error) {
+      accountError = error instanceof Error ? error.message : 'Workspace data could not be deleted.';
+    } finally {
+      deleting = false;
+    }
+  }
 </script>
 
 <svelte:head><title>Preferences · Maxer</title></svelte:head>
@@ -142,4 +169,22 @@
     </section>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
+  <section class="panel data-management">
+    <h2>Export or delete data</h2>
+    <p class="muted">Export your jobs, applications, notes, source settings, preferences, and search history as a JSON file. Password hashes and session tokens are never included.</p>
+    <a class="secondary export-link" href="/api/data/export">Download JSON export</a>
+    <div class="deletion-warning">
+      <h3>Permanent deletion</h3>
+      <p>This removes your local owner account, preferences, employer boards, jobs, saved and hidden states, applications and notes, search history, and worker state. It cannot be undone. You will return to the initial setup screen.</p>
+    </div>
+    {#if accountNotice}<p class="notice" role="status">{accountNotice}</p>{/if}
+    {#if accountError}<p class="error" role="alert">{accountError}</p>{/if}
+    <form class="compact-form" onsubmit={deleteWorkspace}>
+      <label for="delete-password">Current password</label>
+      <input id="delete-password" type="password" bind:value={deletePassword} autocomplete="current-password" required maxlength="1024" />
+      <label for="delete-confirmation">Type DELETE to confirm</label>
+      <input id="delete-confirmation" bind:value={deleteConfirmation} autocomplete="off" required pattern="DELETE" />
+      <button class="danger-button" type="submit" disabled={deleting || !deletePassword || deleteConfirmation !== 'DELETE'}>{deleting ? 'Deleting…' : 'Permanently delete all data'}</button>
+    </form>
+  </section>
 </main>
