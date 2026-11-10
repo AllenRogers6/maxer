@@ -1,8 +1,8 @@
 # Maxer — Product and Technical Specification
 
-**Status:** Approved foundation / implementation not started  
-**Version:** 2.0  
-**Last updated:** 2026-11-09  
+**Status:** Phase 1 foundation implemented; local production acceptance remains open  
+**Version:** 2.1  
+**Last updated:** 2026-11-10  
 **Product:** Local-first job discovery and application assistant  
 **Initial user model:** Single user  
 **Initial search area:** Minneapolis–Saint Paul, Minnesota metro (configurable)

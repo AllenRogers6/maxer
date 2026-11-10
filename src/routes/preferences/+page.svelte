@@ -181,6 +181,7 @@
     <div class="deletion-warning">
       <h3>Permanent deletion</h3>
       <p>This removes your local owner account, preferences, employer boards, jobs, saved and hidden states, applications and notes, search history, and worker state. It cannot be undone. You will return to the initial setup screen.</p>
+      <p class="fine-print">Database cleanup cannot erase operating-system backups or snapshots, and storage hardware may retain remapped copies. Keep full-disk encryption enabled on this device.</p>
     </div>
     {#if accountNotice}<p class="notice" role="status">{accountNotice}</p><a class="back-link" href="/">Return to setup</a>{/if}
     {#if accountError}<p class="error" role="alert">{accountError}</p>{/if}

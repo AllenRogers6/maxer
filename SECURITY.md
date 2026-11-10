@@ -232,3 +232,20 @@ Update this policy and perform a focused threat-model review before:
 - Adding AI providers or sending personal data to external APIs.
 - Adding browser automation, autofill, or application submission functionality.
 - Adding a new source with credentials or application-submission capabilities.
+
+## 9. Review record — 2026-11-10
+
+The Phase 1 branch was reviewed for local network exposure, request-origin enforcement, authentication and session handling, API authorization, database location and permissions, external source handling, stored output rendering, deletion behavior, and dependency auditing.
+
+Verified controls include loopback-only production startup, Host and Origin checks, authenticated private routes, scrypt password verification, hashed random session tokens, idle and absolute session expiry, CSP and response security headers, parameterized SQLite statements, bounded HTTPS source requests with timeouts and redirects disabled, runtime source schemas, private database-directory permissions, and export/deletion tests. CI now runs `npm audit --audit-level=high` against the committed lockfile and tests that production startup rejects non-loopback binds.
+
+The review also corrected three lifecycle risks: the E2E launcher now creates and removes only its own temporary child directory; a search verifies the same owner credential generation before persisting network results; and a successful login revokes any prior browser session token. Source-provided HTTPS links containing URL credentials are discarded.
+
+Known limitations remain:
+
+- This is a code-level review, not an independent penetration test or formal security certification.
+- SQLite is not encrypted by the application. Use full-disk encryption and a private OS account.
+- SQLite secure-delete and compaction cannot guarantee physical erasure from SSD remapping, filesystem snapshots, backups, or storage outside Maxer's control.
+- Provider-specific request throttling and immediate per-source retry policies are not yet implemented. Requests are time-bounded, size-bounded, redirects are disabled, and failures are isolated per source; scheduled search retries depend on the persisted schedule.
+- The audit-event table is present, but comprehensive event recording for every authentication and mutation action is not yet wired.
+- Remote hosting, reverse-proxy deployment, and multi-user access remain unsupported. The production launcher rejects nonlocal bind and proxy-header overrides.

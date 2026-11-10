@@ -38,10 +38,11 @@ The web app and worker share one codebase and database. They run as separate pro
 - Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
 - Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 
-## Remaining Phase 1 work
+## Remaining Phase 1 release checks
 
-- Better source discovery and configuration guidance.
-- Dependency lockfile (must be generated with Node 26 and npm registry access).
+- Perform a local-machine smoke test of first-run setup, production startup, and worker restart.
+- Rehearse backup and restore before relying on Maxer as the only copy of application notes.
+- Confirm that each configured employer board permits the intended access and refresh frequency.
 
 ## Job-source limits
 
@@ -68,6 +69,7 @@ Run the checks with:
 npm run check
 npm run test:twice
 npm run build
+npm audit --audit-level=high
 npx playwright install chromium
 npm run test:e2e
 ```
