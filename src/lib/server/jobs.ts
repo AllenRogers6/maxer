@@ -199,7 +199,7 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
   return { id };
 }
 
-export function listJobs(limit = 50): JobListItem[] {
+export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
   return getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
@@ -211,10 +211,14 @@ export function listJobs(limit = 50): JobListItem[] {
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
-    WHERE COALESCE(d.state, '') != 'hidden' AND COALESCE(m.excluded, 0) = 0
+    WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(Math.max(1, Math.min(limit, 100))) as JobListItem[];
+  `).all(view, view, Math.max(1, Math.min(limit, 100))) as JobListItem[];
+}
+
+export function listHiddenJobs(limit = 50): JobListItem[] {
+  return listJobs(limit, 'hidden');
 }
 
 export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {

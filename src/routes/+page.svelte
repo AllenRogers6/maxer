@@ -168,6 +168,28 @@
           </div>
         {/if}
       </section>
+      {#if data.hiddenJobs.length > 0}
+        <section class="section">
+          <div class="section-heading">
+            <div><p class="eyebrow">RECOVERABLE LISTINGS</p><h2>Dismissed jobs</h2></div>
+          </div>
+          <div class="job-list">
+            {#each data.hiddenJobs as job (job.id)}
+              <article class="job-card">
+                <div class="job-main">
+                  <h3>{job.title}</h3>
+                  <p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>
+                  <p class="fine-print">Last seen {new Date(job.lastSeenAt).toLocaleString()}</p>
+                </div>
+                <div class="job-actions">
+                  {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                  <button class="secondary" onclick={() => setDisposition(job.id, 'seen')}>Restore job</button>
+                </div>
+              </article>
+            {/each}
+          </div>
+        </section>
+      {/if}
       <div class="two-column">
         <section class="panel">
           <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Employer boards</h2></div><a href="/sources">Manage</a></div>
