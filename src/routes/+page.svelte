@@ -1,0 +1,193 @@
+<script lang="ts">
+  import type { PageData } from './$types.js';
+  export let data: PageData;
+  let password = '';
+  let authError = '';
+  let working = false;
+  let notice = '';
+  let sourceKind: 'greenhouse' | 'lever' = 'greenhouse';
+  let sourceName = '';
+  let sourceIdentifier = '';
+  let manualTitle = '';
+  let manualEmployer = '';
+  let manualLocation = '';
+  let manualUrl = '';
+
+  async function submitAuth(event: SubmitEvent) {
+    event.preventDefault();
+    authError = '';
+    working = true;
+    try {
+      const response = await fetch(data.initialized ? '/api/auth/login' : '/api/auth/setup', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Authentication failed.');
+      location.reload();
+    } catch (error) {
+      authError = error instanceof Error ? error.message : 'Authentication failed.';
+    } finally { working = false; }
+  }
+
+  async function runSearch() {
+    notice = 'Searching configured employer boards…';
+    working = true;
+    try {
+      const response = await fetch('/api/searches', { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Search failed.');
+      notice = result.sourceCount === 0 ? 'No employer boards are configured yet. Add one below.' :
+        'Search finished: ' + result.resultCount + ' postings processed; ' + result.errorCount + ' source errors.';
+      location.reload();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Search failed.';
+    } finally { working = false; }
+  }
+
+  async function addSource(event: SubmitEvent) {
+    event.preventDefault();
+    working = true;
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: sourceKind, displayName: sourceName, identifier: sourceIdentifier })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Could not add source.');
+      location.reload();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Could not add source.';
+    } finally { working = false; }
+  }
+
+  async function addManualJob(event: SubmitEvent) {
+    event.preventDefault();
+    working = true;
+    try {
+      const response = await fetch('/api/jobs', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: manualTitle, employerName: manualEmployer, locationText: manualLocation, url: manualUrl })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Could not save job.');
+      location.reload();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Could not save job.';
+    } finally { working = false; }
+  }
+
+  async function setDisposition(id: string, state: 'saved' | 'hidden') {
+    const response = await fetch('/api/jobs/' + id + '/disposition', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state })
+    });
+    if (response.ok) location.reload();
+    else notice = 'Could not update this job.';
+  }
+
+  async function trackApplication(id: string) {
+    const response = await fetch('/api/applications', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId: id })
+    });
+    if (response.ok) location.href = '/applications';
+    else {
+      const result = await response.json();
+      notice = result.error ?? 'Could not create application tracker.';
+    }
+  }
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    location.reload();
+  }
+</script>
+
+{#if !data.authenticated}
+  <main class="auth-shell">
+    <section class="auth-card">
+      <div class="brand-mark">M</div>
+      <p class="eyebrow">PRIVATE JOB SEARCH WORKSPACE</p>
+      <h1>{data.initialized ? 'Welcome back' : 'Set up Maxer'}</h1>
+      <p class="muted">{data.initialized ? 'Unlock your local job-search workspace.' : 'Create the local owner password. Maxer does not create an online account.'}</p>
+      <form onsubmit={submitAuth}>
+        <label for="password">{data.initialized ? 'Password' : 'Create a password'}</label>
+        <input id="password" type="password" bind:value={password} minlength={data.initialized ? 1 : 12} maxlength="1024" autocomplete={data.initialized ? 'current-password' : 'new-password'} required />
+        {#if !data.initialized}<small>Use at least 12 characters.</small>{/if}
+        {#if authError}<p class="error" role="alert">{authError}</p>{/if}
+        <button class="primary full" type="submit" disabled={working}>{working ? 'Please wait…' : data.initialized ? 'Unlock Maxer' : 'Create local account'}</button>
+      </form>
+      <p class="fine-print">Your data stays in your local Maxer data directory unless you explicitly use an external service.</p>
+    </section>
+  </main>
+{:else}
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark small">M</span> Maxer</a>
+      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a></nav>
+      <button class="quiet-button" onclick={logout}>Lock</button>
+    </header>
+    <main class="content">
+      <section class="page-heading">
+        <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Your job data stays on this device.</p></div>
+        <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
+      </section>
+      {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+      <section class="metrics">
+        <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
+        <article><span>Visible jobs</span><strong>{data.jobs.length}</strong></article>
+        <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
+      </section>
+      <section class="section">
+        <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Recent jobs</h2></div><a href="/applications">View applications</a></div>
+        {#if data.jobs.length === 0}
+          <div class="empty-state"><h3>No jobs yet</h3><p>Add an employer board or save a job manually. Employer-board connections cover only the configured employer, not the entire job market.</p><a class="text-link" href="/sources">Configure job sources</a></div>
+        {:else}
+          <div class="job-list">
+            {#each data.jobs as job (job.id)}
+              <article class="job-card">
+                <div class="job-main">
+                  <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p></div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
+                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span></div>
+                  {#if job.descriptionText}<p class="description">{job.descriptionText.slice(0, 260)}{job.descriptionText.length > 260 ? '…' : ''}</p>{/if}
+                  <p class="fine-print">Last checked {new Date(job.lastSeenAt).toLocaleString()}</p>
+                </div>
+                <div class="job-actions">
+                  {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                  <button class="secondary" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
+                  <button class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
+                  <button class="quiet-button" onclick={() => setDisposition(job.id, 'hidden')}>Dismiss</button>
+                </div>
+              </article>
+            {/each}
+          </div>
+        {/if}
+      </section>
+      <div class="two-column">
+        <section class="panel">
+          <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Employer boards</h2></div><a href="/sources">Manage</a></div>
+          {#if data.sources.length}
+            {#each data.sources as source}
+              <div class="source-row"><div><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier}</small></div><span class="status-dot status-on">{source.enabled ? 'Enabled' : 'Disabled'}</span></div>
+            {/each}
+          {:else}<p class="muted">No employer boards configured.</p>{/if}
+          <form class="compact-form" onsubmit={addSource}>
+            <label for="source-kind">Source type</label><select id="source-kind" bind:value={sourceKind}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select>
+            <label for="source-name">Employer name</label><input id="source-name" bind:value={sourceName} maxlength="100" required placeholder="Employer" />
+            <label for="source-id">Board identifier</label><input id="source-id" bind:value={sourceIdentifier} maxlength="80" required placeholder="employer-board-id" />
+            <button class="secondary" disabled={working}>Add employer board</button>
+          </form>
+        </section>
+        <section class="panel">
+          <div class="section-heading"><div><p class="eyebrow">MANUAL CAPTURE</p><h2>Save a job</h2></div></div>
+          <form class="compact-form" onsubmit={addManualJob}>
+            <label for="manual-title">Job title</label><input id="manual-title" bind:value={manualTitle} required maxlength="250" />
+            <label for="manual-employer">Employer</label><input id="manual-employer" bind:value={manualEmployer} required maxlength="200" />
+            <label for="manual-location">Location</label><input id="manual-location" bind:value={manualLocation} maxlength="250" />
+            <label for="manual-url">Posting URL (HTTPS)</label><input id="manual-url" type="url" bind:value={manualUrl} required placeholder="https://" />
+            <button class="secondary" disabled={working}>Save job</button>
+          </form>
+        </section>
+      </div>
+    </main>
+    <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>
+  </div>
+{/if}
