@@ -5,6 +5,7 @@ import { getDatabase } from './db/index.js';
 const scrypt = promisify(scryptCallback);
 const PASSWORD_PARAMS = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const SESSION_SECONDS = 12 * 60 * 60;
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const COOKIE_NAME = 'maxer_session';
 
 export function sessionCookieName(): string { return COOKIE_NAME; }
@@ -73,9 +74,9 @@ export function getSessionOwner(token: string | undefined): number | null {
   if (!token || token.length > 128) return null;
   const hash = createHash('sha256').update(token).digest('hex');
   const now = new Date().toISOString();
-  const row = getDatabase().sqlite.prepare('SELECT owner_id, expires_at FROM sessions WHERE token_hash = ?').get(hash) as { owner_id: number; expires_at: string } | undefined;
+  const row = getDatabase().sqlite.prepare('SELECT owner_id, expires_at, last_seen_at FROM sessions WHERE token_hash = ?').get(hash) as { owner_id: number; expires_at: string; last_seen_at: string } | undefined;
   if (!row) return null;
-  if (row.expires_at <= now) {
+  if (row.expires_at <= now || Date.now() - Date.parse(row.last_seen_at) > IDLE_TIMEOUT_MS) {
     getDatabase().sqlite.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
     return null;
   }

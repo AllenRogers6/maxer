@@ -78,6 +78,8 @@ export const jobMatches = sqliteTable('job_matches', {
   score: integer('score').notNull(),
   breakdownJson: text('breakdown_json').notNull(),
   reasonsJson: text('reasons_json').notNull(),
+  excluded: integer('excluded', { mode: 'boolean' }).notNull().default(false),
+  exclusionReason: text('exclusion_reason'),
   scoringVersion: integer('scoring_version').notNull().default(1),
   evaluatedAt: text('evaluated_at').notNull()
 }, (table) => [uniqueIndex('job_match_unique').on(table.jobPostingId), check('job_match_score_check', sql`${table.score} between 0 and 100`)]);

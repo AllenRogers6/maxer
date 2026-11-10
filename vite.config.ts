@@ -4,7 +4,23 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  plugins: [tailwindcss(), sveltekit({ adapter: adapter() })],
+  plugins: [tailwindcss(), sveltekit({
+    adapter: adapter(),
+    csp: {
+      mode: 'nonce',
+      directives: {
+        'default-src': ['self'],
+        'base-uri': ['self'],
+        'object-src': ['none'],
+        'frame-ancestors': ['none'],
+        'form-action': ['self'],
+        'img-src': ['self', 'data:'],
+        'connect-src': ['self'],
+        'script-src': ['self'],
+        'style-src': ['self', 'unsafe-inline']
+      }
+    }
+  })],
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
