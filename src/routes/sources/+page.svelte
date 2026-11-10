@@ -2,12 +2,17 @@
   import type { PageData } from './$types.js';
   export let data: PageData;
   type HealthEvent = PageData['sources'][number]['healthHistory']['events'][number];
+  type HistoryState = { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string };
   let errorMessage = '';
   let savingId = '';
   let histories = Object.fromEntries(data.sources.map((source) => [
     source.id,
     { ...source.healthHistory, loading: false, error: '' }
-  ])) as Record<string, { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string }>;
+  ])) as Record<string, HistoryState>;
+
+  function getHistory(id: string): HistoryState {
+    return histories[id] ?? { events: [], hasMore: false, loading: false, error: '' };
+  }
 
   function formatDuration(milliseconds: number): string {
     if (milliseconds < 1000) return milliseconds + ' ms';
@@ -91,9 +96,9 @@
           </div>
           <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>
-            {#if histories[source.id].events.length}
+            {#if getHistory(source.id).events.length}
               <ol class="health-events">
-                {#each histories[source.id].events as event (event.id)}
+                {#each getHistory(source.id).events as event (event.id)}
                   <li class:health-failure={event.status === 'failure'}>
                     <div class="health-event-heading">
                       <strong>{event.status === 'success' ? 'Successful fetch' : 'Failed fetch'}</strong>
@@ -107,9 +112,9 @@
             {:else}
               <p class="fine-print">No search attempts have been recorded for this board yet.</p>
             {/if}
-            {#if histories[source.id].error}<p class="error" role="alert">{histories[source.id].error}</p>{/if}
-            {#if histories[source.id].hasMore}
-              <button class="secondary history-more" disabled={histories[source.id].loading} onclick={() => loadMoreHistory(source.id)}>{histories[source.id].loading ? 'Loading…' : 'Load older attempts'}</button>
+            {#if getHistory(source.id).error}<p class="error" role="alert">{getHistory(source.id).error}</p>{/if}
+            {#if getHistory(source.id).hasMore}
+              <button class="secondary history-more" disabled={getHistory(source.id).loading} onclick={() => loadMoreHistory(source.id)}>{getHistory(source.id).loading ? 'Loading…' : 'Load older attempts'}</button>
             {/if}
           </section>
         </article>
