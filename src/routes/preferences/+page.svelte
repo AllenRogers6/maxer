@@ -107,7 +107,7 @@
   <form class="preferences-form" onsubmit={save}>
     <section class="panel">
       <h2>Location</h2>
-      <p class="muted">Radius filtering uses offline Census ZIP-area points and supported Minnesota city points. Distances are approximate straight-line miles, not driving routes. Unknown locations remain eligible.</p>
+      <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
       <div class="form-grid">
         <label>Search area
           <input bind:value={locationLabel} maxlength="120" required placeholder="Minneapolis–Saint Paul, MN" />
