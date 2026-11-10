@@ -23,7 +23,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try {
     const created = addSource(parsed.data);
     return json({ ok: true, ...created }, { status: 201 });
-  } catch {
-    return json({ error: 'Unable to save this source.' }, { status: 409 });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Unable to save this source.' }, { status: 409 });
   }
 };
