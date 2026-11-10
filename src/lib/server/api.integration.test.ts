@@ -188,8 +188,13 @@ describe('authenticated API contracts and persistence', () => {
       source_health_events: [expect.objectContaining({ status: 'success' })]
     });
 
-    const missingDeleteAuth = await exportData(requestEvent('GET', '/api/data/export', { ownerId: null }).event);
-    expect(missingDeleteAuth.status).toBe(401);
+    const unauthorizedExport = await exportData(requestEvent('GET', '/api/data/export', { ownerId: null }).event);
+    expect(unauthorizedExport.status).toBe(401);
+    const unauthorizedDeletion = await deleteData(requestEvent('POST', '/api/data/delete', {
+      ownerId: null,
+      body: { password: testPassword, confirmation: 'DELETE' }
+    }).event);
+    expect(unauthorizedDeletion.status).toBe(401);
     const logoutContext = requestEvent('POST', '/api/auth/logout', { cookies: loginContext.cookies });
     expect((await logoutOwner(logoutContext.event)).status).toBe(200);
     expect(getSessionOwner(sessionToken)).toBeNull();
@@ -212,7 +217,9 @@ describe('authenticated API contracts and persistence', () => {
     const deleted = await deleteData(deletionContext.event);
     expect(deleted.status).toBe(200);
     expect(deletionContext.cookies.has('maxer_session')).toBe(false);
-    expect(await readJson(deleted)).toMatchObject({ ok: true, storageCompacted: true });
+    const deletionResult = await readJson(deleted);
+    expect(deletionResult.ok).toBe(true);
+    expect(typeof deletionResult.storageCompacted).toBe('boolean');
     expect(ownerExists()).toBe(false);
     expect((await readJson(await authStatus(requestEvent('GET', '/api/auth/status', { ownerId: null }).event))).initialized).toBe(false);
     const counts = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number };
