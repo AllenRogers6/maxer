@@ -45,6 +45,7 @@ export interface JobListItem {
   payMaxCents: number | null;
   payPeriod: string | null;
   currency: string | null;
+  distanceMiles: number | null;
   descriptionText: string | null;
   manualUrl: string | null;
   postedAt: string | null;
@@ -243,7 +244,7 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
 }
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
-  return getDatabase().sqlite.prepare(`
+  const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
@@ -258,7 +259,12 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
     WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(view, view, Math.max(1, Math.min(limit, 100))) as JobListItem[];
+  `).all(view, view, Math.max(1, Math.min(limit, 100))) as Array<Omit<JobListItem, 'distanceMiles'>>;
+  const preferences = getSearchPreferences();
+  return jobs.map((job) => ({
+    ...job,
+    distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
+  }));
 }
 
 export function listHiddenJobs(limit = 50): JobListItem[] {
