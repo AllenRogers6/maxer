@@ -14,6 +14,8 @@ const job = {
 
 const preferences = {
   locationLabel: 'Minneapolis–Saint Paul, MN',
+  postalCode: '55420',
+  radiusMiles: 25,
   employmentTypes: ['fulltime', 'parttime'],
   includeRemote: false,
   includeContract: false,
@@ -123,6 +125,30 @@ describe('job scoring', () => {
 
     expect(result.excluded).toBe(false);
     expect(result.breakdown.pay).toBe(6);
+  });
+
+  it('excludes a supported city beyond the configured search radius', () => {
+    const result = scoreJob({ ...job, locationText: 'Duluth, MN' }, preferences);
+
+    expect(result.excluded).toBe(true);
+    expect(result.exclusionReason).toBe('Outside your search radius');
+    expect(result.breakdown.location).toBe(0);
+  });
+
+  it('scores supported cities inside the radius and includes an approximate distance reason', () => {
+    const result = scoreJob({ ...job, locationText: 'Eden Prairie, MN' }, preferences);
+
+    expect(result.excluded).toBe(false);
+    expect(result.breakdown.location).toBe(15);
+    expect(result.reasons.some((reason) => reason.includes('straight-line'))).toBe(true);
+  });
+
+  it('keeps unrecognized locations eligible and treats their distance as unknown', () => {
+    const result = scoreJob({ ...job, locationText: 'Des Moines, IA' }, preferences);
+
+    expect(result.excluded).toBe(false);
+    expect(result.breakdown.location).toBe(8);
+    expect(result.exclusionReason).toBeNull();
   });
 
   it('does not reward a future posting date as fresh', () => {
