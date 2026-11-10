@@ -35,12 +35,13 @@ The web app and worker share one codebase and database. They run as separate pro
 - Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
 - APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, application tracking, JSON data export, and password-confirmed permanent deletion.
 - Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
+- Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
+- Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 
 ## Remaining Phase 1 work
 
 - Better source discovery and configuration guidance.
 - Application follow-up date editing and richer notes.
-- Unit/integration/API/E2E test coverage and production build verification.
 - Dependency lockfile (must be generated with Node 26 and npm registry access).
 
 ## Job-source limits
@@ -62,15 +63,17 @@ npm run dev
 
 The development server binds to `127.0.0.1`. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory. Run `npm run worker` in a second terminal to execute persisted scheduled searches.
 
-Run checks with:
+Run the checks with:
 
 ```bash
 npm run check
-npm run test:run
+npm run test:twice
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-Run the worker separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
+The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. The CI workflow installs Chromium and runs the browser suite automatically. Run the worker separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
 
 ## Privacy and safety
 
