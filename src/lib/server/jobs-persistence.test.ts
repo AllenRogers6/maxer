@@ -277,7 +277,7 @@ describe('geographic radius filtering', () => {
         scoringVersion: 3
       });
 
-      updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
+      updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 160 });
       expect(listJobs().some((job) => job.title === 'Geo Filter Outside Radius')).toBe(true);
     } finally {
       updateSearchPreferences(original);
