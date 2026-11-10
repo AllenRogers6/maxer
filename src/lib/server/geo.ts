@@ -1,0 +1,139 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+let zipCentroids: Map<string, Coordinates> | undefined;
+let mnCityCentroids: Map<string, Coordinates> | undefined;
+
+function parseCoordinates(latitude: string, longitude: string): Coordinates | null {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { latitude: lat, longitude: lng };
+}
+
+function loadZipCentroids(): Map<string, Coordinates> {
+  const points = new Map<string, Coordinates>();
+  try {
+    const rows = readFileSync(resolve(process.cwd(), 'data/zip-centroids.csv'), 'utf8').trim().split(/\r?\n/);
+    if (rows.shift() !== 'zip,lat,lng') throw new Error('Unexpected ZIP centroid header.');
+    for (const row of rows) {
+      const [zip, latitude, longitude] = row.split(',');
+      if (!zip || !/^\d{5}$/.test(zip) || !latitude || !longitude) continue;
+      const point = parseCoordinates(latitude, longitude);
+      if (point) points.set(zip, point);
+    }
+    if (points.size < 30000) throw new Error('ZIP centroid dataset is incomplete.');
+  } catch (error) {
+    console.error('Maxer geographic ZIP reference data is unavailable:', error instanceof Error ? error.message : 'read failed');
+    points.clear();
+  }
+  return points;
+}
+
+function loadMinnesotaCityCentroids(): Map<string, Coordinates> {
+  const points = new Map<string, Coordinates>();
+  try {
+    const rows = readFileSync(resolve(process.cwd(), 'data/mn-city-centroids.csv'), 'utf8').trim().split(/\r?\n/);
+    if (rows.shift() !== 'city,state,lat,lng') throw new Error('Unexpected Minnesota city centroid header.');
+    for (const row of rows) {
+      const [city, state, latitude, longitude] = row.split(',');
+      if (!city || state !== 'MN' || !latitude || !longitude) continue;
+      const point = parseCoordinates(latitude, longitude);
+      if (point) points.set(normalizeCityName(city), point);
+    }
+    if (points.size < 30) throw new Error('Minnesota city centroid dataset is incomplete.');
+  } catch (error) {
+    console.error('Maxer Minnesota city reference data is unavailable:', error instanceof Error ? error.message : 'read failed');
+    points.clear();
+  }
+  return points;
+}
+
+function getZipCentroids(): Map<string, Coordinates> {
+  zipCentroids ??= loadZipCentroids();
+  return zipCentroids;
+}
+
+function getMinnesotaCityCentroids(): Map<string, Coordinates> {
+  mnCityCentroids ??= loadMinnesotaCityCentroids();
+  return mnCityCentroids;
+}
+
+function normalizeCityName(value: string): string {
+  return value.toLowerCase()
+    .replace(/[.'’]/g, '')
+    .replace(/\bst\b/g, 'saint')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function normalizeUsZip(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const input = value.trim();
+  const exact = /^(\d{5})(?:-\d{4})?$/.exec(input);
+  if (exact?.[1]) return exact[1];
+
+  const stateAndZip = /(?:^|[,\s])(?:[A-Z]{2})\s+(\d{5})(?:-\d{4})?\s*$/i.exec(input);
+  return stateAndZip?.[1] ?? null;
+}
+
+function resolveMinnesotaCity(value: string): Coordinates | null {
+  const input = value.trim().replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
+  const state = /^(.*?)(?:,\s*|\s+)(?:MN|MINNESOTA)(?:,?\s*(?:US|USA|UNITED STATES))?$/i.exec(input);
+  if (!state?.[1]) return null;
+  const city = state[1].split(',').at(-1)?.trim();
+  if (!city) return null;
+  return getMinnesotaCityCentroids().get(normalizeCityName(city)) ?? null;
+}
+
+export function resolveLocationCoordinates(value: string | null | undefined): Coordinates | null {
+  if (!value?.trim()) return null;
+  const zip = normalizeUsZip(value);
+  if (zip) {
+    const point = getZipCentroids().get(zip);
+    if (point) return point;
+  }
+  return resolveMinnesotaCity(value);
+}
+
+export function resolveSearchOrigin(postalCode: string | null, locationLabel: string): Coordinates | null {
+  const zip = normalizeUsZip(postalCode);
+  if (zip) {
+    const point = getZipCentroids().get(zip);
+    if (point) return point;
+  }
+  return resolveLocationCoordinates(locationLabel);
+}
+
+export function distanceMiles(origin: Coordinates, destination: Coordinates): number {
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = toRadians(destination.latitude - origin.latitude);
+  const longitudeDelta = toRadians(destination.longitude - origin.longitude);
+  const originLatitude = toRadians(origin.latitude);
+  const destinationLatitude = toRadians(destination.latitude);
+  const a = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(originLatitude) * Math.cos(destinationLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+  return 3958.7613 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function distanceFromSearchOrigin(
+  locationText: string | null,
+  postalCode: string | null,
+  locationLabel: string,
+): number | null {
+  const origin = resolveSearchOrigin(postalCode, locationLabel);
+  const destination = resolveLocationCoordinates(locationText);
+  return origin && destination ? distanceMiles(origin, destination) : null;
+}
+
+export function geographicReferenceCounts(): { zipCentroids: number; mnCityCentroids: number } {
+  return {
+    zipCentroids: getZipCentroids().size,
+    mnCityCentroids: getMinnesotaCityCentroids().size,
+  };
+}
