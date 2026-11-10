@@ -233,7 +233,7 @@ The MVP must support manually adding a job with title, employer, location, job U
 - **FR-014:** Store source retrieval time separately from source-provided posting/update times.
 - **FR-015:** Support on-demand and persisted scheduled searches.
 - **FR-016:** Show source health, last successful retrieval, and per-source errors.
-- **FR-017:** Persist every attempted source fetch with its outcome, start/completion times, duration, returned-posting count, and bounded error details. Preserve the complete history until its source is removed or the workspace is deleted, and make older events pageable.
+- **FR-019:** Persist every attempted source fetch with its outcome, start/completion times, duration, returned-posting count, and bounded error details. Preserve the complete history until its source is removed or the workspace is deleted, and make older events pageable.
 - **FR-017:** Continue a search when one or more sources fail.
 - **FR-018:** Enforce source-specific request timeouts, rate limits, and retry policies.
 
@@ -565,26 +565,27 @@ Provide a searchable list and compact status grouping. Make follow-up dates and 
 - Application status transitions and duplicate prevention.
 - Task leasing, retries, idempotency, and recovery after lease expiry.
 
-### Integration tests
+### API and integration tests
 
-- SQLite migrations from an empty database.
-- Repository operations and constraints.
-- Each connector using sanitized fixtures and mocked HTTP responses.
-- Partial-source failure behavior.
-- Authenticated and unauthenticated API access.
-- Data export and deletion.
+- Call SvelteKit route handlers with authenticated and unauthenticated request contexts.
+- Verify request parsing, schema validation, status codes, and not-found behavior.
+- Exercise owner setup/login/logout, source create/update/history, manual jobs and dispositions, application create/update, preferences, scheduling, on-demand searches, export, and deletion.
+- Use temporary SQLite data directories and real migrations; verify API writes persist in repository reads and exports.
+- Test source adapters with sanitized fixtures and mocked HTTP responses, including partial-source failures, retry behavior, and search-run history.
+- Verify account deletion clears owner data and permits first-run setup again.
 
 ### End-to-end tests
 
-- First-run setup.
-- Configure a source and run a search with fixtures.
-- Review, save, hide, and reopen a job.
-- Create and update an application.
-- Restart worker and verify scheduled work persists.
+- Run the production server against a separate temporary data directory.
+- Complete first-run owner setup in a real browser.
+- Capture a job, create an application, update notes/follow-up/status, and verify persisted UI state.
+- Download and inspect the JSON export.
+- Permanently delete the workspace and verify first-run setup is available again.
+- Add source-search, source-health pagination, lock/re-authentication, and worker-restart scenarios as those workflows are expanded.
 
 ### Quality gates
 
-Before a change is considered complete, run formatting/lint, type checking, unit/integration tests, and production build. Run E2E tests for changes to critical workflows. Keep the lockfile committed and avoid unreviewed dependency additions.
+CI must run strict type checking (including E2E TypeScript), the complete Vitest suite twice, a production build, and the Playwright Chromium suite against the production server with an isolated data directory. Keep the lockfile committed and avoid unreviewed dependency additions.
 
 ## 15. Implementation phases
 
