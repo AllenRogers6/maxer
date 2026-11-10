@@ -31,13 +31,14 @@ The web app and worker share one codebase and database. They run as separate pro
 - SQLite schema, versioned SQL migrations, WAL mode, foreign keys, restrictive data-directory permissions.
 - Nonce-based Content Security Policy and loopback/Host/origin checks.
 - Greenhouse and Lever employer-board adapters with bounded requests, timeouts, redirect restrictions, and runtime payload validation.
+- Persistent per-board source-health history for every fetch attempt, including outcome, duration, returned-posting count, error details, and paginated older events.
 - Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
 - APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, application tracking, JSON data export, and password-confirmed permanent deletion.
 - Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
 
 ## Remaining Phase 1 work
 
-- Better source discovery/configuration guidance and full source-health history.
+- Better source discovery and configuration guidance.
 - Application follow-up date editing and richer notes.
 - Unit/integration/API/E2E test coverage and production build verification.
 - Dependency lockfile (must be generated with Node 26 and npm registry access).
