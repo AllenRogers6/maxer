@@ -269,6 +269,8 @@ Initial ranking weights (configurable):
 | Listing freshness and source confidence | 10 |
 | **Total** | **100** |
 
+For minimum-pay filtering, the initial supported comparison is confirmed USD hourly ranges from Greenhouse. Exclude a listing only when the maximum of its confirmed hourly range is below the user's minimum. A range that overlaps the minimum, an unsupported pay period or currency, or undisclosed pay remains eligible. Award the full pay-fit weight when the confirmed range minimum meets or exceeds the user's minimum; use a neutral pay score when the range is overlapping or unknown.
+
 The score must be stored with its breakdown and scoring version. Missing information may reduce confidence but must not be represented as evidence of a poor employer.
 
 ### 8.5 Listing freshness
