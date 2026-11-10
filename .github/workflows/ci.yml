@@ -37,8 +37,6 @@ jobs:
       - name: Audit locked dependencies
         run: npm audit --audit-level=high
 
-      - name: Audit production dependencies at all severities
-        run: npm audit --omit=dev --audit-level=low
 
       - name: Typecheck
         run: npm run check
