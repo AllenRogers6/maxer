@@ -220,3 +220,68 @@ describe('minimum hourly pay filtering', () => {
   });
 });
 
+describe('geographic radius filtering', () => {
+  it('recalculates matches using Census ZIP and city points while preserving unknown locations', () => {
+    const original = getSearchPreferences();
+    addManualJob({
+      title: 'Geo Filter Nearby',
+      employerName: 'Geo Test Employer',
+      locationText: 'Eden Prairie, MN',
+      url: 'https://example.com/jobs/geo-nearby'
+    });
+    addManualJob({
+      title: 'Geo Filter Outside Radius',
+      employerName: 'Geo Test Employer',
+      locationText: 'Duluth, MN',
+      url: 'https://example.com/jobs/geo-outside'
+    });
+    addManualJob({
+      title: 'Geo Filter Unknown Location',
+      employerName: 'Geo Test Employer',
+      locationText: 'Des Moines, IA',
+      url: 'https://example.com/jobs/geo-unknown'
+    });
+
+    try {
+      updateSearchPreferences({
+        ...original,
+        locationLabel: 'Bloomington, MN',
+        postalCode: '55420',
+        radiusMiles: 25
+      });
+
+      const visible = listJobs();
+      const nearby = visible.find((job) => job.title === 'Geo Filter Nearby');
+      const unknown = visible.find((job) => job.title === 'Geo Filter Unknown Location');
+
+      expect(nearby?.distanceMiles).not.toBeNull();
+      expect(nearby?.distanceMiles).toBeLessThanOrEqual(25);
+      expect(unknown).toBeDefined();
+      expect(unknown?.distanceMiles).toBeNull();
+      expect(visible.some((job) => job.title === 'Geo Filter Outside Radius')).toBe(false);
+
+      const excluded = getDatabase().sqlite.prepare(`
+        SELECT m.excluded, m.exclusion_reason AS exclusionReason, m.scoring_version AS scoringVersion
+        FROM job_matches m
+        JOIN job_postings j ON j.id = m.job_posting_id
+        WHERE j.title = ?
+      `).get('Geo Filter Outside Radius') as {
+        excluded: number;
+        exclusionReason: string | null;
+        scoringVersion: number;
+      };
+
+      expect(excluded).toEqual({
+        excluded: 1,
+        exclusionReason: 'Outside your search radius',
+        scoringVersion: 3
+      });
+
+      updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
+      expect(listJobs().some((job) => job.title === 'Geo Filter Outside Radius')).toBe(true);
+    } finally {
+      updateSearchPreferences(original);
+    }
+  });
+});
+
