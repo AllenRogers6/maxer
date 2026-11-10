@@ -115,3 +115,11 @@ small, .fine-print { color: #738184; font-size: 11px; }
   .job-card { flex-direction: column; }
   .job-actions { justify-content: start; }
 }
+
+.data-management { margin-top: 20px; }
+.export-link { display: inline-block; text-decoration: none; }
+.deletion-warning { margin-top: 22px; padding: 13px 15px; border: 1px solid #efd5d2; border-radius: 9px; background: #fff8f7; }
+.deletion-warning h3 { margin: 0 0 6px; color: #8e292e; font-size: 13px; }
+.deletion-warning p { margin: 0; color: #774447; font-size: 12px; line-height: 1.55; }
+.danger-button { min-height: 38px; padding: 9px 14px; border: 1px solid #a52e31; border-radius: 9px; background: #a52e31; color: white; font-size: 13px; font-weight: 700; }
+.danger-button:disabled { cursor: wait; opacity: .6; }
