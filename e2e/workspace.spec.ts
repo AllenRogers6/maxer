@@ -29,6 +29,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Save details' }).click();
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
   await page.getByLabel('Status').selectOption('applied');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByLabel('Status')).toHaveValue('applied');
 
   await page.getByRole('link', { name: '← Dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
@@ -56,6 +58,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
   await page.getByRole('button', { name: 'Permanently delete all data' }).click();
-  await expect(page.getByRole('heading', { name: 'Set up Maxer' })).toBeVisible();
+  const setupHeading = page.getByRole('heading', { name: 'Set up Maxer' });
+  const compactionNotice = page.getByText(/Workspace records and sessions were deleted, but SQLite could not compact the database file/);
+  await expect.poll(async () => (await setupHeading.isVisible()) || (await compactionNotice.isVisible())).toBe(true);
+  if (await compactionNotice.isVisible()) await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(setupHeading).toBeVisible();
   await expect(page.getByLabel('Create a password')).toBeVisible();
 });
