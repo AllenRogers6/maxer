@@ -123,3 +123,22 @@ small, .fine-print { color: #738184; font-size: 11px; }
 .deletion-warning p { margin: 0; color: #774447; font-size: 12px; line-height: 1.55; }
 .danger-button { min-height: 38px; padding: 9px 14px; border: 1px solid #a52e31; border-radius: 9px; background: #a52e31; color: white; font-size: 13px; font-weight: 700; }
 .danger-button:disabled { cursor: wait; opacity: .6; }
+
+.source-card { display: block; }
+.source-card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+.source-card-heading h3 { margin: 0 0 5px; }
+.source-history { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e7eeec; }
+.source-history .section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.source-history .section-heading h4 { margin: 0; font-size: 13px; }
+.health-events { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.health-events li { padding: 10px 0; border-top: 1px solid #edf1f0; }
+.health-event-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.health-event-heading strong { color: #17675c; font-size: 12px; }
+.health-events .health-failure .health-event-heading strong { color: #a52e31; }
+.health-event-heading time, .health-events li p, .health-events li small { color: #738184; font-size: 11px; }
+.health-events li p { margin: 4px 0 0; }
+.health-events li small { display: block; margin-top: 5px; line-height: 1.45; }
+.history-more { margin-top: 8px; }
+@media (max-width: 560px) {
+  .source-card-heading, .health-event-heading { flex-direction: column; align-items: flex-start; }
+}
