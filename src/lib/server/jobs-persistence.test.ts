@@ -196,20 +196,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 2
+        scoringVersion: 3
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 3 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 3 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 3 });
       expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -249,6 +249,11 @@ describe('geographic radius filtering', () => {
         postalCode: '55420',
         radiusMiles: 25
       });
+
+      getDatabase().sqlite.prepare(`
+        UPDATE job_matches SET excluded = 0, exclusion_reason = NULL, scoring_version = 2
+        WHERE job_posting_id = (SELECT id FROM job_postings WHERE title = ?)
+      `).run('Geo Filter Outside Radius');
 
       const visible = listJobs();
       const nearby = visible.find((job) => job.title === 'Geo Filter Nearby');
