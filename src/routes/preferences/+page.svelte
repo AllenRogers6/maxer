@@ -81,9 +81,8 @@
   <p class="muted">These settings affect future searches and recalculate scores for saved postings. They do not change source coverage.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  <form class="preferences-form" onsubmit={save}>
-    <section class="panel">
-      <h2>Automatic search</h2>
+  <section class="panel">
+    <h2>Automatic search</h2>
       <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
       <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
       {#if data.schedule.lastCompletedAt}<p class="fine-print">Last scheduled run: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
@@ -103,8 +102,9 @@
         {#if scheduleNotice}<p class="notice" role="status">{scheduleNotice}</p>{/if}
         {#if scheduleError}<p class="error" role="alert">{scheduleError}</p>{/if}
         <button class="secondary" type="submit" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save schedule'}</button>
-      </form>
-    </section>
+    </form>
+  </section>
+  <form class="preferences-form" onsubmit={save}>
     <section class="panel">
       <h2>Location</h2>
       <div class="form-grid">
