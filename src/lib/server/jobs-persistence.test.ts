@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, addSource, createApplication, listApplications, listHiddenJobs, listJobs, runSearch, updateApplication, updateDisposition } from './jobs.js';
+import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, runSearch, updateApplication, updateDisposition, updateSearchPreferences } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -127,3 +127,85 @@ describe('persisted source compensation', () => {
     });
   });
 });
+
+describe('minimum hourly pay filtering', () => {
+  it('excludes confirmed below-minimum ranges, scores matches, and retains unknown or overlapping pay', async () => {
+    addSource({
+      kind: 'greenhouse',
+      displayName: 'Minimum Pay Filter Employer',
+      identifier: 'minimum-pay-filter-employer'
+    });
+
+    const listings = [
+      { id: 911, title: 'Pay Filter Below Minimum', pay: '$15.00-$19.00 per hour' },
+      { id: 912, title: 'Pay Filter Meets Minimum', pay: '$20.00-$24.00 per hour' },
+      { id: 913, title: 'Pay Filter Overlaps Minimum', pay: '$18.00-$22.00 per hour' },
+      { id: 914, title: 'Pay Filter Unknown', pay: null }
+    ];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      jobs: listings.map((listing) => ({
+        id: listing.id,
+        title: listing.title,
+        location: { name: 'Minneapolis, MN' },
+        ...(listing.pay === null ? {} : { metadata: [{ name: 'Salary Range', value: listing.pay }] })
+      }))
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+
+    const run = await runSearch();
+    expect(run).toMatchObject({ status: 'completed', resultCount: 4, errorCount: 0 });
+
+    try {
+      updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: 2000 });
+
+      const visibleTitles = listJobs()
+        .filter((item) => item.title.startsWith('Pay Filter '))
+        .map((item) => item.title);
+      expect(visibleTitles).toEqual(expect.arrayContaining([
+        'Pay Filter Meets Minimum',
+        'Pay Filter Overlaps Minimum',
+        'Pay Filter Unknown'
+      ]));
+      expect(visibleTitles).not.toContain('Pay Filter Below Minimum');
+
+      const readMatch = (title: string) => getDatabase().sqlite.prepare(`
+        SELECT m.score, m.excluded, m.exclusion_reason AS exclusionReason,
+          m.breakdown_json AS breakdownJson, m.scoring_version AS scoringVersion
+        FROM job_matches m
+        JOIN job_postings j ON j.id = m.job_posting_id
+        WHERE j.title = ?
+      `).get(title) as {
+        score: number;
+        excluded: number;
+        exclusionReason: string | null;
+        breakdownJson: string;
+        scoringVersion: number;
+      };
+
+      const below = readMatch('Pay Filter Below Minimum');
+      expect(below).toMatchObject({
+        excluded: 1,
+        exclusionReason: 'Hourly pay is below your minimum',
+        scoringVersion: 2
+      });
+      expect(JSON.parse(below.breakdownJson).pay).toBe(0);
+
+      const meets = readMatch('Pay Filter Meets Minimum');
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
+
+      const overlaps = readMatch('Pay Filter Overlaps Minimum');
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
+
+      const unknown = readMatch('Pay Filter Unknown');
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 2 });
+      expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
+
+      updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
+      expect(listJobs().some((item) => item.title === 'Pay Filter Below Minimum')).toBe(true);
+    } finally {
+      updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
+    }
+  });
+});
+
