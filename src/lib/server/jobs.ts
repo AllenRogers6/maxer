@@ -78,6 +78,7 @@ export interface ApplicationListItem {
 }
 
 const nowIso = () => new Date().toISOString();
+const SCORING_VERSION = 2;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -100,15 +101,26 @@ export function canonicalJobKey(employer: string, title: string, location: strin
   return [normalize(employer), normalize(title), locationKey].join('|');
 }
 
-export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt'>, preferences: SearchPreferences): ScoredJob {
+export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt' | 'hourlyPayRange'>, preferences: SearchPreferences): ScoredJob {
   const text = [job.title, job.descriptionText ?? '', job.employmentType ?? '', job.employmentRelationship ?? ''].join(' ').toLowerCase();
   const temporary = /\b(temporary|temp-to-hire|seasonal|day labor|gig work|independent contractor)\b/.test(text);
   const contract = /\b(contract role|contract position|1099)\b/.test(text) || job.employmentType === 'contract';
   const unpaid = /\b(unpaid|volunteer position|unpaid internship)\b/.test(text);
   const remoteExcluded = job.workArrangement?.toLowerCase() === 'remote' && !preferences.includeRemote;
   const typeNotSelected = Boolean(job.employmentType && !preferences.employmentTypes.includes(job.employmentType));
-  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected;
-  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : null;
+  const candidatePayRange = job.hourlyPayRange;
+  const hourlyPayRange = candidatePayRange
+    && Number.isSafeInteger(candidatePayRange.minCents)
+    && Number.isSafeInteger(candidatePayRange.maxCents)
+    && candidatePayRange.minCents >= 0
+    && candidatePayRange.maxCents >= candidatePayRange.minCents
+    ? candidatePayRange
+    : null;
+  const payBelowMinimum = preferences.minimumPayCents !== null
+    && hourlyPayRange !== null
+    && hourlyPayRange.maxCents < preferences.minimumPayCents;
+  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected || payBelowMinimum;
+  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : null;
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
@@ -136,9 +148,18 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   breakdown.employmentType = employment;
   if (employment === 10) reasons.push('Employment type matches your preferences');
 
-  const payDisclosed = /(?:\$\s?\d[\d,.]*|\b(?:salary|compensation|pay range|hourly rate|starting pay)\b)/i.test(text);
-  breakdown.pay = payDisclosed ? 10 : 6;
-  if (payDisclosed) reasons.push('Pay information is present in listing text');
+  const payDisclosed = Boolean(hourlyPayRange) || /(?:\$\s?\d[\d,.]*|\b(?:salary|compensation|pay range|hourly rate|starting pay)\b)/i.test(text);
+  const payScore = preferences.minimumPayCents === null
+    ? payDisclosed ? 10 : 6
+    : hourlyPayRange === null ? 6
+    : payBelowMinimum ? 0
+    : hourlyPayRange.minCents >= preferences.minimumPayCents ? 10 : 6;
+  breakdown.pay = payScore;
+  if (preferences.minimumPayCents !== null && hourlyPayRange !== null && payScore === 10) {
+    reasons.push('Confirmed hourly pay meets your minimum');
+  } else if (preferences.minimumPayCents === null && payDisclosed) {
+    reasons.push('Pay information is present in listing text');
+  }
 
   let freshness = 6;
   if (job.postedAt) {
@@ -169,10 +190,30 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   client.transaction(() => {
     client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, include_contract = ?, minimum_pay_cents = ?, updated_at = ? WHERE id = 1')
       .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.includeContract ? 1 : 0, input.minimumPayCents, now);
-    const postings = client.prepare('SELECT id, title, employer_name AS employerName, location_text AS locationText, employment_type AS employmentType, employment_relationship AS employmentRelationship, work_arrangement AS workArrangement, description_text AS descriptionText, posted_at AS postedAt FROM job_postings').all() as Array<Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt'> & { id: string }>;
-    const upsert = client.prepare('INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, evaluated_at = excluded.evaluated_at');
+    const postings = client.prepare(`SELECT id, title, employer_name AS employerName, location_text AS locationText,
+      employment_type AS employmentType, employment_relationship AS employmentRelationship,
+      work_arrangement AS workArrangement, description_text AS descriptionText, posted_at AS postedAt,
+      pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents, pay_period AS payPeriod, currency
+      FROM job_postings`).all() as Array<Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt'> & {
+        id: string;
+        payMinCents: number | null;
+        payMaxCents: number | null;
+        payPeriod: string | null;
+        currency: string | null;
+      }>;
+    const upsert = client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
+      ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
+      reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
+      scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`);
     for (const posting of postings) {
-      const scored = scoreJob(posting, input);
+      const hourlyPayRange = posting.payPeriod === 'hour' && posting.currency === 'USD'
+        && typeof posting.payMinCents === 'number' && Number.isSafeInteger(posting.payMinCents)
+        && typeof posting.payMaxCents === 'number' && Number.isSafeInteger(posting.payMaxCents)
+        && posting.payMinCents >= 0 && posting.payMaxCents >= posting.payMinCents
+        ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
+        : null;
+      const scored = scoreJob({ ...posting, hourlyPayRange }, input);
       upsert.run(randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown), JSON.stringify(scored.reasons), scored.excluded ? 1 : 0, scored.exclusionReason, now);
     }
   })();
@@ -245,7 +286,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
     client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, input.url, time, time);
   }
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences());
-  client.prepare('INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, evaluated_at = excluded.evaluated_at').run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
+  client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time); match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
 }
 
@@ -303,9 +344,10 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
         source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
         .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
       client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
-        reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, evaluated_at = excluded.evaluated_at`)
+        reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
+        scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`)
         .run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, retrievedAt);
       resultCount++;
     }
