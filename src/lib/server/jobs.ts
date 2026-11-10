@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { distanceFromSearchOrigin } from './geo.js';
 import { fetchSourceJobs, isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 
 export interface SearchPreferences {
   locationLabel: string;
+  postalCode: string | null;
+  radiusMiles: number;
   employmentTypes: string[];
   includeRemote: boolean;
   includeContract: boolean;
   minimumPayCents: number | null;
 }
 
-export interface StoredPreferences extends SearchPreferences {
-  radiusMiles: number;
-  postalCode: string | null;
-}
+export interface StoredPreferences extends SearchPreferences {}
 
 export interface ScoredJob {
   score: number;
@@ -78,7 +78,7 @@ export interface ApplicationListItem {
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 2;
+const SCORING_VERSION = 3;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -119,8 +119,10 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   const payBelowMinimum = preferences.minimumPayCents !== null
     && hourlyPayRange !== null
     && hourlyPayRange.maxCents < preferences.minimumPayCents;
-  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected || payBelowMinimum;
-  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : null;
+  const distance = distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel);
+  const outsideRadius = distance !== null && distance > preferences.radiusMiles;
+  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected || payBelowMinimum || outsideRadius;
+  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : outsideRadius ? 'Outside your search radius' : null;
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
@@ -132,13 +134,11 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   breakdown.stability = stability;
   if (stability === 20) reasons.push('Regular or permanent employment is identified');
 
-  const normalizeLocation = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const location = normalizeLocation(job.locationText ?? '');
-  const preferredLocation = normalizeLocation(preferences.locationLabel);
-  const locality = preferredLocation.split(' ').filter((part) => part.length > 3 && !['united', 'states', 'minnesota'].includes(part));
-  const locationScore = location && (location === preferredLocation || locality.some((part) => location.split(' ').includes(part))) ? 15 : 8;
+  const locationScore = distance === null ? 8 : outsideRadius ? 0 : 15;
   breakdown.location = locationScore;
-  if (locationScore === 15) reasons.push('Location matches the selected search area');
+  if (distance !== null && !outsideRadius) {
+    reasons.push(`Within your ${preferences.radiusMiles}-mile search radius (about ${Math.round(distance)} miles straight-line)`);
+  }
 
   const education = /\b(high school|ged|no degree|no diploma required|degree not required)\b/.test(text) ? 15 : /\b(bachelor.s degree required|master.s degree required|phd required)\b/.test(text) ? 3 : 9;
   breakdown.education = education;
