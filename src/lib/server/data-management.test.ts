@@ -1,0 +1,98 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createOwner, createSession, ownerExists } from './auth.js';
+import { getDatabase } from './db/index.js';
+import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
+import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-data-management-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+function seedWorkspace(): void {
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('not-exported', now);
+  client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+  const source = addSource({ kind: 'greenhouse', displayName: 'Export Test Board', identifier: 'export-test-board' });
+  const job = addManualJob({
+    title: 'Export Test Associate',
+    employerName: 'Export Test Employer',
+    locationText: 'Minneapolis, MN',
+    url: 'https://example.com/jobs/export-test'
+  });
+  client.prepare('INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('export-source-record', job.id, source.id, 'export-source-job', 'https://example.com/jobs/export-test', 'https://example.com/apply', now);
+  const application = createApplication(job.id);
+  updateApplication(application.id, { notes: 'Private application note.' });
+  client.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)')
+    .run('private-session-hash', now, new Date(Date.now() + 3600000).toISOString(), now);
+  client.prepare('INSERT INTO search_runs (id, status, started_at, completed_at, source_count, result_count, error_count) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('export-search-run', 'completed', now, now, 1, 1, 0);
+  client.prepare("INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run('export-audit-event', 'job_added', 'job', job.id, now);
+  client.prepare("INSERT INTO scheduled_tasks (id, task_type, enabled, interval_minutes, created_at, updated_at) VALUES (?, 'search', 1, 1440, ?, ?)")
+    .run('scheduled-search', now, now);
+  client.prepare('INSERT INTO worker_heartbeats (worker_id, started_at, heartbeat_at) VALUES (?, ?, ?)')
+    .run('export-worker', now, now);
+}
+
+describe('workspace data management', () => {
+  it('exports workspace records without authentication secrets', () => {
+    seedWorkspace();
+    const result = exportWorkspaceData();
+
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 1 });
+    expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
+    expect(result.data.preferences).toHaveLength(1);
+    expect(result.data.job_postings).toHaveLength(1);
+    expect(result.data.applications).toHaveLength(1);
+    expect(result.data.application_status_events).toHaveLength(1);
+    expect(result.data.job_source_records).toHaveLength(1);
+    expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts']));
+    expect(JSON.stringify(result)).not.toContain('not-exported');
+    expect(JSON.stringify(result)).not.toContain('private-session-hash');
+  });
+
+  it('permanently removes workspace data and permits a fresh owner setup', async () => {
+    seedWorkspace();
+    const migrationsBefore = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    const result = deleteWorkspaceData();
+
+    expect(result.deletedCounts.owners).toBe(1);
+    expect(result.deletedCounts.applications).toBe(1);
+    expect(result.deletedCounts.job_postings).toBe(1);
+    expect(ownerExists()).toBe(false);
+
+    const client = getDatabase().sqlite;
+    for (const table of [
+      'owners', 'sessions', 'preferences', 'source_configurations', 'job_postings',
+      'job_source_records', 'job_matches', 'job_dispositions', 'applications',
+      'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
+      'scheduled_tasks', 'worker_heartbeats'
+    ]) {
+      const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
+      expect(row.count, table).toBe(0);
+    }
+
+    const migrationsAfter = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    expect(migrationsAfter.count).toBe(migrationsBefore.count);
+    await createOwner('new-local-owner-password');
+    expect(ownerExists()).toBe(true);
+    expect(client.prepare('SELECT COUNT(*) AS count FROM preferences').get()).toEqual({ count: 1 });
+  });
+});
