@@ -33,7 +33,7 @@ async function poll(): Promise<void> {
 
 async function main(): Promise<void> {
   getDatabase();
-  heartbeatWorker(workerId, startedAt);
+  if (ownerExists()) heartbeatWorker(workerId, startedAt);
   process.stdout.write('Maxer scheduled-search worker started.\n');
   while (!stopping) {
     await poll();
