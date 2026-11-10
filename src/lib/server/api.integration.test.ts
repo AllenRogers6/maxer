@@ -31,12 +31,15 @@ function requestEvent(
   options: { ownerId?: number | null; body?: unknown; malformed?: boolean; params?: Record<string, string>; cookies?: Map<string, string> } = {}
 ): { event: never; cookies: Map<string, string> } {
   const cookies = options.cookies ?? new Map<string, string>();
-  const headers = options.body === undefined && !options.malformed ? undefined : { 'content-type': 'application/json' };
-  const body = options.malformed ? '{' : options.body === undefined ? undefined : JSON.stringify(options.body);
+  const requestInit: RequestInit = { method };
+  if (options.body !== undefined || options.malformed) {
+    requestInit.headers = { 'content-type': 'application/json' };
+    requestInit.body = options.malformed ? '{' : JSON.stringify(options.body);
+  }
   const url = new URL(path, 'http://127.0.0.1:4173');
   const event = {
     locals: { ownerId: options.ownerId === undefined ? 1 : options.ownerId },
-    request: new Request(url, { method, headers, body }),
+    request: new Request(url, requestInit),
     params: options.params ?? {},
     url,
     cookies: {
