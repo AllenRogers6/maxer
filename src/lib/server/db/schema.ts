@@ -135,4 +135,29 @@ export const loginAttempts = sqliteTable('login_attempts', {
   attempts: integer('attempts').notNull().default(0)
 });
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, auditEvents, loginAttempts };
+export const scheduledTasks = sqliteTable('scheduled_tasks', {
+  id: text('id').primaryKey(),
+  taskType: text('task_type').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  intervalMinutes: integer('interval_minutes').notNull().default(1440),
+  nextRunAt: text('next_run_at'),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  lastCompletedAt: text('last_completed_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('scheduled_task_type_check', sql`${table.taskType} = 'search'`),
+  check('scheduled_task_interval_check', sql`${table.intervalMinutes} between 60 and 10080`),
+  index('scheduled_task_due_idx').on(table.enabled, table.nextRunAt)
+]);
+
+export const workerHeartbeats = sqliteTable('worker_heartbeats', {
+  workerId: text('worker_id').primaryKey(),
+  startedAt: text('started_at').notNull(),
+  heartbeatAt: text('heartbeat_at').notNull()
+}, (table) => [index('worker_heartbeat_time_idx').on(table.heartbeatAt)]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats };

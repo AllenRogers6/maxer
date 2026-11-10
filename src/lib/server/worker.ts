@@ -1,0 +1,49 @@
+import { randomUUID } from 'node:crypto';
+import { runSearch } from './jobs.js';
+import { getDatabase } from './db/index.js';
+import { claimDueTask, completeTask, failTask, heartbeatWorker } from './scheduler.js';
+
+const workerId = randomUUID();
+const startedAt = new Date().toISOString();
+const POLL_INTERVAL_MS = 5000;
+let stopping = false;
+let busy = false;
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function poll(): Promise<void> {
+  heartbeatWorker(workerId, startedAt);
+  if (busy) return;
+  const task = claimDueTask(workerId);
+  if (!task) return;
+  busy = true;
+  try {
+    await runSearch();
+    completeTask(task, workerId);
+  } catch (error) {
+    failTask(task, workerId, error);
+  } finally {
+    busy = false;
+  }
+}
+
+async function main(): Promise<void> {
+  getDatabase();
+  heartbeatWorker(workerId, startedAt);
+  process.stdout.write('Maxer scheduled-search worker started.\n');
+  while (!stopping) {
+    await poll();
+    await wait(POLL_INTERVAL_MS);
+  }
+  process.stdout.write('Maxer scheduled-search worker stopped.\n');
+}
+
+process.once('SIGINT', () => { stopping = true; });
+process.once('SIGTERM', () => { stopping = true; });
+
+main().catch(() => {
+  process.stderr.write('Maxer worker stopped after an unrecoverable error.\n');
+  process.exitCode = 1;
+});

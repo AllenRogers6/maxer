@@ -37,7 +37,6 @@ The web app and worker share one codebase and database. They run as separate pro
 
 ## Remaining Phase 1 work
 
-- Persisted scheduled searches and the restart-safe background worker.
 - Preferences: pay parsing/filtering and reliable geographic-distance filtering.
 - Better source discovery/configuration guidance and full source-health history.
 - Application follow-up date editing and richer notes.
@@ -62,7 +61,7 @@ npm run db:migrate
 npm run dev
 ```
 
-The development server binds to `127.0.0.1`. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory.
+The development server binds to `127.0.0.1`. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory. Run `npm run worker` in a second terminal to execute persisted scheduled searches.
 
 Run checks with:
 
@@ -72,7 +71,7 @@ npm run test:run
 npm run build
 ```
 
-After the worker is implemented, run it separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
+Run the worker separately with `npm run worker`. A package lockfile is not committed yet because dependency installation and lockfile generation require Node 26 and registry access.
 
 ## Privacy and safety
 

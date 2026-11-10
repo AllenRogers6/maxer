@@ -12,6 +12,11 @@
   let notice = '';
   let errorMessage = '';
   let saving = false;
+  let scheduleEnabled = data.schedule.enabled;
+  let intervalMinutes = data.schedule.intervalMinutes;
+  let scheduleNotice = '';
+  let scheduleError = '';
+  let scheduleSaving = false;
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -46,6 +51,26 @@
       saving = false;
     }
   }
+  async function saveSchedule(event: SubmitEvent) {
+    event.preventDefault();
+    scheduleNotice = '';
+    scheduleError = '';
+    scheduleSaving = true;
+    try {
+      const response = await fetch('/api/schedule', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: scheduleEnabled, intervalMinutes })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Schedule could not be saved.');
+      scheduleNotice = scheduleEnabled ? 'Scheduled searches enabled.' : 'Scheduled searches disabled.';
+    } catch (error) {
+      scheduleError = error instanceof Error ? error.message : 'Schedule could not be saved.';
+    } finally {
+      scheduleSaving = false;
+    }
+  }
 </script>
 
 <svelte:head><title>Preferences · Maxer</title></svelte:head>
@@ -57,6 +82,29 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <form class="preferences-form" onsubmit={save}>
+    <section class="panel">
+      <h2>Automatic search</h2>
+      <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
+      <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
+      {#if data.schedule.lastCompletedAt}<p class="fine-print">Last scheduled run: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
+      {#if data.schedule.lastError}<p class="error">Last worker error: {data.schedule.lastError}</p>{/if}
+      <form class="schedule-form" onsubmit={saveSchedule}>
+        <label class="check-option"><input type="checkbox" bind:checked={scheduleEnabled} /> Enable scheduled searches</label>
+        <label>Search interval
+          <select bind:value={intervalMinutes}>
+            <option value={60}>Every hour</option>
+            <option value={360}>Every 6 hours</option>
+            <option value={720}>Every 12 hours</option>
+            <option value={1440}>Daily</option>
+            <option value={10080}>Weekly</option>
+          </select>
+        </label>
+        {#if data.schedule.nextRunAt}<p class="fine-print">Next run: {new Date(data.schedule.nextRunAt).toLocaleString()}</p>{/if}
+        {#if scheduleNotice}<p class="notice" role="status">{scheduleNotice}</p>{/if}
+        {#if scheduleError}<p class="error" role="alert">{scheduleError}</p>{/if}
+        <button class="secondary" type="submit" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save schedule'}</button>
+      </form>
+    </section>
     <section class="panel">
       <h2>Location</h2>
       <div class="form-grid">
