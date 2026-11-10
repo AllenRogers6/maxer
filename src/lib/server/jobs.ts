@@ -314,9 +314,22 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(retrievedAt, result.source.id);
     successfulSourceIds.push(result.source.id);
     for (const job of result.jobs) {
-      const match = scoreJob(job, pref);
       const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
-      const prior = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+      const prior = client.prepare(`SELECT id, pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
+        pay_period AS payPeriod, currency FROM job_postings WHERE canonical_key = ?`).get(key) as {
+          id: string;
+          payMinCents: number | null;
+          payMaxCents: number | null;
+          payPeriod: string | null;
+          currency: string | null;
+        } | undefined;
+      const storedHourlyPayRange = prior?.payPeriod === 'hour' && prior.currency === 'USD'
+        && typeof prior.payMinCents === 'number' && Number.isSafeInteger(prior.payMinCents)
+        && typeof prior.payMaxCents === 'number' && Number.isSafeInteger(prior.payMaxCents)
+        && prior.payMinCents >= 0 && prior.payMaxCents >= prior.payMinCents
+        ? { minCents: prior.payMinCents, maxCents: prior.payMaxCents }
+        : null;
+      const match = scoreJob({ ...job, hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref);
       const jobId = prior?.id ?? randomUUID();
       if (prior) {
         client.prepare(`UPDATE job_postings SET employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
