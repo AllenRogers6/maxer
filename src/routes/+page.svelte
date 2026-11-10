@@ -83,7 +83,7 @@
     } finally { working = false; }
   }
 
-  async function setDisposition(id: string, state: 'saved' | 'hidden') {
+  async function setDisposition(id: string, state: 'saved' | 'hidden' | 'seen') {
     const response = await fetch('/api/jobs/' + id + '/disposition', {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state })
     });
