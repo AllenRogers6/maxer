@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ownerExists } from './auth.js';
 import { runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { claimDueTask, completeTask, failTask, heartbeatWorker } from './scheduler.js';
@@ -14,6 +15,7 @@ function wait(milliseconds: number): Promise<void> {
 }
 
 async function poll(): Promise<void> {
+  if (!ownerExists()) return;
   heartbeatWorker(workerId, startedAt);
   if (busy) return;
   const task = claimDueTask(workerId);
