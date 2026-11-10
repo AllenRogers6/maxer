@@ -51,6 +51,8 @@ function seedWorkspace(): void {
     .run('scheduled-search', now, now);
   client.prepare('INSERT INTO worker_heartbeats (worker_id, started_at, heartbeat_at) VALUES (?, ?, ?)')
     .run('export-worker', now, now);
+  client.prepare(`INSERT INTO source_health_events (source_configuration_id, search_run_id, status, started_at, completed_at, duration_ms, jobs_returned) VALUES (?, ?, 'success', ?, ?, ?, ?)`)
+    .run(source.id, 'export-search-run', now, now, 125, 1);
 }
 
 describe('workspace data management', () => {
@@ -65,6 +67,7 @@ describe('workspace data management', () => {
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);
     expect(result.data.job_source_records).toHaveLength(1);
+    expect(result.data.source_health_events).toHaveLength(1);
     expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts']));
     expect(JSON.stringify(result)).not.toContain('not-exported');
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
@@ -83,7 +86,7 @@ describe('workspace data management', () => {
     const client = getDatabase().sqlite;
     for (const table of [
       'owners', 'sessions', 'preferences', 'source_configurations', 'job_postings',
-      'job_source_records', 'job_matches', 'job_dispositions', 'applications',
+      'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats'
     ]) {
