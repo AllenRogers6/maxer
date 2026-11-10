@@ -1,0 +1,218 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
+import { ownerExists, getSessionOwner } from './auth.js';
+import { GET as authStatus } from '../../routes/api/auth/status/+server.js';
+import { POST as setupOwner } from '../../routes/api/auth/setup/+server.js';
+import { POST as loginOwner } from '../../routes/api/auth/login/+server.js';
+import { POST as logoutOwner } from '../../routes/api/auth/logout/+server.js';
+import { GET as listSources, POST as createSource } from '../../routes/api/sources/+server.js';
+import { PATCH as updateSource } from '../../routes/api/sources/[id]/+server.js';
+import { GET as sourceHistory } from '../../routes/api/sources/[id]/history/+server.js';
+import { GET as listJobs, POST as createJob } from '../../routes/api/jobs/+server.js';
+import { PATCH as updateDisposition } from '../../routes/api/jobs/[id]/disposition/+server.js';
+import { GET as listApplications, POST as createApplication } from '../../routes/api/applications/+server.js';
+import { PATCH as updateApplication } from '../../routes/api/applications/[id]/+server.js';
+import { POST as runSearch } from '../../routes/api/searches/+server.js';
+import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
+import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
+import { GET as exportData } from '../../routes/api/data/export/+server.js';
+import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+const testPassword = 'maxer-api-integration-password';
+
+function requestEvent(
+  method: string,
+  path: string,
+  options: { ownerId?: number | null; body?: unknown; malformed?: boolean; params?: Record<string, string>; cookies?: Map<string, string> } = {}
+): { event: never; cookies: Map<string, string> } {
+  const cookies = options.cookies ?? new Map<string, string>();
+  const headers = options.body === undefined && !options.malformed ? undefined : { 'content-type': 'application/json' };
+  const body = options.malformed ? '{' : options.body === undefined ? undefined : JSON.stringify(options.body);
+  const url = new URL(path, 'http://127.0.0.1:4173');
+  const event = {
+    locals: { ownerId: options.ownerId === undefined ? 1 : options.ownerId },
+    request: new Request(url, { method, headers, body }),
+    params: options.params ?? {},
+    url,
+    cookies: {
+      get: (name: string) => cookies.get(name),
+      set: (name: string, value: string) => cookies.set(name, value),
+      delete: (name: string) => cookies.delete(name)
+    }
+  };
+  return { event: event as never, cookies };
+}
+
+async function readJson(response: Response): Promise<Record<string, unknown>> {
+  return await response.json() as Record<string, unknown>;
+}
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-api-integration-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('authenticated API contracts and persistence', () => {
+  it('validates first-run setup, creates a local owner, and reports authentication state', async () => {
+    expect(ownerExists()).toBe(false);
+    const before = await authStatus(requestEvent('GET', '/api/auth/status', { ownerId: null }).event);
+    expect(await readJson(before)).toEqual({ initialized: false, authenticated: false });
+
+    const invalid = await setupOwner(requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: 'short' } }).event);
+    expect(invalid.status).toBe(400);
+
+    const cookieContext = requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword } });
+    const created = await setupOwner(cookieContext.event);
+    expect(created.status).toBe(200);
+    expect(cookieContext.cookies.get('maxer_session')).toBeTruthy();
+    expect(ownerExists()).toBe(true);
+
+    const authenticated = await authStatus(requestEvent('GET', '/api/auth/status', { ownerId: 1 }).event);
+    expect(await readJson(authenticated)).toEqual({ initialized: true, authenticated: true });
+    const repeatedSetup = await setupOwner(requestEvent('POST', '/api/auth/setup', { ownerId: null, body: { password: testPassword } }).event);
+    expect(repeatedSetup.status).toBe(409);
+  });
+
+  it('enforces authorization and validates source, job, application, preference, schedule, search, and history APIs', async () => {
+    const unauthorized = await listSources(requestEvent('GET', '/api/sources', { ownerId: null }).event);
+    expect(unauthorized.status).toBe(401);
+    const malformed = await createSource(requestEvent('POST', '/api/sources', { malformed: true }).event);
+    expect(malformed.status).toBe(400);
+
+    const loginFailure = await loginOwner(requestEvent('POST', '/api/auth/login', { ownerId: null, body: { password: 'wrong password' } }).event);
+    expect(loginFailure.status).toBe(401);
+    const loginContext = requestEvent('POST', '/api/auth/login', { ownerId: null, body: { password: testPassword } });
+    const login = await loginOwner(loginContext.event);
+    expect(login.status).toBe(200);
+    const sessionToken = loginContext.cookies.get('maxer_session');
+    expect(sessionToken).toBeTruthy();
+
+    const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
+    expect(await readJson(sourceList)).toMatchObject({ sources: [] });
+    const invalidSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'unsupported', displayName: '', identifier: 'bad id' } }).event);
+    expect(invalidSource.status).toBe(400);
+    const sourceResponse = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'API Test Employer', identifier: 'api-test-employer' } }).event);
+    expect(sourceResponse.status).toBe(201);
+    const sourceId = String((await readJson(sourceResponse)).id);
+    const duplicateSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'Duplicate Employer', identifier: 'API-TEST-EMPLOYER' } }).event);
+    expect(duplicateSource.status).toBe(409);
+    expect((await updateSource(requestEvent('PATCH', '/api/sources/' + sourceId, { body: { enabled: false }, params: { id: sourceId } }).event)).status).toBe(200);
+    expect((await updateSource(requestEvent('PATCH', '/api/sources/missing', { body: { enabled: true }, params: { id: 'missing' } }).event)).status).toBe(404);
+    expect((await sourceHistory(requestEvent('GET', '/api/sources/' + sourceId + '/history?before=invalid', { params: { id: sourceId } }).event)).status).toBe(400);
+    expect((await sourceHistory(requestEvent('GET', '/api/sources/missing/history', { params: { id: 'missing' } }).event)).status).toBe(404);
+
+    const invalidJob = await createJob(requestEvent('POST', '/api/jobs', { body: { title: 'Invalid URL', employerName: 'Example', url: 'http://example.com/job' } }).event);
+    expect(invalidJob.status).toBe(400);
+    const jobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: {
+      title: 'API Integration Associate',
+      employerName: 'API Test Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/api-integration'
+    } }).event);
+    expect(jobResponse.status).toBe(201);
+    const jobId = String((await readJson(jobResponse)).id);
+    expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
+    expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
+    expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'saved' } }).event)).status).toBe(200);
+    expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/missing/disposition', { params: { id: 'missing' }, body: { state: 'hidden' } }).event)).status).toBe(404);
+
+    expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId: 'not-a-uuid' } }).event)).status).toBe(400);
+    const applicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
+    expect(applicationResponse.status).toBe(201);
+    const applicationId = String((await readJson(applicationResponse)).id);
+    expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event)).status).toBe(409);
+    expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
+      params: { id: applicationId },
+      body: { status: 'applied', followUpAt: '2026-11-12T15:00:00.000Z', notes: 'API integration note.' }
+    }).event)).status).toBe(200);
+    const applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
+    expect(applicationList.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, status: 'applied', notes: 'API integration note.' })
+    ]));
+
+    expect((await getPreferences(requestEvent('GET', '/api/preferences').event)).status).toBe(200);
+    const invalidPreferences = await savePreferences(requestEvent('PUT', '/api/preferences', { body: { radiusMiles: 0 } }).event);
+    expect(invalidPreferences.status).toBe(400);
+    const preferencesResponse = await savePreferences(requestEvent('PUT', '/api/preferences', { body: {
+      locationLabel: 'Bloomington, MN', postalCode: '55420', radiusMiles: 25,
+      employmentTypes: ['fulltime'], includeRemote: false, includeContract: false, minimumPayCents: 2000
+    } }).event);
+    expect(preferencesResponse.status).toBe(200);
+    expect((await readJson(preferencesResponse)).preferences).toMatchObject({ postalCode: '55420', minimumPayCents: 2000 });
+
+    expect((await getSchedule(requestEvent('GET', '/api/schedule').event)).status).toBe(200);
+    expect((await saveSchedule(requestEvent('PUT', '/api/schedule', { body: { enabled: true, intervalMinutes: 5 } }).event)).status).toBe(400);
+    expect((await saveSchedule(requestEvent('PUT', '/api/schedule', { body: { enabled: true, intervalMinutes: 360 } }).event)).status).toBe(200);
+
+    const search = await runSearch(requestEvent('POST', '/api/searches').event);
+    expect(search.status).toBe(200);
+    expect(await readJson(search)).toMatchObject({ status: 'completed', sourceCount: 0, errorCount: 0 });
+
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(`
+      INSERT INTO source_health_events (source_configuration_id, status, started_at, completed_at, duration_ms, jobs_returned)
+      VALUES (?, 'success', ?, ?, 45, 2)
+    `).run(sourceId, now, now);
+    const historyResponse = await sourceHistory(requestEvent('GET', '/api/sources/' + sourceId + '/history', { params: { id: sourceId } }).event);
+    expect(await readJson(historyResponse)).toMatchObject({
+      hasMore: false,
+      events: [expect.objectContaining({ status: 'success', durationMs: 45, jobsReturned: 2 })]
+    });
+
+    const exported = await exportData(requestEvent('GET', '/api/data/export').event);
+    expect(exported.status).toBe(200);
+    expect(exported.headers.get('content-disposition')).toContain('attachment; filename="maxer-export-');
+    const archive = await readJson(exported);
+    expect(archive.format).toBe('maxer-data-export');
+    expect(archive.data).toMatchObject({
+      job_postings: [expect.objectContaining({ id: jobId })],
+      applications: [expect.objectContaining({ id: applicationId, notes: 'API integration note.' })],
+      source_health_events: [expect.objectContaining({ status: 'success' })]
+    });
+
+    const missingDeleteAuth = await exportData(requestEvent('GET', '/api/data/export', { ownerId: null }).event);
+    expect(missingDeleteAuth.status).toBe(401);
+    const logoutContext = requestEvent('POST', '/api/auth/logout', { cookies: loginContext.cookies });
+    expect((await logoutOwner(logoutContext.event)).status).toBe(200);
+    expect(getSessionOwner(sessionToken)).toBeNull();
+  });
+
+  it('requires password and confirmation for deletion, then resets the workspace', async () => {
+    const incorrectPassword = await deleteData(requestEvent('POST', '/api/data/delete', {
+      body: { password: 'incorrect password', confirmation: 'DELETE' }
+    }).event);
+    expect(incorrectPassword.status).toBe(401);
+
+    const missingConfirmation = await deleteData(requestEvent('POST', '/api/data/delete', {
+      body: { password: testPassword, confirmation: 'delete' }
+    }).event);
+    expect(missingConfirmation.status).toBe(400);
+
+    const deletionContext = requestEvent('POST', '/api/data/delete', {
+      body: { password: testPassword, confirmation: 'DELETE' }
+    });
+    const deleted = await deleteData(deletionContext.event);
+    expect(deleted.status).toBe(200);
+    expect(deletionContext.cookies.has('maxer_session')).toBe(false);
+    expect(await readJson(deleted)).toMatchObject({ ok: true, storageCompacted: true });
+    expect(ownerExists()).toBe(false);
+    expect((await readJson(await authStatus(requestEvent('GET', '/api/auth/status', { ownerId: null }).event))).initialized).toBe(false);
+    const counts = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number };
+    expect(counts.count).toBe(0);
+  });
+});
