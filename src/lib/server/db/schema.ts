@@ -54,6 +54,7 @@ export const jobPostings = sqliteTable('job_postings', {
   payPeriod: text('pay_period'),
   currency: text('currency'),
   descriptionText: text('description_text'),
+  manualUrl: text('manual_url'),
   postedAt: text('posted_at'),
   status: text('status').notNull().default('unknown'),
   firstSeenAt: text('first_seen_at').notNull(),

@@ -1,0 +1,171 @@
+import { z } from 'zod';
+
+export type SourceKind = 'greenhouse' | 'lever';
+
+export interface SourceConfig {
+  id: string;
+  kind: SourceKind;
+  displayName: string;
+  identifier: string;
+  enabled: boolean;
+}
+
+export interface RemoteJob {
+  sourceJobId: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  employmentType: string | null;
+  employmentRelationship: string | null;
+  workArrangement: string | null;
+  descriptionText: string | null;
+  postedAt: string | null;
+  sourceUrl: string | null;
+  applyUrl: string | null;
+}
+
+const greenhouseJob = z.object({
+  id: z.union([z.string(), z.number()]),
+  title: z.string().min(1).max(250),
+  absolute_url: z.string().optional(),
+  updated_at: z.string().optional(),
+  content: z.string().optional(),
+  location: z.object({ name: z.string().optional() }).optional(),
+  metadata: z.array(z.object({ name: z.string().optional(), value: z.string().optional() }).passthrough()).optional()
+}).passthrough();
+
+const leverJob = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1).max(250),
+  hostedUrl: z.string().optional(),
+  applyUrl: z.string().optional(),
+  descriptionPlain: z.string().optional(),
+  description: z.string().optional(),
+  createdAt: z.number().optional(),
+  workplaceType: z.string().optional(),
+  categories: z.object({
+    location: z.string().optional(),
+    commitment: z.string().optional(),
+    team: z.string().optional()
+  }).passthrough().optional()
+}).passthrough();
+
+function safeExternalUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function plainText(value: string | undefined): string | null {
+  if (!value) return null;
+  return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ').trim().slice(0, 30000) || null;
+}
+
+function normalizeEmploymentType(value: string | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.toLowerCase();
+  if (normalized.includes('full')) return 'fulltime';
+  if (normalized.includes('part')) return 'parttime';
+  if (normalized.includes('intern')) return 'internship';
+  if (normalized.includes('contract')) return 'contract';
+  if (normalized.includes('temporary') || normalized.includes('seasonal')) return 'temporary';
+  return null;
+}
+
+function normalizeRelationship(value: string | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.toLowerCase();
+  if (normalized.includes('contract')) return 'contract';
+  if (normalized.includes('temporary') || normalized.includes('seasonal')) return 'temporary';
+  if (normalized.includes('permanent') || normalized.includes('regular')) return 'permanent';
+  return null;
+}
+
+async function readBoundedBody(response: Response, limit = 5 * 1024 * 1024): Promise<string> {
+  if (!response.body) throw new Error('Source returned an empty response.');
+  if (Number(response.headers.get('content-length') ?? 0) > limit) throw new Error('Source response exceeded the size limit.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let result = '';
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    size += part.value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new Error('Source response exceeded the size limit.');
+    }
+    result += decoder.decode(part.value, { stream: true });
+  }
+  return result + decoder.decode();
+}
+
+async function requestJson(url: string): Promise<unknown> {
+  const response = await fetch(url, {
+    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job search)' },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'error'
+  });
+  if (!response.ok) throw new Error('Source returned HTTP ' + response.status + '.');
+  try { return JSON.parse(await readBoundedBody(response)) as unknown; }
+  catch (error) {
+    if (error instanceof SyntaxError) throw new Error('Source returned invalid JSON.');
+    throw error;
+  }
+}
+
+export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]> {
+  if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Greenhouse board identifier.');
+  const response = await requestJson('https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(config.identifier) + '/jobs?content=true');
+  const payload = z.object({ jobs: z.array(greenhouseJob).max(2000) }).safeParse(response);
+  if (!payload.success) throw new Error('Greenhouse response did not match the expected format.');
+  return payload.data.jobs.map((job) => {
+    const jobType = job.metadata?.find((item) => (item.name ?? '').toLowerCase().includes('employment'))?.value;
+    return {
+      sourceJobId: String(job.id), title: job.title, employerName: config.displayName,
+      locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(jobType),
+      employmentRelationship: normalizeRelationship(jobType), workArrangement: null,
+      descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
+      sourceUrl: safeExternalUrl(job.absolute_url), applyUrl: safeExternalUrl(job.absolute_url)
+    };
+  });
+}
+
+export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
+  if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
+  const response = await requestJson('https://api.lever.co/v0/postings/' + encodeURIComponent(config.identifier) + '?mode=json');
+  const payload = z.array(leverJob).max(2000).safeParse(response);
+  if (!payload.success) throw new Error('Lever response did not match the expected format.');
+  return payload.data.map((job) => ({
+    sourceJobId: job.id, title: job.text, employerName: config.displayName,
+    locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
+    employmentRelationship: normalizeRelationship(job.categories?.commitment),
+    workArrangement: job.workplaceType?.toLowerCase() ?? null,
+    descriptionText: plainText(job.descriptionPlain ?? job.description),
+    postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
+    sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
+  }));
+}
+
+export async function fetchSourceJobs(config: SourceConfig): Promise<RemoteJob[]> {
+  if (config.kind === 'greenhouse') return fetchGreenhouse(config);
+  if (config.kind === 'lever') return fetchLever(config);
+  throw new Error('Unsupported source type.');
+}
+
+export function isSafeJobUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch { return false; }
+}
