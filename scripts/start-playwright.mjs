@@ -1,26 +1,33 @@
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
-const dataDirectory = process.env.MAXER_DATA_DIR?.trim() || resolve('.playwright-data');
-rmSync(dataDirectory, { recursive: true, force: true });
+const dataRoot = resolve(process.env.MAXER_DATA_DIR?.trim() || '.playwright-data');
+mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
+const dataDirectory = mkdtempSync(join(dataRoot, 'maxer-e2e-'));
 
-const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'build/index.js'], {
+const server = spawn(process.execPath, ['--env-file-if-exists=.env', 'scripts/start.mjs'], {
   cwd: process.cwd(),
-  env: process.env,
+  env: { ...process.env, MAXER_DATA_DIR: dataDirectory },
   stdio: 'inherit'
 });
+
+function cleanup(): void {
+  rmSync(dataDirectory, { recursive: true, force: true });
+}
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => server.kill(signal));
 }
 
 server.once('error', (failure) => {
+  cleanup();
   process.stderr.write('Unable to start the Playwright test server.\n');
   process.stderr.write(failure.message + '\n');
   process.exitCode = 1;
 });
 
 server.once('exit', (code, signal) => {
+  cleanup();
   process.exitCode = code ?? (signal ? 1 : 0);
 });

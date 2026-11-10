@@ -16,7 +16,7 @@
     "dev": "svelte-kit sync && vite dev --host 127.0.0.1",
     "build": "svelte-kit sync && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "start": "node --env-file-if-exists=.env build/index.js",
+    "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "worker": "tsx src/lib/server/worker.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:all": "npm run check && npm run test:twice && npm run build",
