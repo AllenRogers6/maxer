@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
 export type SourceKind = 'greenhouse' | 'lever';
 
@@ -22,6 +23,7 @@ export interface RemoteJob {
   postedAt: string | null;
   sourceUrl: string | null;
   applyUrl: string | null;
+  hourlyPayRange?: HourlyPayRange | null;
 }
 
 const greenhouseJob = z.object({
@@ -141,11 +143,15 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
   return payload.data.jobs.map((job) => {
     const jobType = job.metadata?.find((item) => (item.name ?? '').toLowerCase().includes('employment'))?.value;
     const arrangement = job.metadata?.find((item) => /workplace|work arrangement|location type/i.test(item.name ?? ''))?.value;
+    const hourlyPayRange = (job.metadata ?? [])
+      .filter((item) => /pay|salary|compensation/i.test(item.name ?? ''))
+      .map((item) => parseHourlyPayRange(item.value ?? ''))
+      .find((range): range is HourlyPayRange => range !== null) ?? null;
     return {
       sourceJobId: String(job.id), title: job.title, employerName: config.displayName,
       locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(jobType),
       employmentRelationship: normalizeRelationship(jobType), workArrangement: normalizeWorkArrangement(arrangement),
-      descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
+      hourlyPayRange, descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
       sourceUrl: safeExternalUrl(job.absolute_url), applyUrl: safeExternalUrl(job.absolute_url)
     };
   });
