@@ -116,8 +116,9 @@ export function distanceMiles(origin: Coordinates, destination: Coordinates): nu
   const longitudeDelta = toRadians(destination.longitude - origin.longitude);
   const originLatitude = toRadians(origin.latitude);
   const destinationLatitude = toRadians(destination.latitude);
-  const a = Math.sin(latitudeDelta / 2) ** 2
+  const rawA = Math.sin(latitudeDelta / 2) ** 2
     + Math.cos(originLatitude) * Math.cos(destinationLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+  const a = Math.max(0, Math.min(1, rawA));
   return 3958.7613 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
