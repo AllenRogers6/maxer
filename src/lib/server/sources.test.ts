@@ -57,6 +57,37 @@ describe('Greenhouse source adapter', () => {
     });
   });
 
+  it('extracts explicit hourly pay from compensation metadata', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [{
+        id: 43,
+        title: 'Customer Service Representative',
+        metadata: [
+          { name: 'Employment Type', value: 'Full-time' },
+          { name: 'Salary Range', value: '$18.50 to $22.75 per hour' }
+        ]
+      }]
+    })));
+
+    const jobs = await fetchGreenhouse(greenhouse);
+
+    expect(jobs[0]?.hourlyPayRange).toEqual({ minCents: 1850, maxCents: 2275 });
+  });
+
+  it('does not treat annual compensation as hourly pay', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [{
+        id: 44,
+        title: 'Operations Associate',
+        metadata: [{ name: 'Salary Range', value: '$45,000-$55,000 per year' }]
+      }]
+    })));
+
+    const jobs = await fetchGreenhouse(greenhouse);
+
+    expect(jobs[0]?.hourlyPayRange).toBeNull();
+  });
+
   it('rejects invalid board identifiers before making a request', async () => {
     const request = vi.fn();
     vi.stubGlobal('fetch', request);
