@@ -10,6 +10,7 @@ export interface ExtractedResumeProfile {
   skills: string;
   experience: string;
   education: string;
+  certifications: string;
 }
 
 export interface ResumeTextExtraction {
@@ -168,55 +169,65 @@ async function extractPdfText(bytes: Buffer): Promise<{ text: string; pageCount:
   }
 }
 
-function sectionHeading(line: string): 'summary' | 'skills' | 'experience' | 'education' | null {
-  const heading = line.trim().replace(/[:|]+$/, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ');
+type ResumeSection = 'summary' | 'skills' | 'experience' | 'education' | 'certifications';
+
+function classifySection(value: string): ResumeSection | null {
+  const heading = value.toLowerCase().replace(/&/g, ' and ').replace(/[|:/()[\],.]+/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^(professional )?(summary|profile|objective|career summary|about me)$/.test(heading)) return 'summary';
-  if (/^(technical |core |key )?(skills|competencies|areas of expertise)$/.test(heading)) return 'skills';
-  if (/^(professional |work |employment )?(experience|history)$/.test(heading)) return 'experience';
-  if (/^(education|academic background|certifications|education and certifications)$/.test(heading)) return 'education';
+  if (/^(technical |core |key |relevant )?(skills|competencies|areas of expertise|tools and technologies|technologies|technical proficiencies)$/.test(heading)) return 'skills';
+  if (/^(professional |work |employment |career |relevant )?(experience|history)$/.test(heading)) return 'experience';
+  if (/^(education|academic background|academic history|educational background|education and training|degrees)$/.test(heading)) return 'education';
+  if (/^(professional )?(certifications|certificates|licenses|licences|certifications and licenses|licenses and certifications|licenses and certificates|training and certifications)$/.test(heading)) return 'certifications';
   return null;
+}
+
+function readSectionHeading(line: string): { section: ResumeSection; remainder: string } | null {
+  const trimmed = line.trim();
+  const inline = /^([^:]{2,60}):\s*(.*)$/.exec(trimmed);
+  if (inline) {
+    const section = classifySection(inline[1] ?? '');
+    if (section) return { section, remainder: (inline[2] ?? '').trim() };
+  }
+  const section = classifySection(trimmed.replace(/[:|]+$/, ''));
+  return section ? { section, remainder: '' } : null;
+}
+
+function normalizeSkillItems(lines: string[]): string {
+  const values = lines.flatMap((line) => line.replace(/^[•●▪◦*-]\s*/, '').split(/\s*[;,|]\s*/))
+    .map((value) => value.trim().replace(/^[-•●▪◦]\s*/, ''))
+    .filter((value) => value.length > 1 && value.length <= 80);
+  return [...new Set(values)].slice(0, 80).join('\n').slice(0, 5000);
 }
 
 function extractFields(text: string): ExtractedResumeProfile {
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  const sections = { summary: [] as string[], skills: [] as string[], experience: [] as string[], education: [] as string[] };
-  let active: keyof typeof sections | null = null;
+  const sections: Record<ResumeSection, string[]> = { summary: [], skills: [], experience: [], education: [], certifications: [] };
+  let active: ResumeSection | null = null;
   for (const line of lines) {
-    const heading = sectionHeading(line);
+    const heading = readSectionHeading(line);
     if (heading) {
-      active = heading;
+      active = heading.section;
+      if (heading.remainder) sections[active].push(heading.remainder);
       continue;
     }
     if (active) sections[active].push(line);
   }
-
   const firstLines = lines.slice(0, 10);
-  const fullName = firstLines.find((line) =>
-    line.length >= 2 && line.length <= 90 && !line.includes('@') &&
+  const fullName = firstLines.find((line) => line.length >= 2 && line.length <= 90 && !line.includes('@') &&
     !/https?:\/\//i.test(line) && !/^\+?[\d().\s-]{8,}$/.test(line) &&
-    !/^(resume|curriculum vitae|professional profile)$/i.test(line) && !/^[-•|:]/.test(line)
-  ) ?? '';
+    !/^(resume|curriculum vitae|professional profile)$/i.test(line) && !/^[-•|:]/.test(line)) ?? '';
   const email = text.match(/[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/i)?.[0] ?? '';
   const phone = text.match(/(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/)?.[0] ?? '';
-  const location = lines.find((line) => line.length <= 100 &&
-    /^[\p{L}][\p{L} .'-]{1,55},\s*[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/u.test(line)) ?? '';
-  const skillLines = sections.skills.map((line) => line.replace(/^[•●▪◦*-]\s*/, '').trim()).filter(Boolean);
-  const skills = [...new Set(skillLines.flatMap((line) => line.includes(',') ? line.split(',') : [line])
-    .map((value) => value.trim()).filter((value) => value.length > 1 && value.length <= 80))]
-    .slice(0, 60).join('\n');
-
+  const location = lines.find((line) => line.length <= 100 && /^[\p{L}][\p{L} .'-]{1,55},\s*[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/u.test(line)) ?? '';
   return {
-    fullName: fullName.replace(/^[•●▪◦*-]\s*/, ''),
-    email,
-    phone,
-    location,
+    fullName: fullName.replace(/^[•●▪◦*-]\s*/, ''), email, phone, location,
     summary: sections.summary.join('\n').slice(0, 5000),
-    skills,
+    skills: normalizeSkillItems(sections.skills),
     experience: sections.experience.join('\n').slice(0, 12000),
-    education: sections.education.join('\n').slice(0, 8000)
+    education: sections.education.join('\n').slice(0, 8000),
+    certifications: sections.certifications.join('\n').slice(0, 8000)
   };
 }
-
 export async function extractResumeText(contentType: string, bytes: Buffer): Promise<ResumeTextExtraction> {
   let text: string;
   let format: 'PDF' | 'DOCX';
