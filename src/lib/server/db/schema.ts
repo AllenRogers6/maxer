@@ -238,4 +238,35 @@ export const coverLetters = sqliteTable('cover_letters', {
   index('cover_letters_status_idx').on(table.status, table.updatedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters };
+
+export const resumeTailoringRevisions = sqliteTable('resume_tailoring_revisions', {
+  id: text('id').primaryKey(),
+  resumeTailoringId: text('resume_tailoring_id').notNull().references(() => resumeTailorings.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  status: text('status').notNull(),
+  contentJson: text('content_json').notNull(),
+  changeNote: text('change_note'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('resume_tailoring_revision_version_check', sql`${table.version} > 0`),
+  check('resume_tailoring_revision_status_check', sql`${table.status} in ('draft','confirmed')`),
+  uniqueIndex('resume_tailoring_revision_unique').on(table.resumeTailoringId, table.version),
+  index('resume_tailoring_revision_history_idx').on(table.resumeTailoringId, table.createdAt)
+]);
+
+export const coverLetterRevisions = sqliteTable('cover_letter_revisions', {
+  id: text('id').primaryKey(),
+  coverLetterId: text('cover_letter_id').notNull().references(() => coverLetters.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  status: text('status').notNull(),
+  contentJson: text('content_json').notNull(),
+  changeNote: text('change_note'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('cover_letter_revision_version_check', sql`${table.version} > 0`),
+  check('cover_letter_revision_status_check', sql`${table.status} in ('draft','confirmed')`),
+  uniqueIndex('cover_letter_revision_unique').on(table.coverLetterId, table.version),
+  index('cover_letter_revision_history_idx').on(table.coverLetterId, table.createdAt)
+]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions };

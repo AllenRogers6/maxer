@@ -18,7 +18,9 @@ const EXPORT_TABLES = [
   'resume_documents',
   'resume_profiles',
   'resume_tailorings',
-  'cover_letters'
+  'cover_letters',
+  'resume_tailoring_revisions',
+  'cover_letter_revisions'
 ] as const;
 
 const DELETE_TABLES = [
@@ -36,6 +38,8 @@ const DELETE_TABLES = [
   'search_runs',
   'audit_events',
   'sessions',
+  'resume_tailoring_revisions',
+  'cover_letter_revisions',
   'resume_tailorings',
   'resume_profiles',
   'resume_documents',
@@ -46,7 +50,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 3;
+  version: 4;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -63,7 +67,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 3,
+    version: 4,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'schema_migrations'],
     data,
