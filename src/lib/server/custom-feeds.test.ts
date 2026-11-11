@@ -1,0 +1,161 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
+import {
+  addCustomFeed,
+  listCustomFeeds,
+  parseCustomFeedContent,
+  removeCustomFeed,
+  updateCustomFeed
+} from './custom-feeds.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-custom-feeds-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('custom feed parsing', () => {
+  it('normalizes RSS job entries and safe posting links', () => {
+    const jobs = parseCustomFeedContent(`<?xml version="1.0"?>
+      <rss version="2.0"><channel><item>
+        <guid>rss-101</guid>
+        <title>Customer Support Associate</title>
+        <link>https://jobs.example.net/roles/101</link>
+        <description><![CDATA[Assist customers with account questions.]]></description>
+        <pubDate>Wed, 11 Nov 2026 12:00:00 GMT</pubDate>
+        <company>Example Services</company>
+        <location>Minneapolis, MN</location>
+        <employment_type>Full-time</employment_type>
+      </item></channel></rss>`, 'rss', 'Example Feed');
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'rss-101',
+      title: 'Customer Support Associate',
+      employerName: 'Example Services',
+      locationText: 'Minneapolis, MN',
+      employmentType: 'fulltime',
+      sourceUrl: 'https://jobs.example.net/roles/101'
+    });
+  });
+
+  it('parses Atom entries and link attributes', () => {
+    const jobs = parseCustomFeedContent(`<feed xmlns="http://www.w3.org/2005/Atom">
+      <entry>
+        <id>atom-202</id>
+        <title>Warehouse Associate</title>
+        <link rel="alternate" href="https://jobs.example.net/roles/202" />
+        <summary>Warehouse and inventory duties.</summary>
+        <updated>2026-11-11T12:00:00Z</updated>
+      </entry>
+    </feed>`, 'atom', 'Warehouse Board');
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'atom-202',
+      title: 'Warehouse Associate',
+      employerName: 'Warehouse Board',
+      sourceUrl: 'https://jobs.example.net/roles/202'
+    });
+  });
+
+  it('parses JSON Feed items', () => {
+    const jobs = parseCustomFeedContent(JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      items: [{
+        id: 'json-303',
+        title: 'IT Help Desk Technician',
+        url: 'https://jobs.example.net/roles/303',
+        content_text: 'Provide end-user support.',
+        date_published: '2026-11-11T12:00:00Z',
+        employment_type: 'Part-time',
+        location: 'Bloomington, MN'
+      }]
+    }), 'json', 'IT Feed');
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'json-303',
+      title: 'IT Help Desk Technician',
+      employmentType: 'parttime',
+      locationText: 'Bloomington, MN'
+    });
+  });
+
+  it('rejects XML document type and entity declarations', () => {
+    expect(() => parseCustomFeedContent('<!DOCTYPE rss [<!ENTITY x "y">]><rss/>', 'rss'))
+      .toThrow(/document type or entity declarations/i);
+  });
+
+  it('ignores non-job entries without a title', () => {
+    const jobs = parseCustomFeedContent('<rss><channel><item><guid>no-title</guid></item></channel></rss>', 'rss');
+    expect(jobs).toEqual([]);
+  });
+});
+
+describe('custom feed configuration', () => {
+  it('saves tested feeds disabled until the owner enables them', () => {
+    const feed = addCustomFeed({
+      displayName: 'My Custom Feed',
+      feedUrl: 'https://feeds.example.net/jobs.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+
+    expect(feed.enabled).toBe(false);
+    expect(feed.accessConfirmed).toBe(true);
+    expect(listCustomFeeds()).toHaveLength(1);
+    expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+    expect(listCustomFeeds()[0]?.enabled).toBe(true);
+    expect(removeCustomFeed(feed.id)).toBe(true);
+    expect(listCustomFeeds()).toHaveLength(0);
+  });
+
+  it('requires explicit access confirmation and public HTTPS URLs', () => {
+    expect(() => addCustomFeed({
+      displayName: 'Unconfirmed Feed',
+      feedUrl: 'https://feeds.example.net/jobs.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: false
+    })).toThrow(/confirm/i);
+
+    expect(() => addCustomFeed({
+      displayName: 'Insecure Feed',
+      feedUrl: 'http://feeds.example.net/jobs.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    })).toThrow(/public HTTPS/i);
+  });
+
+  it('rejects enabling a feed after removing its access confirmation', () => {
+    const feed = addCustomFeed({
+      displayName: 'Confirmed Feed',
+      feedUrl: 'https://feeds.example.net/another.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'written_authorization',
+      termsUrl: 'https://feeds.example.net/permission',
+      accessConfirmed: true
+    });
+    getDatabase().sqlite.prepare('UPDATE custom_feeds SET access_confirmed = 0 WHERE id = ?').run(feed.id);
+    expect(() => updateCustomFeed(feed.id, { enabled: true })).toThrow(/confirm/i);
+  });
+});
