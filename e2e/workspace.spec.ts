@@ -115,6 +115,12 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('I reviewed this job-specific version and confirm every statement is accurate.').check();
   await confirmTailoring.click();
   await expect(page.getByRole('link', { name: 'Download tailored resume (.txt)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Document version history' })).toBeVisible();
+  await expect(page.getByText('Version 1 · draft')).toBeVisible();
+  await page.getByRole('button', { name: 'View', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate', exact: true }).last()).toBeVisible();
+  await expect(page.getByText(/READ-ONLY SNAPSHOT · VERSION 1/)).toBeVisible();
+  await page.getByRole('button', { name: 'Close snapshot' }).click();
   await page.goto('/');
   const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
   await coverLetterJob.getByRole('link', { name: 'Cover letter' }).click();
@@ -132,6 +138,9 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   const coverLetterDownload = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download cover letter (.txt)' }).click();
   expect((await coverLetterDownload).suggestedFilename()).toMatch(/cover-letter\.txt$/);
+  await expect(page.getByRole('heading', { name: 'Document version history' })).toBeVisible();
+  await expect(page.getByText('Version 1 · draft')).toBeVisible();
+  await expect(page.getByText('Version 2 · confirmed')).toBeVisible();
   await page.goto('/preferences');
 
   const downloadPromise = page.waitForEvent('download');

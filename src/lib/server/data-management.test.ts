@@ -43,8 +43,14 @@ function seedWorkspace(): void {
     .run('export-source-record', job.id, source.id, 'export-source-job', 'https://example.com/jobs/export-test', 'https://example.com/apply', now);
   const application = createApplication(job.id);
   updateApplication(application.id, { notes: 'Private application note.' });
+  client.prepare('INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-resume-tailoring', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
+  client.prepare('INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
+    .run('export-resume-tailoring-v1', 'export-resume-tailoring', 'confirmed', '{}', 'Initial export version', now);
   client.prepare('INSERT INTO cover_letters (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('export-cover-letter', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
+  client.prepare('INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
+    .run('export-cover-letter-v1', 'export-cover-letter', 'confirmed', '{}', 'Initial export version', now);
   client.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)')
     .run('private-session-hash', now, new Date(Date.now() + 3600000).toISOString(), now);
   client.prepare('INSERT INTO search_runs (id, status, started_at, completed_at, source_count, result_count, error_count) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -64,7 +70,7 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 3 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 4 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.job_postings).toHaveLength(1);
@@ -74,6 +80,9 @@ describe('workspace data management', () => {
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
     expect(result.data.cover_letters).toHaveLength(1);
+    expect(result.data.resume_tailorings).toHaveLength(1);
+    expect(result.data.resume_tailoring_revisions).toHaveLength(1);
+    expect(result.data.cover_letter_revisions).toHaveLength(1);
     expect(result.resumeFiles).toHaveLength(1);
     expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
     expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
@@ -90,6 +99,8 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
     expect(result.deletedCounts.cover_letters).toBe(1);
+    expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
+    expect(result.deletedCounts.cover_letter_revisions).toBe(1);
     expect(result.deletedCounts.applications).toBe(1);
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);
@@ -99,7 +110,7 @@ describe('workspace data management', () => {
       'owners', 'sessions', 'preferences', 'source_configurations', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
-      'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'cover_letters'
+      'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
       expect(row.count, table).toBe(0);
