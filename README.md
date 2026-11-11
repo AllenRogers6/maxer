@@ -25,7 +25,7 @@ The product supports two distinct submission modes: **authorized automatic submi
 - Local owner setup/login/logout, scrypt password hashing, hashed session tokens, login throttling, session expiration, and loopback/Host/origin protections.
 - Versioned SQLite migrations, WAL mode, private local data directory, export/deletion, and persistent worker scheduling.
 - Read-only Greenhouse and Lever employer-board feeds, Jobicy and Remote OK public feeds, and optional Adzuna and USAJOBS documented API integrations.
-- A shared typed adapter registry for six feed providers, normalized cross-source deduplication, and a persisted source-access policy registry with per-operation grants, evidence, attribution, retention, and request limits. New policies default to unreviewed with all capabilities denied; search enforces the approved job-discovery permissions.
+- A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, disabled-by-default activation, persistent provenance, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation and are disabled until enabled.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
 - Multi-platform ATS/job-board recognition and custom public career-board bookmarks.
 - Initial user-triggered visible Playwright assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
