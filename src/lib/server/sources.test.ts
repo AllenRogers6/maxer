@@ -101,7 +101,7 @@ describe('Greenhouse source adapter', () => {
           updated_at: null,
           content: null,
           location: null,
-          metadata: [{ id: 9, name: 'Employment Type', value: null, value_type: 'text' }]
+          metadata: [{ id: 9, name: 'Employment Type', value: null, value_type: 'text' }, null]
         },
         { id: 46, title: 42, location: { name: 'Minneapolis, MN' } }
       ],
