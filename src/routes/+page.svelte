@@ -268,7 +268,7 @@
             <label for="search-source">Source
               <select id="search-source" name="source" bind:value={filterSourceId}>
                 <option value="">All sources</option>
-                {#each data.sources as source}
+                {#each data.searchSources as source}
                   <option value={source.id}>{source.displayName}{source.enabled ? '' : ' (disabled)'}</option>
                 {/each}
               </select>
