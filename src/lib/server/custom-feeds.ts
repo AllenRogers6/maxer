@@ -227,7 +227,7 @@ async function readBody(response: Response): Promise<string> {
 export async function previewCustomFeed(input: {
   feedUrl: string;
   feedFormat: CustomFeedFormat;
-  displayName?: string;
+  displayName?: string | undefined;
 }): Promise<{ detectedFormat: 'rss' | 'atom' | 'json'; jobs: RemoteJob[] }> {
   const feedUrl = await validateFeedUrl(input.feedUrl);
   const response = await fetch(feedUrl, {
