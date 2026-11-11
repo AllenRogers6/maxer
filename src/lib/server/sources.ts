@@ -64,12 +64,12 @@ function safeExternalUrl(value: string | undefined): string | null {
 
 function plainText(value: string | undefined): string | null {
   if (!value) return null;
-  return value.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+  return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
-    .replace(/\\s+/g, ' ').trim().slice(0, 30000) || null;
+    .replace(/\s+/g, ' ').trim().slice(0, 30000) || null;
 }
 
 function normalizeEmploymentType(value: string | undefined): string | null {
