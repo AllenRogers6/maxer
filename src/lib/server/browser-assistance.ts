@@ -501,6 +501,9 @@ export interface BrowserFinalApplicationReview {
 
 export interface BrowserReviewControl extends BrowserFormField {
   required: boolean;
+  visible?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
 }
 
 function browserReviewFieldLabel(control: BrowserReviewControl): string {
@@ -521,6 +524,7 @@ export function buildBrowserReviewFields(
   for (const [index, control] of controls.entries()) {
     const tagName = control.tagName.toLowerCase();
     const type = control.type.toLowerCase();
+    if (control.visible === false || control.disabled || control.readOnly) continue;
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
 
@@ -619,8 +623,12 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     role: session.details.title,
     pageUrl: `${url.origin}${url.pathname}`,
     reviewedAt: new Date().toISOString(),
-    fields: buildBrowserReviewFields(controls.filter((control) => control.visible && !control.disabled && !control.readOnly), populatedStandardFields),
-    additionalFieldCount: Math.max(0, controls.filter((control) => control.visible && !control.disabled && !control.readOnly).length - 60),
+    fields: buildBrowserReviewFields(controls, populatedStandardFields),
+    additionalFieldCount: Math.max(0, controls.filter((control) =>
+      control.visible && !control.disabled && !control.readOnly &&
+      ['input', 'textarea', 'select'].includes(control.tagName) &&
+      !(control.tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(control.type))
+    ).length - 60),
     attachments
   };
 }
