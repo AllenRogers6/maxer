@@ -117,7 +117,9 @@ async function confirmVersion() {
         <p class="eyebrow">CONFIRMED VERSION</p><h2>{current.content.targetTitle}</h2>
         <p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">
-          <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download tailored resume (.txt)</a>
+          <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download TXT</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf'}>Download PDF</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx'}>Download DOCX</a>
           <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
         </div>
       </section>
@@ -173,6 +175,10 @@ async function confirmVersion() {
                     <div><strong>Version {revision.version} · {revision.status}</strong><small>{new Date(revision.createdAt).toLocaleString()} · {revision.changeNote ?? 'Saved revision'}</small></div>
                     <div class="job-actions">
                       <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
+                      {#if revision.status === 'confirmed'}
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version}>PDF</a>
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=docx&version=' + revision.version}>DOCX</a>
+                      {/if}
                       <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>
                     </div>
                   </div>

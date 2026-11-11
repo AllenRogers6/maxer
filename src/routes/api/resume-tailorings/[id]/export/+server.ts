@@ -1,23 +1,31 @@
 import type { RequestHandler } from './$types.js';
-import { getResumeTailoring, renderTailoredResumeText, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
+import {
+  getResumeTailoring,
+  getResumeTailoringRevision,
+  renderTailoredResumeText,
+  ResumeTailoringError
+} from '#lib/server/resume-tailorings.js';
+import { createDocumentDownload, resumeExportBlocks } from '#lib/server/document-export.js';
 
-function filename(value: string): string {
-  return value.normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'resume';
-}
-
-export const GET: RequestHandler = ({ locals, params }) => {
+export const GET: RequestHandler = ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
   try {
-    const tailoring = getResumeTailoring(params.id);
-    const content = renderTailoredResumeText(tailoring);
-    return new Response(content, {
-      headers: {
-        'content-type': 'text/plain; charset=utf-8',
-        'content-disposition': 'attachment; filename="' + filename(tailoring.content.targetTitle) + '-resume.txt"',
-        'cache-control': 'no-store',
-        'x-content-type-options': 'nosniff'
-      }
-    });
+    const versionValue = url.searchParams.get('version');
+    if (versionValue !== null && !/^[1-9]\d{0,5}$/.test(versionValue)) {
+      return new Response('A valid confirmed version is required.', { status: 400 });
+    }
+    const tailoring = versionValue === null
+      ? getResumeTailoring(params.id)
+      : getResumeTailoringRevision(params.id, Number(versionValue));
+    if (tailoring.status !== 'confirmed') return new Response('Only confirmed resume versions can be exported.', { status: 409 });
+    const title = tailoring.content.targetTitle || tailoring.jobTitle;
+    return createDocumentDownload(
+      url.searchParams.get('format') ?? 'txt',
+      title + '-resume',
+      title + ' resume',
+      renderTailoredResumeText(tailoring),
+      resumeExportBlocks(tailoring.content)
+    );
   } catch (error) {
     const status = error instanceof ResumeTailoringError ? error.status : 500;
     return new Response(error instanceof Error ? error.message : 'Export failed.', { status });

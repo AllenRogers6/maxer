@@ -3,12 +3,35 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 import { POST as createTailoring } from '../../routes/api/jobs/[id]/tailor/+server.js';
 import { PUT as saveTailoring } from '../../routes/api/resume-tailorings/[id]/+server.js';
 import { GET as exportTailoring } from '../../routes/api/resume-tailorings/[id]/export/+server.js';
 import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
+
+
+function readDocxEntry(archive: Buffer, wanted: string): string {
+  let offset = 0;
+  while (offset + 30 < archive.length && archive.readUInt32LE(offset) === 0x04034b50) {
+    const method = archive.readUInt16LE(offset + 8);
+    const compressedSize = archive.readUInt32LE(offset + 18);
+    const nameLength = archive.readUInt16LE(offset + 26);
+    const extraLength = archive.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const name = archive.subarray(nameStart, nameStart + nameLength).toString('utf8');
+    const dataStart = nameStart + nameLength + extraLength;
+    const compressed = archive.subarray(dataStart, dataStart + compressedSize);
+    if (name === wanted) {
+      if (method === 0) return compressed.toString('utf8');
+      if (method === 8) return inflateRawSync(compressed).toString('utf8');
+      throw new Error('Unsupported DOCX ZIP compression method.');
+    }
+    offset = dataStart + compressedSize;
+  }
+  throw new Error('DOCX entry not found: ' + wanted);
+}
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -113,6 +136,26 @@ describe('job-specific resume tailoring', () => {
     expect(text).toContain('CERTIFICATIONS AND LICENSES');
     expect(text).toContain('CPR and First Aid');
 
+    const unauthenticated = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf', { ownerId: null }));
+    expect(unauthenticated.status).toBe(401);
+    const pdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf'));
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.headers.get('content-disposition')).toContain('.pdf"');
+    const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+    expect(pdfBytes.toString('latin1')).toContain('Jordan Taylor');
+    const docx = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=docx'));
+    expect(docx.status).toBe(200);
+    expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    const docxBytes = Buffer.from(await docx.arrayBuffer());
+    expect(docxBytes.readUInt32LE(0)).toBe(0x04034b50);
+    const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
+    expect(documentXml).toContain('Jordan Taylor');
+    expect(documentXml).toContain('Retail Associate - Northstar Market');
+    const badFormat = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=html'));
+    expect(badFormat.status).toBe(400);
+
     const changedContent = { ...generatedBody.tailoring.content, summary: generatedBody.tailoring.content.summary + '\nAdditional customer-facing experience.' };
     const savedDraft = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'draft', changeNote: 'Added a verified customer-service example' })
@@ -123,6 +166,10 @@ describe('job-specific resume tailoring', () => {
       body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true })
     }));
     expect((await reconfirmed.json() as { tailoring: { version: number; status: string } }).tailoring).toMatchObject({ version: 4, status: 'confirmed' });
+    const historicalPdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&version=4'));
+    expect(historicalPdf.status).toBe(200);
+    const draftRevisionExport = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&version=1'));
+    expect(draftRevisionExport.status).toBe(409);
 
     const restored = await restoreTailoring(event('POST', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/revisions/1/restore'));
     expect(restored.status).toBe(200);

@@ -117,7 +117,12 @@ function openVersion(letter:Letter) {
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
         <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
-        <div class="job-actions"><a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download cover letter (.txt)</a><button class="secondary" type="button" onclick={() => openVersion(current!)}>Edit this version</button></div>
+        <div class="job-actions">
+          <a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download TXT</a>
+          <a class="secondary" href={'/api/cover-letters/' + current.id + '/export?format=pdf'}>Download PDF</a>
+          <a class="secondary" href={'/api/cover-letters/' + current.id + '/export?format=docx'}>Download DOCX</a>
+          <button class="secondary" type="button" onclick={() => openVersion(current!)}>Edit this version</button>
+        </div>
       </section>
     {/if}
     {#if draft && current && stage === 'edit'}
@@ -165,7 +170,14 @@ function openVersion(letter:Letter) {
                 {#each revisions.filter((revision) => revision.documentId === letter.id) as revision (revision.id)}
                   <div class="source-row">
                     <div><strong>Version {revision.version} · {revision.status}</strong><small>{new Date(revision.createdAt).toLocaleString()} · {revision.changeNote ?? 'Saved revision'}</small></div>
-                    <div class="job-actions"><button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button><button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button></div>
+                    <div class="job-actions">
+                      <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
+                      {#if revision.status === 'confirmed'}
+                        <a class="text-link" href={'/api/cover-letters/' + revision.documentId + '/export?format=pdf&version=' + revision.version}>PDF</a>
+                        <a class="text-link" href={'/api/cover-letters/' + revision.documentId + '/export?format=docx&version=' + revision.version}>DOCX</a>
+                      {/if}
+                      <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>
+                    </div>
                   </div>
                 {/each}
               </div>
