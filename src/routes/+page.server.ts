@@ -13,6 +13,8 @@ export const load: PageServerLoad = ({ locals }) => {
     matchSummary: authenticated ? getJobMatchSummary() : {
       totalPostings: 0,
       matchedPostings: 0,
+      visiblePostings: 0,
+      dismissedPostings: 0,
       excludedPostings: 0,
       unscoredPostings: 0,
       exclusionReasons: []
