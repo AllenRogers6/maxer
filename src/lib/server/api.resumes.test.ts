@@ -206,7 +206,11 @@ describe('private resume document API', () => {
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
 
     const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example' };
-    const saved = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify(profile) }));
+    const unconfirmed = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify(profile) }));
+    expect(unconfirmed.status).toBe(400);
+    expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
+
+    const saved = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify({ ...profile, reviewed: true }) }));
     expect(saved.status).toBe(200);
     const savedBody = await saved.json() as { profile: { fullName: string }; confirmed: boolean };
     expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example' } });
