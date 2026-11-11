@@ -59,6 +59,11 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   ).run(randomUUID(), documentType, documentId, 'openai', model,
     JSON.stringify(['confirmed resume profile', 'job posting', 'current document draft']), new Date().toISOString());
 
+  client.prepare(
+    'INSERT INTO ai_consent_events (id, document_type, document_id, provider, model, data_categories_json, consented_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(randomUUID(), documentType, documentId, 'openai', model,
+    JSON.stringify(['confirmed resume profile', 'job posting', 'current document draft']), new Date().toISOString());
+
   let response: Response;
   try {
     response = await fetch('https://api.openai.com/v1/responses', {
