@@ -33,3 +33,10 @@ Lever's general authenticated API documentation describes a default limit of 10 
 - [Greenhouse API overview](https://support.greenhouse.io/hc/en-us/articles/10568627186203-Greenhouse-API-overview)
 - [Lever API FAQ](https://hire.lever.co/developer/support)
 - [Lever developer documentation](https://hire.lever.co/developer/documentation)
+
+
+## Separate boundary for candidate application pages
+
+This review covers read-only public job-posting API access only. It does not review or grant permission for Playwright automation on a Greenhouse- or Lever-hosted candidate application. Each employer's application page may have separate terms, instructions, and technical controls. Public API documentation is not blanket authorization for browser automation. Check the applicable employer terms for the exact board before using Maxer's assisted browser; when unclear, obtain permission. Stop on CAPTCHA, MFA, bot detection, access denial, or an explicit restriction. The provider-specific local acceptance procedure is in [phase-3-acceptance.md](phase-3-acceptance.md).
+
+Greenhouse's separate candidate-account agreement for `my.greenhouse.io` includes restrictions on automated means of accessing or using those account services ([Greenhouse User Agreement](https://my.greenhouse.io/users/agreement)). That agreement should not be assumed to describe every employer's public job page, but it reinforces the need to review the terms applicable to the actual workflow. This source-access review does not establish a general permission for candidate-form automation on either provider.

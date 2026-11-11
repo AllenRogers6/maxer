@@ -1,6 +1,6 @@
 # Maxer — Product and Technical Specification
 
-**Status:** Phase 1 implementation and CI acceptance rehearsals complete; local-machine and board-specific acceptance remain open. Phase 2 secure resume storage is implemented on `feat/phase-2-documents`.  
+**Status:** Phase 1 and Phase 2 implementation and CI checks are complete. Phase 3 implementation and CI checks are complete; local headed-browser and employer-specific acceptance remain open.  
 **Version:** 2.1  
 **Last updated:** 2026-11-10  
 **Product:** Local-first job discovery and application assistant  
@@ -628,11 +628,13 @@ CI must run strict type checking (including E2E TypeScript), the complete Vitest
 - [x] Autofill only blank standard name, email, phone, and location fields using the confirmed profile on a user-triggered action; never overwrite existing values or fill screening, legal, eligibility, demographic, compensation, or attachment fields.
 - [x] User-controlled screening, eligibility, and legal-question review: inspect visible prompts and choices only, draft answers in tab memory, require explicit user review before copying, and leave manual entry on the employer page to the user.
 - [x] Explicit read-only final review with employer, role, visible field population status, selected attachment filenames and sizes; sensitive/custom answers remain uninspected and final submission remains manual.
-- [x] Final submission is performed only by the user through direct interaction with the employer's visible final submission control; Maxer exposes no application submission endpoint or UI action.
+- [x] Final submission is performed only by the user through direct interaction with the employer's visible final submission control; Maxer exposes no application submission endpoint or UI action.\n- [ ] Run headed Chromium smoke check on the target graphical desktop.\n- [ ] Review the applicable terms for each intended employer site; public job API access is not blanket permission for candidate-form automation.\n- [ ] Complete and record a permitted Greenhouse application smoke test.\n- [ ] Complete and record a permitted Lever application smoke test.
 
 Browser assistance opens the supported employer page in an ephemeral isolated context and can autofill blank standard contact/location fields from the latest confirmed profile after a separate user action. A separate question-review action reads visible prompt labels and available choices only; it never reads existing answers or selections. A read-only final review shows the employer, role, visible field labels, population status for standard contact fields, selected attachment filenames and sizes; screening/legal/custom answer contents remain uninspected. User answer drafts remain in tab memory, require an explicit reviewed confirmation before copying, and must be pasted into the employer form by the user. Maxer does not fill, infer, persist, or submit screening, eligibility, or legal answers. Maxer also never activates employer controls programmatically or submits the application; the user directly operates the employer's visible final submission control.
 
-**Exit criteria:** Browser assistance never bypasses site controls or submits an application without a deliberate user action.
+**Implementation exit criteria:** Met in code and verified by CI. Browser assistance never bypasses site controls or submits an application; the user directly performs the final action.
+
+**Local acceptance gate:** Pending. Run the headed Chromium check and employer-specific Greenhouse/Lever permission and form smoke tests in [docs/phase-3-acceptance.md](docs/phase-3-acceptance.md). Do not treat public job-posting API access as permission to automate candidate forms. Mark only providers with confirmed permission and a successful local test as accepted.
 
 ### Phase 4 — Expanded sources and operational polish
 

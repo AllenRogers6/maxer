@@ -4,7 +4,7 @@
 
 Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. It includes explainable matching, saved jobs, application tracking, and a persistent preparation checklist with an explicit final review before an application can be marked ready. Maxer never submits applications or contacts employers.
 
-> **Project status:** Phase 1 and Phase 2 implementation and CI acceptance checks are complete. Phase 3 is underway: visible, user-triggered browser sessions for supported Greenhouse and Lever application pages.
+> **Project status:** Phase 1 and Phase 2 implementation and CI checks are complete. Phase 3 implementation and CI checks are complete; local headed-browser and employer-specific acceptance checks remain pending.
 
 ## Technology stack
 
@@ -114,3 +114,8 @@ Before finishing an application, use the assisted browser's **Final application 
 ### Manual application submission
 
 Maxer does not provide an application submission button or endpoint and never activates employer form controls programmatically. The final review is read-only. When ready, the user must directly operate the employer's visible final submission control in the assisted browser. Maxer does not trigger or confirm that action.
+
+
+### Phase 3 local acceptance
+
+Run the local headed Chromium check with `npm run smoke:browser-assistance`, then complete the employer-specific permission reviews and Greenhouse/Lever smoke tests in [docs/phase-3-acceptance.md](docs/phase-3-acceptance.md). Public job-posting API access does not itself grant permission to automate an employer's candidate application form. Do not bypass CAPTCHA, MFA, bot detection, access controls, or site restrictions. Phase 3 should not be called fully accepted on a machine until these local checks are recorded.

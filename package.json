@@ -31,7 +31,8 @@
     "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "db:restore": "node --env-file-if-exists=.env scripts/restore.mjs",
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
-    "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts"
+    "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts",
+    "smoke:browser-assistance": "tsx scripts/smoke-browser-assistance.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

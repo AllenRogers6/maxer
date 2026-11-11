@@ -262,3 +262,12 @@ Known limitations remain:
 PDF text is extracted locally with the Mozilla PDF.js Node build. Parsing uses in-memory bytes only, does not create a PDF viewer or scripting manager and disables external worker fetching, font fetching, and WASM, and caps extraction at 25 pages and 100,000 characters. DOCX extraction reads the bounded word/document.xml ZIP entry and treats its contents as inert text; it does not instantiate an XML parser, process DTDs, resolve entities, render HTML, or load external resources. Image-only/scanned PDFs are not OCR'd and are reported as unsupported rather than sent to a service.
 
 The parser creates editable candidate fields only. The owner must submit a separate confirmation request before the profile is persisted. Confirmed profile data remains local, is included in explicit exports, and is deleted with the workspace. Field extraction is heuristic; users must verify every field.
+
+
+## 11. Phase 3 local browser acceptance — 2026-11-11
+
+The Phase 3 implementation has automated CI coverage, but hosted CI does not verify that headed Chromium displays on the owner's desktop or that any particular employer permits assisted browser interaction. A local headed-browser check and per-employer acceptance procedure are documented in `docs/phase-3-acceptance.md`.
+
+The existing Greenhouse and Lever source-access review concerns public job-posting APIs only. It is not permission to automate a candidate application form. Permission must be established for each employer's actual application page and applicable terms. If permission is unclear, ask the employer. If CAPTCHA, MFA, bot detection, access denial, or an explicit prohibition is encountered, stop. Do not bypass it or expand the request allowlist to defeat the restriction.
+
+The local smoke script opens a temporary headed Chromium context and a static `setContent` page only. It makes no network requests, loads no application data, and reuses no browser cookies. Actual employer form testing is manual, permission-gated, and must stop before submission. Maxer does not activate the employer's final submit control.
