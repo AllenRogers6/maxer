@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
@@ -43,13 +43,16 @@ function safeJobUrl(value: unknown): string | null {
 function isPrivateAddress(address: string): boolean {
   const version = isIP(address);
   if (version === 4) {
-    const [a, b] = address.split('.').map(Number);
+    const parts = address.split('.').map(Number);
+    const a = parts[0];
+    const b = parts[1];
+    if (a === undefined || b === undefined || !Number.isFinite(a) || !Number.isFinite(b)) return true;
     return a === 0 || a === 10 || a === 127 || a >= 224
       || (a === 169 && b === 254)
-      || (a === 172 && b !== undefined && b >= 16 && b <= 31)
+      || (a === 172 && b >= 16 && b <= 31)
       || (a === 192 && (b === 0 || b === 168))
       || (a === 198 && (b === 18 || b === 19))
-      || (a === 100 && b !== undefined && b >= 64 && b <= 127);
+      || (a === 100 && b >= 64 && b <= 127);
   }
   if (version === 6) {
     const normalized = address.toLowerCase();
