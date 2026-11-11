@@ -90,7 +90,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Upload resume' }).click();
   await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
   await page.getByRole('button', { name: 'Extract details' }).click();
-  await expect(page.getByRole('heading', { name: 'Review extracted details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
   await expect(page.getByLabel('Skills')).toHaveValue(/Customer service/);
@@ -115,6 +115,23 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('I reviewed this job-specific version and confirm every statement is accurate.').check();
   await confirmTailoring.click();
   await expect(page.getByRole('link', { name: 'Download tailored resume (.txt)' })).toBeVisible();
+  await page.goto('/');
+  const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
+  await coverLetterJob.getByRole('link', { name: 'Cover letter' }).click();
+  await expect(page.getByRole('button', { name: 'Generate cover letter' })).toBeVisible();
+  await page.getByRole('button', { name: 'Generate cover letter' }).click();
+  await expect(page.getByLabel('Letter body')).toHaveValue(/Entry-level customer support candidate/);
+  const bodyEditor = page.getByLabel('Letter body');
+  await bodyEditor.fill((await bodyEditor.inputValue()) + '\n\nIn my retail role, I helped customers with their questions and processed transactions.');
+  await page.getByRole('button', { name: 'Continue to final review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review the complete letter' })).toBeVisible();
+  const confirmLetter = page.getByRole('button', { name: 'Confirm cover letter' });
+  await expect(confirmLetter).toBeDisabled();
+  await page.getByLabel('I reviewed this letter and confirm that every statement is accurate and appropriate for this employer.').check();
+  await confirmLetter.click();
+  const coverLetterDownload = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download cover letter (.txt)' }).click();
+  expect((await coverLetterDownload).suggestedFilename()).toMatch(/cover-letter\.txt$/);
   await page.goto('/preferences');
 
   const downloadPromise = page.waitForEvent('download');
@@ -125,7 +142,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(downloadPath).not.toBeNull();
   const exported = JSON.parse(await readFile(downloadPath!, 'utf8')) as {
     format: string;
-    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }>; resume_profiles: Array<{ profile_json: string }>; resume_tailorings: Array<{ status: string; content_json: string }> };
+    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }>; resume_profiles: Array<{ profile_json: string }>; resume_tailorings: Array<{ status: string; content_json: string }>; cover_letters: Array<{ status: string; content_json: string }> };
   };
   expect(exported.format).toBe('maxer-data-export');
   expect(exported.data.job_postings).toEqual(expect.arrayContaining([
@@ -139,6 +156,9 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(exported.data.resume_tailorings).toHaveLength(1);
   expect(exported.data.resume_tailorings[0]!.status).toBe('confirmed');
   expect(JSON.parse(exported.data.resume_tailorings[0]!.content_json)).toMatchObject({ fullName: 'Morgan L. Lee', targetTitle: 'E2E Customer Support Associate' });
+  expect(exported.data.cover_letters).toHaveLength(1);
+  expect(exported.data.cover_letters[0]!.status).toBe('confirmed');
+  expect(JSON.parse(exported.data.cover_letters[0]!.content_json)).toMatchObject({ fullName: 'Morgan L. Lee', subject: 'Application for E2E Customer Support Associate' });
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');

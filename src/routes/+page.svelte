@@ -193,6 +193,7 @@
                 <div class="job-actions">
                   {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
                   <a class="text-link" href={'/tailor/' + job.id}>Tailor resume</a>
+                  <a class="text-link" href={'/cover-letters/' + job.id}>Cover letter</a>
                   <button class="secondary" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
                   <button class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
                   <button class="quiet-button" onclick={() => setDisposition(job.id, 'hidden')}>Dismiss</button>

@@ -1,0 +1,141 @@
+<script lang="ts">
+import type { PageData } from './$types.js';
+export let data: PageData;
+type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
+type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean };
+type Letter = { id:string; status:'draft'|'confirmed'; content:Content; analysis:Analysis; updatedAt:string };
+let current: Letter | null = data.coverLetters[0] ?? null;
+let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
+let analysis: Analysis | null = current?.analysis ?? null;
+let stage:'edit'|'review' = 'edit';
+let acknowledged = false;
+let busy = false;
+let errorMessage = '';
+let notice = '';
+
+async function generate() {
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST'});
+    const result = await response.json() as {coverLetter?:Letter; error?:string};
+    if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
+    current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
+    stage = 'edit'; acknowledged = false;
+    notice = 'Draft generated from your confirmed profile. Add a real example and review every statement.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Cover letter could not be generated.'; }
+  finally { busy = false; }
+}
+async function persist(status:'draft'|'confirmed', reviewed = false):Promise<boolean> {
+  if (!draft || !current) return false;
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/cover-letters/' + current.id, {
+      method:'PUT', headers:{'content-type':'application/json'},
+      body:JSON.stringify({content:draft,status,reviewed})
+    });
+    const result = await response.json() as {coverLetter?:Letter; error?:string};
+    if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be saved.');
+    current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
+    return true;
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Cover letter could not be saved.'; return false; }
+  finally { busy = false; }
+}
+async function preview(event:SubmitEvent) {
+  event.preventDefault();
+  if (!draft || !draft.fullName.trim() || !draft.subject.trim() || !draft.greeting.trim() ||
+      !draft.opening.trim() || !draft.closing.trim() || !draft.signOff.trim() || !draft.recipient.trim()) {
+    errorMessage = 'Complete the candidate name, recipient, subject, greeting, opening, closing, and sign-off.'; return;
+  }
+  if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+    errorMessage = 'Correct the email address before continuing.'; return;
+  }
+  if (await persist('draft')) { stage = 'review'; acknowledged = false; }
+}
+async function confirmLetter() {
+  if (!acknowledged || !draft) return;
+  if (await persist('confirmed', true)) { draft = null; stage = 'edit'; acknowledged = false; notice = 'Confirmed cover letter is ready to download.'; }
+}
+function openVersion(letter:Letter) {
+  current = letter; analysis = letter.analysis;
+  draft = letter.status === 'draft' ? {...letter.content} : null;
+  stage = 'edit'; acknowledged = false; errorMessage = '';
+}
+</script>
+
+<svelte:head><title>Cover letter · {data.job.title} · Maxer</title></svelte:head>
+<main class="content standalone">
+  <a class="back-link" href="/">← Dashboard</a>
+  <p class="eyebrow">JOB-SPECIFIC COVER LETTER</p>
+  <h1>{data.job.title}</h1>
+  <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
+  <p class="fine-print">The draft uses your confirmed profile and this saved posting. It does not invent work history, achievements, qualifications, or employer-specific details.</p>
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if !data.hasConfirmedProfile}
+    <section class="panel section"><h2>Confirm your resume profile first</h2><p class="muted">Cover letters are based on your reviewed profile rather than guessed background details.</p><a class="primary" href="/resumes">Review resume profile</a></section>
+  {:else}
+    <section class="panel section">
+      <p class="eyebrow">POSTING DETAILS</p><h2>Application target</h2>
+      {#if data.job.descriptionText}<p class="muted">A saved job description is available for skill matching.</p>{:else}<p class="muted">No description is saved. The letter will use the job title and employer only.</p>{/if}
+      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
+    </section>
+    {#if analysis}
+      <section class="panel section">
+        <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
+        <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
+        <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
+        <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
+      </section>
+    {/if}
+    {#if current?.status === 'confirmed' && !draft}
+      <section class="panel section">
+        <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
+        <div class="job-actions"><a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download cover letter (.txt)</a><button class="secondary" type="button" onclick={() => openVersion(current!)}>Edit this version</button></div>
+      </section>
+    {/if}
+    {#if draft && current && stage === 'edit'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Customize your letter</h2>
+        <p class="muted">The body begins with your confirmed summary and posting-matched skills. Add a specific example from your own experience where appropriate.</p>
+        <form class="compact-form" onsubmit={preview}>
+          <label for="letter-name">Your name</label><input id="letter-name" bind:value={draft.fullName} maxlength="90" required />
+          <label for="letter-email">Email</label><input id="letter-email" type="email" bind:value={draft.email} maxlength="254" />
+          <label for="letter-phone">Phone</label><input id="letter-phone" bind:value={draft.phone} maxlength="40" />
+          <label for="letter-location">Location</label><input id="letter-location" bind:value={draft.location} maxlength="100" />
+          <label for="letter-recipient">Recipient</label><input id="letter-recipient" bind:value={draft.recipient} maxlength="160" required />
+          <label for="letter-subject">Subject</label><input id="letter-subject" bind:value={draft.subject} maxlength="200" required />
+          <label for="letter-greeting">Greeting</label><input id="letter-greeting" bind:value={draft.greeting} maxlength="200" required />
+          <label for="letter-opening">Opening paragraph</label><textarea id="letter-opening" bind:value={draft.opening} rows="3" maxlength="3000" required></textarea>
+          <label for="letter-body">Letter body</label><textarea id="letter-body" bind:value={draft.body} rows="9" maxlength="10000"></textarea>
+          <label for="letter-closing">Closing paragraph</label><textarea id="letter-closing" bind:value={draft.closing} rows="3" maxlength="3000" required></textarea>
+          <label for="letter-signoff">Sign-off</label><textarea id="letter-signoff" bind:value={draft.signOff} rows="2" maxlength="500" required></textarea>
+          <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
+          <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
+        </form>
+      </section>
+    {:else if draft && current && stage === 'review'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Review the complete letter</h2>
+        <div class="cover-letter-preview">
+          <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
+          <p>{draft.recipient}</p><p><strong>{draft.subject}</strong></p><p>{draft.greeting}</p><p>{draft.opening}</p>
+          {#each draft.body.split(/\n{2,}/).filter(Boolean) as paragraph}<p>{paragraph}</p>{/each}
+          <p>{draft.closing}</p><p>{draft.signOff}</p>
+        </div>
+        <label class="check-option"><input type="checkbox" bind:checked={acknowledged} /> I reviewed this letter and confirm that every statement is accurate and appropriate for this employer.</label>
+        <div class="job-actions"><button class="secondary" type="button" onclick={() => {stage='edit';acknowledged=false;}} disabled={busy}>Back to edit</button><button class="primary" type="button" onclick={confirmLetter} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm cover letter'}</button></div>
+      </section>
+    {/if}
+    {#if data.coverLetters.length}
+      <section class="section"><p class="eyebrow">SAVED VERSIONS</p><h2>Cover-letter history</h2>
+        <div class="job-list">
+          {#each data.coverLetters as letter (letter.id)}
+            <article class="job-card"><div class="job-main"><h3>{letter.status === 'confirmed' ? 'Confirmed' : 'Draft'} · {letter.content.subject}</h3><p class="fine-print">Updated {new Date(letter.updatedAt).toLocaleString()}</p></div>
+              <div class="job-actions"><button class="secondary" type="button" onclick={() => openVersion(letter)} disabled={busy}>Open version</button>{#if letter.status === 'confirmed'}<a href={'/api/cover-letters/' + letter.id + '/export'}>Download</a>{/if}</div>
+            </article>
+          {/each}
+        </div>
+      </section>
+    {/if}
+  {/if}
+</main>

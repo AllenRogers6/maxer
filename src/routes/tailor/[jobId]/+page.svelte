@@ -63,6 +63,7 @@ async function confirmVersion() {
   <h1>{data.job.title}</h1>
   <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
   <p class="fine-print">Uses your confirmed local profile. It never invents experience, qualifications, dates, or achievements.</p>
+  <p><a class="text-link" href={'/cover-letters/' + data.job.id}>Create a cover letter for this job</a></p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if !data.hasConfirmedProfile}
