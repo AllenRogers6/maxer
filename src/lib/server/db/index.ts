@@ -17,7 +17,7 @@ export function getDataDirectory(): string {
 
 function runMigrations(client: Database.Database): void {
   client.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql'];
+  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql', '0009_cover_letters.sql'];
   for (const name of migrations) {
     const applied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
     if (applied) continue;

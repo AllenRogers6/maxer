@@ -17,7 +17,8 @@ const EXPORT_TABLES = [
   'worker_heartbeats',
   'resume_documents',
   'resume_profiles',
-  'resume_tailorings'
+  'resume_tailorings',
+  'cover_letters'
 ] as const;
 
 const DELETE_TABLES = [
@@ -34,6 +35,7 @@ const DELETE_TABLES = [
   'search_runs',
   'audit_events',
   'sessions',
+  'cover_letters',
   'resume_tailorings',
   'resume_profiles',
   'resume_documents',
