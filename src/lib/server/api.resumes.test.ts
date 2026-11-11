@@ -201,13 +201,7 @@ describe('private resume document API', () => {
     expect(extractionBody.extraction.profile.education).not.toContain('CPR');
     expect(extractionBody.extraction.profile.certifications).toContain('CPR and First Aid');
     expect(extractionBody.extraction.profile.certifications).toContain('OSHA 10-Hour General Industry');
-    expect(extractionBody.extraction.profile.skills).toContain('Point of Sale');
-    expect(extractionBody.extraction.profile.experience).toContain('Customer Support Associate');
-    expect(extractionBody.extraction.profile.experience).toContain('40 transactions daily');
-    expect(extractionBody.extraction.profile.education).toContain('High School Diploma');
-    expect(extractionBody.extraction.profile.education).not.toContain('CPR');
-    expect(extractionBody.extraction.profile.certifications).toContain('CPR and First Aid');
-    expect(extractionBody.extraction.profile.certifications).toContain('OSHA 10-Hour General Industry');
+
     expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(1);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
 
@@ -254,11 +248,7 @@ describe('private resume document API', () => {
     expect(result.extraction.profile.education).toContain('Associate of Arts');
     expect(result.extraction.profile.education).not.toContain('ServSafe');
     expect(result.extraction.profile.certifications).toContain('ServSafe Food Handler');
-    expect(result.extraction.profile.skills).toContain('Excel');
-    expect(result.extraction.profile.experience).toContain('Office Assistant - Northstar Clinic');
-    expect(result.extraction.profile.education).toContain('Associate of Arts');
-    expect(result.extraction.profile.education).not.toContain('ServSafe');
-    expect(result.extraction.profile.certifications).toContain('ServSafe Food Handler');
+
   });
 
   it('accepts well-formed DOCX packages and rejects spoofed, mismatched, unsupported, and oversized files', async () => {
