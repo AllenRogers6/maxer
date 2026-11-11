@@ -2,9 +2,24 @@
   import type { PageData } from './$types.js';
   export let data: PageData;
 
+  type ProfileDraft = {
+    fullName: string;
+    email: string;
+    phone: string;
+    location: string;
+    summary: string;
+    skills: string;
+    experience: string;
+    education: string;
+  };
+
   let selectedFile: File | null = null;
   let busy = false;
   let errorMessage = '';
+  let notice = '';
+  let profileDraft: ProfileDraft | null = null;
+  let activeResumeId = '';
+  let confirmedProfile: ProfileDraft | null = data.confirmedProfile;
 
   function selectFile(event: Event) {
     selectedFile = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -20,6 +35,7 @@
   async function upload(event: SubmitEvent) {
     event.preventDefault();
     errorMessage = '';
+    notice = '';
     if (!selectedFile) return;
     if (selectedFile.size > 10 * 1024 * 1024) {
       errorMessage = 'Resume files must be 10 MiB or smaller.';
@@ -40,6 +56,55 @@
     }
   }
 
+  async function extractResume(id: string) {
+    busy = true;
+    errorMessage = '';
+    notice = '';
+    profileDraft = null;
+    activeResumeId = '';
+    try {
+      const response = await fetch('/api/resumes/' + id + '/extract', { method: 'POST' });
+      const result = await response.json() as {
+        extraction?: { profile: ProfileDraft; format: string; pageCount: number | null; characterCount: number };
+        error?: string;
+      };
+      if (!response.ok || !result.extraction) throw new Error(result.error ?? 'Resume could not be parsed.');
+      activeResumeId = id;
+      profileDraft = result.extraction.profile;
+      notice = 'Extracted local text from ' + result.extraction.format +
+        (result.extraction.pageCount === null ? '' : ' · ' + result.extraction.pageCount + ' pages') +
+        '. Review every field before saving.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Resume could not be parsed.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function confirmProfile(event: SubmitEvent) {
+    event.preventDefault();
+    if (!profileDraft || !activeResumeId) return;
+    busy = true;
+    errorMessage = '';
+    notice = '';
+    try {
+      const response = await fetch('/api/resumes/' + activeResumeId + '/extract', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(profileDraft)
+      });
+      const result = await response.json() as { profile?: ProfileDraft; error?: string };
+      if (!response.ok || !result.profile) throw new Error(result.error ?? 'Profile could not be confirmed.');
+      confirmedProfile = result.profile;
+      profileDraft = null;
+      notice = 'Profile confirmed and saved locally. Review it again before using it in any application.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Profile could not be confirmed.';
+    } finally {
+      busy = false;
+    }
+  }
+
   async function removeResume(id: string) {
     if (!confirm('Permanently delete this resume file?')) return;
     busy = true;
@@ -48,6 +113,10 @@
       const response = await fetch('/api/resumes/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be deleted.');
+      if (activeResumeId === id) {
+        profileDraft = null;
+        activeResumeId = '';
+      }
       location.reload();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be deleted.';
@@ -62,7 +131,9 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">PRIVATE DOCUMENTS</p>
   <h1>Resumes</h1>
-  <p class="muted">Upload PDF or DOCX resumes for later profile extraction and document preparation. Files stay in your local Maxer data directory and are not sent to an external service.</p>
+  <p class="muted">PDF and DOCX files are parsed locally on this device. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and save it.</p>
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <section class="panel">
     <h2>Upload a resume</h2>
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
@@ -70,14 +141,48 @@
       <label for="resume-file">Resume file</label>
       <input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange={selectFile} required />
       {#if selectedFile}<p class="fine-print">{selectedFile.name} · {formatSize(selectedFile.size)}</p>{/if}
-      {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
       <button class="primary" type="submit" disabled={busy || !selectedFile}>{busy ? 'Saving…' : 'Upload resume'}</button>
     </form>
   </section>
+  {#if confirmedProfile}
+    <section class="panel section">
+      <p class="eyebrow">CONFIRMED LOCAL PROFILE</p>
+      <h2>{confirmedProfile.fullName || 'Profile details'}</h2>
+      <p>{[confirmedProfile.email, confirmedProfile.phone, confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</p>
+      <p class="fine-print">This is user-confirmed information. It is not sent to an external service.</p>
+    </section>
+  {/if}
+  {#if profileDraft}
+    <section class="panel section">
+      <p class="eyebrow">REVIEW REQUIRED</p>
+      <h2>Review extracted details</h2>
+      <p class="muted">These values were extracted from the selected file. Correct inaccurate fields and remove anything you do not want saved. Maxer does not infer missing work history or qualifications.</p>
+      <form class="compact-form" onsubmit={confirmProfile}>
+        <label for="profile-name">Full name</label>
+        <input id="profile-name" bind:value={profileDraft.fullName} maxlength="90" />
+        <label for="profile-email">Email</label>
+        <input id="profile-email" type="email" bind:value={profileDraft.email} maxlength="254" />
+        <label for="profile-phone">Phone</label>
+        <input id="profile-phone" bind:value={profileDraft.phone} maxlength="40" />
+        <label for="profile-location">Location</label>
+        <input id="profile-location" bind:value={profileDraft.location} maxlength="100" />
+        <label for="profile-summary">Summary</label>
+        <textarea id="profile-summary" bind:value={profileDraft.summary} rows="4" maxlength="5000"></textarea>
+        <label for="profile-skills">Skills</label>
+        <textarea id="profile-skills" bind:value={profileDraft.skills} rows="4" maxlength="5000"></textarea>
+        <label for="profile-experience">Experience</label>
+        <textarea id="profile-experience" bind:value={profileDraft.experience} rows="6" maxlength="12000"></textarea>
+        <label for="profile-education">Education and certifications</label>
+        <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
+        <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Confirm and save profile'}</button>
+        <button class="quiet-button" type="button" onclick={() => { profileDraft = null; activeResumeId = ''; }} disabled={busy}>Discard extracted draft</button>
+      </form>
+    </section>
+  {/if}
   <section class="section">
     <div class="section-heading"><div><p class="eyebrow">LOCAL FILES</p><h2>Stored resumes</h2></div><span class="fine-print">{data.resumes.length} / 20 files</span></div>
     {#if data.resumes.length === 0}
-      <div class="empty-state"><h3>No resumes uploaded</h3><p>Your original files remain unchanged. Parsing and profile extraction are a separate next step.</p></div>
+      <div class="empty-state"><h3>No resumes uploaded</h3><p>Your original files remain unchanged. Upload a PDF or DOCX to extract profile suggestions.</p></div>
     {:else}
       <div class="job-list">
         {#each data.resumes as resume (resume.id)}
@@ -89,6 +194,7 @@
             </div>
             <div class="job-actions">
               <a href={'/api/resumes/' + resume.id}>Download</a>
+              <button class="secondary" type="button" onclick={() => extractResume(resume.id)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
               <button class="danger-button" type="button" onclick={() => removeResume(resume.id)} disabled={busy}>Delete</button>
             </div>
           </article>
