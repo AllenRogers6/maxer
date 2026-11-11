@@ -12,7 +12,8 @@ const profileSchema = z.object({
   summary: z.string().trim().max(5000),
   skills: z.string().trim().max(5000),
   experience: z.string().trim().max(12000),
-  education: z.string().trim().max(8000)
+  education: z.string().trim().max(8000),
+  certifications: z.string().trim().max(8000)
 }).strict();
 
 export const POST: RequestHandler = async ({ locals, params }) => {
