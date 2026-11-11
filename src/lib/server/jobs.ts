@@ -54,6 +54,8 @@ export interface SourceHealthHistoryPage {
 export interface JobMatchSummary {
   totalPostings: number;
   matchedPostings: number;
+  visiblePostings: number;
+  dismissedPostings: number;
   excludedPostings: number;
   unscoredPostings: number;
   exclusionReasons: Array<{ reason: string; count: number }>;
@@ -302,13 +304,18 @@ export function getJobMatchSummary(): JobMatchSummary {
   const counts = client.prepare(`
     SELECT COUNT(*) AS totalPostings,
       SUM(CASE WHEN m.excluded = 0 THEN 1 ELSE 0 END) AS matchedPostings,
+      SUM(CASE WHEN m.excluded = 0 AND COALESCE(d.state, '') != 'hidden' THEN 1 ELSE 0 END) AS visiblePostings,
+      SUM(CASE WHEN m.excluded = 0 AND d.state = 'hidden' THEN 1 ELSE 0 END) AS dismissedPostings,
       SUM(CASE WHEN m.excluded = 1 THEN 1 ELSE 0 END) AS excludedPostings,
       SUM(CASE WHEN m.job_posting_id IS NULL THEN 1 ELSE 0 END) AS unscoredPostings
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
   `).get() as {
     totalPostings: number;
     matchedPostings: number | null;
+    visiblePostings: number | null;
+    dismissedPostings: number | null;
     excludedPostings: number | null;
     unscoredPostings: number | null;
   };
@@ -323,6 +330,8 @@ export function getJobMatchSummary(): JobMatchSummary {
   return {
     totalPostings: counts.totalPostings,
     matchedPostings: counts.matchedPostings ?? 0,
+    visiblePostings: counts.visiblePostings ?? 0,
+    dismissedPostings: counts.dismissedPostings ?? 0,
     excludedPostings: counts.excludedPostings ?? 0,
     unscoredPostings: counts.unscoredPostings ?? 0,
     exclusionReasons
