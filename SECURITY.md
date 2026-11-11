@@ -250,3 +250,10 @@ Known limitations remain:
 - Per-board request throttling/cooldown and explicit Retry-After handling are not implemented. The scheduler enforces a 60-minute minimum interval; when every enabled source fails, the worker applies a persisted 5-to-60-minute exponential retry backoff. Partial failures are recorded for the next configured interval. Avoid repeated manual refreshes after HTTP 429 responses.
 - The audit-event table is present, but comprehensive event recording for every authentication and mutation action is not yet wired.
 - Remote hosting, reverse-proxy deployment, and multi-user access remain unsupported. The production launcher rejects nonlocal bind and proxy-header overrides.
+
+
+## 10. Resume parsing review — 2026-11-10
+
+PDF text is extracted locally with the Mozilla PDF.js Node build. Parsing uses in-memory bytes only, disables PDF JavaScript evaluation, external worker fetching, font fetching, and WASM, and caps extraction at 25 pages and 100,000 characters. DOCX extraction reads the bounded word/document.xml ZIP entry and treats its contents as inert text; it does not instantiate an XML parser, process DTDs, resolve entities, render HTML, or load external resources. Image-only/scanned PDFs are not OCR'd and are reported as unsupported rather than sent to a service.
+
+The parser creates editable candidate fields only. The owner must submit a separate confirmation request before the profile is persisted. Confirmed profile data remains local, is included in explicit exports, and is deleted with the workspace. Field extraction is heuristic; users must verify every field.

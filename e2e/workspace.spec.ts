@@ -1,6 +1,50 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
+function makeResumePdf(): Buffer {
+  const lines = [
+    'Morgan Lee',
+    'Minneapolis, MN 55401',
+    'morgan.lee@example.com',
+    '(612) 555-0133',
+    'Professional Summary',
+    'Entry-level customer support candidate.',
+    'Skills',
+    'Customer service, Microsoft Excel',
+    'Experience',
+    'Retail Associate - Example Market',
+    'Education',
+    'High School Diploma'
+  ];
+  const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const commands = ['BT', '/F1 12 Tf', '72 740 Td'];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index > 0) commands.push('0 -18 Td');
+    commands.push('(' + escape(lines[index] ?? '') + ') Tj');
+  }
+  commands.push('ET');
+  const stream = commands.join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream'
+  ];
+  let output = '%PDF-1.7\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(output, 'binary'));
+    output += (index + 1) + ' 0 obj\n' + objects[index] + '\nendobj\n';
+  }
+  const xrefOffset = Buffer.byteLength(output, 'binary');
+  output += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \n';
+  output += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
+  return Buffer.from(output, 'binary');
+}
+
+
 test('owner setup, job capture, application tracking, export, and permanent deletion', async ({ page }) => {
   const password = 'maxer-browser-e2e-password';
   const note = 'E2E private note: follow up with the hiring manager.';
@@ -37,6 +81,26 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('link', { name: 'Preferences' }).click();
   await expect(page.getByRole('heading', { name: 'Search preferences' })).toBeVisible();
 
+  await page.goto('/resumes');
+  await page.getByLabel('Resume file').setInputFiles({
+    name: 'morgan-lee-resume.pdf',
+    mimeType: 'application/pdf',
+    buffer: makeResumePdf()
+  });
+  await page.getByRole('button', { name: 'Upload resume' }).click();
+  await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
+  await page.getByRole('button', { name: 'Extract details' }).click();
+  await expect(page.getByRole('heading', { name: 'Review extracted details' })).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
+  await expect(page.getByLabel('Skills')).toHaveValue(/Customer service/);
+  await page.getByLabel('Full name').fill('Morgan L. Lee');
+  await page.getByRole('button', { name: 'Confirm and save profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
+  await page.goto('/preferences');
+
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download JSON export' }).click();
   const download = await downloadPromise;
@@ -45,7 +109,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(downloadPath).not.toBeNull();
   const exported = JSON.parse(await readFile(downloadPath!, 'utf8')) as {
     format: string;
-    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }> };
+    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }>; resume_profiles: Array<{ profile_json: string }> };
   };
   expect(exported.format).toBe('maxer-data-export');
   expect(exported.data.job_postings).toEqual(expect.arrayContaining([
@@ -54,6 +118,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(exported.data.applications).toEqual(expect.arrayContaining([
     expect.objectContaining({ notes: note, status: 'applied' })
   ]));
+  expect(exported.data.resume_profiles).toHaveLength(1);
+  expect(JSON.parse(exported.data.resume_profiles[0]!.profile_json)).toMatchObject({ fullName: 'Morgan L. Lee' });
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
