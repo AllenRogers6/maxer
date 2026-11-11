@@ -86,9 +86,31 @@ function resolveMinnesotaCity(value: string): Coordinates | null {
   const input = value.trim().replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
   const state = /^(.*?)(?:,\s*|\s+)(?:MN|MINNESOTA)(?:,?\s*(?:US|USA|UNITED STATES))?$/i.exec(input);
   if (!state?.[1]) return null;
-  const city = state[1].split(',').at(-1)?.trim();
+  const city = normalizeCityName(state[1].split(',').at(-1)?.trim() ?? '');
   if (!city) return null;
-  return getMinnesotaCityCentroids().get(normalizeCityName(city)) ?? null;
+  const points = getMinnesotaCityCentroids();
+  if (city === 'minneapolis saint paul' || city === 'twin cities') {
+    const minneapolis = points.get('minneapolis');
+    const saintPaul = points.get('saint paul');
+    if (minneapolis && saintPaul) {
+      return {
+        latitude: (minneapolis.latitude + saintPaul.latitude) / 2,
+        longitude: (minneapolis.longitude + saintPaul.longitude) / 2
+      };
+    }
+  }
+  return points.get(city) ?? null;
+}
+
+export function isRemoteLocation(value: string | null | undefined): boolean {
+  if (!value?.trim()) return false;
+  const normalized = value.toLowerCase()
+    .replace(/[()[\]]/g, ' ')
+    .replace(/[–—]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(?:us[- ]?)?remote(?:\s*(?:-|,)?\s*(?:us|u\.s\.|usa|united states))?$/.test(normalized)
+    || /^remote\s+(?:in|within)\s+(?:the\s+)?(?:us|u\.s\.|usa|united states)$/.test(normalized);
 }
 
 export function resolveLocationCoordinates(value: string | null | undefined): Coordinates | null {
