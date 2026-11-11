@@ -52,6 +52,7 @@ interface CoverLetterJob {
   id: string;
   title: string;
   employerName: string;
+  locationText: string | null;
   descriptionText: string | null;
 }
 
@@ -89,7 +90,7 @@ function splitSkills(value: string): string[] {
 
 function getJob(jobId: string): CoverLetterJob {
   const row = getDatabase().sqlite.prepare(
-    'SELECT id, title, employer_name AS employerName, description_text AS descriptionText FROM job_postings WHERE id = ?'
+    'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText FROM job_postings WHERE id = ?'
   ).get(jobId) as CoverLetterJob | undefined;
   if (!row) throw new CoverLetterError('Job not found.', 404);
   return row;
