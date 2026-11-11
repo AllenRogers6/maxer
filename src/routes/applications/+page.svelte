@@ -119,6 +119,25 @@
     }
   }
 
+
+  async function autofillBrowserAssistance(id: string) {
+    browserAssistanceNotice = '';
+    browserAssistanceBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', { method: 'POST' });
+      const result = await response.json() as { error?: string; filledCount?: number; fields?: string[] };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to autofill confirmed profile details.');
+      const fields = result.fields?.join(', ') || 'no matching fields';
+      browserAssistanceNotice = result.filledCount
+        ? 'Filled ' + result.filledCount + ' blank field(s) from your confirmed profile: ' + fields + '. Screening, legal, eligibility, demographic, salary, and attachment fields were not changed. Review every value on the employer site.'
+        : 'No blank supported contact fields were found. Existing values were left unchanged.';
+    } catch (error) {
+      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
+    } finally {
+      browserAssistanceBusyId = '';
+    }
+  }
+
   async function stopBrowserAssistance(id: string) {
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
@@ -166,7 +185,7 @@
   <p class="muted">Track progress, follow-up dates, and private notes. Maxer does not submit applications or contact employers.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
-  <p class="fine-print">Visible browser assistance currently opens supported Greenhouse and Lever application pages in a temporary isolated browser. This first step does not autofill fields or submit applications.</p>
+  <p class="fine-print">Visible browser assistance opens supported Greenhouse and Lever pages in a temporary isolated browser. Autofill only fills blank name, email, phone, and location fields from your confirmed profile. It never answers screening or legal questions and never submits the application.</p>
   {#if data.applications.length}
     <div class="job-list">
       {#each data.applications as application (application.id)}
@@ -234,7 +253,9 @@
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id}
-                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
+                <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
+                {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
                 <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open assisted browser'}</button>
               {/if}

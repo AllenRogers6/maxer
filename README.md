@@ -38,7 +38,7 @@ The web app and worker share one codebase and database. They run as separate pro
 - Authenticated PDF/DOCX resume uploads with signature/container validation, checksum verification, private local storage, download, and deletion.
 - Local PDF text extraction with Mozilla PDF.js and bounded DOCX text extraction; extracted fields stay as editable drafts until the owner explicitly confirms a profile.
 - Per-job resume tailoring and cover-letter drafts based on confirmed profile facts, explicit review before confirmation, immutable version history, and local TXT, PDF, and DOCX export for confirmed versions.
-- User-triggered, visible browser sessions for supported Greenhouse and Lever application pages, using an isolated temporary context and restricted request destinations. This initial Phase 3 slice opens the page only; autofill and final review are not yet implemented.
+- User-triggered, visible browser sessions for supported Greenhouse and Lever application pages, using an isolated temporary context and restricted request destinations. The current Phase 3 slice also supports user-triggered autofill of blank standard name, email, phone, and location fields from the confirmed profile. Existing values are preserved; screening, legal, eligibility, demographic, compensation, and attachment fields are excluded. Final review and final submission remain user-controlled.
 - Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
 - Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 

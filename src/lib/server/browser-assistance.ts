@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { getDatabase } from './db/index.js';
+import { getConfirmedResumeProfile } from './resumes.js';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
 
 export type BrowserProvider = 'greenhouse' | 'lever';
 
@@ -21,6 +23,7 @@ interface BrowserTarget extends BrowserAssistanceSession {
 interface ActiveBrowserSession {
   details: BrowserAssistanceSession;
   browser: Browser;
+  page: Page;
 }
 
 export class BrowserAssistanceError extends Error {
@@ -43,6 +46,95 @@ const AUXILIARY_HOSTS = new Set([
   'www.hcaptcha.com',
   'hcaptcha.com'
 ]);
+
+
+export type ConfirmedProfileField =
+  | 'fullName'
+  | 'firstName'
+  | 'lastName'
+  | 'email'
+  | 'phone'
+  | 'location'
+  | 'city'
+  | 'state'
+  | 'postalCode';
+
+export interface BrowserFormField {
+  tagName: string;
+  type: string;
+  name?: string;
+  id?: string;
+  autocomplete?: string;
+  label?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+}
+
+const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
+
+function fieldSignal(field: BrowserFormField): string {
+  return [field.name, field.id, field.autocomplete, field.label, field.ariaLabel, field.placeholder]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[._\[\]-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function classifyConfirmedProfileField(field: BrowserFormField): ConfirmedProfileField | null {
+  const tagName = field.tagName.toLowerCase();
+  const type = field.type.toLowerCase();
+  if (!['input', 'textarea'].includes(tagName)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel'].includes(type)) return null;
+
+  const signal = fieldSignal(field);
+  const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
+  if (SENSITIVE_FIELD_SIGNAL.test(signal) || autocomplete.includes('off')) return null;
+
+  if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
+  if (autocomplete.includes('tel') || type === 'tel' || /\b(phone|telephone|mobile)\b/.test(signal)) return 'phone';
+
+  if (autocomplete.includes('given-name') || /\b(first name|given name)\b/.test(signal)) return 'firstName';
+  if (autocomplete.includes('family-name') || /\b(last name|family name|surname)\b/.test(signal)) return 'lastName';
+  if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name)\b/.test(signal)) return 'fullName';
+  if (/\bname\b/.test(signal)) return 'fullName';
+
+  if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
+  if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
+  if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
+  if (/^(current )?location$/.test(signal)) return 'location';
+  return null;
+}
+
+function profileLocationParts(profile: ExtractedResumeProfile): { city: string; state: string; postalCode: string } {
+  const match = /^(.+?),\s*([A-Z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(profile.location.trim());
+  return {
+    city: match?.[1]?.trim() ?? '',
+    state: match?.[2] ?? '',
+    postalCode: match?.[3] ?? ''
+  };
+}
+
+export function confirmedProfileFieldValue(
+  field: ConfirmedProfileField,
+  profile: ExtractedResumeProfile
+): string {
+  const names = profile.fullName.trim().split(/\s+/).filter(Boolean);
+  const location = profileLocationParts(profile);
+  switch (field) {
+    case 'fullName': return profile.fullName.trim();
+    case 'firstName': return names[0] ?? '';
+    case 'lastName': return names.length > 1 ? names[names.length - 1] ?? '' : '';
+    case 'email': return profile.email.trim();
+    case 'phone': return profile.phone.trim();
+    case 'location': return profile.location.trim();
+    case 'city': return location.city;
+    case 'state': return location.state;
+    case 'postalCode': return location.postalCode;
+  }
+}
 
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
@@ -179,7 +271,7 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
       });
 
       const page = await context.newPage();
-      activeSession = { details, browser };
+      activeSession = { details, browser, page };
       browser.on('disconnected', () => {
         if (activeSession?.details.id === details.id) activeSession = null;
       });
@@ -208,6 +300,69 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
   } finally {
     if (startingSession === launch) startingSession = null;
   }
+}
+
+
+export interface BrowserAutofillResult {
+  filledCount: number;
+  fields: ConfirmedProfileField[];
+}
+
+export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
+  }
+  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
+  }
+
+  const profile = getConfirmedResumeProfile();
+  if (!profile) {
+    throw new BrowserAssistanceError('Confirm your resume profile before using autofill.', 409);
+  }
+
+  const controls = await session.page.locator('input, textarea').evaluateAll((elements) =>
+    elements.map((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement;
+      return {
+        tagName: control.tagName.toLowerCase(),
+        type: control instanceof HTMLInputElement ? control.type.toLowerCase() : 'textarea',
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+        ariaLabel: control.getAttribute('aria-label') ?? '',
+        placeholder: control.getAttribute('placeholder') ?? '',
+        value: control.value,
+        disabled: control.disabled,
+        readOnly: control.readOnly
+      };
+    })
+  );
+
+  const fields = new Set<ConfirmedProfileField>();
+  let filledCount = 0;
+  for (const [index, control] of controls.entries()) {
+    if (control.disabled || control.readOnly || control.value.trim()) continue;
+    const field = classifyConfirmedProfileField(control);
+    if (!field) continue;
+    const value = confirmedProfileFieldValue(field, profile);
+    if (!value) continue;
+
+    const locator = session.page.locator('input, textarea').nth(index);
+    try {
+      if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
+      if ((await locator.inputValue()).trim()) continue;
+      await locator.fill(value, { timeout: 2500 });
+      filledCount += 1;
+      fields.add(field);
+    } catch {
+      continue;
+    }
+  }
+
+  return { filledCount, fields: [...fields] };
 }
 
 export async function stopApplicationBrowserAssistance(applicationId: string): Promise<boolean> {
