@@ -76,6 +76,9 @@ describe('workspace data management', () => {
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
+    expect(result.data.source_configurations).toHaveLength(3);
+    expect(result.data.source_access_policies).toHaveLength(3);
+    expect(result.data.source_access_capabilities).toHaveLength(12);
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);

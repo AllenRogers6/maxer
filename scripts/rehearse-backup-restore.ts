@@ -62,7 +62,12 @@ try {
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM owners').get() as { count: number }).count, 1);
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count, 1);
   assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM applications').get() as { count: number }).count, 1);
-  assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM source_configurations').get() as { count: number }).count, 1);
+  const restoredSourceCount = (restoredDatabase.prepare('SELECT COUNT(*) AS count FROM source_configurations').get() as { count: number }).count;
+  assert.equal(restoredSourceCount, 3);
+  assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM source_configurations WHERE identifier = ?').get('backup-rehearsal-source') as { count: number }).count, 1);
+  assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM source_access_policies').get() as { count: number }).count, restoredSourceCount);
+  assert.equal((restoredDatabase.prepare('SELECT COUNT(DISTINCT policy_id) AS count FROM source_access_capabilities').get() as { count: number }).count, restoredSourceCount);
+  assert.equal((restoredDatabase.prepare('SELECT COUNT(*) AS count FROM source_access_capabilities').get() as { count: number }).count, restoredSourceCount * 4);
   assert.equal((restoredDatabase.prepare('SELECT enabled, interval_minutes FROM scheduled_tasks WHERE id = ?').get('scheduled-search') as { enabled: number }).enabled, 1);
 
   const restoredApplication = restoredDatabase.prepare('SELECT status, follow_up_at, notes FROM applications WHERE id = ?').get(application.id);
