@@ -245,8 +245,7 @@ export async function previewCustomFeed(input: {
   const format = input.feedFormat === 'auto'
     ? (/json/.test(contentType) || /^\\s*\\{/.test(body) ? 'json' : /<feed\\b/i.test(body) ? 'atom' : 'rss')
     : input.feedFormat;
-  const jobs = format === 'json' ? parseJsonFeed(body, input.displayName ?? 'Custom feed')
-    : parseXmlFeed(body, input.displayName ?? 'Custom feed');
+  const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
 }
 
