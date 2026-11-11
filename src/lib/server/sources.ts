@@ -34,8 +34,8 @@ const greenhouseJob = z.object({
   absolute_url: optionalGreenhouseText,
   updated_at: optionalGreenhouseText,
   content: optionalGreenhouseText,
-  location: z.object({ name: optionalGreenhouseText }).passthrough().nullable().optional(),
-  metadata: z.array(z.object({ name: optionalGreenhouseText, value: z.unknown().optional() }).passthrough()).nullable().optional()
+  location: z.unknown().optional(),
+  metadata: z.unknown().optional()
 }).passthrough();
 
 const leverJob = z.object({
@@ -137,6 +137,22 @@ async function requestJson(url: string): Promise<unknown> {
   }
 }
 
+function greenhouseLocation(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const name = (value as Record<string, unknown>).name;
+  return typeof name === 'string' ? name.trim() || null : null;
+}
+
+function greenhouseMetadata(value: unknown): Array<{ name: string; value: unknown }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const record = item as Record<string, unknown>;
+    return [{ name: typeof record.name === 'string' ? record.name : '', value: record.value }];
+  });
+}
+
 export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Greenhouse board identifier.');
   const endpoint = 'https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(config.identifier) + '/jobs';
@@ -157,19 +173,20 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
     throw new Error('Greenhouse response contained no valid job records.');
   }
   return jobs.map((job) => {
-    const metadata = job.metadata ?? [];
-    const jobType = metadata.find((item) => (item.name ?? '').toLowerCase().includes('employment'));
-    const arrangement = metadata.find((item) => /workplace|work arrangement|location type/i.test(item.name ?? ''));
+    const metadata = greenhouseMetadata(job.metadata);
+    const jobType = metadata.find((item) => item.name.toLowerCase().includes('employment'));
+    const arrangement = metadata.find((item) => /workplace|work arrangement|location type/i.test(item.name));
     const hourlyPayRange = metadata
-      .filter((item) => /pay|salary|compensation/i.test(item.name ?? ''))
+      .filter((item) => /pay|salary|compensation/i.test(item.name))
       .map((item) => parseHourlyPayRange(typeof item.value === 'string' || typeof item.value === 'number' ? String(item.value) : ''))
       .find((range): range is HourlyPayRange => range !== null) ?? null;
+    const locationText = greenhouseLocation(job.location);
     return {
       sourceJobId: String(job.id), title: job.title, employerName: config.displayName,
-      locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(typeof jobType?.value === 'string' ? jobType.value : null),
+      locationText, employmentType: normalizeEmploymentType(typeof jobType?.value === 'string' ? jobType.value : null),
       employmentRelationship: normalizeRelationship(typeof jobType?.value === 'string' ? jobType.value : null),
       workArrangement: normalizeWorkArrangement(typeof arrangement?.value === 'string' ? arrangement.value : null)
-        ?? normalizeWorkArrangement(job.location?.name ?? null),
+        ?? normalizeWorkArrangement(locationText),
       hourlyPayRange, descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
       sourceUrl: safeExternalUrl(job.absolute_url), applyUrl: safeExternalUrl(job.absolute_url)
     };
