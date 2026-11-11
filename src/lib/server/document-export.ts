@@ -36,7 +36,8 @@ export function createDocumentDownload(
   } else {
     return new Response('Unsupported export format. Choose txt, pdf, or docx.', { status: 400 });
   }
-  return new Response(content, {
+  const responseBody = Buffer.isBuffer(content) ? new Uint8Array(content) : content;
+  return new Response(responseBody, {
     headers: {
       'content-type': contentType,
       'content-disposition': 'attachment; filename="' + safeFilename(filenameBase) + '.' + extension + '"',
