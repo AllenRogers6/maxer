@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
 import { fetchSourceJobs, isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
+import { getConfirmedResumeProfile } from './resumes.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -11,6 +12,12 @@ export interface SearchPreferences {
   includeRemote: boolean;
   includeContract: boolean;
   minimumPayCents: number | null;
+  searchQuery: string;
+  targetTitles: string[];
+  requiredKeywords: string[];
+  preferredKeywords: string[];
+  excludedKeywords: string[];
+  maxPostingAgeDays: number | null;
 }
 
 export interface StoredPreferences extends SearchPreferences {}
@@ -84,6 +91,7 @@ export interface JobListItem {
   disposition: 'saved' | 'hidden' | 'seen' | 'applied' | null;
   sourceUrl: string | null;
   applyUrl: string | null;
+  sourceNames: string | null;
 }
 
 export interface ApplicationStatusEvent {
@@ -138,7 +146,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 4;
+const SCORING_VERSION = 5;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -161,8 +169,27 @@ export function canonicalJobKey(employer: string, title: string, location: strin
   return [normalize(employer), normalize(title), locationKey].join('|');
 }
 
-export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt' | 'hourlyPayRange'>, preferences: SearchPreferences): ScoredJob {
-  const text = [job.title, job.descriptionText ?? '', job.employmentType ?? '', job.employmentRelationship ?? ''].join(' ').toLowerCase();
+function normalizedTerms(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean))];
+}
+
+function confirmedSkillTerms(): string[] {
+  const profile = getConfirmedResumeProfile();
+  const terms = [
+    ...((profile?.skills ?? '').split(/[,;|\n•]+/)),
+    ...((profile?.certifications ?? '').split(/[,;|\n•]+/)),
+    ...((profile?.experience ?? '').split(/[\r\n•]+/).map((value) => value.replace(/^[-* ]+/, '').trim()))
+  ];
+  return normalizedTerms(terms.filter((value) => value.length >= 2 && value.length <= 60)).slice(0, 40);
+}
+
+export function scoreJob(
+  job: Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt' | 'hourlyPayRange'>,
+  preferences: SearchPreferences,
+  candidateSkills: string[] = []
+): ScoredJob {
+  const title = job.title.toLowerCase();
+  const text = [job.title, job.employerName, job.descriptionText ?? '', job.employmentType ?? '', job.employmentRelationship ?? ''].join(' ').toLowerCase();
   const temporary = /\b(temporary|temp-to-hire|seasonal|day labor|gig work|independent contractor)\b/.test(text);
   const contract = /\b(contract role|contract position|1099)\b/.test(text) || job.employmentType === 'contract';
   const unpaid = /\b(unpaid|volunteer position|unpaid internship)\b/.test(text);
@@ -170,47 +197,62 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   const remote = job.workArrangement?.toLowerCase() === 'remote' || remoteLocation;
   const remoteExcluded = remote && !preferences.includeRemote;
   const typeNotSelected = Boolean(job.employmentType && !preferences.employmentTypes.includes(job.employmentType));
-  const candidatePayRange = job.hourlyPayRange;
-  const hourlyPayRange = candidatePayRange
-    && Number.isSafeInteger(candidatePayRange.minCents)
-    && Number.isSafeInteger(candidatePayRange.maxCents)
-    && candidatePayRange.minCents >= 0
-    && candidatePayRange.maxCents >= candidatePayRange.minCents
-    ? candidatePayRange
+  const hourlyPayRange = job.hourlyPayRange
+    && Number.isSafeInteger(job.hourlyPayRange.minCents)
+    && Number.isSafeInteger(job.hourlyPayRange.maxCents)
+    && job.hourlyPayRange.minCents >= 0
+    && job.hourlyPayRange.maxCents >= job.hourlyPayRange.minCents
+    ? job.hourlyPayRange
     : null;
-  const payBelowMinimum = preferences.minimumPayCents !== null
-    && hourlyPayRange !== null
+  const payBelowMinimum = preferences.minimumPayCents !== null && hourlyPayRange !== null
     && hourlyPayRange.maxCents < preferences.minimumPayCents;
+  const requiredKeywords = normalizedTerms(preferences.requiredKeywords);
+  const excludedKeywords = normalizedTerms(preferences.excludedKeywords);
+  const missingRequired = requiredKeywords.filter((term) => !text.includes(term));
+  const matchedExcluded = excludedKeywords.filter((term) => text.includes(term));
+  const ageDays = job.postedAt ? (Date.now() - Date.parse(job.postedAt)) / 86400000 : null;
+  const tooOld = preferences.maxPostingAgeDays !== null && ageDays !== null
+    && Number.isFinite(ageDays) && ageDays > preferences.maxPostingAgeDays;
   const origin = resolveSearchOrigin(preferences.postalCode, preferences.locationLabel);
   const distance = remote ? null : distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel);
   const locationUnverified = !remote && origin !== null && distance === null;
   const outsideRadius = locationUnverified || (distance !== null && distance > preferences.radiusMiles);
-  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected || payBelowMinimum || outsideRadius;
-  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : outsideRadius ? locationUnverified ? 'Location could not be verified within your search radius' : 'Outside your search radius' : null;
+  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract)
+    || typeNotSelected || payBelowMinimum || outsideRadius || missingRequired.length > 0
+    || matchedExcluded.length > 0 || tooOld;
+  const exclusionReason = unpaid ? 'Unpaid work'
+    : remoteExcluded ? 'Remote work is excluded by preferences'
+    : temporary ? 'Temporary or seasonal work'
+    : contract ? 'Contract work'
+    : typeNotSelected ? 'Employment type is excluded by preferences'
+    : payBelowMinimum ? 'Hourly pay is below your minimum'
+    : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
+    : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
+    : tooOld ? 'Posting is older than your selected limit'
+    : outsideRadius ? locationUnverified ? 'Location could not be verified within your search radius' : 'Outside your search radius'
+    : null;
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
-  const entry = /\b(entry.level|no experience|no prior experience|training provided|will train|trainee|junior)\b/.test(text) ? 20 : /\b(5\+ years|7\+ years|10\+ years|bachelor.s required|master.s required)\b/.test(text) ? 5 : 12;
+  const entry = /\b(entry.level|no experience|no prior experience|training provided|will train|trainee|junior)\b/.test(text) ? 14 : /\b(5\+ years|7\+ years|10\+ years|bachelor.s required|master.s required)\b/.test(text) ? 2 : 8;
   breakdown.entryLevel = entry;
-  if (entry >= 18) reasons.push('Entry-level or training language is present');
+  if (entry >= 13) reasons.push('Entry-level or training language is present');
 
-  const stability = job.employmentRelationship === 'permanent' ? 20 : job.employmentRelationship === 'temporary' || job.employmentRelationship === 'contract' ? 0 : 12;
+  const stability = job.employmentRelationship === 'permanent' ? 10 : job.employmentRelationship === 'temporary' || job.employmentRelationship === 'contract' ? 0 : 6;
   breakdown.stability = stability;
-  if (stability === 20) reasons.push('Regular or permanent employment is identified');
+  if (stability === 10) reasons.push('Regular or permanent employment is identified');
 
-  const locationScore = locationUnverified || outsideRadius ? 0 : distance === null ? 8 : 15;
+  const locationScore = locationUnverified || outsideRadius ? 0 : distance === null ? 6 : 10;
   breakdown.location = locationScore;
-  if (distance !== null && !outsideRadius) {
-    reasons.push(`Within your ${preferences.radiusMiles}-mile search radius (about ${Math.round(distance)} miles straight-line)`);
-  }
+  if (distance !== null && !outsideRadius) reasons.push(`Within your ${preferences.radiusMiles}-mile search radius (about ${Math.round(distance)} miles straight-line)`);
 
-  const education = /\b(high school|ged|no degree|no diploma required|degree not required)\b/.test(text) ? 15 : /\b(bachelor.s degree required|master.s degree required|phd required)\b/.test(text) ? 3 : 9;
+  const education = /\b(high school|ged|no degree|no diploma required|degree not required)\b/.test(text) ? 8 : /\b(bachelor.s degree required|master.s degree required|phd required)\b/.test(text) ? 1 : 5;
   breakdown.education = education;
-  if (education === 15) reasons.push('High-school-level or no-degree requirement is indicated');
+  if (education === 8) reasons.push('High-school-level or no-degree requirement is indicated');
 
-  const employment = job.employmentType && preferences.employmentTypes.includes(job.employmentType) ? 10 : job.employmentType ? 3 : 7;
+  const employment = job.employmentType && preferences.employmentTypes.includes(job.employmentType) ? 8 : job.employmentType ? 2 : 6;
   breakdown.employmentType = employment;
-  if (employment === 10) reasons.push('Employment type matches your preferences');
+  if (employment === 8) reasons.push('Employment type matches your preferences');
 
   const payDisclosed = Boolean(hourlyPayRange) || /(?:\$\s?\d[\d,.]*|\b(?:salary|compensation|pay range|hourly rate|starting pay)\b)/i.test(text);
   const payScore = preferences.minimumPayCents === null
@@ -219,41 +261,88 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
     : payBelowMinimum ? 0
     : hourlyPayRange.minCents >= preferences.minimumPayCents ? 10 : 6;
   breakdown.pay = payScore;
-  if (preferences.minimumPayCents !== null && hourlyPayRange !== null && payScore === 10) {
-    reasons.push('Confirmed hourly pay meets your minimum');
-  } else if (preferences.minimumPayCents === null && payDisclosed) {
-    reasons.push('Pay information is present in listing text');
-  }
+  if (preferences.minimumPayCents !== null && hourlyPayRange && payScore === 10) reasons.push('Confirmed hourly pay meets your minimum');
+  else if (preferences.minimumPayCents === null && payDisclosed) reasons.push('Pay information is present in listing text');
 
-  let freshness = 6;
-  if (job.postedAt) {
-    const ageDays = (Date.now() - Date.parse(job.postedAt)) / 86400000;
-    if (Number.isFinite(ageDays) && ageDays >= 0 && ageDays <= 14) freshness = 10;
-    else if (Number.isFinite(ageDays) && ageDays > 14 && ageDays <= 30) freshness = 8;
-  }
+  const freshness = ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0
+    ? ageDays <= 7 ? 6 : ageDays <= 14 ? 5 : ageDays <= 30 ? 3 : 1
+    : 3;
   breakdown.freshness = freshness;
+  if (freshness >= 5) reasons.push('Recently posted');
+
+  const targetTitles = normalizedTerms(preferences.targetTitles.length ? preferences.targetTitles : preferences.searchQuery ? [preferences.searchQuery] : []);
+  let targetRole = 14;
+  if (targetTitles.length) {
+    const titleTokens = new Set(title.split(/[^a-z0-9]+/).filter((token) => token.length > 1));
+    const best = Math.max(...targetTitles.map((target) => {
+      if (title.includes(target)) return 1;
+      const tokens = target.split(/[^a-z0-9]+/).filter((token) => token.length > 1);
+      return tokens.length ? tokens.filter((token) => titleTokens.has(token)).length / tokens.length : 0;
+    }));
+    targetRole = best >= 0.9 ? 14 : best >= 0.65 ? 11 : best >= 0.4 ? 8 : best >= 0.2 ? 4 : 0;
+    if (targetRole >= 8) reasons.push('Job title aligns with a target role');
+  }
+  breakdown.targetRole = targetRole;
+
+  const skills = normalizedTerms(candidateSkills);
+  const matchedSkills = skills.filter((skill) => text.includes(skill));
+  const resumeSkills = skills.length ? Math.round((matchedSkills.length / skills.length) * 14) : 14;
+  breakdown.resumeSkills = resumeSkills;
+  if (matchedSkills.length) reasons.push('Resume skills match: ' + matchedSkills.slice(0, 5).join(', '));
+  else if (!skills.length) reasons.push('Add a confirmed resume profile to score skill alignment');
+
+  const preferred = normalizedTerms(preferences.preferredKeywords);
+  const matchedPreferred = preferred.filter((term) => text.includes(term));
+  const preferredScore = preferred.length ? Math.round((matchedPreferred.length / preferred.length) * 6) : 6;
+  breakdown.preferredKeywords = preferredScore;
+  if (matchedPreferred.length) reasons.push('Preferred keywords found: ' + matchedPreferred.slice(0, 5).join(', '));
+
   const score = Math.max(0, Math.min(100, Object.values(breakdown).reduce((sum, value) => sum + value, 0)));
   return { score, breakdown, reasons, excluded, exclusionReason };
 }
 
+
+function parseStringArray(value: string | null | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 30) : [];
+  } catch { return []; }
+}
+
 export function getSearchPreferences(): StoredPreferences {
-  const row = getDatabase().sqlite.prepare('SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, include_contract, minimum_pay_cents FROM preferences WHERE id = 1').get() as {
+  const row = getDatabase().sqlite.prepare('SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days FROM preferences WHERE id = 1').get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string; include_remote: number; include_contract: number; minimum_pay_cents: number | null;
+    search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string; excluded_keywords_json: string; max_posting_age_days: number | null;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
     const parsed: unknown = JSON.parse(row?.employment_types_json ?? '["fulltime","parttime"]');
     if (Array.isArray(parsed) && parsed.every((value) => typeof value === 'string')) employmentTypes = parsed;
   } catch { /* Keep safe defaults when stored preference data is invalid. */ }
-  return { locationLabel: row?.location_label ?? 'Minneapolis–Saint Paul, MN', postalCode: row?.postal_code ?? null, radiusMiles: row?.radius_miles ?? 25, employmentTypes, includeRemote: Boolean(row?.include_remote), includeContract: Boolean(row?.include_contract), minimumPayCents: row?.minimum_pay_cents ?? null };
+  return {
+    locationLabel: row?.location_label ?? 'Minneapolis–Saint Paul, MN',
+    postalCode: row?.postal_code ?? null,
+    radiusMiles: row?.radius_miles ?? 25,
+    employmentTypes,
+    includeRemote: Boolean(row?.include_remote),
+    includeContract: Boolean(row?.include_contract),
+    minimumPayCents: row?.minimum_pay_cents ?? null,
+    searchQuery: row?.search_query ?? '',
+    targetTitles: parseStringArray(row?.target_titles_json),
+    requiredKeywords: parseStringArray(row?.required_keywords_json),
+    preferredKeywords: parseStringArray(row?.preferred_keywords_json),
+    excludedKeywords: parseStringArray(row?.excluded_keywords_json),
+    maxPostingAgeDays: row?.max_posting_age_days ?? null
+  };
 }
 
 export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
+  const candidateSkills = confirmedSkillTerms();
   client.transaction(() => {
-    client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, include_contract = ?, minimum_pay_cents = ?, updated_at = ? WHERE id = 1')
-      .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.includeContract ? 1 : 0, input.minimumPayCents, now);
+    client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, updated_at = ? WHERE id = 1')
+      .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.includeContract ? 1 : 0, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords), JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays, now);
     const postings = client.prepare(`SELECT id, title, employer_name AS employerName, location_text AS locationText,
       employment_type AS employmentType, employment_relationship AS employmentRelationship,
       work_arrangement AS workArrangement, description_text AS descriptionText, posted_at AS postedAt,
@@ -277,7 +366,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
         && posting.payMinCents >= 0 && posting.payMaxCents >= posting.payMinCents
         ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
         : null;
-      const scored = scoreJob({ ...posting, hourlyPayRange }, input);
+      const scored = scoreJob({ ...posting, hourlyPayRange }, input, candidateSkills);
       upsert.run(randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown), JSON.stringify(scored.reasons), scored.excluded ? 1 : 0, scored.exclusionReason, now);
     }
   })();
@@ -383,7 +472,8 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
       m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
       COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
-      (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl
+      (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl,
+      (SELECT group_concat(DISTINCT s.display_name) FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id) AS sourceNames
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
@@ -422,7 +512,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   } else {
     client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, input.url, time, time);
   }
-  const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences());
+  const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), confirmedSkillTerms());
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
 }
@@ -432,13 +522,20 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   const runId = randomUUID();
   const startedAt = nowIso();
   const ownerAtStart = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
+  const pref = getSearchPreferences();
+  const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs'; displayName: string; identifier: string }> = [];
+  if (process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()) optionalSources.push({ id: 'builtin-adzuna-us', kind: 'adzuna', displayName: 'Adzuna', identifier: 'us' });
+  if (process.env.USAJOBS_API_KEY?.trim() && process.env.USAJOBS_USER_AGENT_EMAIL?.trim()) optionalSources.push({ id: 'builtin-usajobs', kind: 'usajobs', displayName: 'USAJOBS', identifier: 'us' });
+  for (const source of optionalSources) {
+    client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
+  }
   const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sources.length);
   const fetched = await mapWithConcurrency(sources, 4, async (source) => {
     const requestStartedAt = Date.now();
     const startedAt = new Date(requestStartedAt).toISOString();
     try {
-      const jobs = await fetchSourceJobs(source);
+      const jobs = await fetchSourceJobs(source, { searchQuery: pref.searchQuery, targetTitles: pref.targetTitles, locationLabel: pref.locationLabel });
       return { source, jobs, error: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
@@ -455,7 +552,7 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   if ((ownerAtStart?.password_hash ?? null) !== (ownerAtCompletion?.password_hash ?? null)) {
     return { id: runId, status: 'cancelled', sourceCount: sources.length, resultCount: 0, errorCount: 0 };
   }
-  const pref = getSearchPreferences();
+  const candidateSkills = confirmedSkillTerms();
   let resultCount = 0;
   let errorCount = 0;
   const successfulSourceIds: string[] = [];
@@ -496,7 +593,7 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
         && prior.payMinCents >= 0 && prior.payMaxCents >= prior.payMinCents
         ? { minCents: prior.payMinCents, maxCents: prior.payMaxCents }
         : null;
-      const match = scoreJob({ ...job, hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref);
+      const match = scoreJob({ ...job, hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, candidateSkills);
       const jobId = prior?.id ?? randomUUID();
       if (prior) {
         client.prepare(`UPDATE job_postings SET employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),

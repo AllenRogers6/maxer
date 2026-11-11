@@ -1,0 +1,209 @@
+import { z } from 'zod';
+import type { RemoteJob, SourceConfig } from './sources.js';
+import type { SourceSearchOptions } from './sources.js';
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+function stringValue(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+function safeUrl(value: unknown): string | null {
+  const input = stringValue(value);
+  if (!input) return null;
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch { return null; }
+}
+function textValue(value: unknown): string | null {
+  const input = stringValue(value);
+  if (!input) return null;
+  return input.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/\s+/g, ' ').trim().slice(0, 30000) || null;
+}
+function employmentType(value: string | null): string | null {
+  if (!value) return null;
+  const text = value.toLowerCase();
+  if (text.includes('full')) return 'fulltime';
+  if (text.includes('part')) return 'parttime';
+  if (text.includes('intern')) return 'internship';
+  if (text.includes('contract')) return 'contract';
+  if (text.includes('temporary') || text.includes('seasonal')) return 'temporary';
+  return null;
+}
+function relationship(value: string | null): string | null {
+  if (!value) return null;
+  const text = value.toLowerCase();
+  if (text.includes('contract')) return 'contract';
+  if (text.includes('temporary') || text.includes('seasonal')) return 'temporary';
+  if (text.includes('permanent') || text.includes('regular')) return 'permanent';
+  return null;
+}
+async function fetchJson(url: URL, headers: Record<string, string> = {}): Promise<unknown> {
+  const response = await fetch(url, {
+    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local-first job search)', ...headers },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'error'
+  });
+  if (!response.ok) throw new Error('Job provider returned HTTP ' + response.status + '.');
+  const length = Number(response.headers.get('content-length') ?? 0);
+  if (length > 5 * 1024 * 1024) throw new Error('Job provider response exceeded the size limit.');
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Job provider returned an empty response.');
+  const decoder = new TextDecoder();
+  let body = '';
+  let bytes = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > 5 * 1024 * 1024) {
+      await reader.cancel();
+      throw new Error('Job provider response exceeded the size limit.');
+    }
+    body += decoder.decode(part.value, { stream: true });
+  }
+  try { return JSON.parse(body + decoder.decode()) as unknown; }
+  catch { throw new Error('Job provider returned invalid JSON.'); }
+}
+function phrase(options: SourceSearchOptions): string {
+  return (options.searchQuery || options.targetTitles[0] || '').trim().slice(0, 100);
+}
+
+export async function fetchJobicy(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const url = new URL('https://jobicy.com/api/jobs');
+  url.searchParams.set('count', '100');
+  url.searchParams.set('geo', 'usa');
+  const query = phrase(options);
+  if (/^[a-z0-9_-]{2,30}$/i.test(query)) url.searchParams.set('tag', query);
+  const payload = z.object({ jobs: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
+  if (!payload.success) throw new Error('Jobicy response did not match the expected format.');
+  return payload.data.jobs.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id;
+    const title = stringValue(job?.jobTitle);
+    const company = stringValue(job?.companyName);
+    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
+    const location = stringValue(job?.jobGeo);
+    const types = Array.isArray(job?.jobType) ? job.jobType.filter((v): v is string => typeof v === 'string').join(' ') : stringValue(job?.jobType);
+    const salaryPeriod = stringValue(job?.salaryPeriod)?.toLowerCase() ?? '';
+    const min = typeof job?.salaryMin === 'number' ? job.salaryMin : Number(job?.salaryMin);
+    const max = typeof job?.salaryMax === 'number' ? job.salaryMax : Number(job?.salaryMax);
+    const hourlyPayRange = salaryPeriod.includes('hour') && Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max >= min
+      ? { minCents: Math.round(min * 100), maxCents: Math.round(max * 100) }
+      : null;
+    const link = safeUrl(job?.url);
+    return [{
+      sourceJobId: String(id), title, employerName: company, locationText: location,
+      employmentType: employmentType(types), employmentRelationship: relationship(types),
+      workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+      descriptionText: textValue(job?.jobDescription) ?? textValue(job?.jobExcerpt),
+      postedAt: stringValue(job?.pubDate), sourceUrl: link, applyUrl: link, hourlyPayRange
+    }];
+  });
+}
+
+export async function fetchRemoteOk(_config: SourceConfig): Promise<RemoteJob[]> {
+  const url = new URL('https://remoteok.com/api');
+  const payload = z.array(z.unknown()).max(5000).safeParse(await fetchJson(url));
+  if (!payload.success) throw new Error('Remote OK response did not match the expected format.');
+  return payload.data.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id;
+    const title = stringValue(job?.position);
+    const company = stringValue(job?.company);
+    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
+    const tags = Array.isArray(job?.tags) ? job.tags.filter((v): v is string => typeof v === 'string').join(' ') : '';
+    const location = stringValue(job?.location) ?? 'Remote';
+    const sourceUrl = safeUrl(job?.url);
+    return [{
+      sourceJobId: String(id), title, employerName: company, locationText: location,
+      employmentType: employmentType(tags), employmentRelationship: relationship(tags),
+      workArrangement: 'remote', descriptionText: textValue(job?.description),
+      postedAt: stringValue(job?.date), sourceUrl,
+      applyUrl: safeUrl(job?.apply_url) ?? sourceUrl
+    }];
+  });
+}
+
+export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const appId = process.env.ADZUNA_APP_ID?.trim();
+  const appKey = process.env.ADZUNA_APP_KEY?.trim();
+  if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
+  const country = /^[a-z]{2}$/i.test(config.identifier) ? config.identifier.toLowerCase() : 'us';
+  const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/1');
+  url.searchParams.set('app_id', appId);
+  url.searchParams.set('app_key', appKey);
+  url.searchParams.set('results_per_page', '100');
+  url.searchParams.set('content-type', 'application/json');
+  const query = phrase(options);
+  if (query) url.searchParams.set('what', query);
+  if (options.locationLabel.trim()) url.searchParams.set('where', options.locationLabel.trim().slice(0, 100));
+  const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
+  if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
+  return payload.data.results.flatMap((item) => {
+    const job = record(item);
+    const company = stringValue(record(job?.company)?.display_name);
+    const title = stringValue(job?.title);
+    const id = job?.id;
+    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
+    const location = stringValue(record(job?.location)?.display_name);
+    const link = safeUrl(job?.redirect_url);
+    return [{
+      sourceJobId: String(id), title, employerName: company, locationText: location,
+      employmentType: employmentType(stringValue(job?.contract_time)),
+      employmentRelationship: relationship(stringValue(job?.contract_type)),
+      workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+      descriptionText: textValue(job?.description), postedAt: stringValue(job?.created),
+      sourceUrl: link, applyUrl: link
+    }];
+  });
+}
+
+export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const apiKey = process.env.USAJOBS_API_KEY?.trim();
+  const email = process.env.USAJOBS_USER_AGENT_EMAIL?.trim();
+  if (!apiKey || !email) throw new Error('Set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL to enable this source.');
+  const url = new URL('https://data.usajobs.gov/api/Search');
+  url.searchParams.set('ResultsPerPage', '100');
+  url.searchParams.set('Fields', 'Full');
+  url.searchParams.set('WhoMayApply', 'Public');
+  const query = phrase(options);
+  if (query) url.searchParams.set('Keyword', query);
+  if (options.locationLabel.trim()) url.searchParams.set('LocationName', options.locationLabel.trim().slice(0, 100));
+  const payload = await fetchJson(url, {
+    'User-Agent': email,
+    'Authorization-Key': apiKey
+  });
+  const search = record(record(payload)?.SearchResult);
+  const items = search?.SearchResultItems;
+  if (!Array.isArray(items) || items.length > 500) throw new Error('USAJOBS response did not match the expected format.');
+  return items.flatMap((item) => {
+    const descriptor = record(record(item)?.MatchedObjectDescriptor);
+    const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
+    const title = stringValue(descriptor?.PositionTitle);
+    const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
+    if (!id || !title || !company) return [];
+    const schedule = Array.isArray(descriptor?.PositionSchedule)
+      ? descriptor.PositionSchedule.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
+      : '';
+    const offering = Array.isArray(descriptor?.PositionOfferingType)
+      ? descriptor.PositionOfferingType.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
+      : '';
+    const details = record(record(descriptor?.UserArea)?.Details);
+    const location = stringValue(descriptor?.PositionLocationDisplay);
+    const link = safeUrl(descriptor?.PositionURI);
+    const description = [stringValue(details?.JobSummary), stringValue(details?.MajorDuties), stringValue(descriptor?.QualificationSummary)].filter(Boolean).join(' ');
+    return [{
+      sourceJobId: id, title, employerName: company, locationText: location,
+      employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
+      workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+      descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
+      sourceUrl: link, applyUrl: link
+    }];
+  });
+}

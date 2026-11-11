@@ -14,6 +14,28 @@
   let manualLocation = '';
   let manualUrl = '';
 
+  function externalJobSearch(provider: 'indeed' | 'linkedin' | 'ziprecruiter'): string {
+    const preferences = data.preferences;
+    const query = preferences?.searchQuery || preferences?.targetTitles.join(' OR ') || '';
+    const location = preferences?.locationLabel || '';
+    if (provider === 'indeed') {
+      const url = new URL('https://www.indeed.com/jobs');
+      if (query) url.searchParams.set('q', query);
+      if (location) url.searchParams.set('l', location);
+      return url.toString();
+    }
+    if (provider === 'linkedin') {
+      const url = new URL('https://www.linkedin.com/jobs/search/');
+      if (query) url.searchParams.set('keywords', query);
+      if (location) url.searchParams.set('location', location);
+      return url.toString();
+    }
+    const url = new URL('https://www.ziprecruiter.com/jobs-search');
+    if (query) url.searchParams.set('search', query);
+    if (location) url.searchParams.set('location', location);
+    return url.toString();
+  }
+
   function formatHourlyPay(job: PageData['jobs'][number]): string | null {
     if (job.payPeriod !== 'hour' || job.currency !== 'USD'
       || !Number.isSafeInteger(job.payMinCents) || !Number.isSafeInteger(job.payMaxCents)
@@ -41,7 +63,7 @@
   }
 
   async function runSearch() {
-    notice = 'Searching configured employer boards…';
+    notice = 'Searching enabled job feeds…';
     working = true;
     try {
       const response = await fetch('/api/searches', { method: 'POST' });
@@ -49,11 +71,11 @@
       if (!response.ok) throw new Error('error' in result ? String(result.error) : 'Search failed.');
       const enabledSources = data.sources.filter((source) => source.enabled).length;
       if (enabledSources === 0) {
-        notice = data.sources.length === 0 ? 'No employer boards are configured yet. Add one below.' : 'All employer boards are disabled. Enable a board before searching.';
+        notice = data.sources.length === 0 ? 'No job feeds are enabled yet. Configure a feed or add a supported employer board.' : 'All job feeds are disabled. Enable a source before searching.';
       } else {
         notice = result.errorCount > 0
           ? 'Search completed with ' + result.errorCount + ' source errors. ' + result.resultCount + ' postings were retrieved.'
-          : 'Search completed. ' + result.resultCount + ' postings were retrieved across ' + result.sourceCount + ' employer boards.';
+          : 'Search completed. ' + result.resultCount + ' postings were retrieved across ' + result.sourceCount + ' sources.';
       }
       await invalidateAll();
     } catch (error) {
@@ -148,6 +170,14 @@
         <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
       </section>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+      <section class="panel">
+        <div class="section-heading"><div><p class="eyebrow">SEARCH THE WIDER MARKET</p><h2>External job boards</h2><p class="muted">Use the same search terms and location on Indeed, LinkedIn, or ZipRecruiter. These searches open the provider directly; their listings are not scraped into Maxer.</p></div></div>
+        <div class="job-actions">
+          <a href={externalJobSearch('indeed')} target="_blank" rel="noopener noreferrer">Search Indeed</a>
+          <a href={externalJobSearch('linkedin')} target="_blank" rel="noopener noreferrer">Search LinkedIn</a>
+          <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">Search ZipRecruiter</a>
+        </div>
+      </section>
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
@@ -163,7 +193,7 @@
               <p>{data.matchSummary.matchedPostings.toLocaleString()} postings passed your filters, but {data.matchSummary.dismissedPostings.toLocaleString()} are currently dismissed. Review the dismissed listings below to restore any you want to see.</p>
             {:else if data.matchSummary.totalPostings > 0}
               <h3>No postings match your current preferences</h3>
-              <p>Maxer has retrieved {data.matchSummary.totalPostings.toLocaleString()} postings from your configured employer boards. Retrieval is not the same as matching: {data.matchSummary.excludedPostings.toLocaleString()} were excluded by your filters{data.matchSummary.unscoredPostings ? ' and ' + data.matchSummary.unscoredPostings.toLocaleString() + ' have not been scored' : ''}.</p>
+              <p>Maxer has retrieved {data.matchSummary.totalPostings.toLocaleString()} postings from your enabled job feeds. Retrieval is not the same as matching: {data.matchSummary.excludedPostings.toLocaleString()} were excluded by your filters{data.matchSummary.unscoredPostings ? ' and ' + data.matchSummary.unscoredPostings.toLocaleString() + ' have not been scored' : ''}.</p>
               {#if data.matchSummary.exclusionReasons.length > 0}
                 <p>Most common exclusion reasons:</p>
                 <ul>
@@ -176,7 +206,7 @@
               <a class="text-link" href="/sources">Add employer boards with openings in your area</a>
             {:else}
               <h3>No jobs yet</h3>
-              <p>Add an employer board or save a job manually. Employer-board connections cover only the configured employer, not the entire job market.</p>
+              <p>Enable one of the connected job feeds, add employer boards for supported ATS providers, search external job boards, or save a job manually.</p>
               <a class="text-link" href="/sources">Configure job sources</a>
             {/if}
           </div>
@@ -185,7 +215,7 @@
             {#each data.jobs as job (job.id)}
               <article class="job-card">
                 <div class="job-main">
-                  <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p></div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
+                  <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>{#if job.sourceNames}<p class="fine-print">Source: {job.sourceNames}</p>{/if}</div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
                   <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span>{#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}{#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}</div>
                   {#if job.descriptionText}<p class="description">{job.descriptionText.slice(0, 260)}{job.descriptionText.length > 260 ? '…' : ''}</p>{/if}
                   <p class="fine-print">Last checked {new Date(job.lastSeenAt).toLocaleString()}</p>
@@ -229,7 +259,7 @@
       {/if}
       <div class="two-column">
         <section class="panel">
-          <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Employer boards</h2></div><a href="/sources">Manage</a></div>
+          <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Connected job feeds</h2></div><a href="/sources">Manage</a></div>
           {#if data.sources.length}
             {#each data.sources as source}
               <div class="source-row"><div><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier}</small></div><span class="status-dot status-on">{source.enabled ? 'Enabled' : 'Disabled'}</span></div>

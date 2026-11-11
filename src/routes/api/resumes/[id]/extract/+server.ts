@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { confirmResumeProfile, extractResumeProfile, ResumeStorageError } from '#lib/server/resumes.js';
 import { ResumeParsingError } from '#lib/server/resume-parsing-errors.js';
+import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
 
 const profileSchema = z.object({
   fullName: z.string().trim().max(90),
@@ -45,6 +46,7 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
   if (!parsed.success) return json({ error: 'Correct the extracted fields before confirming the profile.' }, { status: 400 });
   try {
     const profile = confirmResumeProfile(params.id, parsed.data);
+    updateSearchPreferences(getSearchPreferences());
     return json({ ok: true, profile, confirmed: true });
   } catch (error) {
     if (error instanceof ResumeStorageError) return json({ error: error.message }, { status: error.status });

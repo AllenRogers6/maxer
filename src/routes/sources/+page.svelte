@@ -120,8 +120,8 @@
 <main class="content standalone">
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">SOURCE COVERAGE</p>
-  <h1>Employer boards</h1>
-  <p class="muted">Maxer recognizes major ATS providers, job boards, and employer career portals. Save any public HTTPS board below for one-click manual access. Read-only job-feed retrieval is currently available for Greenhouse and Lever only; unsupported sites are never scraped or automated.</p>
+  <h1>Job sources</h1>
+  <p class="muted">Maxer recognizes major ATS providers, job boards, and employer career portals. Save any public HTTPS board below for one-click manual access. Read-only job feeds are available from Greenhouse, Lever, Jobicy, and Remote OK. Adzuna and USAJOBS are enabled when their API credentials are configured. Other sites remain manual-only unless an authorized feed is added.</p>
   <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>

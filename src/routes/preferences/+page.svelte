@@ -9,6 +9,15 @@
   let includeRemote = data.preferences.includeRemote;
   let includeContract = data.preferences.includeContract;
   let minimumPay = data.preferences.minimumPayCents === null ? '' : String(data.preferences.minimumPayCents / 100);
+  let searchQuery = data.preferences.searchQuery;
+  let targetTitlesText = data.preferences.targetTitles.join('\n');
+  let requiredKeywordsText = data.preferences.requiredKeywords.join('\n');
+  let preferredKeywordsText = data.preferences.preferredKeywords.join('\n');
+  let excludedKeywordsText = data.preferences.excludedKeywords.join('\n');
+  let maxPostingAgeDays = data.preferences.maxPostingAgeDays;
+  function splitTerms(value: string): string[] {
+    return [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim()).filter(Boolean))].slice(0, 30);
+  }
   let notice = '';
   let errorMessage = '';
   let saving = false;
@@ -39,7 +48,13 @@
           employmentTypes,
           includeRemote,
           includeContract,
-          minimumPayCents: minimum === null ? null : Math.round(minimum * 100)
+          minimumPayCents: minimum === null ? null : Math.round(minimum * 100),
+          searchQuery,
+          targetTitles: splitTerms(targetTitlesText).slice(0, 10),
+          requiredKeywords: splitTerms(requiredKeywordsText),
+          preferredKeywords: splitTerms(preferredKeywordsText),
+          excludedKeywords: splitTerms(excludedKeywordsText),
+          maxPostingAgeDays
         })
       });
       const result = await response.json();
@@ -138,6 +153,38 @@
   </section>
   <form class="preferences-form" onsubmit={save}>
     <section class="panel">
+      <h2>Search intent and relevance</h2>
+      <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
+      <label>General search terms
+        <input bind:value={searchQuery} maxlength="120" placeholder="customer support, operations, entry-level" />
+      </label>
+      <label>Target job titles (one per line)
+        <textarea bind:value={targetTitlesText} rows="3" placeholder="Customer Service Representative&#10;Operations Associate&#10;Administrative Assistant"></textarea>
+      </label>
+      <div class="form-grid">
+        <label>Must-have keywords (every term must appear)
+          <textarea bind:value={requiredKeywordsText} rows="3" placeholder="full-time&#10;customer service"></textarea>
+        </label>
+        <label>Preferred keywords (boost matching jobs)
+          <textarea bind:value={preferredKeywordsText} rows="3" placeholder="training provided&#10;career growth"></textarea>
+        </label>
+        <label>Exclude keywords
+          <textarea bind:value={excludedKeywordsText} rows="3" placeholder="commission only&#10;unpaid"></textarea>
+        </label>
+      </div>
+      <label>Maximum posting age
+        <select bind:value={maxPostingAgeDays}>
+          <option value={null}>Any age</option>
+          <option value={1}>Past 24 hours</option>
+          <option value={3}>Past 3 days</option>
+          <option value={7}>Past 7 days</option>
+          <option value={14}>Past 14 days</option>
+          <option value={30}>Past 30 days</option>
+          <option value={90}>Past 90 days</option>
+        </select>
+      </label>
+    </section>
+    <section class="panel">
       <h2>Location</h2>
       <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
       <div class="form-grid">
@@ -167,7 +214,7 @@
     </section>
     <section class="panel">
       <h2>Compensation</h2>
-      <p class="muted">The minimum is compared with confirmed USD hourly ranges from Greenhouse. Jobs with overlapping or undisclosed pay remain eligible.</p>
+      <p class="muted">The minimum is compared with confirmed USD hourly ranges when a provider supplies them. Jobs with unknown or overlapping pay remain eligible.</p>
       <label>Minimum hourly pay (USD)
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>

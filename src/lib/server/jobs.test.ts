@@ -19,7 +19,13 @@ const preferences = {
   employmentTypes: ['fulltime', 'parttime'],
   includeRemote: false,
   includeContract: false,
-  minimumPayCents: null
+  minimumPayCents: null,
+  searchQuery: '',
+  targetTitles: [],
+  requiredKeywords: [],
+  preferredKeywords: [],
+  excludedKeywords: [],
+  maxPostingAgeDays: null
 };
 
 describe('job normalization', () => {
@@ -56,7 +62,7 @@ describe('job scoring', () => {
   it('does not exclude jobs when their employment relationship is unknown', () => {
     const result = scoreJob({ ...job, employmentType: null, employmentRelationship: null }, preferences);
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.stability).toBe(12);
+    expect(result.breakdown.stability).toBe(6);
   });
 
   it('excludes identified temporary roles by default', () => {
@@ -139,7 +145,7 @@ describe('job scoring', () => {
     const result = scoreJob({ ...job, locationText: 'Eden Prairie, MN' }, preferences);
 
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.location).toBe(15);
+    expect(result.breakdown.location).toBe(10);
     expect(result.reasons.some((reason) => reason.includes('straight-line'))).toBe(true);
   });
 
@@ -164,8 +170,32 @@ describe('job scoring', () => {
     expect(included.excluded).toBe(false);
   });
 
+  it('ranks explicit target titles and confirmed resume skills above unrelated roles', () => {
+    const preferencesWithTargets = { ...preferences, targetTitles: ['Customer Service Representative'], preferredKeywords: ['training provided'] };
+    const aligned = scoreJob({ ...job, title: 'Customer Service Representative', descriptionText: 'Training provided. CRM and customer support.' }, preferencesWithTargets, ['CRM', 'customer support']);
+    const unrelated = scoreJob({ ...job, title: 'Heavy Equipment Mechanic', descriptionText: 'Diesel engine repair.' }, preferencesWithTargets, ['CRM', 'customer support']);
+    expect(aligned.score).toBeGreaterThan(unrelated.score);
+    expect(aligned.reasons).toContain('Job title aligns with a target role');
+    expect(aligned.reasons.some((reason) => reason.includes('Resume skills match'))).toBe(true);
+  });
+
+  it('enforces must-have and excluded keyword filters', () => {
+    const required = scoreJob(job, { ...preferences, requiredKeywords: ['customer service'] });
+    const excluded = scoreJob(job, { ...preferences, excludedKeywords: ['warehouse'] });
+    expect(required.excluded).toBe(true);
+    expect(required.exclusionReason).toContain('Missing required keywords');
+    expect(excluded.excluded).toBe(true);
+    expect(excluded.exclusionReason).toContain('Contains excluded keywords');
+  });
+
+  it('enforces a configured posting-age limit when a timestamp exists', () => {
+    const old = scoreJob({ ...job, postedAt: '2020-01-01T00:00:00.000Z' }, { ...preferences, maxPostingAgeDays: 7 });
+    expect(old.excluded).toBe(true);
+    expect(old.exclusionReason).toBe('Posting is older than your selected limit');
+  });
+
   it('does not reward a future posting date as fresh', () => {
     const result = scoreJob({ ...job, postedAt: '2999-01-01T00:00:00.000Z' }, preferences);
-    expect(result.breakdown.freshness).toBe(6);
+    expect(result.breakdown.freshness).toBe(3);
   });
 });

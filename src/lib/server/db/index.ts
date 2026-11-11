@@ -17,15 +17,34 @@ export function getDataDirectory(): string {
 
 function runMigrations(client: Database.Database): void {
   client.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql', '0009_cover_letters.sql', '0010_document_revisions.sql', '0011_ai_consent.sql', '0012_application_preparation.sql', '0013_application_browser_url.sql', '0014_custom_boards.sql'];
+  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql', '0009_cover_letters.sql', '0010_document_revisions.sql', '0011_ai_consent.sql', '0012_application_preparation.sql', '0013_application_browser_url.sql', '0014_custom_boards.sql', '0015_expand_source_kinds.sql', '0016_enhanced_search_preferences.sql'];
   for (const name of migrations) {
     const applied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
     if (applied) continue;
     const migration = readFileSync(resolve(process.cwd(), 'drizzle', name), 'utf8');
-    client.transaction(() => {
-      client.exec(migration);
-      client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
-    })();
+    if (name === '0015_expand_source_kinds.sql') {
+      client.pragma('foreign_keys = OFF');
+      try {
+        client.exec('BEGIN IMMEDIATE');
+        try {
+          client.exec(migration);
+          client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
+          client.exec('COMMIT');
+        } catch (error) {
+          client.exec('ROLLBACK');
+          throw error;
+        }
+      } finally {
+        client.pragma('foreign_keys = ON');
+      }
+      const violations = client.pragma('foreign_key_check') as unknown[];
+      if (violations.length > 0) throw new Error('Source migration left database foreign-key violations.');
+    } else {
+      client.transaction(() => {
+        client.exec(migration);
+        client.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(name, new Date().toISOString());
+      })();
+    }
   }
 }
 

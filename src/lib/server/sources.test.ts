@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
+import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -26,6 +27,7 @@ function jsonResponse(payload: unknown): Response {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -233,4 +235,124 @@ describe('Lever source adapter', () => {
     await expect(fetchLever(lever))
       .rejects.toThrow('Lever response did not match the expected format.');
   });
+
+describe('additional job feed adapters', () => {
+  it('normalizes Jobicy public feed results and retains the original listing link', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [{
+        id: 901,
+        jobTitle: 'Customer Support Associate',
+        companyName: 'Example Remote',
+        jobGeo: 'USA',
+        jobType: ['full time'],
+        jobDescription: '<p>Training provided</p>',
+        pubDate: '2026-11-10T10:00:00Z',
+        url: 'https://jobicy.com/jobs/901',
+        salaryMin: 20,
+        salaryMax: 24,
+        salaryPeriod: 'hourly'
+      }]
+    })));
+    const jobs = await fetchJobicy({ ...greenhouse, kind: 'jobicy' }, {
+      searchQuery: '', targetTitles: ['Customer Support Associate'], locationLabel: 'Minneapolis, MN'
+    });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '901',
+      title: 'Customer Support Associate',
+      employerName: 'Example Remote',
+      employmentType: 'fulltime',
+      descriptionText: 'Training provided',
+      sourceUrl: 'https://jobicy.com/jobs/901',
+      hourlyPayRange: { minCents: 2000, maxCents: 2400 }
+    });
+  });
+
+  it('normalizes Remote OK entries and marks them as remote', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([
+      { legal: 'feed metadata' },
+      {
+        id: 902, position: 'Remote Support Specialist', company: 'Example Remote',
+        location: 'Worldwide', tags: ['support', 'full-time'],
+        description: '<p>Customer service experience</p>', date: '2026-11-10T12:00:00Z',
+        url: 'https://remoteok.com/remote-jobs/902'
+      }
+    ])));
+    const jobs = await fetchRemoteOk({ ...lever, kind: 'remoteok' });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '902',
+      workArrangement: 'remote',
+      sourceUrl: 'https://remoteok.com/remote-jobs/902',
+      employmentType: 'fulltime'
+    });
+  });
+
+  it('uses Adzuna credentials and normalized search preferences', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      results: [{
+        id: '903',
+        title: 'Operations Associate',
+        company: { display_name: 'Example Operations' },
+        location: { display_name: 'Minneapolis, MN' },
+        contract_time: 'full_time',
+        contract_type: 'permanent',
+        description: 'Operations support and training',
+        created: '2026-11-10T12:00:00Z',
+        redirect_url: 'https://www.adzuna.com/details/903'
+      }]
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: 'operations associate', targetTitles: ['Operations Associate'], locationLabel: 'Minneapolis, MN'
+    });
+    expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('what')).toBe('operations associate');
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '903',
+      title: 'Operations Associate',
+      employerName: 'Example Operations',
+      employmentType: 'fulltime',
+      sourceUrl: 'https://www.adzuna.com/details/903'
+    });
+  });
+
+  it('uses the authenticated public-search USAJOBS contract', async () => {
+    vi.stubEnv('USAJOBS_API_KEY', 'test-key');
+    vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      SearchResult: {
+        SearchResultItems: [{
+          MatchedObjectId: '904',
+          MatchedObjectDescriptor: {
+            PositionID: '904',
+            PositionTitle: 'Program Support Assistant',
+            OrganizationName: 'Example Agency',
+            PositionLocationDisplay: 'Minneapolis, Minnesota',
+            PositionURI: 'https://www.usajobs.gov/job/904',
+            PositionSchedule: [{ Name: 'Full-time' }],
+            PositionOfferingType: [{ Name: 'Permanent' }],
+            PublicationStartDate: '2026-11-10T12:00:00Z',
+            UserArea: { Details: { JobSummary: 'Administrative support.' } }
+          }
+        }]
+      }
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchUsaJobs({ ...greenhouse, kind: 'usajobs' }, {
+      searchQuery: 'program support', targetTitles: [], locationLabel: 'Minneapolis, MN'
+    });
+    const init = request.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get('Authorization-Key')).toBe('test-key');
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '904',
+      title: 'Program Support Assistant',
+      employerName: 'Example Agency',
+      employmentType: 'fulltime',
+      employmentRelationship: 'permanent'
+    });
+  });
 });
+});
+

@@ -30,9 +30,9 @@ The web app and worker share one codebase and database. They run as separate pro
 - Local owner setup/login/logout, scrypt password hashing, hashed session tokens, login throttling, absolute and idle session expiry.
 - SQLite schema, versioned SQL migrations, WAL mode, foreign keys, restrictive data-directory permissions.
 - Nonce-based Content Security Policy and loopback/Host/origin checks.
-- Greenhouse and Lever employer-board adapters with bounded requests, timeouts, redirect restrictions, and runtime payload validation. Other ATS and job-board providers are detected for application tracking and custom manual links, not scraped or automatically queried.
+- Read-only job-feed adapters for Greenhouse, Lever, Jobicy, and Remote OK, with bounded requests, timeouts, redirect restrictions, source attribution, and runtime payload validation. Optional Adzuna and USAJOBS integrations activate when their documented API credentials are configured. Other ATS and job-board providers are not scraped; direct provider searches remain available for manual discovery.
 - Persistent per-board source-health history for every fetch attempt, including outcome, duration, returned-posting count, error details, and paginated older events.
-- Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
+- Unified job normalization and cross-source deduplication; source-attributed listings; explainable 100-point ranking using target titles, confirmed resume skills, preferred keywords, education, seniority, compensation, freshness, and location; must-have/excluded keyword, posting-age, employment-type, pay, remote, and radius filters.
 - APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, application tracking, JSON data export, and password-confirmed permanent deletion.
 - Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
 - Authenticated PDF/DOCX resume uploads with signature/container validation, checksum verification, private local storage, download, and deletion.
@@ -51,7 +51,7 @@ The web app and worker share one codebase and database. They run as separate pro
 
 ## Job-source limits
 
-Greenhouse and Lever endpoints expose postings for an employer board/site identifier, not a universal index of all employers. Add a board identifier only for employers whose public board you know. Broader aggregator support requires a documented, permitted API/feed and a separate terms/licensing review. Maxer does not bypass source restrictions or scrape prohibited sources.
+Greenhouse and Lever expose public postings per employer board/site identifier. Jobicy and Remote OK provide public feeds, while Adzuna and USAJOBS require the user's own API credentials configured locally. These providers expand coverage but are not a complete index of every employer or job board. Custom career-board URLs are saved as manual shortcuts; they are not fetched or crawled. Indeed, LinkedIn, and other restricted platforms open directly with the user's search query and location. Maxer does not scrape them or claim that third-party aggregator results are native listings from those sites. Add new automated sources only through documented, permitted APIs or feeds with source attribution and reviewed access conditions.
 
 ## Development setup
 
@@ -120,3 +120,14 @@ Maxer does not provide an application submission button or endpoint and never ac
 ### Phase 3 local acceptance
 
 Run the local headed Chromium check with `npm run smoke:browser-assistance`, then complete the employer-specific permission reviews and Greenhouse/Lever smoke tests in [docs/phase-3-acceptance.md](docs/phase-3-acceptance.md). Public job-posting API access does not itself grant permission to automate an employer's candidate application form. Do not bypass CAPTCHA, MFA, bot detection, access controls, or site restrictions. Phase 3 should not be called fully accepted on a machine until these local checks are recorded.
+
+
+## Job discovery feeds
+
+Maxer includes read-only feeds from Greenhouse and Lever employer boards, Jobicy's public job API, and Remote OK's public JSON feed. Feed results retain their provider/source links and are normalized into one local job database before deduplication and candidate matching. Jobicy and Remote OK coverage is partial and should not be treated as a complete index of the US job market.
+
+Adzuna and USAJOBS are optional credentialed integrations. Copy the optional values from `.env.example` into your local `.env` and enter your own API credentials. Adzuna requires `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`; USAJOBS requires `USAJOBS_API_KEY` and `USAJOBS_USER_AGENT_EMAIL`. Maxer registers these sources automatically after credentials are present. Obtain keys through the respective providers and follow their current quotas and terms.
+
+Indeed, LinkedIn, ZipRecruiter, Glassdoor and other restricted platforms are offered as direct external searches, not scraped into Maxer. Indeed's terms prohibit unauthorized automated access and applications; Maxer does not crawl Indeed or claim that another provider's aggregated listings are Indeed-native listings. Custom career-board links remain manual bookmarks unless a documented, permitted feed or API is configured.
+
+Search preferences include a general query, multiple target titles, must-have terms, preferred terms, excluded terms, and maximum posting age. The 100-point match score adds title relevance and skill overlap from the user-confirmed resume profile. Unknown or incomplete provider data is treated conservatively and is not invented.

@@ -10,7 +10,13 @@ const schema = z.object({
   employmentTypes: z.array(z.enum(['fulltime', 'parttime', 'internship', 'contract', 'temporary'])).min(1).max(5),
   includeRemote: z.boolean(),
   includeContract: z.boolean(),
-  minimumPayCents: z.number().int().min(0).max(20000000).nullable()
+  minimumPayCents: z.number().int().min(0).max(20000000).nullable(),
+  searchQuery: z.string().trim().max(120).default(''),
+  targetTitles: z.array(z.string().trim().min(1).max(80)).max(10).default([]),
+  requiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  preferredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  maxPostingAgeDays: z.number().int().min(1).max(365).nullable().default(null)
 });
 
 export const GET: RequestHandler = ({ locals }) => {

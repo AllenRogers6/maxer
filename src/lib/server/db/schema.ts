@@ -24,6 +24,12 @@ export const preferences = sqliteTable('preferences', {
   includeRemote: integer('include_remote', { mode: 'boolean' }).notNull().default(false),
   includeContract: integer('include_contract', { mode: 'boolean' }).notNull().default(false),
   minimumPayCents: integer('minimum_pay_cents'),
+  searchQuery: text('search_query').notNull().default(''),
+  targetTitlesJson: text('target_titles_json').notNull().default('[]'),
+  requiredKeywordsJson: text('required_keywords_json').notNull().default('[]'),
+  preferredKeywordsJson: text('preferred_keywords_json').notNull().default('[]'),
+  excludedKeywordsJson: text('excluded_keywords_json').notNull().default('[]'),
+  maxPostingAgeDays: integer('max_posting_age_days'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 });
@@ -38,7 +44,7 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastSuccessAt: text('last_success_at'),
   lastErrorAt: text('last_error_at'),
   lastErrorCode: text('last_error_code')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever')`)]);
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','jobicy','remoteok','adzuna','usajobs')`)]);
 
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
