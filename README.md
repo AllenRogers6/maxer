@@ -6,7 +6,7 @@ Maxer is being built as a central hub to find jobs, search across integrated sou
 
 The product supports two distinct submission modes: **authorized automatic submission** where the destination permits it and the user has enabled it; and **prepare, review, and approve**, where Maxer completes permitted preparation and waits for explicit user approval. If the destination requires a human to submit, the user performs that final action.
 
-> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, and an initial Playwright browser-assistance slice are implemented on this branch. Broader public-source ingestion, custom source collection, the local credential vault, password-manager integrations, nodriver sessions, and the two-mode application engine are planned—not yet implemented.
+> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. Broader public-page collection, the local credential vault, password-manager integrations, nodriver sessions, and the two-mode application engine are planned—not yet implemented.
 
 ## Core product direction
 
