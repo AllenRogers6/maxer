@@ -91,6 +91,39 @@ describe('Greenhouse source adapter', () => {
     });
   });
 
+  it('accepts nullable Greenhouse fields and skips malformed individual postings', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [
+        {
+          id: 45,
+          title: 'Support Specialist',
+          absolute_url: null,
+          updated_at: null,
+          content: null,
+          location: null,
+          metadata: [{ id: 9, name: 'Employment Type', value: null, value_type: 'text' }]
+        },
+        { id: 46, title: 42, location: { name: 'Minneapolis, MN' } }
+      ],
+      meta: { total: 2 }
+    })));
+
+    const jobs = await fetchGreenhouse(greenhouse);
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '45',
+      title: 'Support Specialist',
+      locationText: null,
+      employmentType: null,
+      workArrangement: null,
+      descriptionText: null,
+      postedAt: null,
+      sourceUrl: null,
+      applyUrl: null
+    });
+  });
+
   it('extracts explicit hourly pay from compensation metadata', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
       jobs: [{
