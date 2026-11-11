@@ -162,7 +162,7 @@ function parseJsonFeed(body: string, feedName: string): RemoteJob[] {
     const record = item as Record<string, unknown>;
     const author = record.author && typeof record.author === 'object' && !Array.isArray(record.author)
       ? (record.author as Record<string, unknown>).name : null;
-    return makeJob({
+    const job = makeJob({
       id: record.id, title: record.title,
       employer: record.employer ?? record.company ?? author,
       location: record.location ?? record.job_location,
@@ -172,17 +172,8 @@ function parseJsonFeed(body: string, feedName: string): RemoteJob[] {
       posted: record.date_published ?? record.date_modified,
       url: record.url ?? record.external_url,
       applyUrl: record.apply_url
-    }, feedName) ? [makeJob({
-      id: record.id, title: record.title,
-      employer: record.employer ?? record.company ?? author,
-      location: record.location ?? record.job_location,
-      type: record.employment_type ?? record.employmentType,
-      arrangement: record.work_arrangement ?? record.workArrangement,
-      description: record.content_text ?? record.content_html ?? record.summary,
-      posted: record.date_published ?? record.date_modified,
-      url: record.url ?? record.external_url,
-      applyUrl: record.apply_url
-    }, feedName)!] : [];
+    }, feedName);
+    return job ? [job] : [];
   });
 }
 
@@ -253,6 +244,15 @@ export async function previewCustomFeed(input: {
   const jobs = format === 'json' ? parseJsonFeed(body, input.displayName ?? 'Custom feed')
     : parseXmlFeed(body, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
+}
+
+export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]> {
+  const result = await previewCustomFeed({
+    feedUrl: feed.feedUrl,
+    feedFormat: feed.feedFormat,
+    displayName: feed.displayName
+  });
+  return result.jobs;
 }
 
 const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUrl,
