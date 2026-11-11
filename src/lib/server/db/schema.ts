@@ -60,6 +60,27 @@ export const customBoards = sqliteTable('custom_boards', {
   index('custom_board_enabled_idx').on(table.enabled, table.displayName)
 ]);
 
+export const customFeeds = sqliteTable('custom_feeds', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  feedUrl: text('feed_url').notNull(),
+  feedFormat: text('feed_format').notNull(),
+  permissionBasis: text('permission_basis').notNull(),
+  termsUrl: text('terms_url').notNull(),
+  accessConfirmed: integer('access_confirmed', { mode: 'boolean' }).notNull().default(false),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  lastCheckedAt: text('last_checked_at'),
+  lastError: text('last_error'),
+  lastJobCount: integer('last_job_count').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('custom_feed_format_check', sql`${table.feedFormat} in ('auto','rss','atom','json')`),
+  check('custom_feed_permission_basis_check', sql`${table.permissionBasis} in ('api_documentation','terms_of_service','partner_agreement','written_authorization')`),
+  check('custom_feed_enabled_check', sql`${table.enabled} in (0,1)`),
+  index('custom_feeds_enabled_idx').on(table.enabled, table.displayName)
+]);
+
 export const jobPostings = sqliteTable('job_postings', {
   id: text('id').primaryKey(),
   canonicalKey: text('canonical_key').notNull().unique(),
@@ -91,6 +112,19 @@ export const jobSourceRecords = sqliteTable('job_source_records', {
   applyUrl: text('apply_url'),
   retrievedAt: text('retrieved_at').notNull()
 }, (table) => [uniqueIndex('job_source_external_unique').on(table.sourceConfigurationId, table.sourceJobId), index('job_source_job_idx').on(table.jobPostingId)]);
+
+export const customFeedJobRecords = sqliteTable('custom_feed_job_records', {
+  id: text('id').primaryKey(),
+  feedId: text('feed_id').notNull().references(() => customFeeds.id, { onDelete: 'cascade' }),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  sourceJobId: text('source_job_id').notNull(),
+  sourceUrl: text('source_url'),
+  applyUrl: text('apply_url'),
+  retrievedAt: text('retrieved_at').notNull()
+}, (table) => [
+  uniqueIndex('custom_feed_external_unique').on(table.feedId, table.sourceJobId),
+  index('custom_feed_job_records_job_idx').on(table.jobPostingId)
+]);
 
 export const jobMatches = sqliteTable('job_matches', {
   id: text('id').primaryKey(),
@@ -305,4 +339,4 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, customBoards, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, sourceConfigurations, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
