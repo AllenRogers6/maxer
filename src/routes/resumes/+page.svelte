@@ -21,6 +21,9 @@
   let profileDraft: ProfileDraft | null = null;
   let activeResumeId = '';
   let confirmedProfile: ProfileDraft | null = data.confirmedProfile;
+  let reviewStage: 'edit' | 'confirm' = 'edit';
+  let reviewAcknowledged = false;
+  let extractionLabel = '';
 
   function selectFile(event: Event) {
     selectedFile = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
@@ -31,6 +34,10 @@
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function display(value: string): string {
+    return value.trim() || 'Not provided';
   }
 
   async function upload(event: SubmitEvent) {
@@ -57,12 +64,14 @@
     }
   }
 
-  async function extractResume(id: string) {
+  async function extractResume(id: string, filename: string) {
     busy = true;
     errorMessage = '';
     notice = '';
     profileDraft = null;
     activeResumeId = '';
+    reviewStage = 'edit';
+    reviewAcknowledged = false;
     try {
       const response = await fetch('/api/resumes/' + id + '/extract', { method: 'POST' });
       const result = await response.json() as {
@@ -72,9 +81,9 @@
       if (!response.ok || !result.extraction) throw new Error(result.error ?? 'Resume could not be parsed.');
       activeResumeId = id;
       profileDraft = result.extraction.profile;
-      notice = 'Extracted local text from ' + result.extraction.format +
-        (result.extraction.pageCount === null ? '' : ' · ' + result.extraction.pageCount + ' pages') +
-        '. Review every field before saving.';
+      extractionLabel = filename + ' · ' + result.extraction.format +
+        (result.extraction.pageCount === null ? '' : ' · ' + result.extraction.pageCount + ' pages');
+      notice = 'Extraction is a draft. Review and correct each section before proceeding.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be parsed.';
     } finally {
@@ -82,9 +91,30 @@
     }
   }
 
-  async function confirmProfile(event: SubmitEvent) {
+  function openFinalReview(event: SubmitEvent) {
     event.preventDefault();
-    if (!profileDraft || !activeResumeId) return;
+    errorMessage = '';
+    if (!profileDraft) return;
+    if (!profileDraft.fullName.trim()) {
+      errorMessage = 'Add the candidate name before confirming this profile.';
+      return;
+    }
+    if (profileDraft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileDraft.email.trim())) {
+      errorMessage = 'Correct the email address before continuing.';
+      return;
+    }
+    reviewAcknowledged = false;
+    reviewStage = 'confirm';
+  }
+
+  function returnToEditing() {
+    reviewAcknowledged = false;
+    reviewStage = 'edit';
+    errorMessage = '';
+  }
+
+  async function confirmProfile() {
+    if (!profileDraft || !activeResumeId || reviewStage !== 'confirm' || !reviewAcknowledged) return;
     busy = true;
     errorMessage = '';
     notice = '';
@@ -92,18 +122,29 @@
       const response = await fetch('/api/resumes/' + activeResumeId + '/extract', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(profileDraft)
+        body: JSON.stringify({ ...profileDraft, reviewed: true })
       });
       const result = await response.json() as { profile?: ProfileDraft; error?: string };
       if (!response.ok || !result.profile) throw new Error(result.error ?? 'Profile could not be confirmed.');
       confirmedProfile = result.profile;
       profileDraft = null;
-      notice = 'Profile confirmed and saved locally. Review it again before using it in any application.';
+      activeResumeId = '';
+      reviewStage = 'edit';
+      reviewAcknowledged = false;
+      notice = 'Profile confirmed and saved locally. You can use these verified details when preparing applications.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Profile could not be confirmed.';
     } finally {
       busy = false;
     }
+  }
+
+  function discardDraft() {
+    profileDraft = null;
+    activeResumeId = '';
+    reviewStage = 'edit';
+    reviewAcknowledged = false;
+    errorMessage = '';
   }
 
   async function removeResume(id: string) {
@@ -114,10 +155,7 @@
       const response = await fetch('/api/resumes/' + id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be deleted.');
-      if (activeResumeId === id) {
-        profileDraft = null;
-        activeResumeId = '';
-      }
+      if (activeResumeId === id) discardDraft();
       location.reload();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be deleted.';
@@ -132,9 +170,10 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">PRIVATE DOCUMENTS</p>
   <h1>Resumes</h1>
-  <p class="muted">PDF and DOCX files are parsed locally on this device. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and save it.</p>
+  <p class="muted">PDF and DOCX files are parsed locally on this device. Extracted fields are suggestions only; nothing becomes your confirmed profile until you review and confirm it.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+
   <section class="panel">
     <h2>Upload a resume</h2>
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
@@ -145,43 +184,89 @@
       <button class="primary" type="submit" disabled={busy || !selectedFile}>{busy ? 'Saving…' : 'Upload resume'}</button>
     </form>
   </section>
+
   {#if confirmedProfile}
     <section class="panel section">
       <p class="eyebrow">CONFIRMED LOCAL PROFILE</p>
       <h2>{confirmedProfile.fullName || 'Profile details'}</h2>
       <p>{[confirmedProfile.email, confirmedProfile.phone, confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</p>
-      <p class="fine-print">This is user-confirmed information. It is not sent to an external service.</p>
+      <div class="section">
+        <h3>Summary</h3>
+        <p>{display(confirmedProfile.summary)}</p>
+        <h3>Skills</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.skills)}</pre>
+        <h3>Work history</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.experience)}</pre>
+        <h3>Education</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.education)}</pre>
+        <h3>Certifications and licenses</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.certifications)}</pre>
+      </div>
+      <p class="fine-print">This is user-confirmed information. It is stored locally and is not sent to an external service.</p>
     </section>
   {/if}
-  {#if profileDraft}
+
+  {#if profileDraft && reviewStage === 'edit'}
     <section class="panel section">
-      <p class="eyebrow">REVIEW REQUIRED</p>
-      <h2>Review extracted details</h2>
-      <p class="muted">These values were extracted from the selected file. Correct inaccurate fields and remove anything you do not want saved. Maxer does not infer missing work history or qualifications.</p>
-      <form class="compact-form" onsubmit={confirmProfile}>
+      <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
+      <h2>Review your profile details</h2>
+      <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
+      <form class="compact-form" onsubmit={openFinalReview}>
         <label for="profile-name">Full name</label>
-        <input id="profile-name" bind:value={profileDraft.fullName} maxlength="90" />
+        <input id="profile-name" bind:value={profileDraft.fullName} maxlength="90" required />
         <label for="profile-email">Email</label>
         <input id="profile-email" type="email" bind:value={profileDraft.email} maxlength="254" />
         <label for="profile-phone">Phone</label>
         <input id="profile-phone" bind:value={profileDraft.phone} maxlength="40" />
         <label for="profile-location">Location</label>
         <input id="profile-location" bind:value={profileDraft.location} maxlength="100" />
-        <label for="profile-summary">Summary</label>
+        <label for="profile-summary">Professional summary</label>
         <textarea id="profile-summary" bind:value={profileDraft.summary} rows="4" maxlength="5000"></textarea>
         <label for="profile-skills">Skills</label>
-        <textarea id="profile-skills" bind:value={profileDraft.skills} rows="4" maxlength="5000"></textarea>
+        <textarea id="profile-skills" bind:value={profileDraft.skills} rows="5" maxlength="5000"></textarea>
         <label for="profile-experience">Work history</label>
-        <textarea id="profile-experience" bind:value={profileDraft.experience} rows="6" maxlength="12000"></textarea>
+        <textarea id="profile-experience" bind:value={profileDraft.experience} rows="7" maxlength="12000"></textarea>
         <label for="profile-education">Education</label>
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
-        <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="4" maxlength="8000"></textarea>
-        <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Confirm and save profile'}</button>
-        <button class="quiet-button" type="button" onclick={() => { profileDraft = null; activeResumeId = ''; }} disabled={busy}>Discard extracted draft</button>
+        <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="5" maxlength="8000"></textarea>
+        <button class="primary" type="submit" disabled={busy}>Continue to final review</button>
+        <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
     </section>
+  {:else if profileDraft && reviewStage === 'confirm'}
+    <section class="panel section">
+      <p class="eyebrow">STEP 2 OF 2 · FINAL CONFIRMATION</p>
+      <h2>Confirm your profile</h2>
+      <p class="muted">Review this final version. Nothing has been saved as your confirmed profile yet. Go back to edit any field, or confirm to save this version locally.</p>
+      <p class="fine-print">{extractionLabel}</p>
+      <div class="section">
+        <h3>Candidate details</h3>
+        <p><strong>{profileDraft.fullName}</strong></p>
+        <p>{[profileDraft.email, profileDraft.phone, profileDraft.location].filter(Boolean).join(' · ') || 'No contact details'}</p>
+        <h3>Professional summary</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.summary)}</pre>
+        <h3>Skills</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.skills)}</pre>
+        <h3>Work history</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.experience)}</pre>
+        <h3>Education</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.education)}</pre>
+        <h3>Certifications and licenses</h3>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(profileDraft.certifications)}</pre>
+      </div>
+      <label class="check-option">
+        <input type="checkbox" bind:checked={reviewAcknowledged} />
+        I reviewed and corrected these details. I confirm they accurately represent my profile.
+      </label>
+      <div class="job-actions">
+        <button class="secondary" type="button" onclick={returnToEditing} disabled={busy}>Back to edit</button>
+        <button class="primary" type="button" onclick={confirmProfile} disabled={busy || !reviewAcknowledged}>{busy ? 'Saving…' : 'Confirm and save profile'}</button>
+        <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard draft</button>
+      </div>
+    </section>
   {/if}
+
   <section class="section">
     <div class="section-heading"><div><p class="eyebrow">LOCAL FILES</p><h2>Stored resumes</h2></div><span class="fine-print">{data.resumes.length} / 20 files</span></div>
     {#if data.resumes.length === 0}
@@ -197,7 +282,7 @@
             </div>
             <div class="job-actions">
               <a href={'/api/resumes/' + resume.id}>Download</a>
-              <button class="secondary" type="button" onclick={() => extractResume(resume.id)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
+              <button class="secondary" type="button" onclick={() => extractResume(resume.id, resume.filename)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
               <button class="danger-button" type="button" onclick={() => removeResume(resume.id)} disabled={busy}>Delete</button>
             </div>
           </article>
