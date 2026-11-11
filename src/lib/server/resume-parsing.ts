@@ -1,0 +1,245 @@
+import { inflateRawSync } from 'node:zlib';
+import { ResumeParsingError } from './resume-parsing-errors.js';
+
+export interface ExtractedResumeProfile {
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  summary: string;
+  skills: string;
+  experience: string;
+  education: string;
+}
+
+export interface ResumeTextExtraction {
+  profile: ExtractedResumeProfile;
+  format: 'PDF' | 'DOCX';
+  pageCount: number | null;
+  characterCount: number;
+}
+
+export const MAX_RESUME_PAGES = 25;
+export const MAX_RESUME_TEXT_CHARS = 100_000;
+const MAX_DOCX_XML_BYTES = 25 * 1024 * 1024;
+
+function normalizeText(value: string): string {
+  return value.replace(/\u0000/g, '').replace(/\u00a0/g, ' ')
+    .replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n').replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_RESUME_TEXT_CHARS);
+}
+
+function findEndOfCentralDirectory(bytes: Buffer): number {
+  const floor = Math.max(0, bytes.length - 65_557);
+  for (let offset = bytes.length - 22; offset >= floor; offset -= 1) {
+    if (bytes.readUInt32LE(offset) === 0x06054b50) return offset;
+  }
+  throw new ResumeParsingError('The DOCX archive could not be read.', 422);
+}
+
+function extractDocxXml(bytes: Buffer): string {
+  const end = findEndOfCentralDirectory(bytes);
+  const entryCount = bytes.readUInt16LE(end + 10);
+  const directorySize = bytes.readUInt32LE(end + 12);
+  const directoryOffset = bytes.readUInt32LE(end + 16);
+  if (entryCount < 2 || entryCount > 512 || directoryOffset + directorySize !== end) {
+    throw new ResumeParsingError('The DOCX archive structure is invalid.', 422);
+  }
+
+  let cursor = directoryOffset;
+  for (let index = 0; index < entryCount; index += 1) {
+    if (cursor + 46 > end || bytes.readUInt32LE(cursor) !== 0x02014b50) {
+      throw new ResumeParsingError('The DOCX archive structure is invalid.', 422);
+    }
+    const flags = bytes.readUInt16LE(cursor + 8);
+    const compression = bytes.readUInt16LE(cursor + 10);
+    const compressedSize = bytes.readUInt32LE(cursor + 20);
+    const uncompressedSize = bytes.readUInt32LE(cursor + 24);
+    const nameLength = bytes.readUInt16LE(cursor + 28);
+    const extraLength = bytes.readUInt16LE(cursor + 30);
+    const commentLength = bytes.readUInt16LE(cursor + 32);
+    const localOffset = bytes.readUInt32LE(cursor + 42);
+    const recordLength = 46 + nameLength + extraLength + commentLength;
+    if (cursor + recordLength > end || (flags & 1) !== 0 ||
+      (compression !== 0 && compression !== 8) ||
+      uncompressedSize > MAX_DOCX_XML_BYTES || localOffset + 30 > directoryOffset) {
+      throw new ResumeParsingError('The DOCX archive contains an unsupported entry.', 422);
+    }
+
+    const name = bytes.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    if (name === 'word/document.xml') {
+      if (bytes.readUInt32LE(localOffset) !== 0x04034b50) {
+        throw new ResumeParsingError('The DOCX document entry is invalid.', 422);
+      }
+      const localNameLength = bytes.readUInt16LE(localOffset + 26);
+      const localExtraLength = bytes.readUInt16LE(localOffset + 28);
+      const localName = bytes.toString('utf8', localOffset + 30, localOffset + 30 + localNameLength);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      if (localName !== name || dataOffset + compressedSize > directoryOffset) {
+        throw new ResumeParsingError('The DOCX document entry is invalid.', 422);
+      }
+      const compressed = bytes.subarray(dataOffset, dataOffset + compressedSize);
+      let xml: Buffer;
+      try {
+        xml = compression === 0
+          ? Buffer.from(compressed)
+          : inflateRawSync(compressed, { maxOutputLength: MAX_DOCX_XML_BYTES });
+      } catch {
+        throw new ResumeParsingError('The DOCX document could not be decompressed safely.', 422);
+      }
+      if (xml.length !== uncompressedSize) {
+        throw new ResumeParsingError('The DOCX document entry failed its size check.', 422);
+      }
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(xml);
+      } catch {
+        throw new ResumeParsingError('The DOCX document is not valid UTF-8 text.', 422);
+      }
+    }
+    cursor += recordLength;
+  }
+  throw new ResumeParsingError('The DOCX file does not contain a readable document.', 422);
+}
+
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, decimal: string) => {
+      const codePoint = Number(decimal);
+      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hexadecimal: string) => {
+      const codePoint = Number.parseInt(hexadecimal, 16);
+      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint) : '';
+    });
+}
+
+function extractDocxText(bytes: Buffer): string {
+  const xml = extractDocxXml(bytes);
+  const paragraphs: string[] = [];
+  for (const match of xml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)) {
+    const paragraph = match[0].replace(/<w:tab\b[^>]*\/>/g, '\t').replace(/<w:br\b[^>]*\/>/g, '\n');
+    const pieces = [...paragraph.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]
+      .map((item) => decodeXmlText(item[1] ?? ''));
+    const value = pieces.join('');
+    if (value.trim()) paragraphs.push(value);
+  }
+  return normalizeText(paragraphs.join('\n'));
+}
+
+async function extractPdfText(bytes: Buffer): Promise<{ text: string; pageCount: number }> {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data = new Uint8Array(bytes.length);
+  data.set(bytes);
+  const task = getDocument({
+    data,
+    isEvalSupported: false,
+    stopAtErrors: true,
+    useWasm: false,
+    useWorkerFetch: false,
+    disableFontFace: true,
+    useSystemFonts: false,
+    verbosity: 0
+  });
+  try {
+    const document = await task.promise;
+    if (document.numPages < 1 || document.numPages > MAX_RESUME_PAGES) {
+      throw new ResumeParsingError('PDF resumes must contain 25 pages or fewer.', 413);
+    }
+    const pages: string[] = [];
+    let length = 0;
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const pageText = content.items.filter((item) => 'str' in item)
+        .map((item) => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '')
+        .join('');
+      pages.push(pageText);
+      length += pageText.length;
+      page.cleanup();
+      if (length >= MAX_RESUME_TEXT_CHARS) break;
+    }
+    return { text: normalizeText(pages.join('\n')), pageCount: document.numPages };
+  } finally {
+    await task.destroy();
+  }
+}
+
+function sectionHeading(line: string): 'summary' | 'skills' | 'experience' | 'education' | null {
+  const heading = line.trim().replace(/[:|]+$/, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ');
+  if (/^(professional )?(summary|profile|objective|career summary|about me)$/.test(heading)) return 'summary';
+  if (/^(technical |core |key )?(skills|competencies|areas of expertise)$/.test(heading)) return 'skills';
+  if (/^(professional |work |employment )?(experience|history)$/.test(heading)) return 'experience';
+  if (/^(education|academic background|certifications|education and certifications)$/.test(heading)) return 'education';
+  return null;
+}
+
+function extractFields(text: string): ExtractedResumeProfile {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const sections = { summary: [] as string[], skills: [] as string[], experience: [] as string[], education: [] as string[] };
+  let active: keyof typeof sections | null = null;
+  for (const line of lines) {
+    const heading = sectionHeading(line);
+    if (heading) {
+      active = heading;
+      continue;
+    }
+    if (active) sections[active].push(line);
+  }
+
+  const firstLines = lines.slice(0, 10);
+  const fullName = firstLines.find((line) =>
+    line.length >= 2 && line.length <= 90 && !line.includes('@') &&
+    !/https?:\/\//i.test(line) && !/^\+?[\d().\s-]{8,}$/.test(line) &&
+    !/^(resume|curriculum vitae|professional profile)$/i.test(line) && !/^[-•|:]/.test(line)
+  ) ?? '';
+  const email = text.match(/[a-z0-9.!#$%&'*+/=?^_{}|~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/i)?.[0] ?? '';
+  const phone = text.match(/(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/)?.[0] ?? '';
+  const location = lines.find((line) => line.length <= 100 &&
+    /^[\p{L}][\p{L} .'-]{1,55},\s*[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/u.test(line)) ?? '';
+  const skillLines = sections.skills.map((line) => line.replace(/^[•●▪◦*-]\s*/, '').trim()).filter(Boolean);
+  const skills = [...new Set(skillLines.flatMap((line) => line.includes(',') ? line.split(',') : [line])
+    .map((value) => value.trim()).filter((value) => value.length > 1 && value.length <= 80))]
+    .slice(0, 60).join('\n');
+
+  return {
+    fullName: fullName.replace(/^[•●▪◦*-]\s*/, ''),
+    email,
+    phone,
+    location,
+    summary: sections.summary.join('\n').slice(0, 5000),
+    skills,
+    experience: sections.experience.join('\n').slice(0, 12000),
+    education: sections.education.join('\n').slice(0, 8000)
+  };
+}
+
+export async function extractResumeText(contentType: string, bytes: Buffer): Promise<ResumeTextExtraction> {
+  let text: string;
+  let format: 'PDF' | 'DOCX';
+  let pageCount: number | null = null;
+  if (contentType === 'application/pdf') {
+    format = 'PDF';
+    try {
+      const result = await extractPdfText(bytes);
+      text = result.text;
+      pageCount = result.pageCount;
+    } catch (error) {
+      if (error instanceof ResumeParsingError) throw error;
+      throw new ResumeParsingError('PDF parsing failed. The file may be encrypted, damaged, or unsupported.', 422);
+    }
+  } else if (contentType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    format = 'DOCX';
+    text = extractDocxText(bytes);
+  } else {
+    throw new ResumeParsingError('Only stored PDF and DOCX resumes can be parsed.', 415);
+  }
+  if (text.length < 20) {
+    throw new ResumeParsingError('No selectable text was found. Scanned or image-only resumes need OCR and cannot be parsed in this step.', 422);
+  }
+  return { profile: extractFields(text), format, pageCount, characterCount: text.length };
+}
