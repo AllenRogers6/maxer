@@ -4,6 +4,7 @@ import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 const EXPORT_TABLES = [
   'preferences',
   'source_configurations',
+  'custom_boards',
   'job_postings',
   'job_source_records',
   'job_matches',
@@ -35,6 +36,7 @@ const DELETE_TABLES = [
   'job_matches',
   'job_source_records',
   'source_configurations',
+  'custom_boards',
   'cover_letter_revisions',
   'resume_tailoring_revisions',
   'cover_letters',
@@ -52,7 +54,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 5;
+  version: 6;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -69,7 +71,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 5,
+    version: 6,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'schema_migrations'],
     data,
