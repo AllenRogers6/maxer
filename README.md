@@ -104,3 +104,8 @@ Read [`SECURITY.md`](SECURITY.md), [`AGENTS.md`](AGENTS.md), and [`spec.md`](spe
 ### Screening question control
 
 For supported visible browser sessions, Maxer can display screening, eligibility, and legal-question prompts with available choices. It does not read existing field values or selected answers. Answer drafts are tab-memory only, require an explicit reviewed confirmation before copying, and are never filled into employer forms or submitted by Maxer. The user must paste answers into the employer page and make the final decisions.
+
+
+### Final application review
+
+Before finishing an application, use the assisted browser's **Final application review** to verify the employer and role, inspect visible field labels and standard contact-field population status, and confirm selected attachment filenames and sizes. Maxer does not expose screening, eligibility, legal, or custom answer values or selected options; those must be checked on the employer's page. Review is read-only and does not upload or submit anything.

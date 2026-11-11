@@ -473,6 +473,158 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
   return buildBrowserApplicationQuestions(controls);
 }
 
+
+export type BrowserReviewFieldStatus = 'populated' | 'empty' | 'manual-review';
+
+export interface BrowserReviewField {
+  label: string;
+  type: string;
+  required: boolean;
+  status: BrowserReviewFieldStatus;
+}
+
+export interface BrowserReviewAttachmentField {
+  label: string;
+  required: boolean;
+  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+}
+
+export interface BrowserFinalApplicationReview {
+  employerName: string;
+  role: string;
+  pageUrl: string;
+  reviewedAt: string;
+  fields: BrowserReviewField[];
+  additionalFieldCount: number;
+  attachments: BrowserReviewAttachmentField[];
+}
+
+export interface BrowserReviewControl extends BrowserFormField {
+  required: boolean;
+}
+
+function browserReviewFieldLabel(control: BrowserReviewControl): string {
+  return cleanQuestionText(
+    control.label ||
+    control.ariaLabel ||
+    control.placeholder ||
+    humanizeQuestionName(control.name || control.id) ||
+    'Unlabeled field'
+  ) || 'Unlabeled field';
+}
+
+export function buildBrowserReviewFields(
+  controls: readonly BrowserReviewControl[],
+  populatedStandardFields: ReadonlySet<number>
+): BrowserReviewField[] {
+  const fields = new Map<string, BrowserReviewField>();
+  for (const [index, control] of controls.entries()) {
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+
+    const standardField = classifyConfirmedProfileField(control);
+    const label = browserReviewFieldLabel(control);
+    const field: BrowserReviewField = {
+      label,
+      type: tagName === 'input' ? type : tagName,
+      required: control.required,
+      status: standardField
+        ? populatedStandardFields.has(index) ? 'populated' : 'empty'
+        : 'manual-review'
+    };
+    const groupKey = (type === 'radio' || type === 'checkbox') && control.name
+      ? `${type}:${control.name}:${label}`
+      : `${tagName}:${control.name || control.id || index}`;
+    if (!fields.has(groupKey)) fields.set(groupKey, field);
+    if (fields.size >= 60) break;
+  }
+  return [...fields.values()];
+}
+
+export async function getBrowserFinalApplicationReview(applicationId: string): Promise<BrowserFinalApplicationReview> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing it.', 409);
+  }
+  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
+  }
+
+  const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
+    elements.map((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      return {
+        tagName,
+        type,
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: groupLabel || labels.join(' '),
+        ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        required: control.required,
+        visible: control.getClientRects().length > 0,
+        disabled: control.disabled,
+        readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
+      };
+    })
+  );
+
+  const populatedStandardFields = new Set<number>();
+  for (const [index, control] of controls.entries()) {
+    if (!control.visible || control.disabled || control.readOnly) continue;
+    if (!classifyConfirmedProfileField(control)) continue;
+    try {
+      const value = await session.page.locator('input, textarea, select').nth(index).inputValue({ timeout: 1500 });
+      if (value.trim()) populatedStandardFields.add(index);
+    } catch {
+      continue;
+    }
+  }
+
+  const attachments = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
+    elements.slice(0, 20).map((element) => {
+      const control = element as HTMLInputElement;
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const fieldLabel = labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
+        control.getAttribute('name') || control.id || 'File attachment';
+      return {
+        label: fieldLabel.replace(/\\s+/g, ' ').trim().slice(0, 200),
+        required: control.required,
+        files: Array.from(control.files ?? []).slice(0, 10).map((file) => ({
+          name: file.name.slice(0, 200),
+          sizeBytes: file.size,
+          contentType: file.type.slice(0, 120)
+        }))
+      };
+    })
+  );
+
+  const url = new URL(session.page.url());
+  return {
+    employerName: session.details.employerName,
+    role: session.details.title,
+    pageUrl: `${url.origin}${url.pathname}`,
+    reviewedAt: new Date().toISOString(),
+    fields: buildBrowserReviewFields(controls.filter((control) => control.visible && !control.disabled && !control.readOnly), populatedStandardFields),
+    additionalFieldCount: Math.max(0, controls.filter((control) => control.visible && !control.disabled && !control.readOnly).length - 60),
+    attachments
+  };
+}
+
 export interface BrowserAutofillResult {
   filledCount: number;
   fields: ConfirmedProfileField[];

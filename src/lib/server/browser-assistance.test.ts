@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBrowserApplicationQuestions, classifyConfirmedProfileField, confirmedProfileFieldValue, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('accepts direct Greenhouse application pages', () => {
@@ -186,5 +186,46 @@ describe('user-controlled application question review', () => {
 
     expect(questions).toHaveLength(40);
     expect(questions.every((question) => question.prompt.length <= 400)).toBe(true);
+  });
+});
+
+
+describe('final application review field summary', () => {
+  it('shows population state for standard contact fields without returning values', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'text', name: 'firstName', label: 'First name', required: true },
+      { tagName: 'input', type: 'email', name: 'email', label: 'Email', required: true },
+      { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone', required: false }
+    ], new Set([0, 1]));
+
+    expect(fields).toEqual([
+      { label: 'First name', type: 'text', required: true, status: 'populated' },
+      { label: 'Email', type: 'email', required: true, status: 'populated' },
+      { label: 'Phone', type: 'tel', required: false, status: 'empty' }
+    ]);
+    expect(JSON.stringify(fields)).not.toMatch(/Morgan|morgan\\.lee|555-0133/i);
+  });
+
+  it('never inspects screening, eligibility, legal, choice, or custom-answer fields', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'text', name: 'workAuthorization', label: 'Legally authorized to work?', required: true },
+      { tagName: 'input', type: 'radio', name: 'sponsorship', label: 'Will you require sponsorship?', required: true },
+      { tagName: 'textarea', type: 'textarea', name: 'whyRole', label: 'Why are you interested?', required: false },
+      { tagName: 'select', type: 'select', name: 'gender', label: 'Gender identity', required: false }
+    ], new Set([0, 1, 2, 3]));
+
+    expect(fields).toHaveLength(4);
+    expect(fields.every((field) => field.status === 'manual-review')).toBe(true);
+  });
+
+  it('omits hidden, file, password, and submit controls', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'hidden', name: 'csrf', required: false },
+      { tagName: 'input', type: 'file', name: 'resume', required: true },
+      { tagName: 'input', type: 'password', name: 'password', required: true },
+      { tagName: 'input', type: 'submit', name: 'submit', required: false }
+    ], new Set());
+
+    expect(fields).toEqual([]);
   });
 });

@@ -146,6 +146,8 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to close the assisted browser.');
       activeBrowserAssistanceId = '';
+      finalApplicationReviews = { ...finalApplicationReviews, [id]: undefined as never };
+      finalReviewAcknowledged = { ...finalReviewAcknowledged, [id]: false };
       browserQuestions = { ...browserQuestions, [id]: [] };
       questionDrafts = { ...questionDrafts, [id]: {} };
       questionNotice = '';
@@ -216,6 +218,56 @@
     } catch {
       questionNotice = 'Clipboard access is unavailable. Enter the answer directly in the employer form.';
     }
+  }
+
+
+  interface FinalReviewField {
+    label: string;
+    type: string;
+    required: boolean;
+    status: 'populated' | 'empty' | 'manual-review';
+  }
+
+  interface FinalReviewAttachmentField {
+    label: string;
+    required: boolean;
+    files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+  }
+
+  interface FinalApplicationReview {
+    employerName: string;
+    role: string;
+    pageUrl: string;
+    reviewedAt: string;
+    fields: FinalReviewField[];
+    additionalFieldCount: number;
+    attachments: FinalReviewAttachmentField[];
+  }
+
+  let finalApplicationReviews: Record<string, FinalApplicationReview> = {};
+  let finalReviewBusyId = '';
+  let finalReviewAcknowledged: Record<string, boolean> = {};
+
+  async function loadFinalApplicationReview(id: string) {
+    finalReviewBusyId = id;
+    questionNotice = '';
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/review');
+      const result = await response.json() as { error?: string; review?: FinalApplicationReview };
+      if (!response.ok || !result.review) throw new Error(result.error ?? 'Unable to review the employer application page.');
+      finalApplicationReviews = { ...finalApplicationReviews, [id]: result.review };
+      finalReviewAcknowledged = { ...finalReviewAcknowledged, [id]: false };
+    } catch (error) {
+      questionNotice = error instanceof Error ? error.message : 'Unable to review the employer application page.';
+    } finally {
+      finalReviewBusyId = '';
+    }
+  }
+
+  function formatFileSize(sizeBytes: number): string {
+    if (sizeBytes < 1024) return sizeBytes + ' B';
+    if (sizeBytes < 1024 * 1024) return (sizeBytes / 1024).toFixed(1) + ' KB';
+    return (sizeBytes / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
   async function saveDetails(id: string) {
@@ -320,6 +372,7 @@
               {#if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
                 <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
+                <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
@@ -328,6 +381,68 @@
             </div>
           {/if}
 
+
+          {#if finalApplicationReviews[application.id]}
+            <section class="application-preparation" aria-label="Final employer application review">
+              <div class="preparation-heading">
+                <h4>Final application review</h4>
+                <span>Read-only snapshot</span>
+              </div>
+              <p><strong>Employer:</strong> {finalApplicationReviews[application.id]!.employerName}</p>
+              <p><strong>Role:</strong> {finalApplicationReviews[application.id]!.role}</p>
+              <p class="fine-print"><strong>Employer page:</strong> {finalApplicationReviews[application.id]!.pageUrl}</p>
+              <p class="fine-print">Refreshed {new Date(finalApplicationReviews[application.id]!.reviewedAt).toLocaleString()}. This is a snapshot of the current page; refresh it after changing fields or attachments.</p>
+              <h5>Visible application fields</h5>
+              <p class="fine-print">Maxer reports whether standard contact/profile fields are populated, but does not display their contents. Screening, eligibility, legal declarations, choice controls, and custom answers are marked for your manual review; Maxer does not inspect their values or selections.</p>
+              {#if finalApplicationReviews[application.id]!.fields.length}
+                <ul class="preparation-list">
+                  {#each finalApplicationReviews[application.id]!.fields as field, index}
+                    <li>
+                      <strong>{field.label}</strong>
+                      <span class="fine-print"> · {field.type}{field.required ? ' · Required' : ''} · {
+                        field.status === 'populated' ? 'Populated' : field.status === 'empty' ? 'Empty' : 'Review manually (answer not inspected)'
+                      }</span>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="fine-print">No visible enabled application fields were detected on this page.</p>
+              {/if}
+              {#if finalApplicationReviews[application.id]!.additionalFieldCount > 0}
+                <p class="fine-print">{finalApplicationReviews[application.id]!.additionalFieldCount} additional visible field(s) were omitted from this summary. Review the employer page directly.</p>
+              {/if}
+              <h5>Attachments</h5>
+              {#if finalApplicationReviews[application.id]!.attachments.length}
+                <ul class="preparation-list">
+                  {#each finalApplicationReviews[application.id]!.attachments as attachment}
+                    <li>
+                      <strong>{attachment.label}</strong>{#if attachment.required} <span class="fine-print">· Required</span>{/if}
+                      {#if attachment.files.length}
+                        <ul>
+                          {#each attachment.files as file}
+                            <li>{file.name} · {formatFileSize(file.sizeBytes)}{file.contentType ? ' · ' + file.contentType : ''}</li>
+                          {/each}
+                        </ul>
+                      {:else}
+                        <span class="fine-print"> · No file selected</span>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="fine-print">No file attachment fields were detected. Check the employer page for any other upload requirements.</p>
+              {/if}
+              <label class="check-option">
+                <input type="checkbox" bind:checked={finalReviewAcknowledged[application.id]} />
+                <span>I reviewed the employer, role, fields, answer contents, and attachments on the employer page.</span>
+              </label>
+              {#if finalReviewAcknowledged[application.id]}
+                <p class="fine-print" role="status">Review acknowledged in this tab. Maxer has not submitted or changed the employer application.</p>
+              {/if}
+              <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
+              <p class="fine-print">This review does not submit the application. You must complete any remaining fields and use the employer's own submit action yourself.</p>
+            </section>
+          {/if}
           {#if browserQuestions[application.id]}
             <section class="application-preparation" aria-label="Manual screening question review">
               <div class="preparation-heading">
