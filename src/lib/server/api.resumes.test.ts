@@ -169,10 +169,14 @@ describe('private resume document API', () => {
       'Customer service professional with retail experience.',
       'Skills',
       'Customer service, Microsoft Excel, Point of Sale',
-      'Experience',
+      'Work Experience',
       'Customer Support Associate - Acme Retail',
+      'May 2024 - Present',
+      'Assisted customers and processed 40 transactions daily.',
       'Education',
-      'High School Diploma - Bloomington High School'
+      'High School Diploma - Bloomington High School',
+      'Certifications & Licenses',
+      'CPR and First Aid, OSHA 10-Hour General Industry'
     ];
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
       body: multipart(new File([makePdf(lines)], 'jane-resume.pdf', { type: 'application/pdf' }))
@@ -190,6 +194,13 @@ describe('private resume document API', () => {
       location: 'Bloomington, MN 55420'
     });
     expect(extractionBody.extraction.profile.skills).toContain('Microsoft Excel');
+    expect(extractionBody.extraction.profile.skills).toContain('Point of Sale');
+    expect(extractionBody.extraction.profile.experience).toContain('Customer Support Associate');
+    expect(extractionBody.extraction.profile.experience).toContain('40 transactions daily');
+    expect(extractionBody.extraction.profile.education).toContain('High School Diploma');
+    expect(extractionBody.extraction.profile.education).not.toContain('CPR');
+    expect(extractionBody.extraction.profile.certifications).toContain('CPR and First Aid');
+    expect(extractionBody.extraction.profile.certifications).toContain('OSHA 10-Hour General Industry');
     expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(1);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
 
@@ -207,8 +218,15 @@ describe('private resume document API', () => {
       '<w:p><w:r><w:t>Jordan Taylor</w:t></w:r></w:p>' +
       '<w:p><w:r><w:t>jordan@example.com</w:t></w:r></w:p>' +
       '<w:p><w:r><w:t>Skills</w:t></w:r></w:p>' +
-      '<w:p><w:r><w:t>Customer service, Scheduling</w:t></w:r></w:p>' +
-      '</w:body></w:document>';
+      '<w:p><w:r><w:t>Customer service, Scheduling, Excel</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Work History</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Office Assistant - Northstar Clinic</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>2023 - 2025</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Education</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Associate of Arts - Normandale College</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Licenses &amp; Certifications</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>CPR, ServSafe Food Handler</w:t></w:r></w:p>' +
+      '</w:body></w:document>'; 
     const docx = makeDocx([
       ['[Content_Types].xml', '<Types/>'],
       ['word/document.xml', xml]
@@ -224,6 +242,11 @@ describe('private resume document API', () => {
     expect(result.extraction.profile.fullName).toBe('Jordan Taylor');
     expect(result.extraction.profile.email).toBe('jordan@example.com');
     expect(result.extraction.profile.skills).toContain('Scheduling');
+    expect(result.extraction.profile.skills).toContain('Excel');
+    expect(result.extraction.profile.experience).toContain('Office Assistant - Northstar Clinic');
+    expect(result.extraction.profile.education).toContain('Associate of Arts');
+    expect(result.extraction.profile.education).not.toContain('ServSafe');
+    expect(result.extraction.profile.certifications).toContain('ServSafe Food Handler');
   });
 
   it('accepts well-formed DOCX packages and rejects spoofed, mismatched, unsupported, and oversized files', async () => {
