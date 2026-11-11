@@ -109,3 +109,8 @@ For supported visible browser sessions, Maxer can display screening, eligibility
 ### Final application review
 
 Before finishing an application, use the assisted browser's **Final application review** to verify the employer and role, inspect visible field labels and standard contact-field population status, and confirm selected attachment filenames and sizes. Maxer does not expose screening, eligibility, legal, or custom answer values or selected options; those must be checked on the employer's page. Review is read-only and does not upload or submit anything.
+
+
+### Manual application submission
+
+Maxer does not provide an application submission button or endpoint and never activates employer form controls programmatically. The final review is read-only. When ready, the user must directly operate the employer's visible final submission control in the assisted browser. Maxer does not trigger or confirm that action.

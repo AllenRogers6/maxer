@@ -128,7 +128,7 @@ Required controls:
 - Never infer answers to screening questions or legal attestations.
 - Final application review may report visible field labels, population status for standard contact/profile fields, and selected attachment filenames/size/type. It must not read or expose the contents or selected values of screening, eligibility, legal, demographic, compensation, or custom-answer controls. It must not read attachment bytes, upload files, modify fields, or submit the form.
 - Present employer, role, standard-field population status, and selected attachment metadata before any final action; do not display sensitive answer values or selections.
-- Leave final application submission and employer communication to the user.
+- Leave final application submission and employer communication to the user. Maxer must never programmatically activate an employer submission control. Do not add a submission API or an application submission action to the Maxer UI. The user must directly interact with the employer's visible final submission control.
 - Record only verified application outcomes; never record a submission because a click was attempted.
 
 ### 4.8 AI provider threats (Phase 2 only)

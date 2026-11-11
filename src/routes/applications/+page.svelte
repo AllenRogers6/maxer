@@ -300,7 +300,7 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">APPLICATION TRACKER</p>
   <h1>Applications</h1>
-  <p class="muted">Track progress, follow-up dates, and private notes. Maxer does not submit applications or contact employers.</p>
+  <p class="muted">Track progress, follow-up dates, and private notes. Maxer never submits applications or contacts employers; you perform every final submission directly on the employer's site.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
@@ -442,7 +442,7 @@
                 <p class="fine-print" role="status">Review acknowledged in this tab. Maxer has not submitted or changed the employer application.</p>
               {/if}
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
-              <p class="fine-print">This review does not submit the application. You must complete any remaining fields and use the employer's own submit action yourself.</p>
+              <p class="fine-print">Maxer never triggers the employer's form. When you are ready, use the employer page's own final submission control yourself. That action is outside Maxer and requires your direct interaction.</p>
             </section>
           {/if}
           {#if browserQuestions[application.id]}
