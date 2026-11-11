@@ -56,6 +56,7 @@ function isPrivateAddress(address: string): boolean {
     return normalized === '::' || normalized === '::1'
       || normalized.startsWith('fc') || normalized.startsWith('fd')
       || /^fe[89ab]/.test(normalized) || normalized.startsWith('ff')
+      || normalized.startsWith('2001:db8:')
       || !/^[23]/.test(normalized);
   }
   return true;
@@ -75,36 +76,37 @@ async function validateFeedUrl(value: string): Promise<string> {
 }
 
 function decodeEntities(value: string): string {
-    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
+  return value.replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
     .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
 }
 
 function xmlText(block: string, names: string[]): string | null {
   const alternatives = names.map((name) => name.replace(/[.*+?^{}()|[\]\\]/g, '\\$&')).join('|');
   const match = new RegExp('<(?:[\\w.-]+:)?(?:' + alternatives + ')\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?(?:' + alternatives + ')\\s*>', 'i').exec(block);
+  if (!match?.[1]) return null;
   const value = match[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/i, '$1');
   return decodeEntities(value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30000) || null;
-  return decodeEntities(value.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim()).slice(0, 30000) || null;
 }
 
 function xmlLink(block: string): string | null {
   const direct = xmlText(block, ['link']);
+  if (direct) return direct;
   const links = block.match(/<(?:[\w.-]+:)?link\b[^>]*>/gi) ?? [];
-  const links = block.match(/<(?:[\\w.-]+:)?link\\b[^>]*>/gi) ?? [];
+  for (const tag of links) {
     const rel = /\brel=["']([^"']+)["']/i.exec(tag)?.[1];
     const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
-    const href = /\\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
     if (href && (!rel || rel === 'alternate')) return decodeEntities(href);
   }
   return null;
 }
 
 function plainText(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
   return decodeEntities(value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30000) || null;
-    .replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim()).slice(0, 30000) || null;
 }
 
 function normalizeEmployment(value: string | null, pattern: RegExp, mappings: Array<[RegExp, string]>): string | null {
@@ -119,8 +121,16 @@ function toDate(value: unknown): string | null {
 }
 
 function makeJob(input: {
-  id: unknown; title: unknown; employer: unknown; location: unknown; type: unknown;
-  arrangement: unknown; description: unknown; posted: unknown; url: unknown; applyUrl?: unknown;
+  id: unknown;
+  title: unknown;
+  employer: unknown;
+  location: unknown;
+  type: unknown;
+  arrangement: unknown;
+  description: unknown;
+  posted: unknown;
+  url: unknown;
+  applyUrl?: unknown;
 }, feedName: string): RemoteJob | null {
   const title = typeof input.title === 'string' ? input.title.trim().slice(0, 500) : '';
   if (!title) return null;
@@ -131,6 +141,7 @@ function makeJob(input: {
   const location = typeof input.location === 'string' ? input.location.trim().slice(0, 250) : '';
   const employer = typeof input.employer === 'string' && input.employer.trim() ? input.employer.trim().slice(0, 200) : feedName;
   const descriptionText = plainText(input.description);
+  const arrangement = location + ' ' + (typeof input.arrangement === 'string' ? input.arrangement : '');
   return {
     sourceJobId: id.slice(0, 300),
     title,
@@ -142,9 +153,9 @@ function makeJob(input: {
     employmentRelationship: normalizeEmployment(typeText, /permanent|regular|contract|temporary|seasonal/i, [
       [/contract/i, 'contract'], [/temporary|seasonal/i, 'temporary'], [/permanent|regular/i, 'permanent']
     ]),
-    workArrangement: /remote/i.test(location + ' ' + (typeof input.arrangement === 'string' ? input.arrangement : '')) ? 'remote'
-      : /hybrid/i.test(location + ' ' + (typeof input.arrangement === 'string' ? input.arrangement : '')) ? 'hybrid'
-      : /on[ -]?site|office/i.test(location + ' ' + (typeof input.arrangement === 'string' ? input.arrangement : '')) ? 'onsite' : null,
+    workArrangement: /remote/i.test(arrangement) ? 'remote'
+      : /hybrid/i.test(arrangement) ? 'hybrid'
+      : /on[ -]?site|office/i.test(arrangement) ? 'onsite' : null,
     descriptionText,
     postedAt: toDate(input.posted),
     sourceUrl,
@@ -156,14 +167,17 @@ function parseJsonFeed(body: string, feedName: string): RemoteJob[] {
   let payload: unknown;
   try { payload = JSON.parse(body) as unknown; } catch { throw new Error('The feed did not contain valid JSON.'); }
   const root = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : null;
-  if (!root || !Array.isArray(root.items) || root.items.length > 5000) throw new Error('JSON feed must contain an items array with no more than 5,000 entries.');
+  if (!root || !Array.isArray(root.items) || root.items.length > 5000) {
+    throw new Error('JSON feed must contain an items array with no more than 5,000 entries.');
+  }
   return root.items.slice(0, 500).flatMap((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
     const record = item as Record<string, unknown>;
     const author = record.author && typeof record.author === 'object' && !Array.isArray(record.author)
       ? (record.author as Record<string, unknown>).name : null;
     const job = makeJob({
-      id: record.id, title: record.title,
+      id: record.id,
+      title: record.title,
       employer: record.employer ?? record.company ?? author,
       location: record.location ?? record.job_location,
       type: record.employment_type ?? record.employmentType,
@@ -177,17 +191,13 @@ function parseJsonFeed(body: string, feedName: string): RemoteJob[] {
   });
 }
 
-export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'json', feedName = 'Custom feed'): RemoteJob[] {
-  return format === 'json' ? parseJsonFeed(body, feedName) : parseXmlFeed(body, feedName);
-}
-
 function parseXmlFeed(body: string, feedName: string): RemoteJob[] {
+  if (/<!DOCTYPE|<!ENTITY/i.test(body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
   const entries = body.match(/<(?:[\w.-]+:)?(?:item|entry)\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?(?:item|entry)\s*>/gi) ?? [];
   if (!entries.length && /<rss\b|<feed\b/i.test(body)) return [];
-  if (!entries.length && /<rss\\b|<feed\\b/i.test(body)) return [];
   if (!entries.length) throw new Error('The response is not a supported RSS or Atom feed.');
   return entries.slice(0, 500).flatMap((entry) => {
-    const make = makeJob({
+    const job = makeJob({
       id: xmlText(entry, ['guid', 'id']),
       title: xmlText(entry, ['title']),
       employer: xmlText(entry, ['company', 'employer', 'author', 'name']),
@@ -198,8 +208,12 @@ function parseXmlFeed(body: string, feedName: string): RemoteJob[] {
       posted: xmlText(entry, ['pubDate', 'published', 'updated', 'date']),
       url: xmlLink(entry)
     }, feedName);
-    return make ? [make] : [];
+    return job ? [job] : [];
   });
+}
+
+export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'json', feedName = 'Custom feed'): RemoteJob[] {
+  return format === 'json' ? parseJsonFeed(body, feedName) : parseXmlFeed(body, feedName);
 }
 
 async function readBody(response: Response): Promise<string> {
@@ -239,11 +253,11 @@ export async function previewCustomFeed(input: {
     redirect: 'error'
   });
   if (!response.ok) throw new Error('Feed returned HTTP ' + response.status + '.');
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
   if (!/json|xml|rss|atom|text\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
-  if (!/json|xml|rss|atom|text\\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
   const body = await readBody(response);
+  const format = input.feedFormat === 'auto'
     ? (/json/.test(contentType) || /^\s*\{/.test(body) ? 'json' : /<feed\b/i.test(body) ? 'atom' : 'rss')
-    ? (/json/.test(contentType) || /^\\s*\\{/.test(body) ? 'json' : /<feed\\b/i.test(body) ? 'atom' : 'rss')
     : input.feedFormat;
   const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
   return { detectedFormat: format, jobs: jobs.slice(0, 500) };
@@ -258,11 +272,11 @@ export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]
   return result.jobs;
 }
 
-const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUrl,
+const SELECT_FEEDS = \`SELECT id, display_name AS displayName, feed_url AS feedUrl,
   feed_format AS feedFormat, permission_basis AS permissionBasis, terms_url AS termsUrl,
   access_confirmed AS accessConfirmed, enabled, last_checked_at AS lastCheckedAt,
   last_error AS lastError, last_job_count AS lastJobCount, created_at AS createdAt,
-  updated_at AS updatedAt FROM custom_feeds`;
+  updated_at AS updatedAt FROM custom_feeds\`;
 
 export function listCustomFeeds(): CustomFeed[] {
   return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
@@ -278,8 +292,12 @@ export function getCustomFeed(id: string): CustomFeed | null {
 }
 
 export function addCustomFeed(input: {
-  displayName: string; feedUrl: string; feedFormat: CustomFeedFormat;
-  permissionBasis: CustomFeedPermissionBasis; termsUrl: string; accessConfirmed: boolean;
+  displayName: string;
+  feedUrl: string;
+  feedFormat: CustomFeedFormat;
+  permissionBasis: CustomFeedPermissionBasis;
+  termsUrl: string;
+  accessConfirmed: boolean;
 }): CustomFeed {
   const name = input.displayName.trim();
   if (!name || name.length > 120) throw new Error('Feed name must contain between 1 and 120 characters.');
@@ -292,9 +310,9 @@ export function addCustomFeed(input: {
   const now = new Date().toISOString();
   const id = randomUUID();
   try {
-    getDatabase().sqlite.prepare(`INSERT INTO custom_feeds
+    getDatabase().sqlite.prepare(\`INSERT INTO custom_feeds
       (id, display_name, feed_url, feed_format, permission_basis, terms_url, access_confirmed, enabled, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`).run(id, name, feedUrl, input.feedFormat, input.permissionBasis, termsUrl, now, now);
+      VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)\`).run(id, name, feedUrl, input.feedFormat, input.permissionBasis, termsUrl, now, now);
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.');
     throw error;
@@ -308,7 +326,7 @@ export function updateCustomFeed(id: string, input: { enabled?: boolean | undefi
   if (input.enabled === true && !current.accessConfirmed) throw new Error('Review and confirm feed permissions before enabling this feed.');
   const name = input.displayName === undefined ? current.displayName : input.displayName.trim();
   if (!name || name.length > 120) throw new Error('Feed name must contain between 1 and 120 characters.');
-  return getDatabase().sqlite.prepare(`UPDATE custom_feeds SET display_name = ?, enabled = COALESCE(?, enabled), updated_at = ? WHERE id = ?`)
+  return getDatabase().sqlite.prepare(\`UPDATE custom_feeds SET display_name = ?, enabled = COALESCE(?, enabled), updated_at = ? WHERE id = ?\`)
     .run(name, input.enabled === undefined ? null : input.enabled ? 1 : 0, new Date().toISOString(), id).changes > 0;
 }
 
