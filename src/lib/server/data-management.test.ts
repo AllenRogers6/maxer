@@ -64,7 +64,7 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 2 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 3 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.job_postings).toHaveLength(1);
@@ -89,6 +89,7 @@ describe('workspace data management', () => {
 
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
+    expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.applications).toBe(1);
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);

@@ -31,11 +31,11 @@ const DELETE_TABLES = [
   'job_matches',
   'job_source_records',
   'source_configurations',
+  'cover_letters',
   'job_postings',
   'search_runs',
   'audit_events',
   'sessions',
-  'cover_letters',
   'resume_tailorings',
   'resume_profiles',
   'resume_documents',
@@ -46,7 +46,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 2;
+  version: 3;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;

@@ -37,6 +37,7 @@ The web app and worker share one codebase and database. They run as separate pro
 - Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
 - Authenticated PDF/DOCX resume uploads with signature/container validation, checksum verification, private local storage, download, and deletion.
 - Local PDF text extraction with Mozilla PDF.js and bounded DOCX text extraction; extracted fields stay as editable drafts until the owner explicitly confirms a profile.
+- Per-job resume tailoring and cover-letter drafts based on confirmed profile facts, explicit review before confirmation, version history, and local text export.
 - Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
 - Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 
@@ -86,6 +87,7 @@ The Playwright suite starts the production build on loopback and uses an isolate
 - Profile and application data remain outside the web root.
 - Resume uploads are stored unchanged under the private local data directory with generated filenames and restrictive permissions; no resume file is served from a static path.
 - Resume text extraction uses local file bytes only. PDF scripting and document actions are not enabled; external worker fetching is disabled. DOCX XML is read as inert text without entity expansion or HTML rendering. Extracted profile data is not saved until manually reviewed and confirmed.
+- Job-specific resumes and cover letters are generated locally from confirmed profile fields and saved job text. Missing job terms are flagged rather than added as unsupported candidate qualifications.
 - JSON export excludes password hashes, session tokens, and login-attempt records.
 - Permanent deletion removes workspace records and the owner account, clears the session cookie, and attempts SQLite secure-delete, WAL checkpoint, and database compaction; schema migration metadata remains so setup can be repeated.
 - No employer passwords are stored.
