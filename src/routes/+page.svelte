@@ -13,11 +13,28 @@
   let manualEmployer = '';
   let manualLocation = '';
   let manualUrl = '';
+  let filterQuery = data.searchFilters.query;
+  let filterLocation = data.searchFilters.location;
+  let filterEmploymentType = data.searchFilters.employmentType;
+  let filterWorkArrangement = data.searchFilters.workArrangement;
+  let filterSourceId = data.searchFilters.sourceId;
+  let filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
+  let filterSort = data.searchFilters.sort;
+  let filterPageSize = String(data.searchFilters.pageSize);
+
+  $: filterQuery = data.searchFilters.query;
+  $: filterLocation = data.searchFilters.location;
+  $: filterEmploymentType = data.searchFilters.employmentType;
+  $: filterWorkArrangement = data.searchFilters.workArrangement;
+  $: filterSourceId = data.searchFilters.sourceId;
+  $: filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
+  $: filterSort = data.searchFilters.sort;
+  $: filterPageSize = String(data.searchFilters.pageSize);
 
   function externalJobSearch(provider: 'indeed' | 'linkedin' | 'ziprecruiter'): string {
     const preferences = data.preferences;
-    const query = preferences?.searchQuery || preferences?.targetTitles.join(' OR ') || '';
-    const location = preferences?.locationLabel || '';
+    const query = filterQuery || preferences?.searchQuery || preferences?.targetTitles.join(' OR ') || '';
+    const location = filterLocation || preferences?.locationLabel || '';
     if (provider === 'indeed') {
       const url = new URL('https://www.indeed.com/jobs');
       if (query) url.searchParams.set('q', query);
@@ -63,19 +80,48 @@
   }
 
   async function runSearch() {
-    notice = 'Searching enabled job feeds…';
+    notice = 'Searching all enabled job sources…';
     working = true;
     try {
-      const response = await fetch('/api/searches', { method: 'POST' });
-      const result = await response.json() as { sourceCount: number; resultCount: number; errorCount: number; status: string };
-      if (!response.ok) throw new Error('error' in result ? String(result.error) : 'Search failed.');
-      const enabledSources = data.sources.filter((source) => source.enabled).length;
-      if (enabledSources === 0) {
-        notice = data.sources.length === 0 ? 'No job feeds are enabled yet. Configure a feed or add a supported employer board.' : 'All job feeds are disabled. Enable a source before searching.';
+      const response = await fetch('/api/searches', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          searchQuery: filterQuery,
+          locationLabel: filterLocation || data.preferences?.locationLabel || ''
+        })
+      });
+      const result = await response.json() as {
+        sourceCount: number;
+        successfulSourceCount: number;
+        failedSourceCount: number;
+        resultCount: number;
+        uniqueResultCount: number;
+        status: string;
+        sourceResults: Array<{ sourceName: string; status: 'success' | 'failed'; error: string | null }>;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(result.error ?? 'Search failed.');
+      if (result.sourceCount === 0) {
+        notice = data.sources.length === 0
+          ? 'No job sources are configured yet. Add supported employer boards or enable a public feed.'
+          : 'All configured job sources are disabled. Enable at least one source before searching.';
+      } else if (result.status === 'cancelled') {
+        notice = 'Search stopped because the local account changed. No results from this run were saved.';
+      } else if (result.status === 'failed') {
+        const failures = result.sourceResults.filter((source) => source.status === 'failed');
+        notice = 'All ' + result.sourceCount + ' enabled sources failed. ' + failures.map((source) => source.sourceName).join(', ') + '. Check source permissions and health details.';
+      } else if (result.failedSourceCount > 0) {
+        const failedNames = result.sourceResults
+          .filter((source) => source.status === 'failed')
+          .map((source) => source.sourceName);
+        notice = 'Partial results: ' + result.uniqueResultCount.toLocaleString() + ' unique postings kept from '
+          + result.successfulSourceCount + ' of ' + result.sourceCount + ' sources. Failed: '
+          + failedNames.slice(0, 4).join(', ') + (failedNames.length > 4 ? ', and ' + (failedNames.length - 4) + ' more' : '')
+          + '. Successful source results were retained.';
       } else {
-        notice = result.errorCount > 0
-          ? 'Search completed with ' + result.errorCount + ' source errors. ' + result.resultCount + ' postings were retrieved.'
-          : 'Search completed. ' + result.resultCount + ' postings were retrieved across ' + result.sourceCount + ' sources.';
+        notice = 'Search complete: ' + result.uniqueResultCount.toLocaleString() + ' unique postings from '
+          + result.successfulSourceCount + ' enabled sources.';
       }
       await invalidateAll();
     } catch (error) {
@@ -113,6 +159,21 @@
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not save job.';
     } finally { working = false; }
+  }
+
+  function paginationHref(page: number): string {
+    const params = new URLSearchParams();
+    const filters = data.searchFilters;
+    if (filters.query) params.set('q', filters.query);
+    if (filters.location) params.set('location', filters.location);
+    if (filters.employmentType) params.set('type', filters.employmentType);
+    if (filters.workArrangement) params.set('work', filters.workArrangement);
+    if (filters.sourceId) params.set('source', filters.sourceId);
+    if (filters.postedWithinDays !== null) params.set('posted', String(filters.postedWithinDays));
+    if (filters.sort !== 'relevance') params.set('sort', filters.sort);
+    params.set('page', String(page));
+    params.set('pageSize', String(filters.pageSize));
+    return '/?' + params.toString();
   }
 
   async function setDisposition(id: string, state: 'saved' | 'hidden' | 'seen') {
@@ -171,6 +232,84 @@
       </section>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
       <section class="panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">UNIFIED JOB SEARCH</p>
+            <h2>Search and filter every connected source</h2>
+            <p class="muted">Search results from enabled, approved sources are combined into one list. Filters and sorting apply consistently across providers.</p>
+          </div>
+        </div>
+        <form method="GET" action="/" class="preferences-form">
+          <div class="form-grid">
+            <label for="search-query">Keywords or job title
+              <input id="search-query" name="q" bind:value={filterQuery} maxlength="120" placeholder="Customer service, IT support, warehouse…" />
+            </label>
+            <label for="search-location">Location
+              <input id="search-location" name="location" bind:value={filterLocation} maxlength="100" placeholder={data.preferences?.locationLabel ?? 'City, state or ZIP'} />
+            </label>
+            <label for="search-type">Employment type
+              <select id="search-type" name="type" bind:value={filterEmploymentType}>
+                <option value="">All types</option>
+                <option value="fulltime">Full-time</option>
+                <option value="parttime">Part-time</option>
+                <option value="internship">Internship</option>
+                <option value="contract">Contract</option>
+                <option value="temporary">Temporary</option>
+              </select>
+            </label>
+            <label for="search-work">Work arrangement
+              <select id="search-work" name="work" bind:value={filterWorkArrangement}>
+                <option value="">All arrangements</option>
+                <option value="onsite">On-site</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="remote">Remote</option>
+              </select>
+            </label>
+            <label for="search-source">Source
+              <select id="search-source" name="source" bind:value={filterSourceId}>
+                <option value="">All sources</option>
+                {#each data.sources as source}
+                  <option value={source.id}>{source.displayName}{source.enabled ? '' : ' (disabled)'}</option>
+                {/each}
+              </select>
+            </label>
+            <label for="search-posted">Posted within
+              <select id="search-posted" name="posted" bind:value={filterPostedDays}>
+                <option value="">Any time</option>
+                <option value="7">7 days</option>
+                <option value="14">14 days</option>
+                <option value="30">30 days</option>
+                <option value="90">90 days</option>
+              </select>
+            </label>
+            <label for="search-sort">Sort by
+              <select id="search-sort" name="sort" bind:value={filterSort}>
+                <option value="relevance">Best match</option>
+                <option value="newest">Newest postings</option>
+                <option value="oldest">Oldest postings</option>
+                <option value="company">Company name</option>
+                <option value="recently_seen">Recently retrieved</option>
+              </select>
+            </label>
+            <label for="search-page-size">Results per page
+              <select id="search-page-size" name="pageSize" bind:value={filterPageSize}>
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+              </select>
+            </label>
+          </div>
+          <input type="hidden" name="page" value="1" />
+          <div class="job-actions">
+            <button class="primary" type="submit">Apply filters</button>
+            <a class="text-link" href="/">Clear filters</a>
+          </div>
+        </form>
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
+        </div>
+      </section>
+      <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">SEARCH THE WIDER MARKET</p><h2>External job boards</h2><p class="muted">Use the same search terms and location on Indeed, LinkedIn, or ZipRecruiter. These searches open the provider directly; their listings are not scraped into Maxer.</p></div></div>
         <div class="job-actions">
           <a href={externalJobSearch('indeed')} target="_blank" rel="noopener noreferrer">Search Indeed</a>
@@ -185,32 +324,21 @@
         <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
       </section>
       <section class="section">
-        <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Recent jobs</h2></div><a href="/applications">View applications</a></div>
+        <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Search results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs</p></div><a href="/applications">View applications</a></div>
         {#if data.jobs.length === 0}
           <div class="empty-state">
-            {#if data.matchSummary.matchedPostings > 0}
-              <h3>No visible jobs right now</h3>
-              <p>{data.matchSummary.matchedPostings.toLocaleString()} postings passed your filters, but {data.matchSummary.dismissedPostings.toLocaleString()} are currently dismissed. Review the dismissed listings below to restore any you want to see.</p>
-            {:else if data.matchSummary.totalPostings > 0}
-              <h3>No postings match your current preferences</h3>
-              <p>Maxer has retrieved {data.matchSummary.totalPostings.toLocaleString()} postings from your enabled job feeds. Retrieval is not the same as matching: {data.matchSummary.excludedPostings.toLocaleString()} were excluded by your filters{data.matchSummary.unscoredPostings ? ' and ' + data.matchSummary.unscoredPostings.toLocaleString() + ' have not been scored' : ''}.</p>
-              {#if data.matchSummary.exclusionReasons.length > 0}
-                <p>Most common exclusion reasons:</p>
-                <ul>
-                  {#each data.matchSummary.exclusionReasons as reason}
-                    <li>{reason.reason}: {reason.count.toLocaleString()}</li>
-                  {/each}
-                </ul>
-              {/if}
-              <a class="text-link" href="/preferences">Review search preferences</a>
-              <a class="text-link" href="/sources">Add employer boards with openings in your area</a>
-            {:else}
-              <h3>No jobs yet</h3>
-              <p>Enable one of the connected job feeds, add employer boards for supported ATS providers, search external job boards, or save a job manually.</p>
+            {#if data.matchSummary.totalPostings === 0}
+              <h3>No jobs have been retrieved yet</h3>
+              <p>Search enabled sources to collect postings, or configure employer boards and public feeds.</p>
               <a class="text-link" href="/sources">Configure job sources</a>
+            {:else}
+              <h3>No jobs match these filters</h3>
+              <p>Broaden your keywords or location, or remove one or more filters. Existing postings remain saved in Maxer.</p>
+              <a class="text-link" href="/">Clear search filters</a>
             {/if}
           </div>
         {:else}
+          <div class="job-list">        {:else}
           <div class="job-list">
             {#each data.jobs as job (job.id)}
               <article class="job-card">
@@ -230,6 +358,22 @@
                 </div>
               </article>
             {/each}
+          </div>
+        {/if}
+        {#if data.searchResults.total > 0}
+          <div class="section-heading">
+            <p class="fine-print">
+              Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)}
+              of {data.searchResults.total.toLocaleString()} jobs · Page {data.searchResults.page} of {data.searchResults.pageCount}
+            </p>
+            <div class="job-actions">
+              {#if data.searchResults.page > 1}
+                <a class="secondary" href={paginationHref(data.searchResults.page - 1)}>Previous</a>
+              {/if}
+              {#if data.searchResults.page < data.searchResults.pageCount}
+                <a class="secondary" href={paginationHref(data.searchResults.page + 1)}>Next</a>
+              {/if}
+            </div>
           </div>
         {/if}
       </section>
