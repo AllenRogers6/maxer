@@ -1,16 +1,54 @@
 import { ownerExists } from '#lib/server/auth.js';
-import { getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources } from '#lib/server/jobs.js';
+import {
+  getJobMatchSummary,
+  getSearchPreferences,
+  listApplications,
+  listHiddenJobs,
+  listSources,
+  searchJobs,
+  type JobSearchFilters
+} from '#lib/server/jobs.js';
 import type { PageServerLoad } from './$types.js';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
+  const requestedPostedDays = Number(url.searchParams.get('posted') ?? '');
+  const requestedPageSize = Number(url.searchParams.get('pageSize') ?? '20');
+  const requestedPage = Number(url.searchParams.get('page') ?? '1');
+  const sortValue = url.searchParams.get('sort') ?? 'relevance';
+  const searchFilters: JobSearchFilters = {
+    query: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
+    location: (url.searchParams.get('location') ?? '').trim().slice(0, 100),
+    employmentType: url.searchParams.get('type') ?? '',
+    workArrangement: url.searchParams.get('work') ?? '',
+    sourceId: url.searchParams.get('source') ?? '',
+    postedWithinDays: [7, 14, 30, 90].includes(requestedPostedDays) ? requestedPostedDays : null,
+    sort: ['relevance', 'newest', 'oldest', 'company', 'recently_seen'].includes(sortValue)
+      ? sortValue as JobSearchFilters['sort'] : 'relevance',
+    page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+    pageSize: [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 20
+  };
+  const searchResults = authenticated ? searchJobs(searchFilters) : {
+    jobs: [],
+    total: 0,
+    page: 1,
+    pageSize: searchFilters.pageSize,
+    pageCount: 1
+  };
 
   return {
     initialized: ownerExists(),
     authenticated,
     sources: authenticated ? listSources() : [],
     preferences: authenticated ? getSearchPreferences() : null,
-    jobs: authenticated ? listJobs() : [],
+    jobs: searchResults.jobs,
+    searchResults: {
+      total: searchResults.total,
+      page: searchResults.page,
+      pageSize: searchResults.pageSize,
+      pageCount: searchResults.pageCount
+    },
+    searchFilters,
     matchSummary: authenticated ? getJobMatchSummary() : {
       totalPostings: 0,
       matchedPostings: 0,
