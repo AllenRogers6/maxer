@@ -54,6 +54,11 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     ? 'Improve clarity, grammar, organization, and relevance for this specific job. Preserve every factual claim. Do not invent skills, dates, employers, metrics, qualifications, or credentials. If a detail is unsupported, leave it unchanged. Keep contact and target fields exactly as provided.'
     : 'Improve clarity, grammar, specificity, and relevance for this specific job. Preserve every factual claim. Do not invent anecdotes, achievements, dates, skills, or qualifications. Keep contact details, recipient, and employer/job identifiers exactly as provided.';
 
+  client.prepare(
+    'INSERT INTO ai_consent_events (id, document_type, document_id, provider, model, data_categories_json, consented_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(randomUUID(), documentType, documentId, 'openai', model,
+    JSON.stringify(['confirmed resume profile', 'job posting', 'current document draft']), new Date().toISOString());
+
   let response: Response;
   try {
     response = await fetch('https://api.openai.com/v1/responses', {
@@ -110,11 +115,6 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       throw new AiAssistanceError('The AI provider changed protected document details. Your local draft has not been changed.', 502);
     }
   }
-
-  client.prepare(
-    'INSERT INTO ai_consent_events (id, document_type, document_id, provider, model, data_categories_json, consented_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(randomUUID(), documentType, documentId, 'openai', model,
-    JSON.stringify(['confirmed resume profile', 'job posting', 'current document draft']), new Date().toISOString());
 
   return result.data as Record<string, string>;
 }
