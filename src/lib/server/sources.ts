@@ -33,7 +33,7 @@ const greenhouseJob = z.object({
   updated_at: z.string().optional(),
   content: z.string().optional(),
   location: z.object({ name: z.string().optional() }).optional(),
-  metadata: z.array(z.object({ name: z.string().optional(), value: z.string().optional() }).passthrough()).optional()
+  metadata: z.array(z.object({ name: z.string().optional(), value: z.string().optional() }).passthrough()).nullable().optional()
 }).passthrough();
 
 const leverJob = z.object({
