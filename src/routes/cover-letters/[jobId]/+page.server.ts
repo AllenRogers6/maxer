@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
-import { CoverLetterError, getCoverLetterJob, listCoverLetters } from '#lib/server/cover-letters.js';
+import { CoverLetterError, getCoverLetterJob, listCoverLetters, listCoverLetterRevisions } from '#lib/server/cover-letters.js';
 
 export const load: PageServerLoad = ({ locals, params }) => {
   if (!locals.ownerId) throw redirect(303, '/');
@@ -9,7 +9,8 @@ export const load: PageServerLoad = ({ locals, params }) => {
     return {
       job: getCoverLetterJob(params.jobId),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
-      coverLetters: listCoverLetters(params.jobId)
+      coverLetters: listCoverLetters(params.jobId),
+      revisions: listCoverLetterRevisions(params.jobId)
     };
   } catch (cause) {
     if (cause instanceof CoverLetterError && cause.status === 404) throw error(404, 'Job not found.');

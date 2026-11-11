@@ -20,7 +20,8 @@ const contentSchema = z.object({
 const updateSchema = z.object({
   content: contentSchema,
   status: z.enum(['draft', 'confirmed']),
-  reviewed: z.boolean().optional()
+  reviewed: z.boolean().optional(),
+  changeNote: z.string().trim().max(200).optional()
 }).strict();
 
 export const PUT: RequestHandler = async ({ locals, params, request }) => {
@@ -37,7 +38,7 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
     return json({ error: 'Review the final cover letter and explicitly confirm it before saving.' }, { status: 400 });
   }
   try {
-    return json({ coverLetter: updateCoverLetter(params.id, parsed.data.content, parsed.data.status) });
+    return json({ coverLetter: updateCoverLetter(params.id, parsed.data.content, parsed.data.status, parsed.data.changeNote) });
   } catch (error) {
     if (error instanceof CoverLetterError) return json({ error: error.message }, { status: error.status });
     return json({ error: 'Cover letter could not be saved.' }, { status: 500 });
