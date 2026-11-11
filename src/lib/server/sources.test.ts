@@ -57,6 +57,40 @@ describe('Greenhouse source adapter', () => {
     });
   });
 
+  it('retries oversized boards without descriptions and accepts documented null metadata', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response('{"jobs":[]}', {
+        status: 200,
+        headers: { 'content-type': 'application/json', 'content-length': String(6 * 1024 * 1024) }
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        jobs: [{
+          id: 127817,
+          title: 'Vault Designer',
+          updated_at: '2016-01-14T10:55:28-05:00',
+          location: { name: 'NYC' },
+          absolute_url: 'https://boards.greenhouse.io/example/jobs/127817',
+          metadata: null
+        }],
+        meta: { total: 1 }
+      }));
+    vi.stubGlobal('fetch', request);
+
+    const jobs = await fetchGreenhouse(greenhouse);
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0]?.[0]).toBe('https://boards-api.greenhouse.io/v1/boards/example/jobs?content=true');
+    expect(request.mock.calls[1]?.[0]).toBe('https://boards-api.greenhouse.io/v1/boards/example/jobs');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '127817',
+      title: 'Vault Designer',
+      locationText: 'NYC',
+      descriptionText: null,
+      hourlyPayRange: null
+    });
+  });
+
   it('extracts explicit hourly pay from compensation metadata', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
       jobs: [{
