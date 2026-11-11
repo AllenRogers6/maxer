@@ -206,4 +206,20 @@ export const resumeProfiles = sqliteTable('resume_profiles', {
   index('resume_profile_confirmed_idx').on(table.confirmedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles };
+export const resumeTailorings = sqliteTable('resume_tailorings', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  sourceProfileJson: text('source_profile_json').notNull(),
+  jobSnapshotJson: text('job_snapshot_json').notNull(),
+  contentJson: text('content_json').notNull(),
+  analysisJson: text('analysis_json').notNull(),
+  status: text('status').notNull().default('draft'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_tailoring_status_check', sql`${table.status} in ('draft','confirmed')`),
+  index('resume_tailorings_job_idx').on(table.jobPostingId, table.createdAt),
+  index('resume_tailorings_status_idx').on(table.status, table.updatedAt)
+]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings };
