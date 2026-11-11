@@ -5,6 +5,9 @@
   let errorMessage = '';
   let savingId = '';
   let savingPreparationId = '';
+  let browserAssistanceNotice = '';
+  let browserAssistanceBusyId = '';
+  let activeBrowserAssistanceId = data.applications.find((application) => application.browserAssistanceActive)?.id ?? '';
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role' },
@@ -100,6 +103,38 @@
     }
   }
 
+  async function startBrowserAssistance(id: string) {
+    browserAssistanceNotice = '';
+    browserAssistanceBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance', { method: 'POST' });
+      const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string } };
+      if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to open the assisted browser.');
+      activeBrowserAssistanceId = id;
+      browserAssistanceNotice = 'A visible ' + result.session.provider + ' browser is open for ' + result.session.employerName + ' — ' + result.session.title + '. This step opens the page only; complete all fields and screening questions yourself. Maxer will not submit the application.';
+    } catch (error) {
+      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
+    } finally {
+      browserAssistanceBusyId = '';
+    }
+  }
+
+  async function stopBrowserAssistance(id: string) {
+    browserAssistanceNotice = '';
+    browserAssistanceBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance', { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to close the assisted browser.');
+      activeBrowserAssistanceId = '';
+      browserAssistanceNotice = 'The assisted browser session was closed.';
+    } catch (error) {
+      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to close the assisted browser.';
+    } finally {
+      browserAssistanceBusyId = '';
+    }
+  }
+
   async function saveDetails(id: string) {
     errorMessage = '';
     savingId = id;
@@ -130,6 +165,8 @@
   <h1>Applications</h1>
   <p class="muted">Track progress, follow-up dates, and private notes. Maxer does not submit applications or contact employers.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
+  <p class="fine-print">Visible browser assistance currently opens supported Greenhouse and Lever application pages in a temporary isolated browser. This first step does not autofill fields or submit applications.</p>
   {#if data.applications.length}
     <div class="job-list">
       {#each data.applications as application (application.id)}
@@ -194,6 +231,15 @@
               </div>
             </section>
           </div>
+          {#if application.browserAssistanceSupported}
+            <div class="job-actions">
+              {#if activeBrowserAssistanceId === application.id}
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
+              {:else}
+                <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open assisted browser'}</button>
+              {/if}
+            </div>
+          {/if}
           <label class="status-select">Status
             <select value={application.status} onchange={(event) => updateStatus(application.id, event.currentTarget.value)}>
               <option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready" disabled={!application.finalReviewedAt}>Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>

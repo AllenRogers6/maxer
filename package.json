@@ -41,7 +41,8 @@
     "drizzle-orm": "0.45.4",
     "tailwindcss": "^4.1.0",
     "zod": "4.6.7",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.65.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",

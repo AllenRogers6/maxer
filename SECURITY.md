@@ -117,7 +117,9 @@ Required controls:
 
 Required controls:
 
-- Browser assistance is out of Phase 1 and must be user-triggered and visible when implemented.
+- Browser assistance must be user-triggered and visible. The current Greenhouse/Lever workflow opens a dedicated temporary browser context and does not reuse or persist the user's normal browser cookies.
+- Restrict browser requests to the selected supported employer-board host and explicitly permitted challenge-resource hosts; block other origins, non-HTTPS requests, and local application URLs.
+- Do not allow browser downloads in the initial assisted session. Keep all browser state ephemeral and close it when the user stops the session or closes the browser.
 - Never use stealth plugins, CAPTCHA solving, MFA bypass, or access-control evasion.
 - Do not store employer credentials in Maxer.
 - Use a dedicated browser context/profile for Maxer assistance; do not export or repurpose cookies.

@@ -4,7 +4,7 @@
 
 Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. It includes explainable matching, saved jobs, application tracking, and a persistent preparation checklist with an explicit final review before an application can be marked ready. Maxer never submits applications or contacts employers.
 
-> **Project status:** Phase 1 implementation and CI acceptance rehearsals are complete; local-machine and employer-board acceptance remain open. Phase 2 is underway on `feat/phase-2-documents`.
+> **Project status:** Phase 1 and Phase 2 implementation and CI acceptance checks are complete. Phase 3 is underway: visible, user-triggered browser sessions for supported Greenhouse and Lever application pages.
 
 ## Technology stack
 
@@ -38,6 +38,7 @@ The web app and worker share one codebase and database. They run as separate pro
 - Authenticated PDF/DOCX resume uploads with signature/container validation, checksum verification, private local storage, download, and deletion.
 - Local PDF text extraction with Mozilla PDF.js and bounded DOCX text extraction; extracted fields stay as editable drafts until the owner explicitly confirms a profile.
 - Per-job resume tailoring and cover-letter drafts based on confirmed profile facts, explicit review before confirmation, immutable version history, and local TXT, PDF, and DOCX export for confirmed versions.
+- User-triggered, visible browser sessions for supported Greenhouse and Lever application pages, using an isolated temporary context and restricted request destinations. This initial Phase 3 slice opens the page only; autofill and final review are not yet implemented.
 - Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
 - Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 

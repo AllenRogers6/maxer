@@ -624,11 +624,13 @@ CI must run strict type checking (including E2E TypeScript), the complete Vitest
 
 ### Phase 3 — Permitted browser assistance
 
-- User-triggered, visible Playwright workflows for supported sites.
-- Autofill only for confirmed data and permitted flows.
-- User-controlled answers to screening and legal questions.
-- Explicit final review with employer, role, fields, and attachments.
-- Final submission remains a user action.
+- [x] User-triggered, visible Playwright browser sessions for supported Greenhouse and Lever application pages, opened in a temporary isolated context with restricted request destinations.
+- [ ] Autofill only for confirmed data and permitted flows.
+- [ ] User-controlled answers to screening and legal questions.
+- [ ] Explicit final review with employer, role, fields, and attachments.
+- [ ] Final submission remains a user action.
+
+The first browser slice opens the supported employer page only. It does not autofill, persist employer cookies, infer screening answers, or submit an application.
 
 **Exit criteria:** Browser assistance never bypasses site controls or submits an application without a deliberate user action.
 
