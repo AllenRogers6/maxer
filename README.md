@@ -79,7 +79,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. CI also rehearses a live SQLite backup/restore and starts, stops, and restarts the scheduled worker against an isolated database. Run the worker separately with `npm run worker`. `package-lock.json` is committed and generated with Node.js 26; use `npm ci` to install the exact locked dependency tree.
+The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. CI also rehearses a live SQLite backup/restore and starts, stops, and restarts the scheduled worker against an isolated database. For optional AI editing, set `MAXER_OPENAI_API_KEY` in the private server environment (never in client code); optionally set `MAXER_OPENAI_MODEL`. AI-assisted editing is shown only when a key is configured. Each individual operation still requires explicit consent. Without the key, all local document workflows continue to work unchanged. `package-lock.json` is committed and generated with Node.js 26; use `npm ci` to install the exact locked dependency tree.
 
 ## Privacy and safety
 
@@ -93,7 +93,7 @@ The Playwright suite starts the production build on loopback and uses an isolate
 - No employer passwords are stored.
 - No automatic application submission or employer messaging.
 - No CAPTCHA, MFA, bot-detection, or access-control bypass.
-- Optional AI processing is not implemented and must be explicitly configured before personal data may leave the device.
+- Optional OpenAI document editing is disabled unless a server-side API key is configured. Each request requires a separate explicit consent checkbox; Maxer discloses the exact data categories sent, uses the Responses API with storage disabled, records consent metadata locally, and never sends data in the background. Local document generation remains the default.
 
 Database backup and restore procedures are documented in [`docs/backup-restore.md`](docs/backup-restore.md). Source access boundaries and the Greenhouse/Lever documentation review are recorded in [`docs/source-access-review.md`](docs/source-access-review.md).
 
