@@ -338,7 +338,6 @@
             {/if}
           </div>
         {:else}
-          <div class="job-list">        {:else}
           <div class="job-list">
             {#each data.jobs as job (job.id)}
               <article class="job-card">
