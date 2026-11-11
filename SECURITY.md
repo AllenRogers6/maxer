@@ -127,7 +127,7 @@ Required controls:
 - Use a dedicated browser context/profile for Maxer assistance; do not export or repurpose cookies.
 - Never infer answers to screening questions or legal attestations.
 - Final application review may report visible field labels, population status for standard contact/profile fields, and selected attachment filenames/size/type. It must not read or expose the contents or selected values of screening, eligibility, legal, demographic, compensation, or custom-answer controls. It must not read attachment bytes, upload files, modify fields, or submit the form.
-- Present employer, role, populated answers, and attachments before any final action.
+- Present employer, role, standard-field population status, and selected attachment metadata before any final action; do not display sensitive answer values or selections.
 - Leave final application submission and employer communication to the user.
 - Record only verified application outcomes; never record a submission because a click was attempted.
 
