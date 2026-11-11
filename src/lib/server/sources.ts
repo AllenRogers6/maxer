@@ -26,14 +26,16 @@ export interface RemoteJob {
   hourlyPayRange?: HourlyPayRange | null;
 }
 
+const optionalGreenhouseText = z.string().nullable().optional();
+
 const greenhouseJob = z.object({
-  id: z.union([z.string(), z.number()]),
-  title: z.string().min(1).max(250),
-  absolute_url: z.string().optional(),
-  updated_at: z.string().optional(),
-  content: z.string().optional(),
-  location: z.object({ name: z.string().optional() }).optional(),
-  metadata: z.array(z.object({ name: z.string().optional(), value: z.string().optional() }).passthrough()).nullable().optional()
+  id: z.union([z.string().min(1), z.number().int().nonnegative()]),
+  title: z.string().min(1).max(500),
+  absolute_url: optionalGreenhouseText,
+  updated_at: optionalGreenhouseText,
+  content: optionalGreenhouseText,
+  location: z.object({ name: optionalGreenhouseText }).passthrough().nullable().optional(),
+  metadata: z.array(z.object({ name: optionalGreenhouseText, value: z.unknown().optional() }).passthrough()).nullable().optional()
 }).passthrough();
 
 const leverJob = z.object({
@@ -52,7 +54,7 @@ const leverJob = z.object({
   }).passthrough().optional()
 }).passthrough();
 
-function safeExternalUrl(value: string | undefined): string | null {
+function safeExternalUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -62,7 +64,7 @@ function safeExternalUrl(value: string | undefined): string | null {
   }
 }
 
-function plainText(value: string | undefined): string | null {
+function plainText(value: string | null | undefined): string | null {
   if (!value) return null;
   return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
@@ -72,7 +74,7 @@ function plainText(value: string | undefined): string | null {
     .replace(/\s+/g, ' ').trim().slice(0, 30000) || null;
 }
 
-function normalizeEmploymentType(value: string | undefined): string | null {
+function normalizeEmploymentType(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = value.toLowerCase();
   if (normalized.includes('full')) return 'fulltime';
@@ -83,7 +85,7 @@ function normalizeEmploymentType(value: string | undefined): string | null {
   return null;
 }
 
-function normalizeRelationship(value: string | undefined): string | null {
+function normalizeRelationship(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = value.toLowerCase();
   if (normalized.includes('contract')) return 'contract';
@@ -92,7 +94,7 @@ function normalizeRelationship(value: string | undefined): string | null {
   return null;
 }
 
-function normalizeWorkArrangement(value: string | undefined): string | null {
+function normalizeWorkArrangement(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = value.toLowerCase().replace(/[_-]+/g, ' ').trim();
   if (normalized.includes('remote')) return 'remote';
@@ -145,19 +147,29 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
     if (!(error instanceof Error) || error.message !== 'Source response exceeded the size limit.') throw error;
     response = await requestJson(endpoint);
   }
-  const payload = z.object({ jobs: z.array(greenhouseJob).max(2000) }).safeParse(response);
-  if (!payload.success) throw new Error('Greenhouse response did not match the expected format.');
-  return payload.data.jobs.map((job) => {
-    const jobType = job.metadata?.find((item) => (item.name ?? '').toLowerCase().includes('employment'))?.value;
-    const arrangement = job.metadata?.find((item) => /workplace|work arrangement|location type/i.test(item.name ?? ''))?.value;
-    const hourlyPayRange = (job.metadata ?? [])
+  const board = z.object({ jobs: z.array(z.unknown()).max(5000) }).safeParse(response);
+  if (!board.success) throw new Error('Greenhouse response did not match the expected format.');
+  const jobs = board.data.jobs.flatMap((item) => {
+    const parsed = greenhouseJob.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  if (board.data.jobs.length > 0 && jobs.length === 0) {
+    throw new Error('Greenhouse response contained no valid job records.');
+  }
+  return jobs.map((job) => {
+    const metadata = job.metadata ?? [];
+    const jobType = metadata.find((item) => (item.name ?? '').toLowerCase().includes('employment'));
+    const arrangement = metadata.find((item) => /workplace|work arrangement|location type/i.test(item.name ?? ''));
+    const hourlyPayRange = metadata
       .filter((item) => /pay|salary|compensation/i.test(item.name ?? ''))
-      .map((item) => parseHourlyPayRange(item.value ?? ''))
+      .map((item) => parseHourlyPayRange(typeof item.value === 'string' || typeof item.value === 'number' ? String(item.value) : ''))
       .find((range): range is HourlyPayRange => range !== null) ?? null;
     return {
       sourceJobId: String(job.id), title: job.title, employerName: config.displayName,
-      locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(jobType),
-      employmentRelationship: normalizeRelationship(jobType), workArrangement: normalizeWorkArrangement(arrangement),
+      locationText: job.location?.name ?? null, employmentType: normalizeEmploymentType(typeof jobType?.value === 'string' ? jobType.value : null),
+      employmentRelationship: normalizeRelationship(typeof jobType?.value === 'string' ? jobType.value : null),
+      workArrangement: normalizeWorkArrangement(typeof arrangement?.value === 'string' ? arrangement.value : null)
+        ?? normalizeWorkArrangement(job.location?.name ?? null),
       hourlyPayRange, descriptionText: plainText(job.content), postedAt: job.updated_at ?? null,
       sourceUrl: safeExternalUrl(job.absolute_url), applyUrl: safeExternalUrl(job.absolute_url)
     };
