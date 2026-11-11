@@ -22,11 +22,17 @@ function event(method: string, path: string, options: { ownerId?: number | null;
   } as never;
 }
 
-function pdfBytes(): Uint8Array {
-  return new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
-function makeDocx(entries: Array<[string, string]>): Uint8Array {
+function pdfBytes(): ArrayBuffer {
+  return toArrayBuffer(new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'));
+}
+
+function makeDocx(entries: Array<[string, string]>): ArrayBuffer {
   const local: Buffer[] = [];
   const central: Buffer[] = [];
   let localOffset = 0;
@@ -61,7 +67,7 @@ function makeDocx(entries: Array<[string, string]>): Uint8Array {
   end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(centralBytes.length, 12);
   end.writeUInt32LE(localOffset, 16);
-  return new Uint8Array(Buffer.concat([...local, centralBytes, end]));
+  return toArrayBuffer(Buffer.concat([...local, centralBytes, end]));
 }
 
 function multipart(file: File): FormData {
@@ -146,7 +152,7 @@ describe('private resume document API', () => {
       body: multipart(new File([pdfBytes()], 'resume.txt', { type: 'text/plain' }))
     }))).status).toBe(400);
     expect((await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([new Uint8Array(MAX_RESUME_BYTES + 1)], 'large.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([toArrayBuffer(new Uint8Array(MAX_RESUME_BYTES + 1))], 'large.pdf', { type: 'application/pdf' }))
     }))).status).toBe(413);
   });
 
