@@ -143,12 +143,25 @@ describe('job scoring', () => {
     expect(result.reasons.some((reason) => reason.includes('straight-line'))).toBe(true);
   });
 
-  it('keeps unrecognized locations eligible and treats their distance as unknown', () => {
-    const result = scoreJob({ ...job, locationText: 'Des Moines, IA' }, preferences);
+  it('excludes foreign and unresolved locations when a local search origin is configured', () => {
+    for (const locationText of ['London', 'Dublin', 'Seattle, San Francisco', 'Des Moines, IA']) {
+      const result = scoreJob({ ...job, locationText }, preferences);
+      expect(result.excluded).toBe(true);
+      expect(result.breakdown.location).toBe(0);
+      expect(result.exclusionReason).toBe('Location could not be verified within your search radius');
+    }
+  });
 
-    expect(result.excluded).toBe(false);
-    expect(result.breakdown.location).toBe(8);
-    expect(result.exclusionReason).toBeNull();
+  it('allows an explicitly remote listing only when remote work is enabled', () => {
+    const excluded = scoreJob({ ...job, locationText: 'Remote', workArrangement: null }, preferences);
+    expect(excluded.excluded).toBe(true);
+    expect(excluded.exclusionReason).toBe('Remote work is excluded by preferences');
+
+    const included = scoreJob({ ...job, locationText: 'Remote', workArrangement: null }, {
+      ...preferences,
+      includeRemote: true
+    });
+    expect(included.excluded).toBe(false);
   });
 
   it('does not reward a future posting date as fresh', () => {
