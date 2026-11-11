@@ -11,6 +11,7 @@
     skills: string;
     experience: string;
     education: string;
+    certifications: string;
   };
 
   let selectedFile: File | null = null;
@@ -170,10 +171,12 @@
         <textarea id="profile-summary" bind:value={profileDraft.summary} rows="4" maxlength="5000"></textarea>
         <label for="profile-skills">Skills</label>
         <textarea id="profile-skills" bind:value={profileDraft.skills} rows="4" maxlength="5000"></textarea>
-        <label for="profile-experience">Experience</label>
+        <label for="profile-experience">Work history</label>
         <textarea id="profile-experience" bind:value={profileDraft.experience} rows="6" maxlength="12000"></textarea>
-        <label for="profile-education">Education and certifications</label>
+        <label for="profile-education">Education</label>
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
+        <label for="profile-certifications">Certifications and licenses</label>
+        <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="4" maxlength="8000"></textarea>
         <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Confirm and save profile'}</button>
         <button class="quiet-button" type="button" onclick={() => { profileDraft = null; activeResumeId = ''; }} disabled={busy}>Discard extracted draft</button>
       </form>
