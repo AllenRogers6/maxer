@@ -16,7 +16,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Enter a valid feed URL and format.' }, { status: 400 });
   try {
-    const result = await previewCustomFeed(parsed.data);
+    const result = await previewCustomFeed({
+      feedUrl: parsed.data.feedUrl,
+      feedFormat: parsed.data.feedFormat,
+      ...(parsed.data.displayName !== undefined ? { displayName: parsed.data.displayName } : {})
+    });
     return json({
       ok: true,
       detectedFormat: result.detectedFormat,
