@@ -139,7 +139,7 @@
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="/"><span class="brand-mark small">M</span> Maxer</a>
-      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a><a href="/preferences">Preferences</a></nav>
+      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a><a href="/resumes">Resumes</a><a href="/preferences">Preferences</a></nav>
       <button class="quiet-button" onclick={logout}>Lock</button>
     </header>
     <main class="content">

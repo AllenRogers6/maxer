@@ -176,11 +176,11 @@
   </form>
   <section class="panel data-management">
     <h2>Export or delete data</h2>
-    <p class="muted">Export your jobs, applications, notes, source settings, preferences, and search history as a JSON file. Password hashes and session tokens are never included.</p>
+    <p class="muted">Export your jobs, applications, notes, source settings, preferences, search history, and uploaded resume files as a JSON file. Resume contents are included in Base64; password hashes and session tokens are never included.</p>
     <a class="secondary export-link" href="/api/data/export">Download JSON export</a>
     <div class="deletion-warning">
       <h3>Permanent deletion</h3>
-      <p>This removes your local owner account, preferences, employer boards, jobs, saved and hidden states, applications and notes, search history, and worker state. It cannot be undone. You will return to the initial setup screen.</p>
+      <p>This removes your local owner account, preferences, employer boards, jobs, saved and hidden states, applications and notes, uploaded resumes, search history, and worker state. It cannot be undone. You will return to the initial setup screen.</p>
       <p class="fine-print">Database cleanup cannot erase operating-system backups or snapshots, and storage hardware may retain remapped copies. Keep full-disk encryption enabled on this device.</p>
     </div>
     {#if accountNotice}<p class="notice" role="status">{accountNotice}</p><a class="back-link" href="/">Return to setup</a>{/if}

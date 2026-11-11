@@ -13,7 +13,7 @@
   },
   "scripts": {
     "prepare": "svelte-kit sync",
-    "dev": "svelte-kit sync && vite dev --host 127.0.0.1",
+    "dev": "svelte-kit sync && BODY_SIZE_LIMIT=11M vite dev --host 127.0.0.1",
     "build": "svelte-kit sync && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
