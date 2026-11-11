@@ -96,6 +96,26 @@ export interface JobListItem {
   sourceNames: string | null;
 }
 
+export interface JobSearchFilters {
+  query: string;
+  location: string;
+  employmentType: string;
+  workArrangement: string;
+  sourceId: string;
+  postedWithinDays: number | null;
+  sort: 'relevance' | 'newest' | 'oldest' | 'company' | 'recently_seen';
+  page: number;
+  pageSize: number;
+}
+
+export interface JobSearchResults {
+  jobs: JobListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
 export interface ApplicationStatusEvent {
   fromStatus: string | null;
   toStatus: string;
@@ -495,6 +515,97 @@ export function listHiddenJobs(limit = 50): JobListItem[] {
   return listJobs(limit, 'hidden');
 }
 
+export function searchJobs(filters: JobSearchFilters): JobSearchResults {
+  const client = getDatabase().sqlite;
+  const query = filters.query.trim().slice(0, 120);
+  const location = filters.location.trim().slice(0, 100);
+  const employmentType = ['fulltime', 'parttime', 'internship', 'contract', 'temporary'].includes(filters.employmentType)
+    ? filters.employmentType : '';
+  const workArrangement = ['remote', 'hybrid', 'onsite'].includes(filters.workArrangement)
+    ? filters.workArrangement : '';
+  const sourceId = filters.sourceId.trim().slice(0, 80);
+  const postedWithinDays = [7, 14, 30, 90].includes(filters.postedWithinDays ?? 0)
+    ? filters.postedWithinDays : null;
+  const sort = ['relevance', 'newest', 'oldest', 'company', 'recently_seen'].includes(filters.sort)
+    ? filters.sort : 'relevance';
+  const pageSize = [10, 20, 50].includes(filters.pageSize) ? filters.pageSize : 20;
+  const requestedPage = Number.isSafeInteger(filters.page) ? Math.max(1, Math.min(filters.page, 10000)) : 1;
+
+  const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
+  const values: Array<string | number> = [];
+  for (const term of query.split(/\s+/).filter(Boolean).slice(0, 8)) {
+    conditions.push("(instr(lower(j.title), lower(?)) > 0 OR instr(lower(j.employer_name), lower(?)) > 0 OR instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0)");
+    values.push(term, term, term);
+  }
+  if (location) {
+    conditions.push("instr(lower(COALESCE(j.location_text, '')), lower(?)) > 0");
+    values.push(location);
+  }
+  if (employmentType) {
+    conditions.push('j.employment_type = ?');
+    values.push(employmentType);
+  }
+  if (workArrangement) {
+    conditions.push('j.work_arrangement = ?');
+    values.push(workArrangement);
+  }
+  if (sourceId) {
+    conditions.push("EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?)");
+    values.push(sourceId);
+  }
+  if (postedWithinDays !== null) {
+    conditions.push('j.posted_at >= ?');
+    values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
+  }
+
+  const where = conditions.join(' AND ');
+  const totalRow = client.prepare(`
+    SELECT COUNT(*) AS total
+    FROM job_postings j
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE ${where}
+  `).get(...values) as { total: number };
+  const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
+  const page = Math.min(requestedPage, pageCount);
+  const ordering: Record<JobSearchFilters['sort'], string> = {
+    relevance: 'COALESCE(m.score, 0) DESC, j.last_seen_at DESC',
+    newest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at DESC, j.last_seen_at DESC",
+    oldest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at ASC, j.last_seen_at DESC",
+    company: 'j.employer_name COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC',
+    recently_seen: 'j.last_seen_at DESC'
+  };
+  const rows = client.prepare(`
+    SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
+      j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
+      j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
+      j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
+      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
+      j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
+      m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
+      COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
+      (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl,
+      (SELECT group_concat(DISTINCT s.display_name) FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id) AS sourceNames
+    FROM job_postings j
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE ${where}
+    ORDER BY ${ordering[sort]}
+    LIMIT ? OFFSET ?
+  `).all(...values, pageSize, (page - 1) * pageSize) as Array<Omit<JobListItem, 'distanceMiles'>>;
+  const preferences = getSearchPreferences();
+  return {
+    jobs: rows.map((job) => ({
+      ...job,
+      distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
+    })),
+    total: totalRow.total,
+    page,
+    pageSize,
+    pageCount
+  };
+}
+
 export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) return false;
@@ -520,12 +631,35 @@ export function addManualJob(input: { title: string; employerName: string; locat
   return { id };
 }
 
-export async function runSearch(): Promise<{ id: string; status: string; sourceCount: number; resultCount: number; errorCount: number }> {
+export interface SearchSourceResult {
+  sourceId: string;
+  sourceName: string;
+  status: 'success' | 'failed';
+  jobsReturned: number;
+  errorCode: string | null;
+  error: string | null;
+}
+
+export interface RunSearchResult {
+  id: string;
+  status: string;
+  sourceCount: number;
+  successfulSourceCount: number;
+  failedSourceCount: number;
+  resultCount: number;
+  uniqueResultCount: number;
+  errorCount: number;
+  sourceResults: SearchSourceResult[];
+}
+
+export async function runSearch(input: { searchQuery?: string; locationLabel?: string } = {}): Promise<RunSearchResult> {
   const client = getDatabase().sqlite;
   const runId = randomUUID();
   const startedAt = nowIso();
   const ownerAtStart = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
   const pref = getSearchPreferences();
+  const searchQuery = typeof input.searchQuery === 'string' ? input.searchQuery.trim().slice(0, 120) : pref.searchQuery;
+  const locationLabel = typeof input.locationLabel === 'string' ? input.locationLabel.trim().slice(0, 100) : pref.locationLabel;
   const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs'; displayName: string; identifier: string }> = [];
   if (process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()) optionalSources.push({ id: 'builtin-adzuna-us', kind: 'adzuna', displayName: 'Adzuna', identifier: 'us' });
   if (process.env.USAJOBS_API_KEY?.trim() && process.env.USAJOBS_USER_AGENT_EMAIL?.trim()) optionalSources.push({ id: 'builtin-usajobs', kind: 'usajobs', displayName: 'USAJOBS', identifier: 'us' });
@@ -539,7 +673,7 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     const startedAt = new Date(requestStartedAt).toISOString();
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
-      const jobs = await fetchSourceJobs(source, { searchQuery: pref.searchQuery, targetTitles: pref.targetTitles, locationLabel: pref.locationLabel });
+      const jobs = await fetchSourceJobs(source, { searchQuery, targetTitles: pref.targetTitles, locationLabel });
       return { source, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
@@ -553,13 +687,24 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
       };
     }
   });
+  const sourceResults: SearchSourceResult[] = fetched.map((result) => ({
+    sourceId: result.source.id,
+    sourceName: result.source.displayName,
+    status: result.error ? 'failed' : 'success',
+    jobsReturned: result.jobs.length,
+    errorCode: result.errorCode,
+    error: result.error
+  }));
+  const successfulSourceCount = sourceResults.filter((result) => result.status === 'success').length;
+  const failedSourceCount = sourceResults.length - successfulSourceCount;
   const ownerAtCompletion = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
   if ((ownerAtStart?.password_hash ?? null) !== (ownerAtCompletion?.password_hash ?? null)) {
-    return { id: runId, status: 'cancelled', sourceCount: sources.length, resultCount: 0, errorCount: 0 };
+    return { id: runId, status: 'cancelled', sourceCount: sources.length, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults };
   }
   const candidateSkills = confirmedSkillTerms();
   let resultCount = 0;
   let errorCount = 0;
+  const uniqueJobKeys = new Set<string>();
   const successfulSourceIds: string[] = [];
   for (const result of fetched) {
     const retrievedAt = nowIso();
@@ -584,6 +729,7 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     successfulSourceIds.push(result.source.id);
     for (const job of result.jobs) {
       const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
+      uniqueJobKeys.add(key);
       const prior = client.prepare(`SELECT id, pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
         pay_period AS payPeriod, currency FROM job_postings WHERE canonical_key = ?`).get(key) as {
           id: string;
@@ -655,7 +801,7 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
   const status = sources.length > 0 && errorCount === sources.length ? 'failed' : errorCount ? 'partial' : 'completed';
   client.prepare('UPDATE search_runs SET status = ?, completed_at = ?, result_count = ?, error_count = ? WHERE id = ?')
     .run(status, nowIso(), resultCount, errorCount, runId);
-  return { id: runId, status, sourceCount: sources.length, resultCount, errorCount };
+  return { id: runId, status, sourceCount: sources.length, successfulSourceCount, failedSourceCount, resultCount, uniqueResultCount: uniqueJobKeys.size, errorCount, sourceResults };
 }
 
 export function listApplications(): ApplicationListItem[] {
