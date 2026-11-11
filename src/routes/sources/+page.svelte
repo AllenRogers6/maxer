@@ -22,6 +22,17 @@
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
+  let feedName = '';
+  let feedUrl = '';
+  let feedFormat: 'auto' | 'rss' | 'atom' | 'json' = 'auto';
+  let feedTermsUrl = '';
+  let feedPermissionBasis: 'api_documentation' | 'terms_of_service' | 'partner_agreement' | 'written_authorization' = 'terms_of_service';
+  let feedAccessConfirmed = false;
+  let feedBusy = false;
+  let feedNotice = '';
+  let feedTested: { feedUrl: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
+  let savedFeedPreview: { id: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
+  let previewingFeedId = '';
   let policyNotice = '';
   let policySavingId = '';
   let policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
@@ -162,6 +173,118 @@
     }
   }
 
+  async function testNewFeed() {
+    feedBusy = true;
+    feedNotice = '';
+    feedTested = null;
+    try {
+      const response = await fetch('/api/custom-feeds/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ displayName: feedName, feedUrl, feedFormat })
+      });
+      const result = await response.json() as {
+        error?: string;
+        detectedFormat?: string;
+        count?: number;
+        preview?: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }>;
+      };
+      if (!response.ok || !result.detectedFormat || !result.preview) throw new Error(result.error ?? 'Feed test failed.');
+      feedTested = { feedUrl, detectedFormat: result.detectedFormat, count: result.count ?? result.preview.length, preview: result.preview };
+      feedNotice = 'Connection successful. ' + feedTested.count + ' jobs detected.';
+    } catch (error) {
+      feedNotice = error instanceof Error ? error.message : 'Feed test failed.';
+    } finally {
+      feedBusy = false;
+    }
+  }
+
+  async function addFeed(event: SubmitEvent) {
+    event.preventDefault();
+    if (!feedTested || feedTested.feedUrl !== feedUrl) {
+      feedNotice = 'Test the feed successfully before saving it.';
+      return;
+    }
+    feedBusy = true;
+    feedNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          displayName: feedName,
+          feedUrl,
+          feedFormat,
+          termsUrl: feedTermsUrl,
+          permissionBasis: feedPermissionBasis,
+          accessConfirmed: feedAccessConfirmed
+        })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to save this feed.');
+      location.reload();
+    } catch (error) {
+      feedNotice = error instanceof Error ? error.message : 'Unable to save this feed.';
+    } finally {
+      feedBusy = false;
+    }
+  }
+
+  async function previewSavedFeed(id: string) {
+    previewingFeedId = id;
+    feedNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds/' + id + '/preview');
+      const result = await response.json() as {
+        error?: string;
+        detectedFormat?: string;
+        count?: number;
+        preview?: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }>;
+      };
+      if (!response.ok || !result.detectedFormat || !result.preview) throw new Error(result.error ?? 'Feed preview failed.');
+      savedFeedPreview = { id, detectedFormat: result.detectedFormat, count: result.count ?? result.preview.length, preview: result.preview };
+    } catch (error) {
+      feedNotice = error instanceof Error ? error.message : 'Feed preview failed.';
+      savedFeedPreview = null;
+    } finally {
+      previewingFeedId = '';
+    }
+  }
+
+  async function setFeedEnabled(id: string, enabled: boolean) {
+    feedBusy = true;
+    feedNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds/' + id, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to update this feed.');
+      location.reload();
+    } catch (error) {
+      feedNotice = error instanceof Error ? error.message : 'Unable to update this feed.';
+    } finally {
+      feedBusy = false;
+    }
+  }
+
+  async function removeFeed(id: string) {
+    feedBusy = true;
+    feedNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds/' + id, { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to remove this feed.');
+      location.reload();
+    } catch (error) {
+      feedNotice = error instanceof Error ? error.message : 'Unable to remove this feed.';
+    } finally {
+      feedBusy = false;
+    }
+  }
+
   async function removeBoard(id: string) {
     boardBusy = true;
     try {
@@ -213,6 +336,91 @@
       </div>
     {:else}
       <p class="fine-print">No custom boards saved yet.</p>
+    {/if}
+  </section>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>Custom job feeds</h2>
+        <p class="fine-print">Connect public RSS, Atom, or JSON Feed endpoints. New feeds are saved disabled and are only searched after you enable them.</p>
+      </div>
+    </div>
+    <form class="compact-form" onsubmit={addFeed}>
+      <label for="custom-feed-name">Feed name</label>
+      <input id="custom-feed-name" bind:value={feedName} maxlength="120" required placeholder="Company job feed" />
+      <label for="custom-feed-url">Feed URL</label>
+      <input id="custom-feed-url" type="url" bind:value={feedUrl} maxlength="2048" required placeholder="https://example.com/jobs/feed.xml" />
+      <label for="custom-feed-format">Feed format</label>
+      <select id="custom-feed-format" bind:value={feedFormat}>
+        <option value="auto">Detect automatically</option>
+        <option value="rss">RSS</option>
+        <option value="atom">Atom</option>
+        <option value="json">JSON Feed</option>
+      </select>
+      <div class="job-actions">
+        <button class="secondary" type="button" onclick={testNewFeed} disabled={feedBusy || !feedUrl.trim()}>{feedBusy ? 'Testing…' : 'Test connection and preview'}</button>
+      </div>
+      {#if feedTested && feedTested.feedUrl === feedUrl}
+        <div class="notice" role="status">
+          Detected {feedTested.detectedFormat.toUpperCase()} · {feedTested.count} jobs found
+          {#each feedTested.preview as item}
+            <div class="source-feed-preview">
+              <strong>{item.title}</strong>
+              <small>{item.employerName} · {item.locationText ?? 'Location not disclosed'}</small>
+              {#if item.sourceUrl}<a class="text-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Open sample posting</a>{/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+      <label for="custom-feed-terms">Terms, API documentation, or permission evidence URL</label>
+      <input id="custom-feed-terms" type="url" bind:value={feedTermsUrl} maxlength="2048" required placeholder="https://example.com/terms" />
+      <label for="custom-feed-permission">Permission basis</label>
+      <select id="custom-feed-permission" bind:value={feedPermissionBasis}>
+        <option value="terms_of_service">Terms of service</option>
+        <option value="api_documentation">API documentation</option>
+        <option value="partner_agreement">Partner agreement</option>
+        <option value="written_authorization">Written authorization</option>
+      </select>
+      <label class="check-option"><input type="checkbox" bind:checked={feedAccessConfirmed} /> I reviewed the cited terms and confirm I am authorized to use this feed for job discovery.</label>
+      <button class="primary" type="submit" disabled={feedBusy || !feedTested || feedTested.feedUrl !== feedUrl || !feedAccessConfirmed}>{feedBusy ? 'Saving…' : 'Save feed disabled'}</button>
+    </form>
+    {#if feedNotice}<p class:error={feedNotice.toLowerCase().includes('fail') || feedNotice.toLowerCase().includes('unable') || feedNotice.toLowerCase().includes('could not')} class="notice" role="status">{feedNotice}</p>{/if}
+    {#if data.customFeeds.length}
+      <div class="job-list">
+        {#each data.customFeeds as feed}
+          <article class="job-card source-card">
+            <div class="source-card-heading">
+              <div>
+                <h3>{feed.displayName}</h3>
+                <p>{feed.feedFormat.toUpperCase()} · {feed.enabled ? 'Enabled for search' : 'Disabled'} · {feed.lastJobCount} last checked</p>
+                <small>{feed.feedUrl}</small>
+                <small>{feed.lastCheckedAt ? 'Last checked ' + new Date(feed.lastCheckedAt).toLocaleString() : 'Not tested yet'}</small>
+                {#if feed.lastError}<small class="error">{feed.lastError}</small>{/if}
+                <small>Permission basis: {feed.permissionBasis.replaceAll('_', ' ')} · Access confirmed</small>
+              </div>
+              <div class="job-actions">
+                <button class="secondary" type="button" disabled={feedBusy || previewingFeedId === feed.id} onclick={() => previewSavedFeed(feed.id)}>{previewingFeedId === feed.id ? 'Testing…' : 'Preview'}</button>
+                <button class="secondary" type="button" disabled={feedBusy} onclick={() => setFeedEnabled(feed.id, !feed.enabled)}>{feed.enabled ? 'Disable' : 'Enable'}</button>
+                <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => removeFeed(feed.id)}>Remove</button>
+              </div>
+            </div>
+            {#if savedFeedPreview?.id === feed.id}
+              <div class="source-feed-preview">
+                <strong>{savedFeedPreview.detectedFormat.toUpperCase()} · {savedFeedPreview.count} available jobs</strong>
+                {#each savedFeedPreview.preview as item}
+                  <div>
+                    <strong>{item.title}</strong>
+                    <small>{item.employerName} · {item.locationText ?? 'Location not disclosed'}</small>
+                    {#if item.sourceUrl}<a class="text-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </article>
+        {/each}
+      </div>
+    {:else}
+      <p class="fine-print">No custom feeds configured.</p>
     {/if}
   </section>
   <details class="panel">
