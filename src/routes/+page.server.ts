@@ -1,5 +1,5 @@
 import { ownerExists } from '#lib/server/auth.js';
-import { listApplications, listHiddenJobs, listJobs, listSources } from '#lib/server/jobs.js';
+import { getJobMatchSummary, listApplications, listHiddenJobs, listJobs, listSources } from '#lib/server/jobs.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -10,6 +10,13 @@ export const load: PageServerLoad = ({ locals }) => {
     authenticated,
     sources: authenticated ? listSources() : [],
     jobs: authenticated ? listJobs() : [],
+    matchSummary: authenticated ? getJobMatchSummary() : {
+      totalPostings: 0,
+      matchedPostings: 0,
+      excludedPostings: 0,
+      unscoredPostings: 0,
+      exclusionReasons: []
+    },
     hiddenJobs: authenticated ? listHiddenJobs(100) : [],
     applications: authenticated ? listApplications() : []
   };
