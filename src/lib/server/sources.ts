@@ -137,7 +137,14 @@ async function requestJson(url: string): Promise<unknown> {
 
 export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Greenhouse board identifier.');
-  const response = await requestJson('https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(config.identifier) + '/jobs');
+  const endpoint = 'https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(config.identifier) + '/jobs';
+  let response: unknown;
+  try {
+    response = await requestJson(endpoint + '?content=true');
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'Source response exceeded the size limit.') throw error;
+    response = await requestJson(endpoint);
+  }
   const payload = z.object({ jobs: z.array(greenhouseJob).max(2000) }).safeParse(response);
   if (!payload.success) throw new Error('Greenhouse response did not match the expected format.');
   return payload.data.jobs.map((job) => {
