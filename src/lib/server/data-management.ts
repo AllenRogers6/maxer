@@ -10,6 +10,7 @@ const EXPORT_TABLES = [
   'custom_feeds',
   'job_postings',
   'job_source_records',
+  'custom_feed_job_records',
   'job_matches',
   'job_dispositions',
   'applications',
