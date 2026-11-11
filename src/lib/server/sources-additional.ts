@@ -71,7 +71,9 @@ async function fetchJson(url: URL, headers: Record<string, string> = {}): Promis
   catch { throw new Error('Job provider returned invalid JSON.'); }
 }
 function phrase(options: SourceSearchOptions): string {
-  return (options.searchQuery || options.targetTitles[0] || '').trim().slice(0, 100);
+  const query = options.searchQuery.trim();
+  const targetTitles = [...new Set(options.targetTitles.map((title) => title.trim()).filter(Boolean))];
+  return (query || targetTitles.slice(0, 3).join(' ')).slice(0, 100);
 }
 
 export async function fetchJobicy(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
