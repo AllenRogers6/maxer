@@ -9,6 +9,7 @@ const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
 let firstJobId = '';
 let secondJobId = '';
+let lastPageJobId = '';
 
 const filters = (overrides: Partial<JobSearchFilters> = {}): JobSearchFilters => ({
   query: '',
@@ -47,6 +48,17 @@ beforeAll(() => {
     .run(new Date().toISOString(), firstJobId);
   client.prepare("UPDATE job_postings SET employment_type = 'parttime', work_arrangement = 'hybrid', posted_at = ? WHERE id = ?")
     .run(new Date().toISOString(), secondJobId);
+
+  for (let index = 1; index <= 9; index++) {
+    const created = addManualJob({
+      title: 'Office Support Assistant ' + index,
+      employerName: 'Cinder Logistics ' + String(index).padStart(2, '0'),
+      locationText: 'Minneapolis, MN',
+      url: 'https://example.com/cinder-' + index,
+      descriptionText: 'Office support and scheduling.'
+    });
+    if (index === 9) lastPageJobId = created.id;
+  }
 });
 
 afterAll(() => {
@@ -70,13 +82,15 @@ describe('unified job search', () => {
   });
 
   it('sorts consistently and paginates without repeating results', () => {
-    const firstPage = searchJobs(filters({ sort: 'company', page: 1, pageSize: 1 }));
-    const secondPage = searchJobs(filters({ sort: 'company', page: 2, pageSize: 1 }));
+    const firstPage = searchJobs(filters({ sort: 'company', page: 1, pageSize: 10 }));
+    const secondPage = searchJobs(filters({ sort: 'company', page: 2, pageSize: 10 }));
 
-    expect(firstPage.total).toBe(2);
+    expect(firstPage.total).toBe(11);
     expect(firstPage.pageCount).toBe(2);
-    expect(firstPage.jobs.map((job) => job.id)).toEqual([firstJobId]);
-    expect(secondPage.jobs.map((job) => job.id)).toEqual([secondJobId]);
+    expect(firstPage.jobs).toHaveLength(10);
+    expect(firstPage.jobs[0]?.id).toBe(firstJobId);
+    expect(secondPage.jobs.map((job) => job.id)).toEqual([lastPageJobId]);
+    expect(firstPage.jobs.some((job) => job.id === lastPageJobId)).toBe(false);
   });
 
   it('clamps invalid page sizes and pages to supported bounds', () => {
