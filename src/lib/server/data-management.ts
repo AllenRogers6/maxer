@@ -25,6 +25,7 @@ const EXPORT_TABLES = [
 ] as const;
 
 const DELETE_TABLES = [
+  'ai_consent_events',
   'worker_heartbeats',
   'scheduled_tasks',
   'application_status_events',
