@@ -1,0 +1,143 @@
+<script lang="ts">
+import type { PageData } from './$types.js';
+export let data: PageData;
+type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string };
+type Analysis = { matchedSkills:string[]; otherProfileSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean };
+type RecordItem = { id:string; status:'draft'|'confirmed'; content:Content; analysis:Analysis; updatedAt:string };
+let current: RecordItem | null = data.tailorings[0] ?? null;
+let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
+let analysis: Analysis | null = current?.analysis ?? null;
+let stage: 'edit'|'review' = 'edit';
+let acknowledged = false;
+let busy = false;
+let errorMessage = '';
+let notice = '';
+
+function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
+async function generate() {
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST'});
+    const result = await response.json() as {tailoring?:RecordItem; error?:string};
+    if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; stage = 'edit';
+    notice = 'Draft generated from your confirmed profile. Review and correct every section.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
+  finally { busy = false; }
+}
+async function persist(status:'draft'|'confirmed', reviewed = false): Promise<boolean> {
+  if (!draft || !current) return false;
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id, {
+      method:'PUT', headers:{'content-type':'application/json'},
+      body:JSON.stringify({content:draft,status,reviewed})
+    });
+    const result = await response.json() as {tailoring?:RecordItem; error?:string};
+    if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not save the tailored resume.');
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis;
+    return true;
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not save the tailored resume.'; return false; }
+  finally { busy = false; }
+}
+async function preview(event:SubmitEvent) {
+  event.preventDefault();
+  if (!draft || !draft.fullName.trim() || !draft.targetTitle.trim() || !draft.targetEmployer.trim()) {
+    errorMessage = 'Candidate name, target role, and employer are required.'; return;
+  }
+  if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+    errorMessage = 'Correct the email address before continuing.'; return;
+  }
+  if (await persist('draft')) { stage = 'review'; acknowledged = false; }
+}
+async function confirmVersion() {
+  if (!acknowledged || !draft) return;
+  if (await persist('confirmed', true)) { draft = null; stage = 'edit'; notice = 'Confirmed tailored resume is ready to download.'; }
+}
+</script>
+
+<svelte:head><title>Tailor resume · {data.job.title} · Maxer</title></svelte:head>
+<main class="content standalone">
+  <a class="back-link" href="/">← Dashboard</a>
+  <p class="eyebrow">JOB-SPECIFIC RESUME</p>
+  <h1>{data.job.title}</h1>
+  <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
+  <p class="fine-print">Uses your confirmed local profile. It never invents experience, qualifications, dates, or achievements.</p>
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if !data.hasConfirmedProfile}
+    <section class="panel"><h2>Confirm your resume profile first</h2><a class="primary" href="/resumes">Review resume profile</a></section>
+  {:else}
+    <section class="panel section">
+      <h2>Job posting</h2>
+      {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
+      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
+    </section>
+    {#if analysis}
+      <section class="panel section">
+        <h2>Profile match analysis</h2>
+        <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
+        <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
+        <h3>Posting terms not found in profile</h3>
+        <p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked gaps found.'}</p>
+        <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience.</p>
+      </section>
+    {/if}
+    {#if current?.status === 'confirmed' && !draft}
+      <section class="panel section">
+        <p class="eyebrow">CONFIRMED VERSION</p><h2>{current.content.targetTitle}</h2>
+        <p class="fine-print">Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
+        <div class="job-actions">
+          <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download tailored resume (.txt)</a>
+          <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
+        </div>
+      </section>
+    {/if}
+    {#if draft && current && stage === 'edit'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Review tailored content</h2>
+        <p class="muted">Matched skills are moved to the top. Work history, education, and certifications begin with the confirmed profile. Edit only what is accurate.</p>
+        <form class="compact-form" onsubmit={preview}>
+          <label for="tailor-name">Full name</label><input id="tailor-name" bind:value={draft.fullName} maxlength="90" required />
+          <label for="tailor-email">Email</label><input id="tailor-email" type="email" bind:value={draft.email} maxlength="254" />
+          <label for="tailor-phone">Phone</label><input id="tailor-phone" bind:value={draft.phone} maxlength="40" />
+          <label for="tailor-location">Location</label><input id="tailor-location" bind:value={draft.location} maxlength="100" />
+          <label for="tailor-title">Target role</label><input id="tailor-title" bind:value={draft.targetTitle} maxlength="250" required />
+          <label for="tailor-employer">Target employer</label><input id="tailor-employer" bind:value={draft.targetEmployer} maxlength="200" required />
+          <label for="tailor-summary">Professional summary</label><textarea id="tailor-summary" bind:value={draft.summary} rows="5" maxlength="5000"></textarea>
+          <label for="tailor-skills">Skills</label><textarea id="tailor-skills" bind:value={draft.skills} rows="6" maxlength="5000"></textarea>
+          <label for="tailor-experience">Work history</label><textarea id="tailor-experience" bind:value={draft.experience} rows="8" maxlength="12000"></textarea>
+          <label for="tailor-education">Education</label><textarea id="tailor-education" bind:value={draft.education} rows="5" maxlength="8000"></textarea>
+          <label for="tailor-certs">Certifications and licenses</label><textarea id="tailor-certs" bind:value={draft.certifications} rows="5" maxlength="8000"></textarea>
+          <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
+          <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
+        </form>
+      </section>
+    {:else if draft && current && stage === 'review'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
+        <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
+        <h3>{draft.targetTitle} · {draft.targetEmployer}</h3>
+        <h3>Professional summary</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.summary || 'Not provided'}</pre>
+        <h3>Skills</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.skills || 'Not provided'}</pre>
+        <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.experience || 'Not provided'}</pre>
+        <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.education || 'Not provided'}</pre>
+        <h3>Certifications and licenses</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.certifications || 'Not provided'}</pre>
+        <label class="check-option"><input type="checkbox" bind:checked={acknowledged} /> I reviewed this job-specific version and confirm every statement is accurate.</label>
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={() => {stage='edit';acknowledged=false;}} disabled={busy}>Back to edit</button>
+          <button class="primary" type="button" onclick={confirmVersion} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm tailored resume'}</button>
+        </div>
+      </section>
+    {/if}
+    {#if data.tailorings.length}
+      <section class="section"><h2>Saved versions</h2>
+        {#each data.tailorings as item (item.id)}
+          <article class="job-card"><div class="job-main"><h3>{item.status === 'confirmed' ? 'Confirmed' : 'Draft'} · {item.content.targetTitle}</h3><p class="fine-print">{new Date(item.updatedAt).toLocaleString()}</p></div>
+            <div class="job-actions"><button class="secondary" type="button" onclick={() => {current=item;analysis=item.analysis;draft=item.status==='draft'?{...item.content}:null;stage='edit';}}>Open</button>
+              {#if item.status === 'confirmed'}<a href={'/api/resume-tailorings/' + item.id + '/export'}>Download</a>{/if}</div></article>
+        {/each}
+      </section>
+    {/if}
+  {/if}
+</main>

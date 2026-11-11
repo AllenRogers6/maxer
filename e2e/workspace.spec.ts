@@ -101,6 +101,20 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
+  await page.goto('/');
+  const tailoringJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
+  await tailoringJob.getByRole('link', { name: 'Tailor resume' }).click();
+  await expect(page.getByRole('button', { name: 'Generate job-specific draft' })).toBeVisible();
+  await page.getByRole('button', { name: 'Generate job-specific draft' }).click();
+  await expect(page.getByLabel('Target role')).toHaveValue('E2E Customer Support Associate');
+  await expect(page.getByLabel('Work history')).toHaveValue(/Retail Associate/);
+  await page.getByRole('button', { name: 'Continue to final review' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm this tailored resume' })).toBeVisible();
+  const confirmTailoring = page.getByRole('button', { name: 'Confirm tailored resume' });
+  await expect(confirmTailoring).toBeDisabled();
+  await page.getByLabel('I reviewed this job-specific version and confirm every statement is accurate.').check();
+  await confirmTailoring.click();
+  await expect(page.getByRole('link', { name: 'Download tailored resume (.txt)' })).toBeVisible();
   await page.goto('/preferences');
 
   const downloadPromise = page.waitForEvent('download');
@@ -111,7 +125,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(downloadPath).not.toBeNull();
   const exported = JSON.parse(await readFile(downloadPath!, 'utf8')) as {
     format: string;
-    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }>; resume_profiles: Array<{ profile_json: string }> };
+    data: { job_postings: Array<{ title: string }>; applications: Array<{ notes: string; status: string }>; resume_profiles: Array<{ profile_json: string }>; resume_tailorings: Array<{ status: string; content_json: string }> };
   };
   expect(exported.format).toBe('maxer-data-export');
   expect(exported.data.job_postings).toEqual(expect.arrayContaining([
@@ -122,6 +136,9 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   ]));
   expect(exported.data.resume_profiles).toHaveLength(1);
   expect(JSON.parse(exported.data.resume_profiles[0]!.profile_json)).toMatchObject({ fullName: 'Morgan L. Lee' });
+  expect(exported.data.resume_tailorings).toHaveLength(1);
+  expect(exported.data.resume_tailorings[0]!.status).toBe('confirmed');
+  expect(JSON.parse(exported.data.resume_tailorings[0]!.content_json)).toMatchObject({ fullName: 'Morgan L. Lee', targetTitle: 'E2E Customer Support Associate' });
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
