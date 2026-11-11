@@ -177,6 +177,10 @@ function parseJsonFeed(body: string, feedName: string): RemoteJob[] {
   });
 }
 
+export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'json', feedName = 'Custom feed'): RemoteJob[] {
+  return format === 'json' ? parseJsonFeed(body, feedName) : parseXmlFeed(body, feedName);
+}
+
 function parseXmlFeed(body: string, feedName: string): RemoteJob[] {
   if (/<!DOCTYPE|<!ENTITY/i.test(body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
   const entries = body.match(/<(?:[\\w.-]+:)?(?:item|entry)\\b[^>]*>[\\s\\S]*?<\\/(?:[\\w.-]+:)?(?:item|entry)\\s*>/gi) ?? [];
