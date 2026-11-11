@@ -16,6 +16,7 @@ let errorMessage = '';
 let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
+let aiConsent = false;
 $: revisions = data.revisions;
 
 function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
@@ -29,6 +30,23 @@ async function generate() {
     await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
+  finally { busy = false; }
+}
+async function improveWithAI() {
+  if (!aiConsent || !current || !draft || !data.aiProviderAvailable) return;
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/ai/improve', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({documentType:'resume',documentId:current.id,consent:true})
+    });
+    const result = await response.json() as {content?:Content; error?:string};
+    if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
+    draft = result.content;
+    aiConsent = false;
+    busy = false;
+    if (await persist('draft')) notice = 'AI suggestions saved as a new draft version. Review every change before confirming.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
   finally { busy = false; }
 }
 async function persist(status:'draft'|'confirmed', reviewed = false): Promise<boolean> {
@@ -143,6 +161,14 @@ async function confirmVersion() {
           <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
           <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
         </form>
+        {#if data.aiProviderAvailable}
+          <div class="section">
+            <p class="eyebrow">OPTIONAL EXTERNAL AI</p>
+            <p class="fine-print">If you consent, Maxer sends your confirmed resume profile, this job posting (including its description), and this draft to OpenAI for editing. OpenAI processes the data under its API terms. The API key stays on this device. Nothing is sent until you check the box and click the button.</p>
+            <label class="check-option"><input type="checkbox" bind:checked={aiConsent} /> I consent to send these details to OpenAI for this one request.</label>
+            <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
+          </div>
+        {/if}
       </section>
     {:else if draft && current && stage === 'review'}
       <section class="panel section">
