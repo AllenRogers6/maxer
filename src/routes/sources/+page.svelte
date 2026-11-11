@@ -261,13 +261,15 @@
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
-          {#if source.accessPolicy && policyDrafts[source.id]}
+          {#if source.accessPolicy}
+            {@const draft = policyDrafts[source.id]}
+            {#if draft}
             <details class="source-history">
               <summary><strong>Access policy · {source.accessPolicy.status}</strong></summary>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
               <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
-                <select id={'policy-status-' + source.id} bind:value={policyDrafts[source.id].status}>
+                <select id={'policy-status-' + source.id} bind:value={draft.status}>
                   <option value="unreviewed">Unreviewed</option>
                   <option value="approved">Approved</option>
                   <option value="restricted">Restricted</option>
@@ -275,39 +277,40 @@
                   <option value="expired">Expired</option>
                 </select>
                 <label for={'policy-evidence-' + source.id}>Permission documentation URL</label>
-                <input id={'policy-evidence-' + source.id} type="url" bind:value={policyDrafts[source.id].evidenceUrl} placeholder="https://…" />
+                <input id={'policy-evidence-' + source.id} type="url" bind:value={draft.evidenceUrl} placeholder="https://…" />
                 <label for={'policy-terms-' + source.id}>Terms / permission URL</label>
-                <input id={'policy-terms-' + source.id} type="url" bind:value={policyDrafts[source.id].termsUrl} placeholder="https://…" />
+                <input id={'policy-terms-' + source.id} type="url" bind:value={draft.termsUrl} placeholder="https://…" />
                 <label for={'policy-attribution-' + source.id}>Required attribution</label>
-                <input id={'policy-attribution-' + source.id} bind:value={policyDrafts[source.id].attributionText} maxlength="1000" />
+                <input id={'policy-attribution-' + source.id} bind:value={draft.attributionText} maxlength="1000" />
                 <label for={'policy-retention-' + source.id}>Maximum retention (days; blank if not specified)</label>
-                <input id={'policy-retention-' + source.id} type="number" min="1" max="3650" bind:value={policyDrafts[source.id].retentionDays} />
+                <input id={'policy-retention-' + source.id} type="number" min="1" max="3650" bind:value={draft.retentionDays} />
                 <label for={'policy-rate-' + source.id}>Request budget per minute</label>
-                <input id={'policy-rate-' + source.id} type="number" min="1" max="120" bind:value={policyDrafts[source.id].requestsPerMinute} required />
+                <input id={'policy-rate-' + source.id} type="number" min="1" max="120" bind:value={draft.requestsPerMinute} required />
                 <label for={'policy-pages-' + source.id}>Maximum pages per fetch</label>
-                <input id={'policy-pages-' + source.id} type="number" min="1" max="100" bind:value={policyDrafts[source.id].maxPages} required />
+                <input id={'policy-pages-' + source.id} type="number" min="1" max="100" bind:value={draft.maxPages} required />
                 <h4>Operation permissions</h4>
-                {#each policyDrafts[source.id].capabilities as capability}
+                {#each draft.capabilities as capability}
                   <div class="compact-form">
                     <label><input type="checkbox" bind:checked={capability.allowed} /> {capability.capability}</label>
-                    <label>Permission basis</label>
-                    <select bind:value={capability.permissionBasis}>
+                    <label for={'policy-permission-' + source.id + '-' + capability.capability}>Permission basis</label>
+                    <select id={'policy-permission-' + source.id + '-' + capability.capability} bind:value={capability.permissionBasis}>
                       <option value={null}>Not granted</option>
                       <option value="api_documentation">API documentation</option>
                       <option value="terms_of_service">Terms of service</option>
                       <option value="partner_agreement">Partner agreement</option>
                       <option value="written_authorization">Written authorization</option>
                     </select>
-                    <label>Operation-specific evidence URL (optional)</label>
-                    <input type="url" bind:value={capability.evidenceUrl} placeholder="Uses policy evidence URL when blank" />
+                    <label for={'policy-capability-evidence-' + source.id + '-' + capability.capability}>Operation-specific evidence URL (optional)</label>
+                    <input id={'policy-capability-evidence-' + source.id + '-' + capability.capability} type="url" bind:value={capability.evidenceUrl} placeholder="Uses policy evidence URL when blank" />
                   </div>
                 {/each}
                 <label for={'policy-notes-' + source.id}>Review notes</label>
-                <textarea id={'policy-notes-' + source.id} rows="3" bind:value={policyDrafts[source.id].reviewNotes} maxlength="4000"></textarea>
+                <textarea id={'policy-notes-' + source.id} rows="3" bind:value={draft.reviewNotes} maxlength="4000"></textarea>
                 <button class="secondary" type="submit" disabled={policySavingId === source.id}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
             </details>
+            {/if}
           {/if}
           <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>

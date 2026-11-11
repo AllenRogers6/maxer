@@ -21,7 +21,7 @@ const schema = z.object({
     capability: z.enum(SOURCE_CAPABILITIES),
     allowed: z.boolean(),
     permissionBasis: z.enum(SOURCE_PERMISSION_BASES).nullable(),
-    evidenceUrl
+    evidenceUrl: httpsUrl
   }).strict()).max(20)
 }).strict();
 
