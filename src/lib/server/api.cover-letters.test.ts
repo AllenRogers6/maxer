@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { POST as generateLetter } from '../../routes/api/jobs/[id]/cover-letter/+server.js';
 import { PUT as saveLetter } from '../../routes/api/cover-letters/[id]/+server.js';
 import { GET as exportLetter } from '../../routes/api/cover-letters/[id]/export/+server.js';
+import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 
@@ -17,7 +18,7 @@ function event(method: string, path: string, options: { ownerId?: number | null;
   return {
     locals: { ownerId: options.ownerId === undefined ? 1 : options.ownerId },
     request: new Request(url, options.body === undefined ? { method } : { method, body: options.body }),
-    params: { id: path.split('/').filter(Boolean)[2] ?? '' },
+    params: { id: path.split('/').filter(Boolean)[2] ?? '', version: path.split('/').filter(Boolean)[4] ?? '' },
     url,
     cookies: { get: () => undefined, set: () => undefined, delete: () => undefined }
   } as never;
@@ -110,5 +111,29 @@ describe('job-specific cover letters', () => {
     expect(text).toContain('Dear Hiring Manager,');
     expect(text).toContain(profile.summary);
     expect(text).toContain('Sincerely');
+
+    const changedContent = { ...generatedBody.coverLetter.content, body: generatedBody.coverLetter.content.body + '\n\nA verified example from my customer-facing work.' };
+    const savedDraft = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
+      body: JSON.stringify({ content: changedContent, status: 'draft', changeNote: 'Added a verified customer-service example' })
+    }));
+    expect((await savedDraft.json() as { coverLetter: { version: number } }).coverLetter.version).toBe(3);
+
+    const reconfirmed = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
+      body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true })
+    }));
+    expect((await reconfirmed.json() as { coverLetter: { version: number; status: string } }).coverLetter).toMatchObject({ version: 4, status: 'confirmed' });
+
+    const restored = await restoreLetter(event('POST', '/api/cover-letters/' + generatedBody.coverLetter.id + '/revisions/1/restore'));
+    expect(restored.status).toBe(200);
+    const restoredBody = await restored.json() as { coverLetter: { version: number; status: string; content: { body: string } } };
+    expect(restoredBody.coverLetter).toMatchObject({ version: 5, status: 'draft' });
+    expect(restoredBody.coverLetter.content.body).toBe(generatedBody.coverLetter.content.body);
+
+    const blockedLatestExport = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export'));
+    expect(blockedLatestExport.status).toBe(409);
+    const revisionCount = getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM cover_letter_revisions WHERE cover_letter_id = ?'
+    ).get(generatedBody.coverLetter.id) as { count: number };
+    expect(revisionCount.count).toBe(5);
   });
 });

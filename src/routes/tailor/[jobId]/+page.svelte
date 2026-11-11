@@ -26,6 +26,7 @@ async function generate() {
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
     current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; stage = 'edit';
+    await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
   finally { busy = false; }

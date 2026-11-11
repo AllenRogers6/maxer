@@ -26,6 +26,7 @@ async function generate() {
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
     stage = 'edit'; acknowledged = false;
+    await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Add a real example and review every statement.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Cover letter could not be generated.'; }
   finally { busy = false; }
