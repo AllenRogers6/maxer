@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
-import { fetchSourceJobs, isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
+import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
+import { fetchSourceJobs } from './source-adapters.js';
+import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 
 export interface SearchPreferences {
@@ -417,6 +419,7 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
     )
   `).run(id, input.kind, input.displayName, input.identifier, nowIso(), input.kind, input.identifier);
   if (result.changes !== 1) throw new Error('This employer board is already configured.');
+  ensureSourceAccessPolicy(id, input.kind);
   return { id };
 }
 
@@ -535,13 +538,15 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     const requestStartedAt = Date.now();
     const startedAt = new Date(requestStartedAt).toISOString();
     try {
+      assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
       const jobs = await fetchSourceJobs(source, { searchQuery: pref.searchQuery, targetTitles: pref.targetTitles, locationLabel: pref.locationLabel });
-      return { source, jobs, error: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
         jobs: [] as RemoteJob[],
         error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
+        errorCode: error instanceof SourcePermissionError ? error.code : 'FETCH_FAILED',
         startedAt,
         completedAt: nowIso(),
         durationMs: Math.max(0, Date.now() - requestStartedAt)
@@ -560,13 +565,13 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
     const retrievedAt = nowIso();
     if (result.error) {
       errorCount++;
-      client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, 'FETCH_FAILED', result.source.id);
+      client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, result.errorCode ?? 'FETCH_FAILED', result.source.id);
       client.prepare(`
         INSERT INTO source_health_events (
           source_configuration_id, search_run_id, status, started_at, completed_at,
           duration_ms, jobs_returned, error_code, error_message
-        ) VALUES (?, ?, 'failure', ?, ?, ?, 0, 'FETCH_FAILED', ?)
-      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.error);
+        ) VALUES (?, ?, 'failure', ?, ?, ?, 0, ?, ?)
+      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.errorCode ?? 'FETCH_FAILED', result.error);
       continue;
     }
     client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);

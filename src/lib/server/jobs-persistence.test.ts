@@ -5,7 +5,30 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
+import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+
+function approveTestSource(sourceId: string): void {
+  const policy = getSourceAccessPolicy(sourceId);
+  if (!policy) throw new Error('Test source policy was not initialized.');
+  const evidenceUrl = 'https://example.com/test-source-permission';
+  saveSourceAccessPolicy(sourceId, {
+    status: 'approved',
+    evidenceUrl,
+    termsUrl: null,
+    attributionText: 'Test fixture only.',
+    retentionDays: 30,
+    requestsPerMinute: 10,
+    maxPages: 1,
+    reviewNotes: 'Local test fixture; not a production permission record.',
+    capabilities: policy.capabilities.map((item) => ({
+      capability: item.capability,
+      allowed: true,
+      permissionBasis: 'written_authorization' as const,
+      evidenceUrl
+    }))
+  });
+}
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -118,6 +141,7 @@ describe('source health history', () => {
       displayName: 'Health History Employer',
       identifier: 'health-history-employer'
     });
+    approveTestSource(source.id);
 
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [] }), {
@@ -166,11 +190,13 @@ describe('source health history', () => {
 
 describe('persisted source compensation', () => {
   it('stores and refreshes explicit hourly pay ranges from Greenhouse listings', async () => {
-    addSource({
+    for (const source of listSources()) updateSourceEnabled(source.id, false);
+    const source = addSource({
       kind: 'greenhouse',
       displayName: 'Pay Persistence Employer',
       identifier: 'pay-persistence-employer'
     });
+    approveTestSource(source.id);
 
     const response = (minimum: string, maximum: string) => new Response(JSON.stringify({
       jobs: [{
@@ -237,6 +263,7 @@ describe('minimum hourly pay filtering', () => {
     for (const source of listSources()) {
       if (source.identifier !== 'minimum-pay-filter-employer') updateSourceEnabled(source.id, false);
     }
+    approveTestSource(listSources().find((source) => source.identifier === 'minimum-pay-filter-employer')!.id);
 
     const listings = [
       { id: 911, title: 'Pay Filter Below Minimum', pay: '$15.00-$19.00 per hour' },
@@ -293,20 +320,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 4
+        scoringVersion: 5
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 4 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 5 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 4 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 5 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 4 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 5 });
       expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -373,12 +400,12 @@ describe('geographic radius filtering', () => {
       expect(readExclusion('Geo Filter Outside Radius')).toEqual({
         excluded: 1,
         exclusionReason: 'Outside your search radius',
-        scoringVersion: 4
+        scoringVersion: 5
       });
       expect(readExclusion('Geo Filter Unknown Location')).toEqual({
         excluded: 1,
         exclusionReason: 'Location could not be verified within your search radius',
-        scoringVersion: 4
+        scoringVersion: 5
       });
 
       updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
@@ -400,6 +427,7 @@ describe('workspace deletion during an active search', () => {
       displayName: 'Deletion Race Employer',
       identifier: 'deletion-race-employer'
     });
+    approveTestSource(listSources().find((source) => source.identifier === 'deletion-race-employer')!.id);
 
     let markFetchStarted!: () => void;
     let releaseResponse!: (response: Response) => void;

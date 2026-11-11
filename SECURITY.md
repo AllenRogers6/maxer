@@ -62,7 +62,7 @@ Job listings and employer pages may contain prompt injection, malicious HTML, de
 Sources may be unavailable, compromised, rate-limited, or restricted. A custom URL can also target private services.
 
 - Use documented, licensed, partner, or otherwise permitted sources only.
-- Review applicable terms, robots directives, retention, attribution, source limits, and permitted operations before enabling a crawler.
+- Review applicable terms, robots directives, retention, attribution, source limits, and permitted operations before enabling a crawler. The source-access registry stores review status and operation-level grants; missing, unreviewed, expired, restricted, or revoked grants deny automated retrieval.
 - Public visibility alone is not authorization to scrape, retain, republish, or automate.
 - Use an identifiable request policy, bounded timeouts, response sizes, pagination, concurrency, and provider-specific rate limits.
 - Revalidate every redirect. Resolve DNS and reject loopback, private, link-local, reserved, and metadata IP ranges on every hop; defend against DNS rebinding.
@@ -105,7 +105,7 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 
 ### 4.7 Browser and application automation threats
 
-- Browser automation must be user-triggered, visible, and restricted to adapter-declared capabilities and reviewed destination permissions.
+- Browser automation must be user-triggered, visible, and restricted to adapter-declared capabilities and reviewed destination permissions. Job-feed grants do not confer candidate-form permissions; each application operation requires its own destination-specific capability and evidence.
 - The existing Playwright helper is a limited prototype. The proposed nodriver/Chrome worker requires separate security review; no migration is implied by this document.
 - Persistent profiles are permitted for the user's convenience and explicit account choice. Never use persistent profiles, residential proxies, sticky IPs, locale/timezone changes, or browser fingerprint changes to disguise automation.
 - Use the user's actual browser locale/timezone by default. Optional proxies are allowed only for legitimate connectivity/privacy reasons where the destination permits them.

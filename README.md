@@ -25,21 +25,21 @@ The product supports two distinct submission modes: **authorized automatic submi
 - Local owner setup/login/logout, scrypt password hashing, hashed session tokens, login throttling, session expiration, and loopback/Host/origin protections.
 - Versioned SQLite migrations, WAL mode, private local data directory, export/deletion, and persistent worker scheduling.
 - Read-only Greenhouse and Lever employer-board feeds, Jobicy and Remote OK public feeds, and optional Adzuna and USAJOBS documented API integrations.
-- Unified normalization, cross-source deduplication, source-health history, search query/title/keyword/age filters, and explainable matching.
+- A shared typed adapter registry for six feed providers, normalized cross-source deduplication, and a persisted source-access policy registry with per-operation grants, evidence, attribution, retention, and request limits. New policies default to unreviewed with all capabilities denied; search enforces the approved job-discovery permissions.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
 - Multi-platform ATS/job-board recognition and custom public career-board bookmarks.
 - Initial user-triggered visible Playwright assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
 
 ## Planned implementation sequence
 
-1. **Unified discovery expansion:** typed access-policy registry, wider documented feeds/APIs, permitted public-page collection, custom source builder, and richer in-app search.
+1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
 2. **Account manager and vault:** account records, encrypted local credential storage, reveal/copy/auto-lock/recovery, and KeePassXC, Bitwarden, 1Password, and Proton Pass integrations.
 3. **Application automation engine:** platform adapters, nodriver/Chrome worker, persistent isolated browser profiles, queued application sessions, final review, and two submission modes.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
 
 ## Source and automation policy
 
-Maxer may ingest public job data through documented APIs, licensed/partner feeds, public feeds, and public pages where the source's terms, robots directives, and other conditions permit the intended collection and retention. Users may add custom boards or feeds, but custom URLs are not automatically trusted or fetched without SSRF-safe validation and a documented access policy.
+Maxer may ingest public job data through documented APIs, licensed/partner feeds, public feeds, and public pages where the source's terms, robots directives, and other conditions permit the intended collection and retention. Users may add custom boards or feeds, but custom URLs are not automatically trusted or fetched without SSRF-safe validation and a documented access policy. Configured feed sources begin unreviewed, and Maxer will not fetch or persist their listings until the required capabilities have been explicitly approved with HTTPS evidence. Application-form permissions remain separate from job-feed permissions.
 
 A platform being recognized by Maxer does not mean every feature is supported. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require an authorized integration or other documented permission for automated access. Otherwise, Maxer provides manual access or import.
 

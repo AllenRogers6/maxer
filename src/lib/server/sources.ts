@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
-import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
 
 export type SourceKind = 'greenhouse' | 'lever' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs';
 
@@ -214,16 +213,6 @@ export interface SourceSearchOptions {
   searchQuery: string;
   targetTitles: string[];
   locationLabel: string;
-}
-
-export async function fetchSourceJobs(config: SourceConfig, options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' }): Promise<RemoteJob[]> {
-  if (config.kind === 'greenhouse') return fetchGreenhouse(config);
-  if (config.kind === 'lever') return fetchLever(config);
-  if (config.kind === 'jobicy') return fetchJobicy(config, options);
-  if (config.kind === 'remoteok') return fetchRemoteOk(config);
-  if (config.kind === 'adzuna') return fetchAdzuna(config, options);
-  if (config.kind === 'usajobs') return fetchUsaJobs(config, options);
-  throw new Error('Unsupported source type.');
 }
 
 export function isSafeJobUrl(value: string): boolean {

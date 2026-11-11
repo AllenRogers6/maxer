@@ -1,0 +1,100 @@
+import {
+  fetchGreenhouse,
+  fetchLever,
+  type SourceConfig,
+  type SourceKind,
+  type SourceSearchOptions
+} from './sources.js';
+import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
+import type { SourceAdapter } from './source-adapter.js';
+
+const JOB_READ_CAPABILITIES = [
+  'jobs.discover',
+  'jobs.fetch_details',
+  'jobs.store',
+  'jobs.display'
+] as const;
+
+export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
+  greenhouse: {
+    kind: 'greenhouse',
+    label: 'Greenhouse Job Board API',
+    accessType: 'employer_ats',
+    endpointHost: 'boards-api.greenhouse.io',
+    documentationUrl: 'https://docs.greenhouse.io/job-board',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config) => fetchGreenhouse(config)
+  },
+  lever: {
+    kind: 'lever',
+    label: 'Lever Postings API',
+    accessType: 'employer_ats',
+    endpointHost: 'api.lever.co',
+    documentationUrl: 'https://github.com/lever/postings-api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config) => fetchLever(config)
+  },
+  jobicy: {
+    kind: 'jobicy',
+    label: 'Jobicy public jobs feed',
+    accessType: 'public_feed',
+    endpointHost: 'jobicy.com',
+    documentationUrl: 'https://jobicy.com/api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config, options) => fetchJobicy(config, options)
+  },
+  remoteok: {
+    kind: 'remoteok',
+    label: 'Remote OK public jobs feed',
+    accessType: 'public_feed',
+    endpointHost: 'remoteok.com',
+    documentationUrl: 'https://remoteok.com/api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config) => fetchRemoteOk(config)
+  },
+  adzuna: {
+    kind: 'adzuna',
+    label: 'Adzuna Search API',
+    accessType: 'official_api',
+    endpointHost: 'api.adzuna.com',
+    documentationUrl: 'https://developer.adzuna.com/',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config, options) => fetchAdzuna(config, options)
+  },
+  usajobs: {
+    kind: 'usajobs',
+    label: 'USAJOBS Search API',
+    accessType: 'official_api',
+    endpointHost: 'data.usajobs.gov',
+    documentationUrl: 'https://developer.usajobs.gov/',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config, options) => fetchUsaJobs(config, options)
+  }
+};
+
+export function getSourceAdapter(kind: SourceKind): SourceAdapter {
+  return SOURCE_ADAPTERS[kind];
+}
+
+export function listSourceAdapters(): SourceAdapter[] {
+  return Object.values(SOURCE_ADAPTERS);
+}
+
+export function fetchSourceJobs(
+  config: SourceConfig,
+  options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' }
+) {
+  return getSourceAdapter(config.kind).fetch(config, options);
+}

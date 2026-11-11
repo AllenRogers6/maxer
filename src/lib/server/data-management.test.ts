@@ -72,7 +72,7 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 6 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 7 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
@@ -111,7 +111,7 @@ describe('workspace data management', () => {
 
     const client = getDatabase().sqlite;
     for (const table of [
-      'owners', 'sessions', 'preferences', 'source_configurations', 'custom_boards', 'job_postings',
+      'owners', 'sessions', 'preferences', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'

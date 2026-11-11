@@ -4,12 +4,40 @@
   export let data: PageData;
   type HealthEvent = PageData['sources'][number]['healthHistory']['events'][number];
   type HistoryState = { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string };
+  type AccessPolicy = NonNullable<PageData['sources'][number]['accessPolicy']>;
+  type PolicyDraft = {
+    status: AccessPolicy['status'];
+    evidenceUrl: string;
+    termsUrl: string;
+    attributionText: string;
+    retentionDays: number | null;
+    requestsPerMinute: number;
+    maxPages: number;
+    reviewNotes: string;
+    capabilities: AccessPolicy['capabilities'];
+  };
   let errorMessage = '';
   let savingId = '';
   let boardName = '';
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
+  let policyNotice = '';
+  let policySavingId = '';
+  let policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
+    const policy = source.accessPolicy!;
+    return [source.id, {
+      status: policy.status,
+      evidenceUrl: policy.evidenceUrl ?? '',
+      termsUrl: policy.termsUrl ?? '',
+      attributionText: policy.attributionText ?? '',
+      retentionDays: policy.retentionDays,
+      requestsPerMinute: policy.requestsPerMinute,
+      maxPages: policy.maxPages,
+      reviewNotes: policy.reviewNotes ?? '',
+      capabilities: policy.capabilities.map((item) => ({ ...item }))
+    }];
+  })) as Record<string, PolicyDraft>;
   let histories = Object.fromEntries(data.sources.map((source) => [
     source.id,
     { ...source.healthHistory, loading: false, error: '' }
@@ -61,6 +89,39 @@
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Source update failed.';
     } finally { savingId = ''; }
+  }
+
+  async function saveAccessPolicy(id: string, event: SubmitEvent) {
+    event.preventDefault();
+    const draft = policyDrafts[id];
+    if (!draft) return;
+    policySavingId = id;
+    policyNotice = '';
+    try {
+      const response = await fetch('/api/sources/' + id + '/policy', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...draft,
+          evidenceUrl: draft.evidenceUrl.trim() || null,
+          termsUrl: draft.termsUrl.trim() || null,
+          attributionText: draft.attributionText.trim() || null,
+          reviewNotes: draft.reviewNotes.trim() || null,
+          capabilities: draft.capabilities.map((item) => ({
+            ...item,
+            evidenceUrl: item.evidenceUrl?.trim() || null,
+            permissionBasis: item.permissionBasis || null
+          }))
+        })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Source policy could not be saved.');
+      location.reload();
+    } catch (error) {
+      policyNotice = error instanceof Error ? error.message : 'Source policy could not be saved.';
+    } finally {
+      policySavingId = '';
+    }
   }
 
   async function addBoard(event: SubmitEvent) {
@@ -183,6 +244,7 @@
     <a class="text-link" href="/">Go to dashboard to add a board</a>
   </section>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if policyNotice}<p class="error" role="alert">{policyNotice}</p>{/if}
   {#if data.sources.length}
     <div class="job-list">
       {#each data.sources as source}
@@ -199,6 +261,54 @@
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
+          {#if source.accessPolicy && policyDrafts[source.id]}
+            <details class="source-history">
+              <summary><strong>Access policy · {source.accessPolicy.status}</strong></summary>
+              <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
+              <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)}>
+                <label for={'policy-status-' + source.id}>Review status</label>
+                <select id={'policy-status-' + source.id} bind:value={policyDrafts[source.id].status}>
+                  <option value="unreviewed">Unreviewed</option>
+                  <option value="approved">Approved</option>
+                  <option value="restricted">Restricted</option>
+                  <option value="revoked">Revoked</option>
+                  <option value="expired">Expired</option>
+                </select>
+                <label for={'policy-evidence-' + source.id}>Permission documentation URL</label>
+                <input id={'policy-evidence-' + source.id} type="url" bind:value={policyDrafts[source.id].evidenceUrl} placeholder="https://…" />
+                <label for={'policy-terms-' + source.id}>Terms / permission URL</label>
+                <input id={'policy-terms-' + source.id} type="url" bind:value={policyDrafts[source.id].termsUrl} placeholder="https://…" />
+                <label for={'policy-attribution-' + source.id}>Required attribution</label>
+                <input id={'policy-attribution-' + source.id} bind:value={policyDrafts[source.id].attributionText} maxlength="1000" />
+                <label for={'policy-retention-' + source.id}>Maximum retention (days; blank if not specified)</label>
+                <input id={'policy-retention-' + source.id} type="number" min="1" max="3650" bind:value={policyDrafts[source.id].retentionDays} />
+                <label for={'policy-rate-' + source.id}>Request budget per minute</label>
+                <input id={'policy-rate-' + source.id} type="number" min="1" max="120" bind:value={policyDrafts[source.id].requestsPerMinute} required />
+                <label for={'policy-pages-' + source.id}>Maximum pages per fetch</label>
+                <input id={'policy-pages-' + source.id} type="number" min="1" max="100" bind:value={policyDrafts[source.id].maxPages} required />
+                <h4>Operation permissions</h4>
+                {#each policyDrafts[source.id].capabilities as capability}
+                  <div class="compact-form">
+                    <label><input type="checkbox" bind:checked={capability.allowed} /> {capability.capability}</label>
+                    <label>Permission basis</label>
+                    <select bind:value={capability.permissionBasis}>
+                      <option value={null}>Not granted</option>
+                      <option value="api_documentation">API documentation</option>
+                      <option value="terms_of_service">Terms of service</option>
+                      <option value="partner_agreement">Partner agreement</option>
+                      <option value="written_authorization">Written authorization</option>
+                    </select>
+                    <label>Operation-specific evidence URL (optional)</label>
+                    <input type="url" bind:value={capability.evidenceUrl} placeholder="Uses policy evidence URL when blank" />
+                  </div>
+                {/each}
+                <label for={'policy-notes-' + source.id}>Review notes</label>
+                <textarea id={'policy-notes-' + source.id} rows="3" bind:value={policyDrafts[source.id].reviewNotes} maxlength="4000"></textarea>
+                <button class="secondary" type="submit" disabled={policySavingId === source.id}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
+                <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
+              </form>
+            </details>
+          {/if}
           <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>
             {#if getHistory(source.id).events.length}

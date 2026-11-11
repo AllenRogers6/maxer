@@ -5,6 +5,13 @@
 
 ## 1. Source permission model
 
+The code now provides a shared `SourceAdapter` contract and a registry for Greenhouse, Lever, Jobicy, Remote OK, Adzuna, and USAJOBS. Adapter metadata declares access type, endpoint host, documentation, request budget, pagination limit, and maximum supported feed capabilities.
+
+Each configured source has a persisted `source_access_policies` record and per-operation rows in `source_access_capabilities`. New and migrated policies start as `unreviewed`; every capability starts denied. Search will not fetch from a source until the policy is `approved` and `jobs.discover`, `jobs.fetch_details`, `jobs.store`, and `jobs.display` have explicit permission bases and HTTPS evidence. Revoking, expiring, restricting, or returning a policy to unreviewed disables all grants.
+
+Review and update policies in **Sources → Access policy** or through the authenticated `GET/PUT /api/sources/{id}/policy` endpoint. The policy stores evidence URLs, terms URLs, attribution, retention, request budgets, page limits, review notes, reviewer time, and capability-level permission basis/evidence. Application-form operations remain separate from the job-feed adapter capabilities.
+
+
 Maxer may ingest job data through:
 
 - Documented public APIs.
@@ -13,7 +20,7 @@ Maxer may ingest job data through:
 - Public, unauthenticated employer/job pages when applicable terms, robots directives, and provider instructions permit the intended crawling, storage, display, and use.
 - Employer ATS endpoints documented for public job-board content.
 
-Public visibility does not itself authorize automated collection, retention, republication, or application automation. A robots.txt rule is one input to the decision; it does not override terms that prohibit the intended use. Each connector records the source, exact allowed operations, access/terms evidence, attribution, retention, rate limits, last review date, and status.
+Public visibility does not itself authorize automated collection, retention, republication, or application automation. A robots.txt rule is one input to the decision; it does not override terms that prohibit the intended use. Each connector records the source, exact allowed operations, access/terms evidence, attribution, retention, rate limits, last review date, and status. Unreviewed operations are denied by default.
 
 Posting retrieval permission and candidate-form/application permission are separate. A public job feed or API does not authorize browser form completion or submission.
 

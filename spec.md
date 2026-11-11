@@ -106,7 +106,7 @@ The search engine fans out to enabled sources independently. A failed source mus
 
 ### 6.2 Source categories
 
-Each source adapter declares its access type and allowed capabilities:
+Each source adapter implements the shared typed contract and declares its access type, endpoint host, documentation reference, request budget, pagination limit, and maximum supported capabilities. Each configured source has a separately reviewed access policy and an explicit grant for every operation. New and migrated policies default to unreviewed with no grants. Search requires approved discovery, detail retrieval, storage, and display capabilities. Supported access types include:
 
 1. **Official API:** documented search or job-posting API.
 2. **Licensed or partner feed:** provider integration with explicit permission.
@@ -174,7 +174,7 @@ Each adapter declares capabilities independently:
 - Submit through an authorized API or permitted browser workflow.
 - Pause for user action or manual completion.
 
-A platform name or public job-feed API does not imply permission for every application operation. Permissions can vary by employer tenant and must be recorded at that level. Unsupported workflows degrade to manual completion.
+A platform name or public job-feed API does not imply permission for every application operation. Permissions can vary by employer tenant and must be recorded at that level. Job-feed permissions and application-form permissions are distinct records; a feed approval never grants browser assistance, autofill, attachment, screening, or submission rights. Unsupported workflows degrade to manual completion.
 
 ### 8.2 Application sessions and queues
 
@@ -393,7 +393,7 @@ Routes may evolve, but equivalent operations must be behind authenticated owner 
 | Area | Example operations |
 |---|---|
 | Search | Create/search runs, progress, results, filters, source health |
-| Sources | List/add/test/edit/disable custom sources and access policies |
+| Sources | List/add/test/edit/disable custom sources, review policy evidence, manage per-operation grants, request budgets, retention, and attribution |
 | Jobs | List, details, open source/apply page, save, dismiss, recheck |
 | Documents | Upload, parse, confirm profile, generate versions, export/delete |
 | Accounts | List/add/edit/connect/disconnect/delete account records |
@@ -425,7 +425,7 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Initial visible Playwright browser assistance for supported Greenhouse/Lever pages, with constrained autofill and manual final submission.
 
 ### Next Phase A — unified discovery expansion
-- Build the typed source-access policy and adapter registry.
+- Extend the typed source-adapter and source-access policy registries as providers are reviewed; keep all unapproved operations denied.
 - Expand public API/feed coverage and implement permission-reviewed public-page collection.
 - Add custom feed/API/board configuration, test/preview, indexing, deduplication, source attribution, and in-app search.
 - Add per-source limits, retention, errors, and review controls.

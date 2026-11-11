@@ -1,0 +1,283 @@
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { getSourceAdapter } from './source-adapters.js';
+import type {
+  SourceAccessStatus,
+  SourceCapability,
+  SourcePermissionBasis
+} from './source-adapter.js';
+import type { SourceKind } from './sources.js';
+
+export interface SourceAccessCapabilityState {
+  capability: SourceCapability;
+  allowed: boolean;
+  permissionBasis: SourcePermissionBasis | null;
+  evidenceUrl: string | null;
+}
+
+export interface SourceAccessPolicy {
+  id: string;
+  sourceConfigurationId: string;
+  sourceKind: SourceKind;
+  displayName: string;
+  identifier: string;
+  accessType: string;
+  host: string;
+  status: SourceAccessStatus;
+  evidenceUrl: string | null;
+  termsUrl: string | null;
+  attributionText: string | null;
+  retentionDays: number | null;
+  requestsPerMinute: number;
+  maxPages: number;
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+  capabilities: SourceAccessCapabilityState[];
+}
+
+export interface SourceAccessPolicyInput {
+  status: SourceAccessStatus;
+  evidenceUrl: string | null;
+  termsUrl: string | null;
+  attributionText: string | null;
+  retentionDays: number | null;
+  requestsPerMinute: number;
+  maxPages: number;
+  reviewNotes: string | null;
+  capabilities: Array<{
+    capability: SourceCapability;
+    allowed: boolean;
+    permissionBasis: SourcePermissionBasis | null;
+    evidenceUrl: string | null;
+  }>;
+}
+
+export class SourcePermissionError extends Error {
+  readonly code = 'SOURCE_PERMISSION_REQUIRED';
+  constructor(readonly deniedCapabilities: SourceCapability[]) {
+    super('Source access is not approved for: ' + deniedCapabilities.join(', ') + '.');
+    this.name = 'SourcePermissionError';
+  }
+}
+
+type SourceRow = {
+  id: string;
+  kind: SourceKind;
+  displayName: string;
+  identifier: string;
+  accessType: string;
+  host: string;
+  status: SourceAccessStatus;
+  evidenceUrl: string | null;
+  termsUrl: string | null;
+  attributionText: string | null;
+  retentionDays: number | null;
+  requestsPerMinute: number;
+  maxPages: number;
+  reviewNotes: string | null;
+  reviewedAt: string | null;
+};
+
+type CapabilityRow = {
+  capability: SourceCapability;
+  allowed: number;
+  permissionBasis: SourcePermissionBasis | null;
+  evidenceUrl: string | null;
+};
+
+const nowIso = () => new Date().toISOString();
+
+export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: SourceKind): string {
+  const client = getDatabase().sqlite;
+  const adapter = getSourceAdapter(kind);
+  const source = client.prepare('SELECT 1 FROM source_configurations WHERE id = ?').get(sourceConfigurationId);
+  if (!source) throw new Error('Source configuration was not found.');
+  client.prepare(`
+    INSERT OR IGNORE INTO source_access_policies (
+      id, source_configuration_id, access_type, host, status, evidence_url,
+      requests_per_minute, max_pages, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, 'unreviewed', ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(), sourceConfigurationId, adapter.accessType, adapter.endpointHost,
+    adapter.documentationUrl, adapter.defaultRequestsPerMinute, adapter.maxPages, nowIso(), nowIso()
+  );
+  const policy = client.prepare('SELECT id FROM source_access_policies WHERE source_configuration_id = ?')
+    .get(sourceConfigurationId) as { id: string } | undefined;
+  if (!policy) throw new Error('Source access policy could not be initialized.');
+  const insertCapability = client.prepare(`
+    INSERT OR IGNORE INTO source_access_capabilities (
+      policy_id, capability, allowed, created_at, updated_at
+    ) VALUES (?, ?, 0, ?, ?)
+  `);
+  const time = nowIso();
+  for (const capability of adapter.capabilities) {
+    insertCapability.run(policy.id, capability, time, time);
+  }
+  return policy.id;
+}
+
+function readSourceRow(sourceConfigurationId: string): SourceRow | null {
+  return getDatabase().sqlite.prepare(`
+    SELECT p.id, s.id AS sourceConfigurationId, s.kind, s.display_name AS displayName,
+      s.identifier, p.access_type AS accessType, p.host, p.status,
+      p.evidence_url AS evidenceUrl, p.terms_url AS termsUrl,
+      p.attribution_text AS attributionText, p.retention_days AS retentionDays,
+      p.requests_per_minute AS requestsPerMinute, p.max_pages AS maxPages,
+      p.review_notes AS reviewNotes, p.reviewed_at AS reviewedAt
+    FROM source_access_policies p
+    JOIN source_configurations s ON s.id = p.source_configuration_id
+    WHERE s.id = ?
+  `).get(sourceConfigurationId) as SourceRow | null;
+}
+
+export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAccessPolicy | null {
+  const client = getDatabase().sqlite;
+  const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?')
+    .get(sourceConfigurationId) as { kind: SourceKind } | undefined;
+  if (!source) return null;
+  ensureSourceAccessPolicy(sourceConfigurationId, source.kind);
+  const row = readSourceRow(sourceConfigurationId);
+  if (!row) return null;
+  const stored = client.prepare(`
+    SELECT capability, allowed, permission_basis AS permissionBasis, evidence_url AS evidenceUrl
+    FROM source_access_capabilities WHERE policy_id = ?
+  `).all(row.id) as CapabilityRow[];
+  const storedByCapability = new Map(stored.map((item) => [item.capability, item]));
+  const adapter = getSourceAdapter(row.kind);
+  return {
+    id: row.id,
+    sourceConfigurationId,
+    sourceKind: row.kind,
+    displayName: row.displayName,
+    identifier: row.identifier,
+    accessType: row.accessType,
+    host: row.host,
+    status: row.status,
+    evidenceUrl: row.evidenceUrl,
+    termsUrl: row.termsUrl,
+    attributionText: row.attributionText,
+    retentionDays: row.retentionDays,
+    requestsPerMinute: row.requestsPerMinute,
+    maxPages: row.maxPages,
+    reviewNotes: row.reviewNotes,
+    reviewedAt: row.reviewedAt,
+    capabilities: adapter.capabilities.map((capability) => {
+      const item = storedByCapability.get(capability);
+      return {
+        capability,
+        allowed: item?.allowed === 1,
+        permissionBasis: item?.permissionBasis ?? null,
+        evidenceUrl: item?.evidenceUrl ?? null
+      };
+    })
+  };
+}
+
+export function listSourceAccessPolicies(): SourceAccessPolicy[] {
+  const rows = getDatabase().sqlite.prepare('SELECT id, kind FROM source_configurations ORDER BY display_name')
+    .all() as Array<{ id: string; kind: SourceKind }>;
+  return rows.flatMap((row) => {
+    const policy = getSourceAccessPolicy(row.id);
+    return policy ? [policy] : [];
+  });
+}
+
+export function saveSourceAccessPolicy(
+  sourceConfigurationId: string,
+  input: SourceAccessPolicyInput
+): SourceAccessPolicy {
+  const client = getDatabase().sqlite;
+  const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?')
+    .get(sourceConfigurationId) as { kind: SourceKind } | undefined;
+  if (!source) throw new Error('Source configuration was not found.');
+  const adapter = getSourceAdapter(source.kind);
+  const supported = new Set<SourceCapability>(adapter.capabilities);
+  const requested = new Map(input.capabilities.map((item) => [item.capability, item]));
+  if (input.capabilities.some((item) => !supported.has(item.capability))) {
+    throw new Error('The source adapter does not support one or more requested capabilities.');
+  }
+  const effectiveGrants = adapter.capabilities.flatMap((capability) => {
+    const item = requested.get(capability);
+    if (input.status !== 'approved' || !item?.allowed) return [];
+    if (!item.permissionBasis) throw new Error('Every approved capability requires a permission basis.');
+    const evidence = item.evidenceUrl ?? input.evidenceUrl ?? input.termsUrl;
+    if (!evidence || !isHttpsUrl(evidence)) throw new Error('Every approved capability requires HTTPS permission evidence.');
+    return [capability];
+  });
+  if (effectiveGrants.length > 0 && !input.evidenceUrl && !input.termsUrl) {
+    throw new Error('Provide source documentation or terms evidence before approving capabilities.');
+  }
+  if (input.evidenceUrl && !isHttpsUrl(input.evidenceUrl)) throw new Error('Evidence URL must use HTTPS.');
+  if (input.termsUrl && !isHttpsUrl(input.termsUrl)) throw new Error('Terms URL must use HTTPS.');
+
+  ensureSourceAccessPolicy(sourceConfigurationId, source.kind);
+  const policy = readSourceRow(sourceConfigurationId);
+  if (!policy) throw new Error('Source access policy was not found.');
+  const time = nowIso();
+  client.transaction(() => {
+    client.prepare(`
+      UPDATE source_access_policies SET status = ?, evidence_url = ?, terms_url = ?,
+        attribution_text = ?, retention_days = ?, requests_per_minute = ?, max_pages = ?,
+        review_notes = ?, reviewed_at = ?, updated_at = ? WHERE id = ?
+    `).run(
+      input.status, input.evidenceUrl, input.termsUrl, input.attributionText,
+      input.retentionDays, input.requestsPerMinute, input.maxPages, input.reviewNotes,
+      input.status === 'approved' ? time : null, time, policy.id
+    );
+    const upsertCapability = client.prepare(`
+      INSERT INTO source_access_capabilities (
+        policy_id, capability, allowed, permission_basis, evidence_url, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(policy_id, capability) DO UPDATE SET
+        allowed = excluded.allowed, permission_basis = excluded.permission_basis,
+        evidence_url = excluded.evidence_url, updated_at = excluded.updated_at
+    `);
+    for (const capability of adapter.capabilities) {
+      const item = requested.get(capability);
+      const allowed = input.status === 'approved' && item?.allowed === true;
+      upsertCapability.run(
+        policy.id, capability, allowed ? 1 : 0,
+        allowed ? item?.permissionBasis ?? null : null,
+        allowed ? item?.evidenceUrl ?? null : null,
+        time, time
+      );
+    }
+    client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'source_access_policy.updated', 'source_access_policy', policy.id, time);
+  })();
+  const saved = getSourceAccessPolicy(sourceConfigurationId);
+  if (!saved) throw new Error('Source access policy could not be saved.');
+  return saved;
+}
+
+export function isSourceCapabilityAllowed(sourceConfigurationId: string, capability: SourceCapability): boolean {
+  const policy = getSourceAccessPolicy(sourceConfigurationId);
+  if (!policy || policy.status !== 'approved') return false;
+  const item = policy.capabilities.find((candidate) => candidate.capability === capability);
+  return Boolean(item?.allowed && item.permissionBasis && (item.evidenceUrl || policy.evidenceUrl || policy.termsUrl));
+}
+
+export function assertSourceCapabilities(
+  sourceConfigurationId: string,
+  capabilities: readonly SourceCapability[]
+): void {
+  const policy = getSourceAccessPolicy(sourceConfigurationId);
+  if (!policy) throw new SourcePermissionError([...capabilities]);
+  const denied = capabilities.filter((capability) => {
+    const item = policy.capabilities.find((candidate) => candidate.capability === capability);
+    return policy.status !== 'approved'
+      || !item?.allowed
+      || !item.permissionBasis
+      || !(item.evidenceUrl || policy.evidenceUrl || policy.termsUrl);
+  });
+  if (denied.length) throw new SourcePermissionError(denied);
+}
+
+function isHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}

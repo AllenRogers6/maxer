@@ -11,6 +11,7 @@ import { POST as logoutOwner } from '../../routes/api/auth/logout/+server.js';
 import { GET as listSources, POST as createSource } from '../../routes/api/sources/+server.js';
 import { PATCH as updateSource } from '../../routes/api/sources/[id]/+server.js';
 import { GET as sourceHistory } from '../../routes/api/sources/[id]/history/+server.js';
+import { GET as getSourcePolicy, PUT as updateSourcePolicy } from '../../routes/api/sources/[id]/policy/+server.js';
 import { GET as listJobs, POST as createJob } from '../../routes/api/jobs/+server.js';
 import { PATCH as updateDisposition } from '../../routes/api/jobs/[id]/disposition/+server.js';
 import { GET as listApplications, POST as createApplication } from '../../routes/api/applications/+server.js';
@@ -113,12 +114,50 @@ describe('authenticated API contracts and persistence', () => {
     expect(getSessionOwner(sessionToken)).toBe(1);
 
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
-    expect(await readJson(sourceList)).toMatchObject({ sources: [] });
+    const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
+    expect(initialSources.map((source) => source.kind).sort()).toEqual(['jobicy', 'remoteok']);
+    for (const source of initialSources) {
+      expect((await updateSource(requestEvent('PATCH', '/api/sources/' + source.id, {
+        body: { enabled: false }, params: { id: source.id }
+      }).event)).status).toBe(200);
+    }
     const invalidSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'unsupported', displayName: '', identifier: 'bad id' } }).event);
     expect(invalidSource.status).toBe(400);
     const sourceResponse = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'API Test Employer', identifier: 'api-test-employer' } }).event);
     expect(sourceResponse.status).toBe(201);
     const sourceId = String((await readJson(sourceResponse)).id);
+    const policyResponse = await getSourcePolicy(requestEvent('GET', '/api/sources/' + sourceId + '/policy', { params: { id: sourceId } }).event);
+    expect(policyResponse.status).toBe(200);
+    const initialPolicy = (await readJson(policyResponse)).policy as {
+      status: string;
+      capabilities: Array<{ capability: string; allowed: boolean }>;
+    };
+    expect(initialPolicy.status).toBe('unreviewed');
+    expect(initialPolicy.capabilities.every((item) => !item.allowed)).toBe(true);
+    const policyUpdate = await updateSourcePolicy(requestEvent('PUT', '/api/sources/' + sourceId + '/policy', {
+      params: { id: sourceId },
+      body: {
+        status: 'approved',
+        evidenceUrl: 'https://permissions.example.test/greenhouse',
+        termsUrl: 'https://permissions.example.test/terms',
+        attributionText: 'Employer listing attribution.',
+        retentionDays: 90,
+        requestsPerMinute: 8,
+        maxPages: 1,
+        reviewNotes: 'API integration policy fixture.',
+        capabilities: initialPolicy.capabilities.map((item) => ({
+          capability: item.capability,
+          allowed: true,
+          permissionBasis: 'written_authorization',
+          evidenceUrl: 'https://permissions.example.test/greenhouse'
+        }))
+      }
+    }).event);
+    expect(policyUpdate.status).toBe(200);
+    expect((await readJson(policyUpdate)).policy).toMatchObject({
+      status: 'approved',
+      capabilities: initialPolicy.capabilities.map((item) => expect.objectContaining({ capability: item.capability, allowed: true }))
+    });
     const duplicateSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'Duplicate Employer', identifier: 'API-TEST-EMPLOYER' } }).event);
     expect(duplicateSource.status).toBe(409);
     expect((await updateSource(requestEvent('PATCH', '/api/sources/' + sourceId, { body: { enabled: false }, params: { id: sourceId } }).event)).status).toBe(200);
