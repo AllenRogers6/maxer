@@ -10,7 +10,7 @@ export const GET: RequestHandler = ({ locals }) => {
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   const contentLength = request.headers.get('content-length');
-  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > MAX_RESUME_BYTES + 64 * 1024) {
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > MAX_RESUME_BYTES + 64 * 1024) {
     return json({ error: 'Resume files must be 10 MiB or smaller.' }, { status: 413 });
   }
 
