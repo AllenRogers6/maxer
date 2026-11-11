@@ -169,7 +169,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Document version history' })).toBeVisible();
   await expect(page.getByText('Version 1 · draft')).toBeVisible();
   await expect(page.getByText('Version 2 · draft')).toBeVisible();
-  await expect(page.getByText('Version 3 · confirmed')).toBeVisible();
+  await expect(page.getByText('Version 3 · confirmed', { exact: true })).toBeVisible();
   await page.goto('/preferences');
 
   const downloadPromise = page.waitForEvent('download');
