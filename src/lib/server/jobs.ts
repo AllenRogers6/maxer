@@ -5,6 +5,7 @@ import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
 import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
+import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -496,7 +497,11 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
       m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
       COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
       (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl,
-      (SELECT group_concat(DISTINCT s.display_name) FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id) AS sourceNames
+      (SELECT group_concat(DISTINCT source_name) FROM (
+        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        UNION
+        SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
+      )) AS sourceNames
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
@@ -550,8 +555,8 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     values.push(workArrangement);
   }
   if (sourceId) {
-    conditions.push("EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?)");
-    values.push(sourceId);
+    conditions.push("(EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?) OR EXISTS (SELECT 1 FROM custom_feed_job_records filter_f WHERE filter_f.job_posting_id = j.id AND filter_f.feed_id = ?))");
+    values.push(sourceId, sourceId);
   }
   if (postedWithinDays !== null) {
     conditions.push('j.posted_at >= ?');
@@ -585,7 +590,11 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
       m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
       COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
       (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl,
-      (SELECT group_concat(DISTINCT s.display_name) FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id) AS sourceNames
+      (SELECT group_concat(DISTINCT source_name) FROM (
+        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        UNION
+        SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
+      )) AS sourceNames
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
@@ -667,17 +676,20 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
   }
   const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
-  client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sources.length);
-  const fetched = await mapWithConcurrency(sources, 4, async (source) => {
+  const customFeeds = listEnabledCustomFeeds();
+  const sourceCount = sources.length + customFeeds.length;
+  client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sourceCount);
+  const fetchedBuiltIn = await mapWithConcurrency(sources, 4, async (source) => {
     const requestStartedAt = Date.now();
     const startedAt = new Date(requestStartedAt).toISOString();
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
       const jobs = await fetchSourceJobs(source, { searchQuery, targetTitles: pref.targetTitles, locationLabel });
-      return { source, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
+        customFeed: null as CustomFeed | null,
         jobs: [] as RemoteJob[],
         error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
         errorCode: error instanceof SourcePermissionError ? error.code : 'FETCH_FAILED',
@@ -687,6 +699,35 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       };
     }
   });
+  const fetchedCustom = await mapWithConcurrency(customFeeds, 4, async (feed) => {
+    const requestStartedAt = Date.now();
+    const checkedAt = new Date(requestStartedAt).toISOString();
+    try {
+      const jobs = await fetchCustomFeedJobs(feed);
+      return {
+        source: { id: feed.id, displayName: feed.displayName },
+        customFeed: feed,
+        jobs,
+        error: null as string | null,
+        errorCode: null as string | null,
+        startedAt: checkedAt,
+        completedAt: nowIso(),
+        durationMs: Math.max(0, Date.now() - requestStartedAt)
+      };
+    } catch (error) {
+      return {
+        source: { id: feed.id, displayName: feed.displayName },
+        customFeed: feed,
+        jobs: [] as RemoteJob[],
+        error: error instanceof Error ? error.message.slice(0, 250) : 'Custom feed request failed.',
+        errorCode: 'CUSTOM_FEED_FAILED',
+        startedAt: checkedAt,
+        completedAt: nowIso(),
+        durationMs: Math.max(0, Date.now() - requestStartedAt)
+      };
+    }
+  });
+  const fetched = [...fetchedBuiltIn, ...fetchedCustom];
   const sourceResults: SearchSourceResult[] = fetched.map((result) => ({
     sourceId: result.source.id,
     sourceName: result.source.displayName,
@@ -699,7 +740,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const failedSourceCount = sourceResults.length - successfulSourceCount;
   const ownerAtCompletion = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
   if ((ownerAtStart?.password_hash ?? null) !== (ownerAtCompletion?.password_hash ?? null)) {
-    return { id: runId, status: 'cancelled', sourceCount: sources.length, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults };
+    return { id: runId, status: 'cancelled', sourceCount, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults };
   }
   const candidateSkills = confirmedSkillTerms();
   let resultCount = 0;
@@ -710,23 +751,31 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     const retrievedAt = nowIso();
     if (result.error) {
       errorCount++;
-      client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, result.errorCode ?? 'FETCH_FAILED', result.source.id);
+      if (result.customFeed) {
+        recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: 0, error: result.error });
+      } else {
+        client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, result.errorCode ?? 'FETCH_FAILED', result.source.id);
+        client.prepare(`
+          INSERT INTO source_health_events (
+            source_configuration_id, search_run_id, status, started_at, completed_at,
+            duration_ms, jobs_returned, error_code, error_message
+          ) VALUES (?, ?, 'failure', ?, ?, ?, 0, ?, ?)
+        `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.errorCode ?? 'FETCH_FAILED', result.error);
+      }
+      continue;
+    }
+    if (result.customFeed) {
+      recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: result.jobs.length, error: null });
+    } else {
+      client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
       client.prepare(`
         INSERT INTO source_health_events (
           source_configuration_id, search_run_id, status, started_at, completed_at,
-          duration_ms, jobs_returned, error_code, error_message
-        ) VALUES (?, ?, 'failure', ?, ?, ?, 0, ?, ?)
-      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.errorCode ?? 'FETCH_FAILED', result.error);
-      continue;
+          duration_ms, jobs_returned
+        ) VALUES (?, ?, 'success', ?, ?, ?, ?)
+      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.jobs.length);
+      successfulSourceIds.push(result.source.id);
     }
-    client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
-    client.prepare(`
-      INSERT INTO source_health_events (
-        source_configuration_id, search_run_id, status, started_at, completed_at,
-        duration_ms, jobs_returned
-      ) VALUES (?, ?, 'success', ?, ?, ?, ?)
-    `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.jobs.length);
-    successfulSourceIds.push(result.source.id);
     for (const job of result.jobs) {
       const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
       uniqueJobKeys.add(key);
@@ -766,11 +815,19 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
             job.descriptionText, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
       }
-      client.prepare(`INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_posting_id = excluded.job_posting_id,
-        source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
-        .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
+      if (result.customFeed) {
+        client.prepare(`INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(feed_id, source_job_id) DO UPDATE SET job_posting_id = excluded.job_posting_id,
+          source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
+          .run(randomUUID(), result.customFeed.id, jobId, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
+      } else {
+        client.prepare(`INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_posting_id = excluded.job_posting_id,
+          source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
+          .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
+      }
       client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
@@ -798,10 +855,10 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     `).run(...successfulSourceIds, startedAt);
   }
 
-  const status = sources.length > 0 && errorCount === sources.length ? 'failed' : errorCount ? 'partial' : 'completed';
+  const status = sourceCount > 0 && errorCount === sourceCount ? 'failed' : errorCount ? 'partial' : 'completed';
   client.prepare('UPDATE search_runs SET status = ?, completed_at = ?, result_count = ?, error_count = ? WHERE id = ?')
     .run(status, nowIso(), resultCount, errorCount, runId);
-  return { id: runId, status, sourceCount: sources.length, successfulSourceCount, failedSourceCount, resultCount, uniqueResultCount: uniqueJobKeys.size, errorCount, sourceResults };
+  return { id: runId, status, sourceCount, successfulSourceCount, failedSourceCount, resultCount, uniqueResultCount: uniqueJobKeys.size, errorCount, sourceResults };
 }
 
 export function listApplications(): ApplicationListItem[] {
