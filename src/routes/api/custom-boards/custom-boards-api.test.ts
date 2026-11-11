@@ -16,7 +16,7 @@ function request(method: string, ownerId: number | null, body?: unknown, id = 'b
     request: new Request('http://127.0.0.1/api/custom-boards', {
       method,
       headers: { 'content-type': 'application/json' },
-      body: method === 'GET' || method === 'DELETE' ? undefined : JSON.stringify(body ?? {})
+      ...(method === 'GET' || method === 'DELETE' ? {} : { body: JSON.stringify(body ?? {}) })
     })
   } as never;
 }

@@ -37,7 +37,7 @@ export function addCustomBoard(input: { displayName: string; url: string }): Cus
   return { id, displayName, url, platformId: platform.id, platformName: platform.label, enabled: true, createdAt: now, updatedAt: now };
 }
 
-export function updateCustomBoard(id: string, input: { enabled?: boolean; displayName?: string; url?: string }): boolean {
+export function updateCustomBoard(id: string, input: { enabled?: boolean | undefined; displayName?: string | undefined; url?: string | undefined }): boolean {
   const client = getDatabase().sqlite;
   const current = client.prepare('SELECT display_name AS displayName, board_url AS url FROM custom_boards WHERE id = ?')
     .get(id) as { displayName: string; url: string } | undefined;
