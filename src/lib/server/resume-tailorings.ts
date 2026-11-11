@@ -1,0 +1,240 @@
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
+import { getConfirmedResumeProfile } from './resumes.js';
+
+export interface TailoringJob {
+  id: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  descriptionText: string | null;
+  manualUrl: string | null;
+}
+
+export interface TailoredResumeContent {
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  targetTitle: string;
+  targetEmployer: string;
+  summary: string;
+  skills: string;
+  experience: string;
+  education: string;
+  certifications: string;
+}
+
+export interface TailoringAnalysis {
+  matchedSkills: string[];
+  otherProfileSkills: string[];
+  jobTermsNotFoundInProfile: string[];
+  hasJobDescription: boolean;
+}
+
+export interface ResumeTailoring {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  employerName: string;
+  status: 'draft' | 'confirmed';
+  content: TailoredResumeContent;
+  analysis: TailoringAnalysis;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface TailoringRow {
+  id: string;
+  job_posting_id: string;
+  source_profile_json: string;
+  job_snapshot_json: string;
+  content_json: string;
+  analysis_json: string;
+  status: 'draft' | 'confirmed';
+  created_at: string;
+  updated_at: string;
+}
+
+export class ResumeTailoringError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ResumeTailoringError';
+  }
+}
+
+const JOB_TERM_CATALOGUE = [
+  'customer service', 'customer support', 'communication', 'written communication',
+  'verbal communication', 'problem solving', 'time management', 'attention to detail',
+  'data entry', 'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook',
+  'Google Workspace', 'scheduling', 'calendar management', 'cash handling',
+  'point of sale', 'POS', 'inventory management', 'order processing',
+  'record keeping', 'documentation', 'teamwork', 'leadership',
+  'conflict resolution', 'CRM', 'Salesforce', 'SQL', 'Python',
+  'JavaScript', 'project management', 'quality assurance'
+] as const;
+
+function normalizeSearchText(value: string): string {
+  return value.normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function containsPhrase(haystack: string, phrase: string): boolean {
+  const normalizedHaystack = ' ' + normalizeSearchText(haystack) + ' ';
+  const normalizedPhrase = ' ' + normalizeSearchText(phrase) + ' ';
+  return normalizedPhrase.trim().length > 0 && normalizedHaystack.includes(normalizedPhrase);
+}
+
+function splitSkills(value: string): string[] {
+  return [...new Set(value.split(/\r?\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 80);
+}
+
+function getJob(id: string): TailoringJob {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText, manual_url AS manualUrl FROM job_postings WHERE id = ?'
+  ).get(id) as TailoringJob | undefined;
+  if (!row) throw new ResumeTailoringError('Job not found.', 404);
+  return row;
+}
+
+function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
+  const jobText = [job.title, job.descriptionText ?? ''].join('\n');
+  const skills = splitSkills(profile.skills);
+  const matchedSkills = skills.filter((skill) => containsPhrase(jobText, skill));
+  const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
+  const profileText = [
+    profile.summary, profile.skills, profile.experience,
+    profile.education, profile.certifications
+  ].join('\n');
+  const jobTermsNotFoundInProfile = JOB_TERM_CATALOGUE
+    .filter((term) => containsPhrase(jobText, term) && !containsPhrase(profileText, term))
+    .slice(0, 20);
+  const summary = profile.summary.trim();
+  const tailoredSummary = summary && matchedSkills.length
+    ? summary + '\n\nRelevant confirmed skills for this role: ' + matchedSkills.slice(0, 6).join(', ') + '.'
+    : summary;
+
+  return {
+    content: {
+      fullName: profile.fullName,
+      email: profile.email,
+      phone: profile.phone,
+      location: profile.location,
+      targetTitle: job.title,
+      targetEmployer: job.employerName,
+      summary: tailoredSummary,
+      skills: [...matchedSkills, ...otherProfileSkills].join('\n'),
+      experience: profile.experience,
+      education: profile.education,
+      certifications: profile.certifications
+    },
+    analysis: {
+      matchedSkills,
+      otherProfileSkills,
+      jobTermsNotFoundInProfile,
+      hasJobDescription: Boolean(job.descriptionText?.trim())
+    }
+  };
+}
+
+function parseRow(row: TailoringRow): ResumeTailoring {
+  const snapshot = JSON.parse(row.job_snapshot_json) as { title: string; employerName: string };
+  return {
+    id: row.id,
+    jobId: row.job_posting_id,
+    jobTitle: snapshot.title,
+    employerName: snapshot.employerName,
+    status: row.status,
+    content: JSON.parse(row.content_json) as TailoredResumeContent,
+    analysis: JSON.parse(row.analysis_json) as TailoringAnalysis,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+export function getTailoringJob(id: string): TailoringJob {
+  return getJob(id);
+}
+
+export function createResumeTailoring(jobId: string): ResumeTailoring {
+  const job = getJob(jobId);
+  const profile = getConfirmedResumeProfile();
+  if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
+  const result = buildContent(job, profile);
+  const id = randomUUID();
+  const timestamp = new Date().toISOString();
+  const sourceProfile = JSON.stringify(profile);
+  const jobSnapshot = JSON.stringify({
+    id: job.id,
+    title: job.title,
+    employerName: job.employerName,
+    locationText: job.locationText,
+    descriptionText: job.descriptionText,
+    manualUrl: job.manualUrl
+  });
+  getDatabase().sqlite.prepare(
+    'INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, job.id, sourceProfile, jobSnapshot, JSON.stringify(result.content), JSON.stringify(result.analysis), 'draft', timestamp, timestamp);
+  const row = getDatabase().sqlite.prepare('SELECT * FROM resume_tailorings WHERE id = ?').get(id) as TailoringRow;
+  return parseRow(row);
+}
+
+export function listResumeTailorings(jobId: string): ResumeTailoring[] {
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT * FROM resume_tailorings WHERE job_posting_id = ? ORDER BY created_at DESC LIMIT 20'
+  ).all(jobId) as TailoringRow[];
+  return rows.map(parseRow);
+}
+
+export function getResumeTailoring(id: string): ResumeTailoring {
+  const row = getDatabase().sqlite.prepare('SELECT * FROM resume_tailorings WHERE id = ?').get(id) as TailoringRow | undefined;
+  if (!row) throw new ResumeTailoringError('Tailored resume not found.', 404);
+  return parseRow(row);
+}
+
+export function updateResumeTailoring(
+  id: string,
+  content: TailoredResumeContent,
+  status: 'draft' | 'confirmed'
+): ResumeTailoring {
+  const timestamp = new Date().toISOString();
+  const result = getDatabase().sqlite.prepare(
+    'UPDATE resume_tailorings SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
+  ).run(JSON.stringify(content), status, timestamp, id);
+  if (result.changes !== 1) throw new ResumeTailoringError('Tailored resume not found.', 404);
+  return getResumeTailoring(id);
+}
+
+export function renderTailoredResumeText(tailoring: ResumeTailoring): string {
+  if (tailoring.status !== 'confirmed') {
+    throw new ResumeTailoringError('Confirm this tailored resume before downloading it.', 409);
+  }
+  const content = tailoring.content;
+  const sections = [
+    content.fullName,
+    [content.email, content.phone, content.location].filter(Boolean).join(' | '),
+    '',
+    content.targetTitle + ' | ' + content.targetEmployer,
+    '',
+    'PROFESSIONAL SUMMARY',
+    content.summary,
+    '',
+    'SKILLS',
+    content.skills,
+    '',
+    'WORK EXPERIENCE',
+    content.experience,
+    '',
+    'EDUCATION',
+    content.education,
+    '',
+    'CERTIFICATIONS AND LICENSES',
+    content.certifications
+  ];
+  return sections.join('\n').trim() + '\n';
+}
