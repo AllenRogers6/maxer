@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
-import { distanceFromSearchOrigin } from './geo.js';
+import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
 import { fetchSourceJobs, isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 
 export interface SearchPreferences {
@@ -96,7 +96,7 @@ export interface ApplicationListItem {
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 3;
+const SCORING_VERSION = 4;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -124,7 +124,9 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   const temporary = /\b(temporary|temp-to-hire|seasonal|day labor|gig work|independent contractor)\b/.test(text);
   const contract = /\b(contract role|contract position|1099)\b/.test(text) || job.employmentType === 'contract';
   const unpaid = /\b(unpaid|volunteer position|unpaid internship)\b/.test(text);
-  const remoteExcluded = job.workArrangement?.toLowerCase() === 'remote' && !preferences.includeRemote;
+  const remoteLocation = isRemoteLocation(job.locationText);
+  const remote = job.workArrangement?.toLowerCase() === 'remote' || remoteLocation;
+  const remoteExcluded = remote && !preferences.includeRemote;
   const typeNotSelected = Boolean(job.employmentType && !preferences.employmentTypes.includes(job.employmentType));
   const candidatePayRange = job.hourlyPayRange;
   const hourlyPayRange = candidatePayRange
@@ -137,10 +139,12 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   const payBelowMinimum = preferences.minimumPayCents !== null
     && hourlyPayRange !== null
     && hourlyPayRange.maxCents < preferences.minimumPayCents;
-  const distance = distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel);
-  const outsideRadius = distance !== null && distance > preferences.radiusMiles;
+  const origin = resolveSearchOrigin(preferences.postalCode, preferences.locationLabel);
+  const distance = remote ? null : distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel);
+  const locationUnverified = !remote && origin !== null && distance === null;
+  const outsideRadius = locationUnverified || (distance !== null && distance > preferences.radiusMiles);
   const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) || typeNotSelected || payBelowMinimum || outsideRadius;
-  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : outsideRadius ? 'Outside your search radius' : null;
+  const exclusionReason = unpaid ? 'Unpaid work' : remoteExcluded ? 'Remote work is excluded by preferences' : temporary ? 'Temporary or seasonal work' : contract ? 'Contract work' : typeNotSelected ? 'Employment type is excluded by preferences' : payBelowMinimum ? 'Hourly pay is below your minimum' : outsideRadius ? locationUnverified ? 'Location could not be verified within your search radius' : 'Outside your search radius' : null;
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
@@ -152,7 +156,7 @@ export function scoreJob(job: Pick<RemoteJob, 'title' | 'employerName' | 'locati
   breakdown.stability = stability;
   if (stability === 20) reasons.push('Regular or permanent employment is identified');
 
-  const locationScore = distance === null ? 8 : outsideRadius ? 0 : 15;
+  const locationScore = locationUnverified || outsideRadius ? 0 : distance === null ? 8 : 15;
   breakdown.location = locationScore;
   if (distance !== null && !outsideRadius) {
     reasons.push(`Within your ${preferences.radiusMiles}-mile search radius (about ${Math.round(distance)} miles straight-line)`);
