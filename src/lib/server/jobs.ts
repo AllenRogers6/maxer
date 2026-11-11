@@ -652,7 +652,7 @@ export interface RunSearchResult {
   sourceResults: SearchSourceResult[];
 }
 
-export async function runSearch(input: { searchQuery?: string; locationLabel?: string } = {}): Promise<RunSearchResult> {
+export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined } = {}): Promise<RunSearchResult> {
   const client = getDatabase().sqlite;
   const runId = randomUUID();
   const startedAt = nowIso();
