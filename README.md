@@ -65,7 +65,7 @@ npm run db:migrate
 npm run dev
 ```
 
-The development server binds to `127.0.0.1`. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory. Run `npm run worker` in a second terminal to execute persisted scheduled searches.
+The development server binds to `127.0.0.1`. Open Maxer consistently using one loopback address (`http://127.0.0.1:<port>` or `http://localhost:<port>`); state-changing requests accept loopback aliases only when scheme and port match. The database defaults to `~/.local/share/maxer/maxer.sqlite`. Set `MAXER_DATA_DIR` to use another private local directory. Run `npm run worker` in a second terminal to execute persisted scheduled searches.
 
 Run the checks with:
 

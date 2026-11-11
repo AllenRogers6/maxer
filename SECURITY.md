@@ -40,7 +40,7 @@ Potential threats include a malicious website attempting to reach the local serv
 Required controls:
 
 - Bind the web server to `127.0.0.1` by default; do not listen on all interfaces.
-- Validate the request `Host` and `Origin` against the configured local origin.
+- Validate `Host` and `Origin` for every request. State-changing requests require a non-opaque, same-scheme local `Origin` with the same port as `Host`; `localhost`, `127.0.0.1`, and `::1` are treated as equivalent loopback aliases. Non-local origins, missing origins, mismatched ports, and non-loopback hosts remain blocked.
 - Use an authenticated owner session for all private data and mutations.
 - Use `HttpOnly`, `SameSite=Strict`, and `Secure` cookies when served over HTTPS; use a well-scoped local cookie in HTTP loopback mode.
 - Enforce CSRF protection for state-changing requests and reject unexpected cross-origin requests.

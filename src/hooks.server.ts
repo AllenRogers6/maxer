@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { getSessionOwner, sessionCookieName } from '#lib/server/auth.js';
+import { isAllowedLocalMutationOrigin } from '#lib/server/request-origin.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -20,7 +21,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   if (!SAFE_METHODS.has(event.request.method)) {
     const origin = event.request.headers.get('origin');
-    if (!origin || origin !== event.url.origin) throw error(403, 'Cross-origin requests are not allowed.');
+    if (!isAllowedLocalMutationOrigin(origin, event.url.protocol, host)) {
+      throw error(403, 'Cross-origin requests are not allowed.');
+    }
   }
 
   event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
