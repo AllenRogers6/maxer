@@ -27,7 +27,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "tsx scripts/migrate.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:backup": "node scripts/backup.mjs",
+    "db:restore": "node scripts/restore.mjs",
+    "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

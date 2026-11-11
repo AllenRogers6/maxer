@@ -54,6 +54,9 @@ jobs:
             exit 1
           fi
 
+      - name: Rehearse SQLite backup and restore
+        run: npm run test:backup-restore
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 

@@ -41,7 +41,7 @@ The web app and worker share one codebase and database. They run as separate pro
 ## Remaining Phase 1 release checks
 
 - Perform a local-machine smoke test of first-run setup, production startup, and worker restart.
-- Rehearse backup and restore before relying on Maxer as the only copy of application notes.
+- Rehearse the database backup and restore locally before relying on Maxer as the only copy of application notes. CI also runs an isolated restore rehearsal.
 - Confirm that each configured employer board permits the intended access and refresh frequency.
 
 ## Job-source limits
@@ -86,5 +86,7 @@ The Playwright suite starts the production build on loopback and uses an isolate
 - No automatic application submission or employer messaging.
 - No CAPTCHA, MFA, bot-detection, or access-control bypass.
 - Optional AI processing is not implemented and must be explicitly configured before personal data may leave the device.
+
+Database backup and restore procedures are documented in [`docs/backup-restore.md`](docs/backup-restore.md). Source access boundaries and the Greenhouse/Lever documentation review are recorded in [`docs/source-access-review.md`](docs/source-access-review.md).
 
 Read [`SECURITY.md`](SECURITY.md), [`AGENTS.md`](AGENTS.md), and [`spec.md`](spec.md) before making changes.
