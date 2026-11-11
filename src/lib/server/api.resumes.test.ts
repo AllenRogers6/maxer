@@ -15,7 +15,7 @@ function event(method: string, path: string, options: { ownerId?: number | null;
   const url = new URL(path, 'http://127.0.0.1:4173');
   return {
     locals: { ownerId: options.ownerId === undefined ? 1 : options.ownerId },
-    request: new Request(url, { method, body: options.body }),
+    request: new Request(url, options.body === undefined ? { method } : { method, body: options.body }),
     params: { id: path.split('/').pop() ?? '' },
     url,
     cookies: { get: () => undefined, set: () => undefined, delete: () => undefined }
