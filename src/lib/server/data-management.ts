@@ -1,4 +1,5 @@
 import { getDatabase } from './db/index.js';
+import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 
 const EXPORT_TABLES = [
   'preferences',
@@ -13,7 +14,8 @@ const EXPORT_TABLES = [
   'source_health_events',
   'audit_events',
   'scheduled_tasks',
-  'worker_heartbeats'
+  'worker_heartbeats',
+  'resume_documents'
 ] as const;
 
 const DELETE_TABLES = [
@@ -41,25 +43,30 @@ export interface MaxerDataExport {
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
+  resumeFiles: ReturnType<typeof exportResumeFiles>;
 }
 
 export function exportWorkspaceData(): MaxerDataExport {
   const { sqlite } = getDatabase();
   const data: Record<string, unknown[]> = {};
   for (const table of EXPORT_TABLES) {
-    data[table] = sqlite.prepare('SELECT * FROM "' + table + '" ORDER BY rowid').all();
+    data[table] = table === 'resume_documents'
+      ? sqlite.prepare('SELECT id, original_filename, media_type, size_bytes, sha256, created_at FROM resume_documents ORDER BY rowid').all()
+      : sqlite.prepare('SELECT * FROM "' + table + '" ORDER BY rowid').all();
   }
   return {
     format: 'maxer-data-export',
-    version: 1,
+    version: 2,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'schema_migrations'],
-    data
+    data,
+    resumeFiles: exportResumeFiles()
   };
 }
 
 export function deleteWorkspaceData(): { deletedCounts: Record<string, number>; storageCompacted: boolean } {
   const { sqlite } = getDatabase();
+  removeAllResumeFiles();
   sqlite.pragma('secure_delete = ON');
   const deletedCounts = sqlite.transaction(() => {
     const counts: Record<string, number> = {};

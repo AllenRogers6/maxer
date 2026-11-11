@@ -179,4 +179,21 @@ export const workerHeartbeats = sqliteTable('worker_heartbeats', {
   heartbeatAt: text('heartbeat_at').notNull()
 }, (table) => [index('worker_heartbeat_time_idx').on(table.heartbeatAt)]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats };
+
+export const resumeDocuments = sqliteTable('resume_documents', {
+  id: text('id').primaryKey(),
+  originalFilename: text('original_filename').notNull(),
+  mediaType: text('media_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  sha256: text('sha256').notNull(),
+  storageKey: text('storage_key').notNull().unique(),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('resume_filename_check', sql`length(${table.originalFilename}) between 1 and 180`),
+  check('resume_media_type_check', sql`${table.mediaType} in ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')`),
+  check('resume_size_check', sql`${table.sizeBytes} between 1 and 10485760`),
+  check('resume_sha256_check', sql`length(${table.sha256}) = 64`),
+  index('resume_documents_created_idx').on(table.createdAt)
+]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments };

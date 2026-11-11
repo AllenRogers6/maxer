@@ -6,6 +6,7 @@ import { createOwner, createSession, ownerExists } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
 import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
+import { saveResumeDocument } from './resumes.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -31,6 +32,7 @@ function seedWorkspace(): void {
   client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('not-exported', now);
   client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   const source = addSource({ kind: 'greenhouse', displayName: 'Export Test Board', identifier: 'export-test-board' });
+  saveResumeDocument('export-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
   const job = addManualJob({
     title: 'Export Test Associate',
     employerName: 'Export Test Employer',
@@ -60,7 +62,7 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 1 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 2 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.job_postings).toHaveLength(1);
@@ -68,6 +70,10 @@ describe('workspace data management', () => {
     expect(result.data.application_status_events).toHaveLength(1);
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
+    expect(result.data.resume_documents).toHaveLength(1);
+    expect(result.resumeFiles).toHaveLength(1);
+    expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
+    expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
     expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts']));
     expect(JSON.stringify(result)).not.toContain('not-exported');
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
@@ -79,6 +85,7 @@ describe('workspace data management', () => {
     const result = deleteWorkspaceData();
 
     expect(result.deletedCounts.owners).toBe(1);
+    expect(result.deletedCounts.resume_documents).toBe(1);
     expect(result.deletedCounts.applications).toBe(1);
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);
@@ -88,7 +95,7 @@ describe('workspace data management', () => {
       'owners', 'sessions', 'preferences', 'source_configurations', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
-      'scheduled_tasks', 'worker_heartbeats'
+      'scheduled_tasks', 'worker_heartbeats', 'resume_documents'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
       expect(row.count, table).toBe(0);
