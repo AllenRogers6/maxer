@@ -282,7 +282,8 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
   const row = getDatabase().sqlite.prepare('SELECT profile_json FROM resume_profiles WHERE id = 1').get() as { profile_json: string } | undefined;
   if (!row) return null;
   try {
-    return JSON.parse(row.profile_json) as ExtractedResumeProfile;
+    const profile = JSON.parse(row.profile_json) as Partial<ExtractedResumeProfile>;
+    return { ...profile, certifications: profile.certifications ?? '' } as ExtractedResumeProfile;
   } catch {
     throw new Error('The confirmed resume profile could not be read.');
   }
