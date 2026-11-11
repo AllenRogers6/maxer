@@ -75,25 +75,25 @@ async function validateFeedUrl(value: string): Promise<string> {
 }
 
 function decodeEntities(value: string): string {
-  return value.replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'").replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
     .replace(/&#x([\da-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)));
 }
 
 function xmlText(block: string, names: string[]): string | null {
   const alternatives = names.map((name) => name.replace(/[.*+?^{}()|[\]\\]/g, '\\$&')).join('|');
   const match = new RegExp('<(?:[\\w.-]+:)?(?:' + alternatives + ')\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?(?:' + alternatives + ')\\s*>', 'i').exec(block);
-  if (!match?.[1]) return null;
-  const value = match[1].replace(/^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/i, '$1');
+  const value = match[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/i, '$1');
+  return decodeEntities(value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30000) || null;
   return decodeEntities(value.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim()).slice(0, 30000) || null;
 }
 
 function xmlLink(block: string): string | null {
   const direct = xmlText(block, ['link']);
-  if (direct) return direct;
+  const links = block.match(/<(?:[\w.-]+:)?link\b[^>]*>/gi) ?? [];
   const links = block.match(/<(?:[\\w.-]+:)?link\\b[^>]*>/gi) ?? [];
-  for (const tag of links) {
-    const rel = /\\brel=["']([^"']+)["']/i.exec(tag)?.[1];
+    const rel = /\brel=["']([^"']+)["']/i.exec(tag)?.[1];
+    const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
     const href = /\\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
     if (href && (!rel || rel === 'alternate')) return decodeEntities(href);
   }
@@ -101,9 +101,9 @@ function xmlLink(block: string): string | null {
 }
 
 function plainText(value: unknown): string | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  return decodeEntities(value.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+  return decodeEntities(value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30000) || null;
     .replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim()).slice(0, 30000) || null;
 }
 
@@ -182,8 +182,8 @@ export function parseCustomFeedContent(body: string, format: 'rss' | 'atom' | 'j
 }
 
 function parseXmlFeed(body: string, feedName: string): RemoteJob[] {
-  if (/<!DOCTYPE|<!ENTITY/i.test(body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
-  const entries = body.match(/<(?:[\\w.-]+:)?(?:item|entry)\\b[^>]*>[\\s\\S]*?<\\/(?:[\\w.-]+:)?(?:item|entry)\\s*>/gi) ?? [];
+  const entries = body.match(/<(?:[\w.-]+:)?(?:item|entry)\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?(?:item|entry)\s*>/gi) ?? [];
+  if (!entries.length && /<rss\b|<feed\b/i.test(body)) return [];
   if (!entries.length && /<rss\\b|<feed\\b/i.test(body)) return [];
   if (!entries.length) throw new Error('The response is not a supported RSS or Atom feed.');
   return entries.slice(0, 500).flatMap((entry) => {
@@ -239,10 +239,10 @@ export async function previewCustomFeed(input: {
     redirect: 'error'
   });
   if (!response.ok) throw new Error('Feed returned HTTP ' + response.status + '.');
-  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (!/json|xml|rss|atom|text\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
   if (!/json|xml|rss|atom|text\\/plain/.test(contentType)) throw new Error('Feed response has an unsupported content type.');
   const body = await readBody(response);
-  const format = input.feedFormat === 'auto'
+    ? (/json/.test(contentType) || /^\s*\{/.test(body) ? 'json' : /<feed\b/i.test(body) ? 'atom' : 'rss')
     ? (/json/.test(contentType) || /^\\s*\\{/.test(body) ? 'json' : /<feed\\b/i.test(body) ? 'atom' : 'rss')
     : input.feedFormat;
   const jobs = parseCustomFeedContent(body, format, input.displayName ?? 'Custom feed');
