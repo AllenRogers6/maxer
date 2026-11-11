@@ -119,11 +119,11 @@ Public visibility alone is not permission to crawl, store, republish, or automat
 
 ### 6.3 Custom board and source builder
 
-Users can add employer boards, feeds, and supported source configurations. The source editor captures name, domain, source type, public careers URL, feed/API endpoint, optional credentials, refresh interval, attribution, access/terms evidence, and supported capabilities. Provide a test/preview before enabling it.
+Custom employer boards can be saved as manual links. Custom RSS 2.0, Atom, and JSON Feed URLs can be configured as read-only job sources. The feed editor captures a name, public feed URL, format (or automatic detection), terms/documentation URL, and permission basis. Users must test the connection and inspect a sample preview before saving; feeds are saved disabled and require explicit access confirmation before they can be enabled for unified searches.
 
-Custom configuration must not enable arbitrary server-side URL fetching. Use HTTPS, strict domain and redirect validation, DNS/IP checks, response-size and timeout limits, bounded pagination, content-type validation, and per-domain concurrency limits to prevent SSRF and resource exhaustion. Credentials belong in the local secret store, not ordinary source configuration JSON.
+Feed retrieval accepts public HTTPS hosts only, checks DNS answers for private and non-public IP ranges, rejects redirects, applies a 12-second timeout and 5 MB response limit, validates response content types, and rejects XML document-type/entity declarations. Only recognized job entries with a title are normalized. Feed provenance is retained separately so source filters, deduplication, attribution, and data export continue to work. Custom HTML career pages remain manual links unless a separately reviewed adapter is implemented.
 
-An unsupported custom board remains a saved manual link. It must not be represented as an active crawler or application integration.
+Custom URLs must not enable arbitrary server-side fetching. Apply response-size limits, timeouts, bounded item counts, content-type validation, and strict URL validation. Credentials are not accepted for these public-feed connectors; future authenticated feed support must use the local secret store, not ordinary source configuration JSON.
 
 ### 6.4 Source behavior and quality
 
