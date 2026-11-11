@@ -30,7 +30,8 @@
     "test:e2e": "playwright test",
     "db:backup": "node scripts/backup.mjs",
     "db:restore": "node scripts/restore.mjs",
-    "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts"
+    "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
+    "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

@@ -24,7 +24,7 @@ Lever's general authenticated API documentation describes a default limit of 10 
 - Add only a board/site identifier found on that employer's official, publicly accessible careers page.
 - Use only the public read-only endpoints above. Do not add credentials, Harvest/Data API access, private/internal boards, or application-submission calls.
 - Keep retrieved content local to the user's Maxer instance; this integration is not a redistribution or republication service.
-- The scheduler enforces a minimum configured interval of 60 minutes. Manual searches can still be started separately, so avoid repeated manual refreshes and stop refreshing a source that returns HTTP 429 or an access-denied response.
+- The scheduler enforces a minimum configured interval of 60 minutes. When every enabled source fails, scheduled searches use a 5-to-60-minute exponential retry backoff; partial failures are recorded and retried on the next configured interval. Manual searches can still be started separately, and there is no per-board cooldown. Avoid repeated manual refreshes and stop refreshing a source that returns HTTP 429 or an access-denied response.
 - Exact public-endpoint quotas and terms for every individual employer board were not established by this review. Public API availability is not a blanket license for bulk harvesting or republication. If a board owner or provider objects, disables access, or sets additional conditions, remove/disable that source and follow those conditions.
 
 ## Official references

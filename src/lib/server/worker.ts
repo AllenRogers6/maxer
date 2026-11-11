@@ -22,8 +22,12 @@ async function poll(): Promise<void> {
   if (!task) return;
   busy = true;
   try {
-    await runSearch();
-    completeTask(task, workerId);
+    const result = await runSearch();
+    if (result.status === 'failed') {
+      failTask(task, workerId, new Error('All ' + result.errorCount + ' configured job source(s) failed.'));
+    } else {
+      completeTask(task, workerId);
+    }
   } catch (error) {
     failTask(task, workerId, error);
   } finally {

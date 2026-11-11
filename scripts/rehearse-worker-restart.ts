@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import Database from 'better-sqlite3';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createOwner } from '../src/lib/server/auth.js';
+import { getDatabase } from '../src/lib/server/db/index.js';
+import { updateSearchSchedule } from '../src/lib/server/scheduler.js';
+
+interface WorkerProcess {
+  child: ChildProcessWithoutNullStreams;
+  stdout: string;
+  stderr: string;
+}
+
+const root = mkdtempSync(join(tmpdir(), 'maxer-worker-restart-'));
+const dataDirectory = join(root, 'data');
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let database: Database.Database | undefined;
+const workers: WorkerProcess[] = [];
+
+function startWorker(): WorkerProcess {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/lib/server/worker.ts'], {
+    cwd: process.cwd(),
+    env: { ...process.env, MAXER_DATA_DIR: dataDirectory },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const worker: WorkerProcess = { child, stdout: '', stderr: '' };
+  child.stdout.setEncoding('utf8').on('data', (value: string) => { worker.stdout += value; });
+  child.stderr.setEncoding('utf8').on('data', (value: string) => { worker.stderr += value; });
+  child.on('error', (error) => { worker.stderr += error.message; });
+  workers.push(worker);
+  return worker;
+}
+
+async function waitFor(worker: WorkerProcess, predicate: () => boolean, description: string): Promise<void> {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    if (worker.child.exitCode !== null) throw new Error('Worker exited early: ' + worker.stderr);
+    await delay(100);
+  }
+  throw new Error('Timed out waiting for ' + description + '. ' + worker.stderr);
+}
+
+async function stopWorker(worker: WorkerProcess): Promise<void> {
+  if (worker.child.exitCode !== null || worker.child.signalCode !== null) return;
+  const exited = new Promise<{ code: number | null }>((resolve) => {
+    worker.child.once('exit', (code) => resolve({ code }));
+  });
+  worker.child.kill('SIGTERM');
+  const killTimer = setTimeout(() => {
+    if (worker.child.exitCode === null && worker.child.signalCode === null) worker.child.kill('SIGKILL');
+  }, 10000);
+  const result = await exited;
+  clearTimeout(killTimer);
+  assert.equal(result.code, 0, worker.stderr || 'Worker did not stop cleanly.');
+}
+
+try {
+  process.env.MAXER_DATA_DIR = dataDirectory;
+  database = getDatabase().sqlite;
+  await createOwner('worker-rehearsal-only-password');
+  updateSearchSchedule(true, 60);
+
+  const now = new Date().toISOString();
+  database.prepare('UPDATE scheduled_tasks SET next_run_at = ?, lease_owner = NULL, lease_expires_at = NULL WHERE id = ?')
+    .run(new Date(Date.now() - 1000).toISOString(), 'scheduled-search');
+  database.prepare("INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, 'greenhouse', ?, ?, 1, ?)")
+    .run('worker-smoke-source', 'Worker Smoke Test', 'invalid board id', now);
+
+  const first = startWorker();
+  await waitFor(first, () => {
+    const task = database?.prepare('SELECT attempts, last_error, lease_owner FROM scheduled_tasks WHERE id = ?')
+      .get('scheduled-search') as { attempts: number; last_error: string | null; lease_owner: string | null } | undefined;
+    return task?.attempts === 1 && Boolean(task.last_error) && task.lease_owner === null;
+  }, 'failed-source backoff');
+  const firstWorkerId = (database.prepare('SELECT worker_id FROM worker_heartbeats ORDER BY started_at DESC LIMIT 1').get() as { worker_id: string }).worker_id;
+  const retry = database.prepare('SELECT next_run_at, attempts FROM scheduled_tasks WHERE id = ?').get('scheduled-search') as { next_run_at: string; attempts: number };
+  assert.equal(retry.attempts, 1);
+  assert.ok(Date.parse(retry.next_run_at) > Date.now());
+  await stopWorker(first);
+  assert.match(first.stdout, /worker started/i);
+  assert.match(first.stdout, /worker stopped/i);
+
+  database.prepare('DELETE FROM source_configurations WHERE id = ?').run('worker-smoke-source');
+  database.prepare("UPDATE scheduled_tasks SET next_run_at = ?, attempts = 1, last_error = 'previous failure' WHERE id = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), 'scheduled-search');
+
+  const second = startWorker();
+  await waitFor(second, () => {
+    const task = database?.prepare('SELECT attempts, last_completed_at FROM scheduled_tasks WHERE id = ?')
+      .get('scheduled-search') as { attempts: number; last_completed_at: string | null } | undefined;
+    const newHeartbeat = database?.prepare('SELECT 1 FROM worker_heartbeats WHERE worker_id <> ?').get(firstWorkerId);
+    return task?.attempts === 0 && Boolean(task.last_completed_at) && Boolean(newHeartbeat);
+  }, 'worker restart and persisted scheduled-task recovery');
+
+  const runs = database.prepare('SELECT status FROM search_runs ORDER BY started_at').all() as Array<{ status: string }>;
+  assert.deepEqual(runs.map((run) => run.status), ['failed', 'completed']);
+  const recovered = database.prepare('SELECT attempts, last_error, lease_owner, next_run_at FROM scheduled_tasks WHERE id = ?')
+    .get('scheduled-search') as { attempts: number; last_error: string | null; lease_owner: string | null; next_run_at: string };
+  assert.deepEqual({ attempts: recovered.attempts, last_error: recovered.last_error, lease_owner: recovered.lease_owner }, {
+    attempts: 0,
+    last_error: null,
+    lease_owner: null
+  });
+  assert.ok(Date.parse(recovered.next_run_at) > Date.now());
+
+  await stopWorker(second);
+  assert.match(second.stdout, /worker started/i);
+  assert.match(second.stdout, /worker stopped/i);
+  process.stdout.write('Worker restart rehearsal passed: scheduled failure backoff, clean shutdown, persisted task recovery, heartbeat renewal, and successful rescheduling.\n');
+} finally {
+  for (const worker of workers) {
+    if (worker.child.exitCode === null && worker.child.signalCode === null) {
+      try { await stopWorker(worker); } catch { worker.child.kill('SIGKILL'); }
+    }
+  }
+  database?.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  rmSync(root, { recursive: true, force: true });
+}

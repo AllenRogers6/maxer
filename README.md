@@ -68,13 +68,15 @@ Run the checks with:
 ```bash
 npm run check
 npm run test:twice
+npm run test:backup-restore
+npm run test:worker-restart
 npm run build
 npm audit --audit-level=high
 npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. The CI workflow installs Chromium and runs the browser suite automatically. Run the worker separately with `npm run worker`. `package-lock.json` is committed and generated with Node.js 26; use `npm ci` to install the exact locked dependency tree.
+The Playwright suite starts the production build on loopback and uses an isolated `PLAYWRIGHT_DATA_DIR`. CI also rehearses a live SQLite backup/restore and starts, stops, and restarts the scheduled worker against an isolated database. Run the worker separately with `npm run worker`. `package-lock.json` is committed and generated with Node.js 26; use `npm ci` to install the exact locked dependency tree.
 
 ## Privacy and safety
 
