@@ -253,20 +253,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 3
+        scoringVersion: 4
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 3 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 4 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 3 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 4 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 3 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 4 });
       expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -278,7 +278,7 @@ describe('minimum hourly pay filtering', () => {
 });
 
 describe('geographic radius filtering', () => {
-  it('recalculates matches using Census ZIP and city points while preserving unknown locations', () => {
+  it('recalculates matches using Census ZIP and city points and excludes unverified locations', () => {
     const original = getSearchPreferences();
     addManualJob({
       title: 'Geo Filter Nearby',
@@ -314,29 +314,31 @@ describe('geographic radius filtering', () => {
 
       const visible = listJobs();
       const nearby = visible.find((job) => job.title === 'Geo Filter Nearby');
-      const unknown = visible.find((job) => job.title === 'Geo Filter Unknown Location');
-
       expect(nearby?.distanceMiles).not.toBeNull();
       expect(nearby?.distanceMiles).toBeLessThanOrEqual(25);
-      expect(unknown).toBeDefined();
-      expect(unknown?.distanceMiles).toBeNull();
+      expect(visible.some((job) => job.title === 'Geo Filter Unknown Location')).toBe(false);
       expect(visible.some((job) => job.title === 'Geo Filter Outside Radius')).toBe(false);
 
-      const excluded = getDatabase().sqlite.prepare(`
+      const readExclusion = (title: string) => getDatabase().sqlite.prepare(`
         SELECT m.excluded, m.exclusion_reason AS exclusionReason, m.scoring_version AS scoringVersion
         FROM job_matches m
         JOIN job_postings j ON j.id = m.job_posting_id
         WHERE j.title = ?
-      `).get('Geo Filter Outside Radius') as {
+      `).get(title) as {
         excluded: number;
         exclusionReason: string | null;
         scoringVersion: number;
       };
 
-      expect(excluded).toEqual({
+      expect(readExclusion('Geo Filter Outside Radius')).toEqual({
         excluded: 1,
         exclusionReason: 'Outside your search radius',
-        scoringVersion: 3
+        scoringVersion: 4
+      });
+      expect(readExclusion('Geo Filter Unknown Location')).toEqual({
+        excluded: 1,
+        exclusionReason: 'Location could not be verified within your search radius',
+        scoringVersion: 4
       });
 
       updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
