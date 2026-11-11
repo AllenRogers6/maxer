@@ -146,11 +146,62 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to close the assisted browser.');
       activeBrowserAssistanceId = '';
+      browserQuestions = { ...browserQuestions, [id]: [] };
+      questionDrafts = { ...questionDrafts, [id]: {} };
+      questionNotice = '';
       browserAssistanceNotice = 'The assisted browser session was closed.';
     } catch (error) {
       browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to close the assisted browser.';
     } finally {
       browserAssistanceBusyId = '';
+    }
+  }
+
+
+  interface BrowserQuestion {
+    id: string;
+    prompt: string;
+    kind: string;
+    required: boolean;
+    options: string[];
+  }
+
+  type QuestionDraft = { answer: string; reviewed: boolean };
+  let browserQuestions: Record<string, BrowserQuestion[]> = {};
+  let questionDrafts: Record<string, Record<string, QuestionDraft>> = {};
+  let questionNotice = '';
+  let questionScanBusyId = '';
+
+  async function reviewBrowserQuestions(id: string) {
+    questionNotice = '';
+    questionScanBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/questions');
+      const result = await response.json() as { error?: string; questions?: BrowserQuestion[] };
+      if (!response.ok || !result.questions) throw new Error(result.error ?? 'Unable to read application questions.');
+      browserQuestions = { ...browserQuestions, [id]: result.questions };
+      questionDrafts = {
+        ...questionDrafts,
+        [id]: Object.fromEntries(result.questions.map((question) => [question.id, { answer: '', reviewed: false }]))
+      };
+      questionNotice = result.questions.length
+        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Drafts stay in this tab and are never sent to the employer.'
+        : 'No visible screening or custom question fields were found on the current page.';
+    } catch (error) {
+      questionNotice = error instanceof Error ? error.message : 'Unable to read application questions.';
+    } finally {
+      questionScanBusyId = '';
+    }
+  }
+
+  async function copyReviewedAnswer(applicationId: string, questionId: string) {
+    const draft = questionDrafts[applicationId]?.[questionId];
+    if (!draft?.reviewed || !draft.answer.trim()) return;
+    try {
+      await navigator.clipboard.writeText(draft.answer.trim());
+      questionNotice = 'Reviewed answer copied. Paste it into the employer form yourself; Maxer will not fill or submit it.';
+    } catch {
+      questionNotice = 'Clipboard access is unavailable. Enter the answer directly in the employer form.';
     }
   }
 
@@ -185,6 +236,7 @@
   <p class="muted">Track progress, follow-up dates, and private notes. Maxer does not submit applications or contact employers.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
+  {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
   <p class="fine-print">Visible browser assistance opens supported Greenhouse and Lever pages in a temporary isolated browser. Autofill only fills blank name, email, phone, and location fields from your confirmed profile. It never answers screening or legal questions and never submits the application.</p>
   {#if data.applications.length}
     <div class="job-list">
@@ -254,6 +306,7 @@
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
+                <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
@@ -261,6 +314,47 @@
               {/if}
             </div>
           {/if}
+
+          {#if browserQuestions[application.id]}
+            <section class="application-preparation" aria-label="Manual screening question review">
+              <div class="preparation-heading">
+                <h4>Screening and declaration review</h4>
+                <span>{browserQuestions[application.id]!.length} question(s)</span>
+              </div>
+              <p class="fine-print">Maxer reads visible prompt labels and available choices only. It does not read current field values or selections. Enter answers here only as a private drafting aid, mark each one reviewed, then copy and paste it into the employer form yourself. Nothing is filled, saved to Maxer, or submitted.</p>
+              {#if browserQuestions[application.id]!.length}
+                <div class="preparation-list">
+                  {#each browserQuestions[application.id]! as question (question.id)}
+                    <article class="job-card">
+                      <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
+                      <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}</p>
+                      <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (manual draft)</label>
+                      <textarea
+                        id={'manual-answer-' + application.id + '-' + question.id}
+                        bind:value={questionDrafts[application.id]![question.id]!.answer}
+                        maxlength="5000"
+                        rows="3"
+                        placeholder="Write and verify your own answer…"
+                      ></textarea>
+                      <label class="check-option">
+                        <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
+                        <span>I wrote this answer and verified it is accurate.</span>
+                      </label>
+                      <button
+                        class="secondary"
+                        type="button"
+                        disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
+                        onclick={() => copyReviewedAnswer(application.id, question.id)}
+                      >Copy reviewed answer</button>
+                    </article>
+                  {/each}
+                </div>
+              {:else}
+                <p class="fine-print">No question fields were detected. Continue reviewing the employer page yourself.</p>
+              {/if}
+            </section>
+          {/if}
+
           <label class="status-select">Status
             <select value={application.status} onchange={(event) => updateStatus(application.id, event.currentTarget.value)}>
               <option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready" disabled={!application.finalReviewedAt}>Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>

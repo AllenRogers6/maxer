@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyConfirmedProfileField, confirmedProfileFieldValue, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, classifyConfirmedProfileField, confirmedProfileFieldValue, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('accepts direct Greenhouse application pages', () => {
@@ -105,5 +105,86 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('city', profile)).toBe('Minneapolis');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55401');
+  });
+});
+
+
+describe('user-controlled application question review', () => {
+  it('captures prompt labels and choices without capturing existing answers', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'radio', name: 'work_authorization', id: 'auth-yes',
+        label: 'Yes', labels: ['Yes'], groupLabel: 'Are you legally authorized to work in the United States?',
+        groupName: 'work_authorization', optionLabel: 'Yes', required: true
+      },
+      {
+        tagName: 'input', type: 'radio', name: 'work_authorization', id: 'auth-no',
+        label: 'No', labels: ['No'], groupLabel: 'Are you legally authorized to work in the United States?',
+        groupName: 'work_authorization', optionLabel: 'No', required: true
+      },
+      {
+        tagName: 'textarea', type: 'textarea', name: 'additional_information', id: 'additional-information',
+        label: 'Why are you interested in this role?', labels: ['Why are you interested in this role?'],
+        required: false
+      }
+    ]);
+
+    expect(questions).toEqual([
+      {
+        id: 'question-1',
+        prompt: 'Are you legally authorized to work in the United States?',
+        kind: 'single-choice',
+        required: true,
+        options: ['Yes', 'No']
+      },
+      {
+        id: 'question-2',
+        prompt: 'Why are you interested in this role?',
+        kind: 'long-text',
+        required: false,
+        options: []
+      }
+    ]);
+    expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('excludes standard confirmed-profile fields but keeps sensitive questions for manual review', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'email', name: 'email', id: 'email',
+        label: 'Email', labels: ['Email'], required: true
+      },
+      {
+        tagName: 'input', type: 'text', name: 'firstName', id: 'first-name',
+        label: 'First name', labels: ['First name'], required: true
+      },
+      {
+        tagName: 'select', type: 'select', name: 'gender', id: 'gender',
+        label: 'Gender identity', labels: ['Gender identity'],
+        choices: ['Woman', 'Man', 'Prefer not to say'], required: false
+      }
+    ]);
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Gender identity',
+      kind: 'single-choice',
+      options: ['Woman', 'Man', 'Prefer not to say']
+    });
+  });
+
+  it('bounds question count and prompt text', () => {
+    const questions = buildBrowserApplicationQuestions(Array.from({ length: 60 }, (_, index) => ({
+      tagName: 'input',
+      type: 'text',
+      name: `question_${index}`,
+      id: `question-${index}`,
+      label: 'x'.repeat(500),
+      labels: [],
+      required: false
+    })));
+
+    expect(questions).toHaveLength(40);
+    expect(questions.every((question) => question.prompt.length <= 400)).toBe(true);
   });
 });

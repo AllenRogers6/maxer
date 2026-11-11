@@ -626,11 +626,11 @@ CI must run strict type checking (including E2E TypeScript), the complete Vitest
 
 - [x] User-triggered, visible Playwright browser sessions for supported Greenhouse and Lever application pages, opened in a temporary isolated context with restricted request destinations.
 - [x] Autofill only blank standard name, email, phone, and location fields using the confirmed profile on a user-triggered action; never overwrite existing values or fill screening, legal, eligibility, demographic, compensation, or attachment fields.
-- [ ] User-controlled answers to screening and legal questions.
+- [x] User-controlled screening, eligibility, and legal-question review: inspect visible prompts and choices only, draft answers in tab memory, require explicit user review before copying, and leave manual entry on the employer page to the user.
 - [ ] Explicit final review with employer, role, fields, and attachments.
 - [ ] Final submission remains a user action.
 
-Browser assistance opens the supported employer page in an ephemeral isolated context and can autofill blank standard contact/location fields from the latest confirmed profile after a separate user action. It does not persist employer cookies, infer screening answers, fill legal/eligibility declarations, or submit an application.
+Browser assistance opens the supported employer page in an ephemeral isolated context and can autofill blank standard contact/location fields from the latest confirmed profile after a separate user action. A separate question-review action reads visible prompt labels and available choices only; it never reads existing answers or selections. User answer drafts remain in tab memory, require an explicit reviewed confirmation before copying, and must be pasted into the employer form by the user. Maxer does not fill, infer, persist, or submit screening, eligibility, or legal answers.
 
 **Exit criteria:** Browser assistance never bypasses site controls or submits an application without a deliberate user action.
 

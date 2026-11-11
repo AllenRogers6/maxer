@@ -303,6 +303,176 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
 }
 
 
+
+export type BrowserApplicationQuestionKind =
+  | 'short-text'
+  | 'long-text'
+  | 'single-choice'
+  | 'multi-select'
+  | 'checkbox'
+  | 'date'
+  | 'number';
+
+export interface BrowserApplicationQuestion {
+  id: string;
+  prompt: string;
+  kind: BrowserApplicationQuestionKind;
+  required: boolean;
+  options: string[];
+}
+
+export interface BrowserQuestionControl extends BrowserFormField {
+  required: boolean;
+  labels: string[];
+  groupLabel?: string;
+  groupName?: string;
+  optionLabel?: string;
+  choices?: string[];
+  multiple?: boolean;
+}
+
+function cleanQuestionText(value: string | undefined): string {
+  return (value ?? '').replace(/\\s+/g, ' ').trim().slice(0, 400);
+}
+
+function humanizeQuestionName(value: string | undefined): string {
+  return cleanQuestionText(value?.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' '));
+}
+
+export function buildBrowserApplicationQuestions(
+  controls: readonly BrowserQuestionControl[]
+): BrowserApplicationQuestion[] {
+  const grouped = new Map<string, {
+    prompt: string;
+    kind: BrowserApplicationQuestionKind;
+    required: boolean;
+    options: string[];
+  }>();
+
+  for (const [index, control] of controls.entries()) {
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+    if (classifyConfirmedProfileField(control)) continue;
+
+    const isRadio = tagName === 'input' && type === 'radio';
+    const isCheckbox = tagName === 'input' && type === 'checkbox';
+    const isSelect = tagName === 'select';
+    const isChoice = isRadio || isCheckbox;
+    const prompt = cleanQuestionText(
+      control.groupLabel ||
+      control.ariaLabel ||
+      (isChoice ? '' : control.label || control.labels.join(' ')) ||
+      control.placeholder ||
+      (isChoice ? humanizeQuestionName(control.groupName || control.name || control.id) : '')
+    );
+    if (!prompt) continue;
+
+    const kind: BrowserApplicationQuestionKind = isRadio || (isSelect && !control.multiple)
+      ? 'single-choice'
+      : isCheckbox
+        ? 'checkbox'
+        : isSelect
+          ? 'multi-select'
+          : tagName === 'textarea'
+            ? 'long-text'
+            : type === 'date'
+              ? 'date'
+              : type === 'number'
+                ? 'number'
+                : 'short-text';
+    const groupingKey = isRadio && control.groupName
+      ? `radio:${control.groupName}`
+      : isCheckbox && control.groupName && control.groupLabel
+        ? `checkbox:${control.groupName}`
+        : `field:${control.id || control.name || index}`;
+    const existing = grouped.get(groupingKey);
+    const options = isChoice
+      ? [cleanQuestionText(control.optionLabel || control.labels.join(' '))]
+      : (control.choices ?? []).map(cleanQuestionText);
+    const validOptions = options.filter(Boolean).slice(0, 30);
+
+    if (existing) {
+      existing.required ||= control.required;
+      for (const option of validOptions) {
+        if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
+      }
+    } else {
+      grouped.set(groupingKey, {
+        prompt,
+        kind,
+        required: control.required,
+        options: [...new Set(validOptions)]
+      });
+    }
+    if (grouped.size >= 40) break;
+  }
+
+  return [...grouped.values()].map((question, index) => ({
+    id: `question-${index + 1}`,
+    prompt: question.prompt,
+    kind: question.kind,
+    required: question.required,
+    options: question.options
+  }));
+}
+
+export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
+  }
+  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
+  }
+
+  const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) || control.getClientRects().length === 0) return [];
+      if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
+
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const name = control.getAttribute('name') ?? '';
+      const id = control.id;
+      const isChoice = type === 'radio' || type === 'checkbox';
+      const choices = control instanceof HTMLSelectElement
+        ? Array.from(control.options).filter((option) => !option.disabled)
+          .map((option) => option.label || option.textContent || '')
+        : [];
+
+      return [{
+        tagName,
+        type,
+        name,
+        id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: labels.join(' '),
+        labels,
+        ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        groupLabel: groupLabel ?? '',
+        groupName: name || id,
+        optionLabel: isChoice ? labels.join(' ') : '',
+        choices,
+        multiple: control instanceof HTMLSelectElement && control.multiple,
+        required: control.required
+      }];
+    })
+  );
+
+  return buildBrowserApplicationQuestions(controls);
+}
+
 export interface BrowserAutofillResult {
   filledCount: number;
   fields: ConfirmedProfileField[];

@@ -99,3 +99,8 @@ The Playwright suite starts the production build on loopback and uses an isolate
 Database backup and restore procedures are documented in [`docs/backup-restore.md`](docs/backup-restore.md). Source access boundaries and the Greenhouse/Lever documentation review are recorded in [`docs/source-access-review.md`](docs/source-access-review.md).
 
 Read [`SECURITY.md`](SECURITY.md), [`AGENTS.md`](AGENTS.md), and [`spec.md`](spec.md) before making changes.
+
+
+### Screening question control
+
+For supported visible browser sessions, Maxer can display screening, eligibility, and legal-question prompts with available choices. It does not read existing field values or selected answers. Answer drafts are tab-memory only, require an explicit reviewed confirmation before copying, and are never filled into employer forms or submitted by Maxer. The user must paste answers into the employer page and make the final decisions.

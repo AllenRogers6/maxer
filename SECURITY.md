@@ -121,6 +121,7 @@ Required controls:
 - Restrict browser requests to the selected supported employer-board host and explicitly permitted challenge-resource hosts; block other origins, non-HTTPS requests, and local application URLs.
 - Do not allow browser downloads in the assisted session. Keep all browser state ephemeral and close it when the user stops the session or closes the browser.
 - Autofill only blank standard name, email, phone, city, state, postal-code, or current-location text inputs using the latest confirmed local profile after an explicit user action. Never overwrite existing values. Never fill screening, work-authorization, sponsorship, legal, demographic, salary, emergency-contact, reference, resume-upload, or attachment fields. Never click submit or infer answers.
+- Screening, eligibility, and legal-question review may read only visible prompt labels and available choice text, never existing field values or selected answers. User-entered answer drafts remain in page memory only; copying requires an explicit reviewed checkbox, and the user must paste answers into the employer page. Never fill these fields, store answer drafts, infer answers, or submit them.
 - Never use stealth plugins, CAPTCHA solving, MFA bypass, or access-control evasion.
 - Do not store employer credentials in Maxer.
 - Use a dedicated browser context/profile for Maxer assistance; do not export or repurpose cookies.
