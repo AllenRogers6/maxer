@@ -302,7 +302,7 @@ export function addCustomFeed(input: {
   return getCustomFeed(id)!;
 }
 
-export function updateCustomFeed(id: string, input: { enabled?: boolean; displayName?: string }): boolean {
+export function updateCustomFeed(id: string, input: { enabled?: boolean | undefined; displayName?: string | undefined }): boolean {
   const current = getCustomFeed(id);
   if (!current) return false;
   if (input.enabled === true && !current.accessConfirmed) throw new Error('Review and confirm feed permissions before enabling this feed.');
