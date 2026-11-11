@@ -51,6 +51,14 @@ export interface SourceHealthHistoryPage {
   hasMore: boolean;
 }
 
+export interface JobMatchSummary {
+  totalPostings: number;
+  matchedPostings: number;
+  excludedPostings: number;
+  unscoredPostings: number;
+  exclusionReasons: Array<{ reason: string; count: number }>;
+}
+
 export interface JobListItem {
   id: string;
   title: string;
@@ -287,6 +295,38 @@ export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: st
   `).run(id, input.kind, input.displayName, input.identifier, nowIso(), input.kind, input.identifier);
   if (result.changes !== 1) throw new Error('This employer board is already configured.');
   return { id };
+}
+
+export function getJobMatchSummary(): JobMatchSummary {
+  const client = getDatabase().sqlite;
+  const counts = client.prepare(`
+    SELECT COUNT(*) AS totalPostings,
+      SUM(CASE WHEN m.excluded = 0 THEN 1 ELSE 0 END) AS matchedPostings,
+      SUM(CASE WHEN m.excluded = 1 THEN 1 ELSE 0 END) AS excludedPostings,
+      SUM(CASE WHEN m.job_posting_id IS NULL THEN 1 ELSE 0 END) AS unscoredPostings
+    FROM job_postings j
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+  `).get() as {
+    totalPostings: number;
+    matchedPostings: number | null;
+    excludedPostings: number | null;
+    unscoredPostings: number | null;
+  };
+  const exclusionReasons = client.prepare(`
+    SELECT COALESCE(exclusion_reason, 'Unspecified filter') AS reason, COUNT(*) AS count
+    FROM job_matches
+    WHERE excluded = 1
+    GROUP BY exclusion_reason
+    ORDER BY count DESC, reason ASC
+    LIMIT 5
+  `).all() as Array<{ reason: string; count: number }>;
+  return {
+    totalPostings: counts.totalPostings,
+    matchedPostings: counts.matchedPostings ?? 0,
+    excludedPostings: counts.excludedPostings ?? 0,
+    unscoredPostings: counts.unscoredPostings ?? 0,
+    exclusionReasons
+  };
 }
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
