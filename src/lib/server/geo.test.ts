@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   distanceMiles,
   geographicReferenceCounts,
+  isRemoteLocation,
   normalizeUsZip,
   resolveLocationCoordinates,
   resolveSearchOrigin
@@ -36,6 +37,18 @@ describe('offline geographic reference data', () => {
     expect(resolveLocationCoordinates('Des Moines, IA')).toBeNull();
     expect(resolveLocationCoordinates('Minneapolis–Saint Paul, MN')).toBeNull();
     expect(resolveLocationCoordinates('612-555-1234')).toBeNull();
+  });
+
+  it('resolves the default Twin Cities search area to a metro center', () => {
+    expect(resolveSearchOrigin(null, 'Minneapolis–Saint Paul, MN')).not.toBeNull();
+  });
+
+  it('recognizes only explicit remote-only location labels', () => {
+    expect(isRemoteLocation('Remote')).toBe(true);
+    expect(isRemoteLocation('US-Remote')).toBe(true);
+    expect(isRemoteLocation('Remote in United States')).toBe(true);
+    expect(isRemoteLocation('Seattle, San Francisco')).toBe(false);
+    expect(isRemoteLocation('London')).toBe(false);
   });
 
   it('calculates great-circle distances in miles', () => {
