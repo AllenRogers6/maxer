@@ -63,6 +63,7 @@ try {
   process.env.MAXER_DATA_DIR = dataDirectory;
   database = getDatabase().sqlite;
   await createOwner('worker-rehearsal-only-password');
+  database.prepare("UPDATE source_configurations SET enabled = 0 WHERE id IN ('builtin-jobicy', 'builtin-remoteok')").run();
   updateSearchSchedule(true, 60);
 
   const now = new Date().toISOString();
