@@ -15,7 +15,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'A valid feed update is required.' }, { status: 400 });
   try {
-    if (!updateCustomFeed(params.id, parsed.data)) return json({ error: 'Custom feed was not found.' }, { status: 404 });
+    if (!updateCustomFeed(params.id, {
+      ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
+      ...(parsed.data.displayName !== undefined ? { displayName: parsed.data.displayName } : {})
+    })) return json({ error: 'Custom feed was not found.' }, { status: 404 });
     return json({ ok: true });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Unable to update this feed.' }, { status: 400 });
