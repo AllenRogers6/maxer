@@ -34,6 +34,7 @@ async function generate() {
 }
 async function improveWithAI() {
   if (!aiConsent || !current || !draft || !data.aiProviderAvailable) return;
+  if (!(await persist('draft'))) return;
   busy = true; errorMessage = ''; notice = '';
   try {
     const response = await fetch('/api/ai/improve', {
