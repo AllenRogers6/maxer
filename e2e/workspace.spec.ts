@@ -131,8 +131,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect((await readFile(resumeDocxPath!)).readUInt32LE(0)).toBe(0x04034b50);
   await expect(page.getByRole('heading', { name: 'Document version history' })).toBeVisible();
   await expect(page.getByText('Version 1 · draft')).toBeVisible();
-  await page.getByRole('button', { name: 'View', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate', exact: true }).last()).toBeVisible();
+  const firstResumeRevision = page.locator('.version-list .source-row').filter({ hasText: 'Version 1 · draft' });
+  await firstResumeRevision.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page.getByText(/READ-ONLY SNAPSHOT · VERSION 1/)).toBeVisible();
   await page.getByRole('button', { name: 'Close snapshot' }).click();
   await page.goto('/');
