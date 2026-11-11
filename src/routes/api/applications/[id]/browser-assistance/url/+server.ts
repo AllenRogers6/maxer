@@ -16,7 +16,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   }
 
   const parsed = inputSchema.safeParse(body);
-  if (!parsed.success) return json({ error: 'Enter a valid Greenhouse or Lever application-page URL.' }, { status: 400 });
+  if (!parsed.success) return json({ error: 'Enter a public HTTPS application-page URL.' }, { status: 400 });
 
   try {
     return json({ ok: true, url: setApplicationBrowserAssistanceUrl(params.id, parsed.data.url) });

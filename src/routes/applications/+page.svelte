@@ -326,12 +326,12 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">APPLICATION TRACKER</p>
   <h1>Applications</h1>
-  <p class="muted">Track progress, follow-up dates, and private notes. Maxer never submits applications or contacts employers; you perform every final submission directly on the employer's site.</p>
+  <p class="muted">Track applications across major job boards, employer career sites, and ATS platforms. Maxer never submits applications or contacts employers; you perform every final submission directly on the employer's site.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Visible browser assistance opens supported Greenhouse and Lever pages in a temporary isolated browser. Autofill only fills blank name, email, phone, and location fields from your confirmed profile. It never answers screening or legal questions and never submits the application.</p>
+  <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features remain limited to direct Greenhouse and Lever application pages; platform-specific terms and controls always take priority.</p>
   {#if data.applications.length}
     <div class="job-list">
       {#each data.applications as application (application.id)}
@@ -396,22 +396,24 @@
               </div>
             </section>
           <section class="application-preparation" aria-label="Assisted browser setup">
+            {#if application.browserApplicationUrl}
+              <p><a class="text-link" href={application.browserApplicationUrl} target="_blank" rel="noopener noreferrer">Open saved application page</a> · <span class="fine-print">{application.applicationPlatform}</span></p>
+            {:else if application.postingUrl}
+              <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
+            {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Assisted browser is not configured for this job yet. Open the original posting, follow its Apply link in your normal browser, and copy the final application-page URL. Only direct Greenhouse and Lever application pages are supported.</p>
-              {#if application.postingUrl}
-                <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
-              {/if}
+              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Only supported direct Greenhouse and Lever application pages can use the optional isolated assisted browser.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
-                <label for={'browser-application-url-' + application.id}>Greenhouse or Lever application page URL</label>
+                <label for={'browser-application-url-' + application.id}>Employer application page URL (any supported ATS or custom board)</label>
                 <input
                   id={'browser-application-url-' + application.id}
                   type="url"
                   bind:value={browserApplicationUrlInputs[application.id]}
                   maxlength="2048"
                   required
-                  placeholder="https://boards.greenhouse.io/company/jobs/123456"
+                  placeholder="https://careers.company.com/jobs/role"
                 />
                 <button class="secondary" type="submit" disabled={browserUrlBusyId === application.id || browserAssistanceBusyId === application.id}>
                   {browserUrlBusyId === application.id ? 'Saving…' : application.browserAssistanceSupported ? 'Update application URL' : 'Save application URL'}

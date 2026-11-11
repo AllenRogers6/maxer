@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { chromium, type Browser, type Page } from 'playwright';
 import { getDatabase } from './db/index.js';
 import { getConfirmedResumeProfile } from './resumes.js';
@@ -232,15 +233,17 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
 }
 
 export function setApplicationBrowserAssistanceUrl(applicationId: string, value: string): string {
-  const resolved = resolveSupportedApplicationUrl(value, null);
-  if (!resolved) {
-    throw new BrowserAssistanceError('Enter a direct HTTPS Greenhouse or Lever application URL. Employer career pages and unsupported application providers are not supported.', 400);
+  const normalized = normalizePublicHttpsUrl(value);
+  if (!normalized) {
+    throw new BrowserAssistanceError('Enter a public HTTPS application-page URL. Local, private, and non-HTTPS destinations are not allowed.', 400);
   }
+  const resolved = resolveSupportedApplicationUrl(normalized, null);
+  const savedUrl = resolved?.url ?? normalized;
   const result = getDatabase().sqlite.prepare(
     'UPDATE applications SET browser_application_url = ?, updated_at = ? WHERE id = ?'
-  ).run(resolved.url, new Date().toISOString(), applicationId);
+  ).run(savedUrl, new Date().toISOString(), applicationId);
   if (result.changes === 0) throw new BrowserAssistanceError('Application was not found.', 404);
-  return resolved.url;
+  return savedUrl;
 }
 
 export async function startApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {

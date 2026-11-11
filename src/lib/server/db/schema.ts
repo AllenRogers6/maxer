@@ -40,6 +40,20 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastErrorCode: text('last_error_code')
 }, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever')`)]);
 
+export const customBoards = sqliteTable('custom_boards', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  boardUrl: text('board_url').notNull(),
+  platformId: text('platform_id').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('custom_board_name_check', sql`length(${table.displayName}) between 1 and 120`),
+  check('custom_board_url_check', sql`length(${table.boardUrl}) between 1 and 2048`),
+  index('custom_board_enabled_idx').on(table.enabled, table.displayName)
+]);
+
 export const jobPostings = sqliteTable('job_postings', {
   id: text('id').primaryKey(),
   canonicalKey: text('canonical_key').notNull().unique(),
@@ -285,4 +299,4 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, sourceConfigurations, customBoards, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
