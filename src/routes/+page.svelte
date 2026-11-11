@@ -318,7 +318,7 @@
         </div>
       </section>
       <section class="metrics">
-        <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
+        <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
         <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
         <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
