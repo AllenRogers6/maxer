@@ -146,7 +146,9 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to close the assisted browser.');
       activeBrowserAssistanceId = '';
-      finalApplicationReviews = { ...finalApplicationReviews, [id]: undefined as never };
+      const remainingReviews = { ...finalApplicationReviews };
+      delete remainingReviews[id];
+      finalApplicationReviews = remainingReviews;
       finalReviewAcknowledged = { ...finalReviewAcknowledged, [id]: false };
       browserQuestions = { ...browserQuestions, [id]: [] };
       questionDrafts = { ...questionDrafts, [id]: {} };
