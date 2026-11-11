@@ -171,7 +171,7 @@
                   <label class="check-option">
                     <input
                       type="checkbox"
-                      bind:checked={preparationInputs[application.id][item.key]}
+                      bind:checked={preparationInputs[application.id]![item.key]}
                       disabled={savingPreparationId === application.id}
                       onchange={() => savePreparation(application.id)}
                     />
