@@ -1,9 +1,11 @@
 <script lang="ts">
+import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
 type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean };
-type Letter = { id:string; status:'draft'|'confirmed'; content:Content; analysis:Analysis; updatedAt:string };
+type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
+type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
 let analysis: Analysis | null = current?.analysis ?? null;
@@ -12,6 +14,9 @@ let acknowledged = false;
 let busy = false;
 let errorMessage = '';
 let notice = '';
+let revisions: Revision[] = data.revisions;
+let viewingRevision: Revision | null = null;
+$: revisions = data.revisions;
 
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
@@ -36,6 +41,7 @@ async function persist(status:'draft'|'confirmed', reviewed = false):Promise<boo
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be saved.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
+    await invalidateAll();
     return true;
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Cover letter could not be saved.'; return false; }
   finally { busy = false; }
@@ -50,6 +56,26 @@ async function preview(event:SubmitEvent) {
     errorMessage = 'Correct the email address before continuing.'; return;
   }
   if (await persist('draft')) { stage = 'review'; acknowledged = false; }
+}
+async function restoreRevision(revision:Revision) {
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/cover-letters/' + revision.documentId + '/revisions/' + revision.version + '/restore', {method:'POST'});
+    const result = await response.json() as {coverLetter?:Letter; error?:string};
+    if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Revision could not be restored.');
+    current = result.coverLetter;
+    draft = {...result.coverLetter.content};
+    analysis = result.coverLetter.analysis;
+    stage = 'edit';
+    acknowledged = false;
+    viewingRevision = null;
+    notice = 'Version ' + revision.version + ' was restored as a new draft version ' + result.coverLetter.version + '.';
+    await invalidateAll();
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'Revision could not be restored.';
+  } finally {
+    busy = false;
+  }
 }
 async function confirmLetter() {
   if (!acknowledged || !draft) return;
@@ -89,7 +115,7 @@ function openVersion(letter:Letter) {
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
-        <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
+        <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions"><a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download cover letter (.txt)</a><button class="secondary" type="button" onclick={() => openVersion(current!)}>Edit this version</button></div>
       </section>
     {/if}
@@ -126,15 +152,41 @@ function openVersion(letter:Letter) {
         <div class="job-actions"><button class="secondary" type="button" onclick={() => {stage='edit';acknowledged=false;}} disabled={busy}>Back to edit</button><button class="primary" type="button" onclick={confirmLetter} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm cover letter'}</button></div>
       </section>
     {/if}
-    {#if data.coverLetters.length}
-      <section class="section"><p class="eyebrow">SAVED VERSIONS</p><h2>Cover-letter history</h2>
+    {#if revisions.length}
+      <section class="section">
+        <p class="eyebrow">IMMUTABLE REVISIONS</p><h2>Document version history</h2>
+        <p class="muted">Every saved change is preserved. Restoring a version creates a new draft and never overwrites history.</p>
         <div class="job-list">
           {#each data.coverLetters as letter (letter.id)}
-            <article class="job-card"><div class="job-main"><h3>{letter.status === 'confirmed' ? 'Confirmed' : 'Draft'} · {letter.content.subject}</h3><p class="fine-print">Updated {new Date(letter.updatedAt).toLocaleString()}</p></div>
-              <div class="job-actions"><button class="secondary" type="button" onclick={() => openVersion(letter)} disabled={busy}>Open version</button>{#if letter.status === 'confirmed'}<a href={'/api/cover-letters/' + letter.id + '/export'}>Download</a>{/if}</div>
+            <article class="job-card">
+              <div class="job-main"><h3>{letter.content.subject}</h3><p class="fine-print">Current version {letter.version} · {letter.status}</p></div>
+              <div class="version-list">
+                {#each revisions.filter((revision) => revision.documentId === letter.id) as revision (revision.id)}
+                  <div class="source-row">
+                    <div><strong>Version {revision.version} · {revision.status}</strong><small>{new Date(revision.createdAt).toLocaleString()} · {revision.changeNote ?? 'Saved revision'}</small></div>
+                    <div class="job-actions"><button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button><button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button></div>
+                  </div>
+                {/each}
+              </div>
             </article>
           {/each}
         </div>
+      </section>
+    {/if}
+    {#if viewingRevision}
+      <section class="panel section">
+        <p class="eyebrow">READ-ONLY SNAPSHOT · VERSION {viewingRevision.version}</p>
+        <h2>{viewingRevision.content.subject}</h2>
+        <p class="fine-print">{viewingRevision.status} · {new Date(viewingRevision.createdAt).toLocaleString()} · {viewingRevision.changeNote ?? 'Saved revision'}</p>
+        <div class="cover-letter-preview">
+          <p><strong>{viewingRevision.content.fullName}</strong></p>
+          <p>{[viewingRevision.content.email,viewingRevision.content.phone,viewingRevision.content.location].filter(Boolean).join(' · ')}</p>
+          <p>{viewingRevision.content.recipient}</p><p><strong>{viewingRevision.content.subject}</strong></p>
+          <p>{viewingRevision.content.greeting}</p><p>{viewingRevision.content.opening}</p>
+          {#each viewingRevision.content.body.split(/\n{2,}/).filter(Boolean) as paragraph}<p>{paragraph}</p>{/each}
+          <p>{viewingRevision.content.closing}</p><p>{viewingRevision.content.signOff}</p>
+        </div>
+        <div class="job-actions"><button class="secondary" type="button" onclick={() => viewingRevision = null}>Close snapshot</button><button class="primary" type="button" onclick={() => restoreRevision(viewingRevision!)} disabled={busy}>Restore as draft</button></div>
       </section>
     {/if}
   {/if}
