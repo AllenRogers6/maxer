@@ -15,7 +15,8 @@ const EXPORT_TABLES = [
   'audit_events',
   'scheduled_tasks',
   'worker_heartbeats',
-  'resume_documents'
+  'resume_documents',
+  'resume_profiles'
 ] as const;
 
 const DELETE_TABLES = [
@@ -32,6 +33,7 @@ const DELETE_TABLES = [
   'search_runs',
   'audit_events',
   'sessions',
+  'resume_profiles',
   'resume_documents',
   'preferences',
   'login_attempts',

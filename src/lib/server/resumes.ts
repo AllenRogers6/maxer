@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
+import { extractResumeText, type ExtractedResumeProfile, type ResumeTextExtraction } from './resume-parsing.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 export const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
@@ -274,4 +275,30 @@ export function exportResumeFiles(): ResumeExportFile[] {
     ...toDocument(row),
     contentBase64: readVerifiedFile(row).toString('base64')
   }));
+}
+
+
+export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
+  const row = getDatabase().sqlite.prepare('SELECT profile_json FROM resume_profiles WHERE id = 1').get() as { profile_json: string } | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.profile_json) as ExtractedResumeProfile;
+  } catch {
+    throw new Error('The confirmed resume profile could not be read.');
+  }
+}
+
+export async function extractResumeProfile(id: string): Promise<ResumeTextExtraction> {
+  const result = getResumeDocument(id);
+  if (!result) throw new ResumeStorageError('Resume not found.', 404);
+  return extractResumeText(result.document.contentType, result.bytes);
+}
+
+export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile): ExtractedResumeProfile {
+  if (!findResume(id)) throw new ResumeStorageError('Resume not found.', 404);
+  const confirmedAt = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET source_resume_id = excluded.source_resume_id, profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
+  ).run(id, JSON.stringify(profile), confirmedAt);
+  return profile;
 }
