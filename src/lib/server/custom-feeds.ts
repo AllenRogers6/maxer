@@ -272,11 +272,11 @@ export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]
   return result.jobs;
 }
 
-const SELECT_FEEDS = \`SELECT id, display_name AS displayName, feed_url AS feedUrl,
+const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUrl,
   feed_format AS feedFormat, permission_basis AS permissionBasis, terms_url AS termsUrl,
   access_confirmed AS accessConfirmed, enabled, last_checked_at AS lastCheckedAt,
   last_error AS lastError, last_job_count AS lastJobCount, created_at AS createdAt,
-  updated_at AS updatedAt FROM custom_feeds\`;
+  updated_at AS updatedAt FROM custom_feeds`;
 
 export function listCustomFeeds(): CustomFeed[] {
   return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
@@ -310,9 +310,9 @@ export function addCustomFeed(input: {
   const now = new Date().toISOString();
   const id = randomUUID();
   try {
-    getDatabase().sqlite.prepare(\`INSERT INTO custom_feeds
+    getDatabase().sqlite.prepare(`INSERT INTO custom_feeds
       (id, display_name, feed_url, feed_format, permission_basis, terms_url, access_confirmed, enabled, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)\`).run(id, name, feedUrl, input.feedFormat, input.permissionBasis, termsUrl, now, now);
+      VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`).run(id, name, feedUrl, input.feedFormat, input.permissionBasis, termsUrl, now, now);
   } catch (error) {
     if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This feed URL is already configured.');
     throw error;
@@ -326,7 +326,7 @@ export function updateCustomFeed(id: string, input: { enabled?: boolean | undefi
   if (input.enabled === true && !current.accessConfirmed) throw new Error('Review and confirm feed permissions before enabling this feed.');
   const name = input.displayName === undefined ? current.displayName : input.displayName.trim();
   if (!name || name.length > 120) throw new Error('Feed name must contain between 1 and 120 characters.');
-  return getDatabase().sqlite.prepare(\`UPDATE custom_feeds SET display_name = ?, enabled = COALESCE(?, enabled), updated_at = ? WHERE id = ?\`)
+  return getDatabase().sqlite.prepare(`UPDATE custom_feeds SET display_name = ?, enabled = COALESCE(?, enabled), updated_at = ? WHERE id = ?`)
     .run(name, input.enabled === undefined ? null : input.enabled ? 1 : 0, new Date().toISOString(), id).changes > 0;
 }
 
