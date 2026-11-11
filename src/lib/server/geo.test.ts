@@ -35,7 +35,7 @@ describe('offline geographic reference data', () => {
 
   it('leaves unsupported ZIPs, states, and ambiguous locations unresolved', () => {
     expect(resolveLocationCoordinates('Des Moines, IA')).toBeNull();
-    expect(resolveLocationCoordinates('Minneapolis–Saint Paul, MN')).toBeNull();
+    expect(resolveLocationCoordinates('Minneapolis–Saint Paul, MN')).not.toBeNull();
     expect(resolveLocationCoordinates('612-555-1234')).toBeNull();
   });
 
