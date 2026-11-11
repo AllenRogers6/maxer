@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { addManualJob, searchJobs, type JobSearchFilters } from './jobs.js';
+import { addCustomFeed } from './custom-feeds.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
 let firstJobId = '';
 let secondJobId = '';
 let lastPageJobId = '';
+let customFeedId = '';
 
 const filters = (overrides: Partial<JobSearchFilters> = {}): JobSearchFilters => ({
   query: '',
@@ -48,6 +50,18 @@ beforeAll(() => {
     .run(new Date().toISOString(), firstJobId);
   client.prepare("UPDATE job_postings SET employment_type = 'parttime', work_arrangement = 'hybrid', posted_at = ? WHERE id = ?")
     .run(new Date().toISOString(), secondJobId);
+
+  const feed = addCustomFeed({
+    displayName: 'Aster Custom Feed',
+    feedUrl: 'https://feeds.aster.example.net/jobs.json',
+    feedFormat: 'json',
+    permissionBasis: 'terms_of_service',
+    termsUrl: 'https://feeds.aster.example.net/terms',
+    accessConfirmed: true
+  });
+  customFeedId = feed.id;
+  client.prepare('INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('aster-feed-record', feed.id, firstJobId, 'aster-support-1', 'https://example.com/aster', 'https://example.com/aster/apply', new Date().toISOString());
 
   for (let index = 1; index <= 9; index++) {
     const created = addManualJob({
@@ -91,6 +105,13 @@ describe('unified job search', () => {
     expect(firstPage.jobs[0]?.id).toBe(firstJobId);
     expect(secondPage.jobs.map((job) => job.id)).toEqual([lastPageJobId]);
     expect(firstPage.jobs.some((job) => job.id === lastPageJobId)).toBe(false);
+  });
+
+  it('filters listings by custom feed provenance and exposes the feed name', () => {
+    const result = searchJobs(filters({ sourceId: customFeedId }));
+    expect(result.total).toBe(1);
+    expect(result.jobs[0]?.id).toBe(firstJobId);
+    expect(result.jobs[0]?.sourceNames).toContain('Aster Custom Feed');
   });
 
   it('clamps invalid page sizes and pages to supported bounds', () => {
