@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
-import { addManualJob, addSource, createApplication, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -26,6 +26,46 @@ afterAll(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('job match summary', () => {
+  it('counts eligible and excluded postings separately and reports exclusion reasons', () => {
+    const original = getSearchPreferences();
+    updateSearchPreferences({
+      ...original,
+      locationLabel: 'Bloomington, MN',
+      postalCode: '55420',
+      radiusMiles: 25
+    });
+    const before = getJobMatchSummary();
+
+    try {
+      addManualJob({
+        title: 'Match Summary Nearby Test',
+        employerName: 'Match Summary Test Employer',
+        locationText: 'Bloomington, MN',
+        url: 'https://example.com/jobs/match-summary-nearby'
+      });
+      addManualJob({
+        title: 'Match Summary Outside Test',
+        employerName: 'Match Summary Test Employer',
+        locationText: 'London',
+        url: 'https://example.com/jobs/match-summary-outside'
+      });
+
+      const after = getJobMatchSummary();
+      expect(after.totalPostings - before.totalPostings).toBe(2);
+      expect(after.matchedPostings - before.matchedPostings).toBe(1);
+      expect(after.visiblePostings - before.visiblePostings).toBe(1);
+      expect(after.excludedPostings - before.excludedPostings).toBe(1);
+      expect(after.exclusionReasons).toContainEqual({
+        reason: 'Location could not be verified within your search radius',
+        count: expect.any(Number)
+      });
+    } finally {
+      updateSearchPreferences(original);
+    }
+  });
+});
 
 describe('persisted job dispositions', () => {
   it('allows dismissed jobs to be reviewed and restored to visible results', () => {
