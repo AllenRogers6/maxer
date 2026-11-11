@@ -52,8 +52,8 @@
         notice = data.sources.length === 0 ? 'No employer boards are configured yet. Add one below.' : 'All employer boards are disabled. Enable a board before searching.';
       } else {
         notice = result.errorCount > 0
-          ? 'Search completed with ' + result.errorCount + ' source errors. ' + result.resultCount + ' postings were processed.'
-          : 'Search completed. ' + result.resultCount + ' postings were processed across ' + result.sourceCount + ' employer boards.';
+          ? 'Search completed with ' + result.errorCount + ' source errors. ' + result.resultCount + ' postings were retrieved.'
+          : 'Search completed. ' + result.resultCount + ' postings were retrieved across ' + result.sourceCount + ' employer boards.';
       }
       await invalidateAll();
     } catch (error) {
@@ -150,13 +150,36 @@
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.sources.length}</strong></article>
-        <article><span>Visible jobs</span><strong>{data.jobs.length}</strong></article>
+        <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
+        <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
         <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
       </section>
       <section class="section">
         <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Recent jobs</h2></div><a href="/applications">View applications</a></div>
         {#if data.jobs.length === 0}
-          <div class="empty-state"><h3>No jobs yet</h3><p>Add an employer board or save a job manually. Employer-board connections cover only the configured employer, not the entire job market.</p><a class="text-link" href="/sources">Configure job sources</a></div>
+          <div class="empty-state">
+            {#if data.matchSummary.matchedPostings > 0}
+              <h3>No visible jobs right now</h3>
+              <p>{data.matchSummary.matchedPostings.toLocaleString()} postings passed your filters, but {data.matchSummary.dismissedPostings.toLocaleString()} are currently dismissed. Review the dismissed listings below to restore any you want to see.</p>
+            {:else if data.matchSummary.totalPostings > 0}
+              <h3>No postings match your current preferences</h3>
+              <p>Maxer has retrieved {data.matchSummary.totalPostings.toLocaleString()} postings from your configured employer boards. Retrieval is not the same as matching: {data.matchSummary.excludedPostings.toLocaleString()} were excluded by your filters{data.matchSummary.unscoredPostings ? ' and ' + data.matchSummary.unscoredPostings.toLocaleString() + ' have not been scored' : ''}.</p>
+              {#if data.matchSummary.exclusionReasons.length > 0}
+                <p>Most common exclusion reasons:</p>
+                <ul>
+                  {#each data.matchSummary.exclusionReasons as reason}
+                    <li>{reason.reason}: {reason.count.toLocaleString()}</li>
+                  {/each}
+                </ul>
+              {/if}
+              <a class="text-link" href="/preferences">Review search preferences</a>
+              <a class="text-link" href="/sources">Add employer boards with openings in your area</a>
+            {:else}
+              <h3>No jobs yet</h3>
+              <p>Add an employer board or save a job manually. Employer-board connections cover only the configured employer, not the entire job market.</p>
+              <a class="text-link" href="/sources">Configure job sources</a>
+            {/if}
+          </div>
         {:else}
           <div class="job-list">
             {#each data.jobs as job (job.id)}
