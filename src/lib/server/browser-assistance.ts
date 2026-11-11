@@ -332,7 +332,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
 }
 
 function cleanQuestionText(value: string | undefined): string {
-  return (value ?? '').replace(/\\s+/g, ' ').trim().slice(0, 400);
+  return (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
 function humanizeQuestionName(value: string | undefined): string {
@@ -439,8 +439,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
-        (group?.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
