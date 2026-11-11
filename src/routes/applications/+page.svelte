@@ -395,7 +395,6 @@
                 >{savingPreparationId === application.id ? 'Saving…' : application.finalReviewedAt ? 'Review again' : 'Confirm final review & mark ready'}</button>
               </div>
             </section>
-          </div>
           <section class="application-preparation" aria-label="Assisted browser setup">
             {#if !application.browserAssistanceSupported}
               <p class="fine-print">Assisted browser is not configured for this job yet. Open the original posting, follow its Apply link in your normal browser, and copy the final application-page URL. Only direct Greenhouse and Lever application pages are supported.</p>
@@ -420,6 +419,7 @@
               </form>
             {/if}
           </section>
+          </div>
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id}
