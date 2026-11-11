@@ -37,7 +37,11 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
   } catch {
     return json({ error: 'Invalid profile data.' }, { status: 400 });
   }
-  const parsed = profileSchema.safeParse(body);
+  if (typeof body !== 'object' || body === null || Array.isArray(body) || !('reviewed' in body) || body.reviewed !== true) {
+    return json({ error: 'Review the complete profile and explicitly confirm it before saving.' }, { status: 400 });
+  }
+  const profileData = Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'reviewed'));
+  const parsed = profileSchema.safeParse(profileData);
   if (!parsed.success) return json({ error: 'Correct the extracted fields before confirming the profile.' }, { status: 400 });
   try {
     const profile = confirmResumeProfile(params.id, parsed.data);
