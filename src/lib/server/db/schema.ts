@@ -196,4 +196,14 @@ export const resumeDocuments = sqliteTable('resume_documents', {
   index('resume_documents_created_idx').on(table.createdAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments };
+export const resumeProfiles = sqliteTable('resume_profiles', {
+  id: integer('id').primaryKey(),
+  sourceResumeId: text('source_resume_id').references(() => resumeDocuments.id, { onDelete: 'set null' }),
+  profileJson: text('profile_json').notNull(),
+  confirmedAt: text('confirmed_at').notNull()
+}, (table) => [
+  check('resume_profile_singleton', sql`${table.id} = 1`),
+  index('resume_profile_confirmed_idx').on(table.confirmedAt)
+]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles };
