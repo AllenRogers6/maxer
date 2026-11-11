@@ -15,7 +15,7 @@ The initial supported deployment is a single-user application on the user's own 
 2. Prevent unauthorized access to the local application.
 3. Prevent malicious source content from becoming code, configuration, or agent instructions.
 4. Limit damage from compromised dependencies, provider failures, and malformed input.
-5. Avoid unintended transmission of personal data to third parties.
+5. Avoid unintended transmission of personal data to third parties. AI consent events must be retained locally without storing document content and included in workspace export and permanent deletion.
 6. Ensure the user controls actions that represent them to employers.
 7. Support reliable data export, backup, and permanent deletion.
 
@@ -59,7 +59,7 @@ Required controls:
 - Validate response schemas and cap response sizes, text lengths, nesting, and processing time.
 - Never execute scripts, shell commands, attachments, or links from job content.
 - Do not let external content alter preferences, source configuration, or application state.
-- If an AI feature is added, isolate the job description as untrusted reference material and never allow it to override system or user instructions or invoke tools.
+- For optional AI document editing, send data only after a per-request explicit consent action. Disclose the confirmed profile, job posting/description, and current draft as the data categories sent. Keep provider credentials server-side, use a fixed HTTPS provider endpoint, disable provider-side response storage where supported, bound request time/output, validate structured responses, and never allow job content to override instructions or invoke tools. Never send data in the background.
 
 ### 4.3 Source/API threats
 
