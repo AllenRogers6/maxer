@@ -6,7 +6,7 @@ import { ResumeParsingError } from '#lib/server/resume-parsing-errors.js';
 
 const profileSchema = z.object({
   fullName: z.string().trim().max(90),
-  email: z.union([z.literal(''), z.email()]).max(254),
+  email: z.string().trim().max(254).refine((value) => value === '' || z.email().safeParse(value).success),
   phone: z.string().trim().max(40),
   location: z.string().trim().max(100),
   summary: z.string().trim().max(5000),

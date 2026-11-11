@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { GET as listResumes, POST as uploadResume } from '../../routes/api/resumes/+server.js';
 import { DELETE as deleteResume, GET as downloadResume } from '../../routes/api/resumes/[id]/+server.js';
+import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/resumes/[id]/extract/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { MAX_RESUME_BYTES } from './resumes.js';
@@ -16,7 +17,7 @@ function event(method: string, path: string, options: { ownerId?: number | null;
   return {
     locals: { ownerId: options.ownerId === undefined ? 1 : options.ownerId },
     request: new Request(url, options.body === undefined ? { method } : { method, body: options.body }),
-    params: { id: path.split('/').pop() ?? '' },
+    params: { id: path.split('/').filter(Boolean)[2] ?? '' },
     url,
     cookies: { get: () => undefined, set: () => undefined, delete: () => undefined }
   } as never;
@@ -28,8 +29,33 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-function pdfBytes(): ArrayBuffer {
-  return toArrayBuffer(new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'));
+function makePdf(lines: string[]): ArrayBuffer {
+  const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const commands = ['BT', '/F1 12 Tf', '72 740 Td'];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index > 0) commands.push('0 -18 Td');
+    commands.push('(' + escape(lines[index] ?? '') + ') Tj');
+  }
+  commands.push('ET');
+  const stream = commands.join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream'
+  ];
+  let output = '%PDF-1.7\n';
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(output, 'binary'));
+    output += (index + 1) + ' 0 obj\n' + objects[index] + '\nendobj\n';
+  }
+  const xrefOffset = Buffer.byteLength(output, 'binary');
+  output += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (const offset of offsets.slice(1)) output += String(offset).padStart(10, '0') + ' 00000 n \n';
+  output += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
+  return toArrayBuffer(Buffer.from(output, 'binary'));
 }
 
 function makeDocx(entries: Array<[string, string]>): ArrayBuffer {
@@ -38,27 +64,27 @@ function makeDocx(entries: Array<[string, string]>): ArrayBuffer {
   let localOffset = 0;
   for (const [name, content] of entries) {
     const nameBytes = Buffer.from(name);
-    const data = Buffer.from(content);
+    const bytes = Buffer.from(content);
     const localHeader = Buffer.alloc(30);
     localHeader.writeUInt32LE(0x04034b50, 0);
     localHeader.writeUInt16LE(20, 4);
     localHeader.writeUInt32LE(0, 14);
-    localHeader.writeUInt32LE(data.length, 18);
-    localHeader.writeUInt32LE(data.length, 22);
+    localHeader.writeUInt32LE(bytes.length, 18);
+    localHeader.writeUInt32LE(bytes.length, 22);
     localHeader.writeUInt16LE(nameBytes.length, 26);
-    local.push(localHeader, nameBytes, data);
+    local.push(localHeader, nameBytes, bytes);
 
     const directoryHeader = Buffer.alloc(46);
     directoryHeader.writeUInt32LE(0x02014b50, 0);
     directoryHeader.writeUInt16LE(20, 4);
     directoryHeader.writeUInt16LE(20, 6);
     directoryHeader.writeUInt32LE(0, 16);
-    directoryHeader.writeUInt32LE(data.length, 20);
-    directoryHeader.writeUInt32LE(data.length, 24);
+    directoryHeader.writeUInt32LE(bytes.length, 20);
+    directoryHeader.writeUInt32LE(bytes.length, 24);
     directoryHeader.writeUInt16LE(nameBytes.length, 28);
     directoryHeader.writeUInt32LE(localOffset, 42);
     central.push(directoryHeader, nameBytes);
-    localOffset += localHeader.length + nameBytes.length + data.length;
+    localOffset += localHeader.length + nameBytes.length + bytes.length;
   }
   const centralBytes = Buffer.concat(central);
   const end = Buffer.alloc(22);
@@ -96,13 +122,13 @@ describe('private resume document API', () => {
     expect((await listResumes(event('GET', '/api/resumes', { ownerId: null }))).status).toBe(401);
     expect((await uploadResume(event('POST', '/api/resumes', {
       ownerId: null,
-      body: multipart(new File([pdfBytes()], 'resume.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([makePdf(['Private Test'])], 'resume.pdf', { type: 'application/pdf' }))
     }))).status).toBe(401);
   });
 
   it('stores, lists, downloads, verifies, and deletes a private PDF', async () => {
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([pdfBytes()], '../Candidate Resume.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([makePdf(['Jane Doe'])], '../Candidate Resume.pdf', { type: 'application/pdf' }))
     }));
     expect(uploaded.status).toBe(201);
     const uploadBody = await uploaded.json() as { resume: { id: string; filename: string; sha256: string } };
@@ -111,9 +137,9 @@ describe('private resume document API', () => {
 
     const directory = resolve(testDirectory!, 'resumes');
     expect(statSync(directory).mode & 0o777).toBe(0o700);
-    const files = readdirSync(directory);
-    expect(files).toEqual([uploadBody.resume.id + '.pdf']);
-    expect(statSync(join(directory, files[0]!)).mode & 0o777).toBe(0o600);
+    const stored = readdirSync(directory);
+    expect(stored).toEqual([uploadBody.resume.id + '.pdf']);
+    expect(statSync(join(directory, stored[0]!)).mode & 0o777).toBe(0o600);
 
     const listed = await listResumes(event('GET', '/api/resumes'));
     const listBody = await listed.json() as { resumes: Array<{ id: string; filename: string }> };
@@ -129,14 +155,81 @@ describe('private resume document API', () => {
     const removed = await deleteResume(event('DELETE', '/api/resumes/' + uploadBody.resume.id));
     expect(removed.status).toBe(200);
     expect((await listResumes(event('GET', '/api/resumes'))).status).toBe(200);
-    expect(existsSync(join(directory, files[0]!))).toBe(false);
+    expect(existsSync(join(directory, stored[0]!))).toBe(false);
     expect((await downloadResume(event('GET', '/api/resumes/' + uploadBody.resume.id))).status).toBe(404);
+  });
+
+  it('extracts PDF fields locally and only saves the edited, confirmed profile', async () => {
+    const lines = [
+      'Jane Doe',
+      'Bloomington, MN 55420',
+      'jane.doe@example.com',
+      '(612) 555-0108',
+      'Professional Summary',
+      'Customer service professional with retail experience.',
+      'Skills',
+      'Customer service, Microsoft Excel, Point of Sale',
+      'Experience',
+      'Customer Support Associate - Acme Retail',
+      'Education',
+      'High School Diploma - Bloomington High School'
+    ];
+    const uploaded = await uploadResume(event('POST', '/api/resumes', {
+      body: multipart(new File([makePdf(lines)], 'jane-resume.pdf', { type: 'application/pdf' }))
+    }));
+    const uploadBody = await uploaded.json() as { resume: { id: string } };
+
+    const extracted = await extractResume(event('POST', '/api/resumes/' + uploadBody.resume.id + '/extract'));
+    expect(extracted.status).toBe(200);
+    const extractionBody = await extracted.json() as { extraction: { profile: Record<string, string>; format: string } };
+    expect(extractionBody.extraction.format).toBe('PDF');
+    expect(extractionBody.extraction.profile).toMatchObject({
+      fullName: 'Jane Doe',
+      email: 'jane.doe@example.com',
+      phone: '(612) 555-0108',
+      location: 'Bloomington, MN 55420'
+    });
+    expect(extractionBody.extraction.profile.skills).toContain('Microsoft Excel');
+    expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(1);
+    expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
+
+    const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example' };
+    const saved = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify(profile) }));
+    expect(saved.status).toBe(200);
+    const savedBody = await saved.json() as { profile: { fullName: string }; confirmed: boolean };
+    expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example' } });
+    expect(getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get())
+      .toMatchObject({ source_resume_id: uploadBody.resume.id });
+  });
+
+  it('extracts DOCX text without parsing or executing document markup', async () => {
+    const xml = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      '<w:p><w:r><w:t>Jordan Taylor</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>jordan@example.com</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Skills</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Customer service, Scheduling</w:t></w:r></w:p>' +
+      '</w:body></w:document>';
+    const docx = makeDocx([
+      ['[Content_Types].xml', '<Types/>'],
+      ['word/document.xml', xml]
+    ]);
+    const uploaded = await uploadResume(event('POST', '/api/resumes', {
+      body: multipart(new File([docx], 'jordan-resume.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
+    }));
+    const body = await uploaded.json() as { resume: { id: string } };
+    const extracted = await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract'));
+    expect(extracted.status).toBe(200);
+    const result = await extracted.json() as { extraction: { profile: Record<string, string>; format: string } };
+    expect(result.extraction.format).toBe('DOCX');
+    expect(result.extraction.profile.fullName).toBe('Jordan Taylor');
+    expect(result.extraction.profile.email).toBe('jordan@example.com');
+    expect(result.extraction.profile.skills).toContain('Scheduling');
   });
 
   it('accepts well-formed DOCX packages and rejects spoofed, mismatched, unsupported, and oversized files', async () => {
     const docx = makeDocx([
       ['[Content_Types].xml', '<Types/>'],
-      ['word/document.xml', '<document/>']
+      ['word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Resume text</w:t></w:r></w:p></w:body></w:document>']
     ]);
     expect((await uploadResume(event('POST', '/api/resumes', {
       body: multipart(new File([docx], 'resume.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
@@ -146,34 +239,35 @@ describe('private resume document API', () => {
       body: multipart(new File([new Uint8Array([1, 2, 3])], 'spoofed.pdf', { type: 'application/pdf' }))
     }))).status).toBe(400);
     expect((await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([pdfBytes()], 'resume.docx', { type: 'application/pdf' }))
+      body: multipart(new File([makePdf(['Resume'])], 'resume.docx', { type: 'application/pdf' }))
     }))).status).toBe(400);
     expect((await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([pdfBytes()], 'resume.txt', { type: 'text/plain' }))
+      body: multipart(new File([makePdf(['Resume'])], 'resume.txt', { type: 'text/plain' }))
     }))).status).toBe(400);
     expect((await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([toArrayBuffer(new Uint8Array(MAX_RESUME_BYTES + 1))], 'large.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([new Uint8Array(MAX_RESUME_BYTES + 1)], 'large.pdf', { type: 'application/pdf' }))
     }))).status).toBe(413);
   });
 
-  it('blocks unauthenticated download and deletion', async () => {
+  it('blocks unauthenticated download, deletion, and parsing', async () => {
     const uploaded = await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([pdfBytes()], 'private.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([makePdf(['Private resume'])], 'private.pdf', { type: 'application/pdf' }))
     }));
     const body = await uploaded.json() as { resume: { id: string } };
     expect((await downloadResume(event('GET', '/api/resumes/' + body.resume.id, { ownerId: null }))).status).toBe(401);
     expect((await deleteResume(event('DELETE', '/api/resumes/' + body.resume.id, { ownerId: null }))).status).toBe(401);
+    expect((await extractResume(event('POST', '/api/resumes/' + body.resume.id + '/extract', { ownerId: null }))).status).toBe(401);
   });
 
   it('enforces the per-workspace document count limit', async () => {
     for (let index = 0; index < 20; index += 1) {
       const response = await uploadResume(event('POST', '/api/resumes', {
-        body: multipart(new File([pdfBytes()], 'resume-' + index + '.pdf', { type: 'application/pdf' }))
+        body: multipart(new File([makePdf(['Resume ' + index])], 'resume-' + index + '.pdf', { type: 'application/pdf' }))
       }));
       expect(response.status).toBe(201);
     }
     const overflow = await uploadResume(event('POST', '/api/resumes', {
-      body: multipart(new File([pdfBytes()], 'resume-overflow.pdf', { type: 'application/pdf' }))
+      body: multipart(new File([makePdf(['Overflow'])], 'resume-overflow.pdf', { type: 'application/pdf' }))
     }));
     expect(overflow.status).toBe(409);
   });
