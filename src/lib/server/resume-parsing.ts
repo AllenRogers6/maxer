@@ -137,7 +137,6 @@ async function extractPdfText(bytes: Buffer): Promise<{ text: string; pageCount:
   data.set(bytes);
   const task = getDocument({
     data,
-    isEvalSupported: false,
     stopAtErrors: true,
     useWasm: false,
     useWorkerFetch: false,

@@ -254,6 +254,6 @@ Known limitations remain:
 
 ## 10. Resume parsing review — 2026-11-10
 
-PDF text is extracted locally with the Mozilla PDF.js Node build. Parsing uses in-memory bytes only, disables PDF JavaScript evaluation, external worker fetching, font fetching, and WASM, and caps extraction at 25 pages and 100,000 characters. DOCX extraction reads the bounded word/document.xml ZIP entry and treats its contents as inert text; it does not instantiate an XML parser, process DTDs, resolve entities, render HTML, or load external resources. Image-only/scanned PDFs are not OCR'd and are reported as unsupported rather than sent to a service.
+PDF text is extracted locally with the Mozilla PDF.js Node build. Parsing uses in-memory bytes only, does not create a PDF viewer or scripting manager and disables external worker fetching, font fetching, and WASM, and caps extraction at 25 pages and 100,000 characters. DOCX extraction reads the bounded word/document.xml ZIP entry and treats its contents as inert text; it does not instantiate an XML parser, process DTDs, resolve entities, render HTML, or load external resources. Image-only/scanned PDFs are not OCR'd and are reported as unsupported rather than sent to a service.
 
 The parser creates editable candidate fields only. The owner must submit a separate confirmation request before the profile is persisted. Confirmed profile data remains local, is included in explicit exports, and is deleted with the workspace. Field extraction is heuristic; users must verify every field.

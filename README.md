@@ -85,7 +85,7 @@ The Playwright suite starts the production build on loopback and uses an isolate
 - Loopback binding and a single local owner account by default.
 - Profile and application data remain outside the web root.
 - Resume uploads are stored unchanged under the private local data directory with generated filenames and restrictive permissions; no resume file is served from a static path.
-- Resume text extraction uses local file bytes only. PDF JavaScript evaluation and external worker fetching are disabled. DOCX XML is read as inert text without entity expansion or HTML rendering. Extracted profile data is not saved until manually reviewed and confirmed.
+- Resume text extraction uses local file bytes only. PDF scripting and document actions are not enabled; external worker fetching is disabled. DOCX XML is read as inert text without entity expansion or HTML rendering. Extracted profile data is not saved until manually reviewed and confirmed.
 - JSON export excludes password hashes, session tokens, and login-attempt records.
 - Permanent deletion removes workspace records and the owner account, clears the session cookie, and attempts SQLite secure-delete, WAL checkpoint, and database compaction; schema migration metadata remains so setup can be repeated.
 - No employer passwords are stored.
