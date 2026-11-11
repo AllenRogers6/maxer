@@ -1,4 +1,5 @@
 import { ownerExists } from '#lib/server/auth.js';
+import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import {
   getJobMatchSummary,
   getSearchPreferences,
@@ -28,6 +29,21 @@ export const load: PageServerLoad = ({ locals, url }) => {
     page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
     pageSize: [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 20
   };
+  const sources = authenticated ? listSources() : [];
+  const customFeeds = authenticated ? listCustomFeeds() : [];
+  const searchSources = [
+    ...sources,
+    ...customFeeds.map((feed) => ({
+      id: feed.id,
+      kind: 'custom_feed',
+      displayName: feed.displayName,
+      identifier: feed.feedUrl,
+      enabled: feed.enabled,
+      lastSuccessAt: feed.lastCheckedAt,
+      lastErrorAt: feed.lastError ? feed.lastCheckedAt : null,
+      lastErrorCode: feed.lastError ? 'CUSTOM_FEED_FAILED' : null
+    }))
+  ];
   const searchResults = authenticated ? searchJobs(searchFilters) : {
     jobs: [],
     total: 0,
@@ -39,7 +55,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
   return {
     initialized: ownerExists(),
     authenticated,
-    sources: authenticated ? listSources() : [],
+    sources,
+    searchSources,
     preferences: authenticated ? getSearchPreferences() : null,
     jobs: searchResults.jobs,
     searchResults: {
