@@ -269,4 +269,17 @@ export const coverLetterRevisions = sqliteTable('cover_letter_revisions', {
   index('cover_letter_revision_history_idx').on(table.coverLetterId, table.createdAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions };
+export const aiConsentEvents = sqliteTable('ai_consent_events', {
+  id: text('id').primaryKey(),
+  documentType: text('document_type').notNull(),
+  documentId: text('document_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  dataCategoriesJson: text('data_categories_json').notNull(),
+  consentedAt: text('consented_at').notNull()
+}, (table) => [
+  check('ai_consent_document_type_check', sql`${table.documentType} in ('resume','cover_letter')`),
+  index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
+]);
+
+export const schema = { owners, sessions, preferences, sourceConfigurations, jobPostings, jobSourceRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
