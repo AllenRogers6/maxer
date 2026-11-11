@@ -1,6 +1,6 @@
 # Maxer — Product and Technical Specification
 
-**Status:** Phase 1 foundation implemented; local production acceptance remains open  
+**Status:** Phase 1 implementation and CI acceptance rehearsals complete; local-machine and board-specific acceptance remain open  
 **Version:** 2.1  
 **Last updated:** 2026-11-10  
 **Product:** Local-first job discovery and application assistant  

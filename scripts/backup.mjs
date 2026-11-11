@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+process.umask(0o077);
+
 function dataDirectory() {
   const configured = process.env.MAXER_DATA_DIR?.trim();
   return configured ? resolve(configured) : resolve(homedir(), '.local', 'share', 'maxer');

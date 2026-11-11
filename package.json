@@ -28,8 +28,8 @@
     "format:check": "prettier --check .",
     "db:migrate": "tsx scripts/migrate.ts",
     "test:e2e": "playwright test",
-    "db:backup": "node scripts/backup.mjs",
-    "db:restore": "node scripts/restore.mjs",
+    "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
+    "db:restore": "node --env-file-if-exists=.env scripts/restore.mjs",
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
     "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts"
   },
