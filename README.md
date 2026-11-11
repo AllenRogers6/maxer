@@ -2,7 +2,7 @@
 
 **A local-first job discovery and application assistant.**
 
-Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on job discovery, explainable matching, saved jobs, and application tracking.
+Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. It includes explainable matching, saved jobs, application tracking, and a persistent preparation checklist with an explicit final review before an application can be marked ready. Maxer never submits applications or contacts employers.
 
 > **Project status:** Phase 1 implementation and CI acceptance rehearsals are complete; local-machine and employer-board acceptance remain open. Phase 2 is underway on `feat/phase-2-documents`.
 

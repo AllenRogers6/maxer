@@ -678,3 +678,8 @@ Do not block the first implementation on optional Phase 2–4 decisions. Ask onl
 - [Node.js release schedule](https://nodejs.org/en/about/previous-releases)
 - [Greenhouse Job Board API](https://docs.greenhouse.io/job-board)
 - [Lever Postings API](https://github.com/lever/postings-api)
+
+
+### 6.8 Application preparation and final review
+
+Every tracked application has a private, persistent preparation checklist covering job/employer details, the application destination, contact information, resume accuracy, qualifications, tailored document review, required attachments, screening answers, and employer instructions. A user must complete every item and explicitly confirm the final review before an application can be marked **Ready to apply**. Changing any checklist item clears the prior final-review timestamp and returns a ready application to **Preparing**. This review records user confirmation only; it does not submit an application, answer legal declarations, or contact an employer. The user performs the final submission on the employer's site.

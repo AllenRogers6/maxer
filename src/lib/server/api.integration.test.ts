@@ -148,13 +148,47 @@ describe('authenticated API contracts and persistence', () => {
     expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event)).status).toBe(409);
     expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
+    const incompleteChecklist = {
+      jobDetailsVerified: false,
+      applicationUrlVerified: false,
+      contactDetailsVerified: false,
+      resumeAccuracyVerified: false,
+      qualificationsVerified: false,
+      tailoredResumeReviewed: false,
+      coverLetterReviewedOrNotRequired: false,
+      attachmentsPrepared: false,
+      screeningAnswersVerified: false,
+      employerInstructionsReviewed: false
+    };
+    const completeChecklist = Object.fromEntries(Object.keys(incompleteChecklist).map((key) => [key, true]));
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
+      params: { id: applicationId }, body: { status: 'ready' }
+    }).event)).status).toBe(409);
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
+      params: { id: applicationId }, body: { preparationChecklist: incompleteChecklist, finalReview: true }
+    }).event)).status).toBe(409);
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
+      params: { id: applicationId }, body: { preparationChecklist: completeChecklist, finalReview: true }
+    }).event)).status).toBe(200);
+    let applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
+    expect(applicationList.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, status: 'ready', finalReviewedAt: expect.any(String), preparationChecklist: completeChecklist })
+    ]));
+    const revisedChecklist = { ...completeChecklist, resumeAccuracyVerified: false };
+    expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
+      params: { id: applicationId }, body: { preparationChecklist: revisedChecklist }
+    }).event)).status).toBe(200);
+    applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
+    expect(applicationList.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, status: 'preparing', finalReviewedAt: null, preparationChecklist: revisedChecklist })
+    ]));
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId },
       body: { status: 'applied', followUpAt: '2026-11-12T15:00:00.000Z', notes: 'API integration note.' }
     }).event)).status).toBe(200);
-    const applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
+    applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
     expect(applicationList.applications).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: applicationId, status: 'applied', notes: 'API integration note.' })
+      expect.objectContaining({ id: applicationId, status: 'applied', notes: 'API integration note.', finalReviewedAt: null })
     ]));
 
     expect((await getPreferences(requestEvent('GET', '/api/preferences').event)).status).toBe(200);

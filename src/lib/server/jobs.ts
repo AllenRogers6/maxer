@@ -92,6 +92,23 @@ export interface ApplicationStatusEvent {
   occurredAt: string;
 }
 
+export const APPLICATION_PREPARATION_KEYS = [
+  'jobDetailsVerified',
+  'applicationUrlVerified',
+  'contactDetailsVerified',
+  'resumeAccuracyVerified',
+  'qualificationsVerified',
+  'tailoredResumeReviewed',
+  'coverLetterReviewedOrNotRequired',
+  'attachmentsPrepared',
+  'screeningAnswersVerified',
+  'employerInstructionsReviewed'
+] as const;
+
+export type ApplicationPreparationChecklist = {
+  [Key in (typeof APPLICATION_PREPARATION_KEYS)[number]]: boolean;
+};
+
 export interface ApplicationListItem {
   id: string;
   status: string;
@@ -102,7 +119,20 @@ export interface ApplicationListItem {
   title: string;
   employerName: string;
   locationText: string | null;
+  preparationChecklist: ApplicationPreparationChecklist;
+  finalReviewedAt: string | null;
   history: ApplicationStatusEvent[];
+}
+
+export function parseApplicationPreparationChecklist(value: string | null): ApplicationPreparationChecklist {
+  let parsed: unknown = {};
+  try { parsed = JSON.parse(value ?? '{}'); } catch { parsed = {}; }
+  const source = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  return Object.fromEntries(APPLICATION_PREPARATION_KEYS.map((key) => [key, source[key] === true])) as ApplicationPreparationChecklist;
+}
+
+function isPreparationChecklistComplete(checklist: ApplicationPreparationChecklist): boolean {
+  return APPLICATION_PREPARATION_KEYS.every((key) => checklist[key] === true);
 }
 
 const nowIso = () => new Date().toISOString();
@@ -527,11 +557,16 @@ export async function runSearch(): Promise<{ id: string; status: string; sourceC
 export function listApplications(): ApplicationListItem[] {
   const client = getDatabase().sqlite;
   const applications = client.prepare(`SELECT a.id, a.status, a.applied_at AS appliedAt, a.follow_up_at AS followUpAt,
-    a.notes, a.updated_at AS updatedAt, j.title, j.employer_name AS employerName, j.location_text AS locationText
+    a.notes, a.updated_at AS updatedAt, a.preparation_checklist_json AS preparationChecklistJson,
+    a.final_reviewed_at AS finalReviewedAt, j.title, j.employer_name AS employerName, j.location_text AS locationText
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history'>>;
+    ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history' | 'preparationChecklist'> & { preparationChecklistJson: string }>;
   const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');
-  return applications.map((application) => ({ ...application, history: readHistory.all(application.id) as ApplicationStatusEvent[] }));
+  return applications.map(({ preparationChecklistJson, ...application }) => ({
+    ...application,
+    preparationChecklist: parseApplicationPreparationChecklist(preparationChecklistJson),
+    history: readHistory.all(application.id) as ApplicationStatusEvent[]
+  }));
 }
 
 export function createApplication(jobId: string) {
@@ -547,17 +582,49 @@ export function createApplication(jobId: string) {
   return { id };
 }
 
-export function updateApplication(id: string, input: { status?: string; followUpAt?: string | null; notes?: string | null }) {
+export function updateApplication(id: string, input: {
+  status?: string;
+  followUpAt?: string | null;
+  notes?: string | null;
+  preparationChecklist?: ApplicationPreparationChecklist;
+  finalReview?: boolean;
+}) {
   const client = getDatabase().sqlite;
-  const current = client.prepare('SELECT status, follow_up_at, notes FROM applications WHERE id = ?').get(id) as { status: string; follow_up_at: string | null; notes: string | null } | undefined;
+  const current = client.prepare('SELECT status, follow_up_at, notes, preparation_checklist_json, final_reviewed_at FROM applications WHERE id = ?').get(id) as {
+    status: string;
+    follow_up_at: string | null;
+    notes: string | null;
+    preparation_checklist_json: string;
+    final_reviewed_at: string | null;
+  } | undefined;
   if (!current) return false;
-  const status = input.status ?? current.status;
+
+  const previousChecklist = parseApplicationPreparationChecklist(current.preparation_checklist_json);
+  const preparationChecklist = input.preparationChecklist ?? previousChecklist;
+  const checklistChanged = APPLICATION_PREPARATION_KEYS.some((key) => preparationChecklist[key] !== previousChecklist[key]);
+  let finalReviewedAt = checklistChanged ? null : current.final_reviewed_at;
+  if (input.finalReview === true) {
+    if (!isPreparationChecklistComplete(preparationChecklist)) {
+      throw new Error('Complete every preparation item before confirming the final review.');
+    }
+    finalReviewedAt = nowIso();
+  }
+
+  let status = input.status ?? current.status;
+  if (input.finalReview === true) status = 'ready';
+  if (checklistChanged && status === 'ready' && input.finalReview !== true) status = 'preparing';
+  if (status === 'ready' && !finalReviewedAt) {
+    throw new Error('Complete the preparation checklist and confirm the final review before marking this application ready.');
+  }
+
   const followUpAt = input.followUpAt === undefined ? current.follow_up_at : input.followUpAt;
   const notes = input.notes === undefined ? current.notes : input.notes;
   const time = nowIso();
   client.transaction(() => {
-    client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?, notes = ?, applied_at = CASE WHEN ? = 'applied' THEN COALESCE(applied_at, ?) ELSE applied_at END, updated_at = ? WHERE id = ?`)
-      .run(status, followUpAt, notes, status, time, time, id);
+    client.prepare(`UPDATE applications SET status = ?, follow_up_at = ?, notes = ?, preparation_checklist_json = ?,
+      final_reviewed_at = ?, applied_at = CASE WHEN ? = 'applied' THEN COALESCE(applied_at, ?) ELSE applied_at END,
+      updated_at = ? WHERE id = ?`)
+      .run(status, followUpAt, notes, JSON.stringify(preparationChecklist), finalReviewedAt, status, time, time, id);
     if (status !== current.status) {
       client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)')
         .run(randomUUID(), id, current.status, status, time);

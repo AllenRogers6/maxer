@@ -70,7 +70,7 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 4 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 5 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.job_postings).toHaveLength(1);

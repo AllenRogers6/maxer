@@ -142,3 +142,15 @@ small, .fine-print { color: #738184; font-size: 11px; }
 @media (max-width: 560px) {
   .source-card-heading, .health-event-heading { flex-direction: column; align-items: flex-start; }
 }
+
+.application-preparation { margin-top: 18px; padding: 16px; border: 1px solid #e1eae8; border-radius: 11px; background: #fbfdfc; }
+.preparation-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.preparation-heading h4 { margin: 0; font-size: 13px; }
+.preparation-heading span { color: #087e78; font-size: 11px; font-weight: 750; white-space: nowrap; }
+.application-preparation > .fine-print { margin: 8px 0 12px; line-height: 1.5; }
+.preparation-list { display: grid; gap: 10px; }
+.preparation-list .check-option { display: flex; align-items: flex-start; gap: 9px; margin: 0; color: #435457; font-size: 11px; font-weight: 550; line-height: 1.45; }
+.preparation-list .check-option input { flex: 0 0 16px; width: 16px; min-height: 16px; margin: 1px 0 0; padding: 0; accent-color: #087e78; }
+.preparation-review { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding-top: 13px; border-top: 1px solid #e8efed; }
+.preparation-review p { margin: 0; max-width: 430px; line-height: 1.5; }
+@media (max-width: 560px) { .preparation-heading, .preparation-review { align-items: flex-start; flex-direction: column; } }
