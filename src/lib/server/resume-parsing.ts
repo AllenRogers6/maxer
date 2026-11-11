@@ -174,7 +174,7 @@ type ResumeSection = 'summary' | 'skills' | 'experience' | 'education' | 'certif
 function classifySection(value: string): ResumeSection | null {
   const heading = value.toLowerCase().replace(/&/g, ' and ').replace(/[|:/()[\],.]+/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^(professional )?(summary|profile|objective|career summary|about me)$/.test(heading)) return 'summary';
-  if (/^(technical |core |key |relevant )?(skills|competencies|areas of expertise|tools and technologies|technologies|technical proficiencies)$/.test(heading)) return 'skills';
+  if (/^(technical |core |key |relevant )?(skills|skills and tools|skills and abilities|competencies|areas of expertise|tools and technologies|technologies|technical proficiencies)$/.test(heading)) return 'skills';
   if (/^(professional |work |employment |career |relevant )?(experience|history)$/.test(heading)) return 'experience';
   if (/^(education|academic background|academic history|educational background|education and training|degrees)$/.test(heading)) return 'education';
   if (/^(professional )?(certifications|certificates|licenses|licences|certifications and licenses|licenses and certifications|licenses and certificates|training and certifications)$/.test(heading)) return 'certifications';
