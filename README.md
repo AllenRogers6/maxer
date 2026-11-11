@@ -4,7 +4,7 @@
 
 Maxer helps find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on job discovery, explainable matching, saved jobs, and application tracking.
 
-> **Project status:** Phase 1 is under active development on `feat/phase-1-foundation`. Do not treat this branch as production-ready.
+> **Project status:** Phase 1 implementation and CI acceptance rehearsals are complete; local-machine and employer-board acceptance remain open. Phase 2 is underway on `feat/phase-2-documents`.
 
 ## Technology stack
 
@@ -35,6 +35,7 @@ The web app and worker share one codebase and database. They run as separate pro
 - Job normalization, source attribution, duplicate keys, explainable scoring, hard match exclusions, minimum-pay filtering, and offline geographic-radius filtering.
 - APIs for authentication, source configuration, source enable/disable, on-demand search, manual jobs, preferences, dispositions, application tracking, JSON data export, and password-confirmed permanent deletion.
 - Dashboard, source management, search preference editor, data export/deletion controls, and application tracker.
+- Authenticated PDF/DOCX resume uploads with signature/container validation, checksum verification, private local storage, download, and deletion.
 - Direct API contract tests and SQLite-backed integration coverage for authentication, source management, jobs/dispositions, applications, preferences, scheduling, search, export, and deletion.
 - Playwright browser coverage for first-run setup, job capture, application updates, JSON export, and permanent deletion.
 
@@ -82,6 +83,7 @@ The Playwright suite starts the production build on loopback and uses an isolate
 
 - Loopback binding and a single local owner account by default.
 - Profile and application data remain outside the web root.
+- Resume uploads are stored unchanged under the private local data directory with generated filenames and restrictive permissions; no resume file is served from a static path.
 - JSON export excludes password hashes, session tokens, and login-attempt records.
 - Permanent deletion removes workspace records and the owner account, clears the session cookie, and attempts SQLite secure-delete, WAL checkpoint, and database compaction; schema migration metadata remains so setup can be repeated.
 - No employer passwords are stored.

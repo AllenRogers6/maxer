@@ -205,8 +205,8 @@ Before Phase 1 is considered usable:
 
 Before Phase 2:
 
-- [ ] Resume file type/content/size validation is tested.
-- [ ] Documents are inaccessible through public static paths.
+- [x] Resume file type/content/size validation is tested.
+- [x] Documents are inaccessible through public static paths.
 - [ ] AI data-sharing disclosure and consent work as designed.
 - [ ] Generated claims are checked against confirmed facts.
 
@@ -237,7 +237,7 @@ Update this policy and perform a focused threat-model review before:
 
 The Phase 1 branch was reviewed for local network exposure, request-origin enforcement, authentication and session handling, API authorization, database location and permissions, external source handling, stored output rendering, deletion behavior, and dependency auditing.
 
-Verified controls include loopback-only production startup, Host and Origin checks, authenticated private routes, scrypt password verification, hashed random session tokens, idle and absolute session expiry, CSP and response security headers, parameterized SQLite statements, bounded HTTPS source requests with timeouts and redirects disabled, runtime source schemas, private database-directory permissions, and export/deletion tests. CI runs `npm audit --audit-level=high` against the committed lockfile and tests that production startup rejects non-loopback binds. The current full audit reports four low-severity paths through the Svelte Vite plugin's `deepmerge@4.3.1` dependency; the upstream advisory has no patched release, so this is documented rather than force-downgraded.
+Verified controls include loopback-only production startup, Host and Origin checks, authenticated private routes, scrypt password verification, hashed random session tokens, idle and absolute session expiry, CSP and response security headers, parameterized SQLite statements, bounded HTTPS source requests with timeouts and redirects disabled, runtime source schemas, private database-directory permissions, and export/deletion tests. Resume uploads are restricted to PDF/DOCX, checked against file signatures and ZIP container structure, limited to 10 MiB per file and 50 MiB total, stored with generated names under a mode-0700 directory using mode-0600 files, and checked by SHA-256 on download and export. CI runs `npm audit --audit-level=high` against the committed lockfile and tests that production startup rejects non-loopback binds. The current full audit reports four low-severity paths through the Svelte Vite plugin's `deepmerge@4.3.1` dependency; the upstream advisory has no patched release, so this is documented rather than force-downgraded.
 
 The review also corrected three lifecycle risks: the E2E launcher now creates and removes only its own temporary child directory; a search verifies the same owner credential generation before persisting network results; and a successful login revokes any prior browser session token. Source-provided HTTPS links containing URL credentials are discarded. CI now rehearses consistent SQLite backup/restore, snapshot isolation, overwrite protection, scheduled worker failure backoff, clean shutdown, and restart recovery.
 

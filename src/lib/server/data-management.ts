@@ -32,6 +32,7 @@ const DELETE_TABLES = [
   'search_runs',
   'audit_events',
   'sessions',
+  'resume_documents',
   'preferences',
   'login_attempts',
   'owners'
@@ -39,7 +40,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 1;
+  version: 2;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;

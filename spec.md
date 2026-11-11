@@ -1,6 +1,6 @@
 # Maxer — Product and Technical Specification
 
-**Status:** Phase 1 implementation and CI acceptance rehearsals complete; local-machine and board-specific acceptance remain open  
+**Status:** Phase 1 implementation and CI acceptance rehearsals complete; local-machine and board-specific acceptance remain open. Phase 2 secure resume storage is implemented on `feat/phase-2-documents`.  
 **Version:** 2.1  
 **Last updated:** 2026-11-10  
 **Product:** Local-first job discovery and application assistant  
@@ -168,7 +168,7 @@ Duplicate application records for one user and one canonical job must be prevent
 
 ### 6.6 Resume and application preparation (later phase)
 
-1. The user imports a PDF or DOCX resume.
+1. The user imports a PDF or DOCX resume. Uploads require an authenticated owner session, are checked against file signatures and container structure, limited to 10 MiB per file and 50 MiB total, and stored unchanged with generated filenames in a private directory outside the web root. The user can download or permanently delete each file.
 2. Maxer extracts candidate fields locally where practical.
 3. The user corrects and confirms the extracted profile.
 4. The user selects a job and requests tailored document assistance.

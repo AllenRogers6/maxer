@@ -1,6 +1,6 @@
 # Database backup and restore
 
-Maxer stores its Phase 1 workspace in one SQLite database, normally at `~/.local/share/maxer/maxer.sqlite`. The JSON data export is useful for portability, but is not a full database backup: it excludes the owner password verifier, sessions, login-attempt state, and migration metadata.
+Maxer stores its workspace in one SQLite database and uploaded resumes in the sibling `resumes/` directory under `MAXER_DATA_DIR`. The JSON data export includes the resume files as Base64, but excludes the owner password verifier, sessions, login-attempt state, and migration metadata. The current `db:backup` script snapshots SQLite only; until paired file backup is implemented, manually copy the entire `resumes/` directory alongside each database backup.
 
 ## Create a backup
 
@@ -31,4 +31,4 @@ Restore applies the snapshot as-is. If it was created by an older Maxer version,
 
 Run `npm run test:backup-restore`. It creates an isolated owner, job, application, source, and schedule; takes an online backup; changes a note after the snapshot; restores into a clean directory; and verifies integrity, persisted records, snapshot consistency, file permissions, and overwrite protection. It deletes only its temporary test directories. CI runs the same rehearsal.
 
-This does not replace periodically restoring a backup of your actual workspace. Phase 1 does not store resume/document files outside SQLite; future managed document storage must be backed up with the database.
+This does not replace periodically restoring a backup of your actual workspace. A database-only backup does not contain resume binaries. For a complete backup, copy the `resumes/` directory from the same data directory into the private backup location and restore it beside the database in the target data directory before starting Maxer.
