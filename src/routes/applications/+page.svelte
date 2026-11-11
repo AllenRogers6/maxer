@@ -194,6 +194,19 @@
     }
   }
 
+  function resetQuestionReview(applicationId: string, questionId: string) {
+    const drafts = questionDrafts[applicationId];
+    const draft = drafts?.[questionId];
+    if (!draft) return;
+    questionDrafts = {
+      ...questionDrafts,
+      [applicationId]: {
+        ...drafts,
+        [questionId]: { ...draft, reviewed: false }
+      }
+    };
+  }
+
   async function copyReviewedAnswer(applicationId: string, questionId: string) {
     const draft = questionDrafts[applicationId]?.[questionId];
     if (!draft?.reviewed || !draft.answer.trim()) return;
@@ -332,6 +345,7 @@
                       <textarea
                         id={'manual-answer-' + application.id + '-' + question.id}
                         bind:value={questionDrafts[application.id]![question.id]!.answer}
+                        oninput={() => resetQuestionReview(application.id, question.id)}
                         maxlength="5000"
                         rows="3"
                         placeholder="Write and verify your own answer…"
