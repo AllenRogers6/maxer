@@ -187,7 +187,8 @@ export function isPermittedBrowserRequestUrl(value: string, provider: BrowserPro
 function getBrowserTarget(applicationId: string): BrowserTarget | null {
   const row = getDatabase().sqlite.prepare(
     'SELECT a.id AS applicationId, j.title, j.employer_name AS employerName, ' +
-    "COALESCE(NULLIF(r.apply_url, ''), NULLIF(r.source_url, ''), NULLIF(j.manual_url, '')) AS applicationUrl, " +
+    "COALESCE(NULLIF(a.browser_application_url, ''), NULLIF(r.apply_url, ''), NULLIF(r.source_url, ''), NULLIF(j.manual_url, '')) AS applicationUrl, " +
+    'a.browser_application_url AS browserApplicationUrl, ' +
     's.kind AS sourceKind ' +
     'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id ' +
     'LEFT JOIN job_source_records r ON r.id = (' +
@@ -200,11 +201,12 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     title: string;
     employerName: string;
     applicationUrl: string | null;
+    browserApplicationUrl: string | null;
     sourceKind: string | null;
   } | undefined;
 
   if (!row) return null;
-  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, row.sourceKind);
+  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, row.browserApplicationUrl ? null : row.sourceKind);
   if (!resolved) return null;
 
   return {
@@ -222,10 +224,23 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
 export function getApplicationBrowserAssistanceState(applicationId: string): {
   supported: boolean;
   session: BrowserAssistanceSession | null;
+  url: string | null;
 } {
   const target = getBrowserTarget(applicationId);
   const session = activeSession?.details.applicationId === applicationId ? activeSession.details : null;
-  return { supported: target !== null, session };
+  return { supported: target !== null, session, url: target?.url ?? null };
+}
+
+export function setApplicationBrowserAssistanceUrl(applicationId: string, value: string): string {
+  const resolved = resolveSupportedApplicationUrl(value, null);
+  if (!resolved) {
+    throw new BrowserAssistanceError('Enter a direct HTTPS Greenhouse or Lever application URL. Employer career pages and unsupported application providers are not supported.', 400);
+  }
+  const result = getDatabase().sqlite.prepare(
+    'UPDATE applications SET browser_application_url = ?, updated_at = ? WHERE id = ?'
+  ).run(resolved.url, new Date().toISOString(), applicationId);
+  if (result.changes === 0) throw new BrowserAssistanceError('Application was not found.', 404);
+  return resolved.url;
 }
 
 export async function startApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {

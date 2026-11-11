@@ -7,6 +7,11 @@
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
   let browserAssistanceBusyId = '';
+  let browserUrlBusyId = '';
+  let browserUrlNotice = '';
+  let browserApplicationUrlInputs: Record<string, string> = Object.fromEntries(
+    data.applications.map((application) => [application.id, application.browserApplicationUrl ?? ''])
+  );
   let activeBrowserAssistanceId = data.applications.find((application) => application.browserAssistanceActive)?.id ?? '';
 
   const preparationItems = [
@@ -100,6 +105,27 @@
       errorMessage = error instanceof Error ? error.message : 'Unable to confirm the final review.';
     } finally {
       savingPreparationId = '';
+    }
+  }
+
+  async function saveBrowserApplicationUrl(id: string, event: SubmitEvent) {
+    event.preventDefault();
+    browserUrlNotice = '';
+    browserUrlBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/url', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: browserApplicationUrlInputs[id] })
+      });
+      const result = await response.json() as { error?: string; url?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to save the application page URL.');
+      browserApplicationUrlInputs = { ...browserApplicationUrlInputs, [id]: result.url ?? browserApplicationUrlInputs[id] ?? '' };
+      location.reload();
+    } catch (error) {
+      browserUrlNotice = error instanceof Error ? error.message : 'Unable to save the application page URL.';
+    } finally {
+      browserUrlBusyId = '';
     }
   }
 
@@ -303,6 +329,7 @@
   <p class="muted">Track progress, follow-up dates, and private notes. Maxer never submits applications or contacts employers; you perform every final submission directly on the employer's site.</p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
+  {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
   <p class="fine-print">Visible browser assistance opens supported Greenhouse and Lever pages in a temporary isolated browser. Autofill only fills blank name, email, phone, and location fields from your confirmed profile. It never answers screening or legal questions and never submits the application.</p>
   {#if data.applications.length}
@@ -369,6 +396,30 @@
               </div>
             </section>
           </div>
+          <section class="application-preparation" aria-label="Assisted browser setup">
+            {#if !application.browserAssistanceSupported}
+              <p class="fine-print">Assisted browser is not configured for this job yet. Open the original posting, follow its Apply link in your normal browser, and copy the final application-page URL. Only direct Greenhouse and Lever application pages are supported.</p>
+              {#if application.postingUrl}
+                <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
+              {/if}
+            {/if}
+            {#if activeBrowserAssistanceId !== application.id}
+              <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
+                <label for={'browser-application-url-' + application.id}>Greenhouse or Lever application page URL</label>
+                <input
+                  id={'browser-application-url-' + application.id}
+                  type="url"
+                  bind:value={browserApplicationUrlInputs[application.id]}
+                  maxlength="2048"
+                  required
+                  placeholder="https://boards.greenhouse.io/company/jobs/123456"
+                />
+                <button class="secondary" type="submit" disabled={browserUrlBusyId === application.id || browserAssistanceBusyId === application.id}>
+                  {browserUrlBusyId === application.id ? 'Saving…' : application.browserAssistanceSupported ? 'Update application URL' : 'Save application URL'}
+                </button>
+              </form>
+            {/if}
+          </section>
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id}

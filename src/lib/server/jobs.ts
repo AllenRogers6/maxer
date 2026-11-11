@@ -119,6 +119,8 @@ export interface ApplicationListItem {
   title: string;
   employerName: string;
   locationText: string | null;
+  browserApplicationUrl: string | null;
+  postingUrl: string | null;
   preparationChecklist: ApplicationPreparationChecklist;
   finalReviewedAt: string | null;
   history: ApplicationStatusEvent[];
@@ -558,7 +560,9 @@ export function listApplications(): ApplicationListItem[] {
   const client = getDatabase().sqlite;
   const applications = client.prepare(`SELECT a.id, a.status, a.applied_at AS appliedAt, a.follow_up_at AS followUpAt,
     a.notes, a.updated_at AS updatedAt, a.preparation_checklist_json AS preparationChecklistJson,
-    a.final_reviewed_at AS finalReviewedAt, j.title, j.employer_name AS employerName, j.location_text AS locationText
+    a.final_reviewed_at AS finalReviewedAt, a.browser_application_url AS browserApplicationUrl,
+    j.title, j.employer_name AS employerName, j.location_text AS locationText,
+    COALESCE((SELECT NULLIF(r.source_url, '') FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1), NULLIF(j.manual_url, '')) AS postingUrl
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
     ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history' | 'preparationChecklist'> & { preparationChecklistJson: string }>;
   const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');

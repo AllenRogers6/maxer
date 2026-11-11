@@ -117,7 +117,7 @@ Required controls:
 
 Required controls:
 
-- Browser assistance must be user-triggered and visible. The current Greenhouse/Lever workflow opens a dedicated temporary browser context and does not reuse or persist the user's normal browser cookies.
+- Browser assistance must be user-triggered and visible. The current Greenhouse/Lever workflow opens a dedicated temporary browser context and does not reuse or persist the user's normal browser cookies. A manually supplied application URL must pass the same exact HTTPS Greenhouse/Lever hostname and path validation before it can be stored or opened; it cannot widen the request allowlist.
 - Restrict browser requests to the selected supported employer-board host and explicitly permitted challenge-resource hosts; block other origins, non-HTTPS requests, and local application URLs.
 - Do not allow browser downloads in the assisted session. Keep all browser state ephemeral and close it when the user stops the session or closes the browser.
 - Autofill only blank standard name, email, phone, city, state, postal-code, or current-location text inputs using the latest confirmed local profile after an explicit user action. Never overwrite existing values. Never fill screening, work-authorization, sponsorship, legal, demographic, salary, emergency-contact, reference, resume-upload, or attachment fields. Never click submit or infer answers.

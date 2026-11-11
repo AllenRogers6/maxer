@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   const applications = listApplications().map((application) => {
     const browser = getApplicationBrowserAssistanceState(application.id);
-    return { ...application, browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null };
+    return { ...application, browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl };
   });
   return { applications, hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
 };

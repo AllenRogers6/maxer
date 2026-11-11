@@ -100,6 +100,7 @@ export const applications = sqliteTable('applications', {
   notes: text('notes'),
   preparationChecklistJson: text('preparation_checklist_json').notNull().default('{}'),
   finalReviewedAt: text('final_reviewed_at'),
+  browserApplicationUrl: text('browser_application_url'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_job_unique').on(table.jobPostingId), check('application_status_check', sql`${table.status} in ('saved','preparing','ready','applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn','closed')`)]);
