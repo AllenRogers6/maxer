@@ -23,7 +23,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Search query or location is invalid.' }, { status: 400 });
 
   try {
-    return json(await runSearch(parsed.data));
+    return json(await runSearch({
+      ...(parsed.data.searchQuery !== undefined ? { searchQuery: parsed.data.searchQuery } : {}),
+      ...(parsed.data.locationLabel !== undefined ? { locationLabel: parsed.data.locationLabel } : {})
+    }));
   } catch {
     return json({ error: 'Search could not be completed.' }, { status: 500 });
   }
