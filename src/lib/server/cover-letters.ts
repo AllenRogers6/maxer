@@ -249,6 +249,15 @@ export function listCoverLetterRevisions(jobId: string): CoverLetterRevision[] {
   }));
 }
 
+export function getCoverLetterRevision(id: string, version: number): CoverLetterRecord {
+  const letter = getCoverLetter(id);
+  const row = getDatabase().sqlite.prepare(
+    'SELECT status, content_json FROM cover_letter_revisions WHERE cover_letter_id = ? AND version = ?'
+  ).get(id, version) as { status: 'draft' | 'confirmed'; content_json: string } | undefined;
+  if (!row) throw new CoverLetterError('Cover-letter revision not found.', 404);
+  return { ...letter, status: row.status, version, content: JSON.parse(row.content_json) as CoverLetterContent };
+}
+
 export function restoreCoverLetterRevision(id: string, version: number): CoverLetterRecord {
   const row = getDatabase().sqlite.prepare(
     'SELECT content_json FROM cover_letter_revisions WHERE cover_letter_id = ? AND version = ?'

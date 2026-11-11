@@ -268,6 +268,15 @@ export function listResumeTailoringRevisions(jobId: string): ResumeTailoringRevi
   }));
 }
 
+export function getResumeTailoringRevision(id: string, version: number): ResumeTailoring {
+  const tailoring = getResumeTailoring(id);
+  const row = getDatabase().sqlite.prepare(
+    'SELECT status, content_json FROM resume_tailoring_revisions WHERE resume_tailoring_id = ? AND version = ?'
+  ).get(id, version) as { status: 'draft' | 'confirmed'; content_json: string } | undefined;
+  if (!row) throw new ResumeTailoringError('Resume revision not found.', 404);
+  return { ...tailoring, status: row.status, version, content: JSON.parse(row.content_json) as TailoredResumeContent };
+}
+
 export function restoreResumeTailoringRevision(id: string, version: number): ResumeTailoring {
   const row = getDatabase().sqlite.prepare(
     'SELECT content_json FROM resume_tailoring_revisions WHERE resume_tailoring_id = ? AND version = ?'
