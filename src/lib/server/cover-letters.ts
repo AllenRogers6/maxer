@@ -30,6 +30,7 @@ export interface CoverLetterRecord {
   jobTitle: string;
   employerName: string;
   status: 'draft' | 'confirmed';
+  version: number;
   content: CoverLetterContent;
   analysis: CoverLetterAnalysis;
   createdAt: string;
@@ -46,7 +47,30 @@ interface CoverLetterRow {
   status: 'draft' | 'confirmed';
   created_at: string;
   updated_at: string;
+  version: number;
 }
+
+export interface CoverLetterRevision {
+  id: string;
+  documentId: string;
+  version: number;
+  status: 'draft' | 'confirmed';
+  content: CoverLetterContent;
+  changeNote: string | null;
+  createdAt: string;
+}
+
+interface CoverLetterRevisionRow {
+  id: string;
+  documentId: string;
+  version: number;
+  status: 'draft' | 'confirmed';
+  content_json: string;
+  change_note: string | null;
+  created_at: string;
+}
+
+const COVER_LETTER_SELECT = `SELECT c.*, COALESCE((SELECT MAX(version) FROM cover_letter_revisions v WHERE v.cover_letter_id = c.id), 1) AS version FROM cover_letters c`;
 
 interface CoverLetterJob {
   id: string;
@@ -139,6 +163,7 @@ function parseRow(row: CoverLetterRow): CoverLetterRecord {
     jobTitle: snapshot.title,
     employerName: snapshot.employerName,
     status: row.status,
+    version: row.version,
     content: JSON.parse(row.content_json) as CoverLetterContent,
     analysis: JSON.parse(row.analysis_json) as CoverLetterAnalysis,
     createdAt: row.created_at,
@@ -158,32 +183,83 @@ export function createCoverLetter(jobId: string): CoverLetterRecord {
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   const snapshot = JSON.stringify({ id: job.id, title: job.title, employerName: job.employerName, descriptionText: job.descriptionText });
-  getDatabase().sqlite.prepare(
-    'INSERT INTO cover_letters (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, job.id, JSON.stringify(profile), snapshot, JSON.stringify(generated.content), JSON.stringify(generated.analysis), 'draft', timestamp, timestamp);
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const contentJson = JSON.stringify(generated.content);
+    client.prepare(
+      'INSERT INTO cover_letters (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, job.id, JSON.stringify(profile), snapshot, contentJson, JSON.stringify(generated.analysis), 'draft', timestamp, timestamp);
+    client.prepare(
+      'INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
+    ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
+  })();
   return getCoverLetter(id);
 }
 
 export function listCoverLetters(jobId: string): CoverLetterRecord[] {
   const rows = getDatabase().sqlite.prepare(
-    'SELECT * FROM cover_letters WHERE job_posting_id = ? ORDER BY created_at DESC LIMIT 20'
+    COVER_LETTER_SELECT + ' WHERE c.job_posting_id = ? ORDER BY c.created_at DESC LIMIT 20'
   ).all(jobId) as CoverLetterRow[];
   return rows.map(parseRow);
 }
 
 export function getCoverLetter(id: string): CoverLetterRecord {
-  const row = getDatabase().sqlite.prepare('SELECT * FROM cover_letters WHERE id = ?').get(id) as CoverLetterRow | undefined;
+  const row = getDatabase().sqlite.prepare(COVER_LETTER_SELECT + ' WHERE c.id = ?').get(id) as CoverLetterRow | undefined;
   if (!row) throw new CoverLetterError('Cover letter not found.', 404);
   return parseRow(row);
 }
 
-export function updateCoverLetter(id: string, content: CoverLetterContent, status: 'draft' | 'confirmed'): CoverLetterRecord {
+export function updateCoverLetter(
+  id: string,
+  content: CoverLetterContent,
+  status: 'draft' | 'confirmed',
+  changeNote?: string | null
+): CoverLetterRecord {
+  const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const result = getDatabase().sqlite.prepare(
-    'UPDATE cover_letters SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
-  ).run(JSON.stringify(content), status, timestamp, id);
-  if (result.changes !== 1) throw new CoverLetterError('Cover letter not found.', 404);
-  return getCoverLetter(id);
+  return client.transaction(() => {
+    const current = client.prepare('SELECT content_json, status FROM cover_letters WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
+    if (!current) throw new CoverLetterError('Cover letter not found.', 404);
+    const contentJson = JSON.stringify(content);
+    if (current.content_json === contentJson && current.status === status) return getCoverLetter(id);
+    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM cover_letter_revisions WHERE cover_letter_id = ?').get(id) as { version: number };
+    const version = versionRow.version + 1;
+    const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
+    client.prepare(
+      'INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(randomUUID(), id, version, status, contentJson, note, timestamp);
+    client.prepare('UPDATE cover_letters SET content_json = ?, status = ?, updated_at = ? WHERE id = ?')
+      .run(contentJson, status, timestamp, id);
+    return getCoverLetter(id);
+  })();
+}
+
+export function listCoverLetterRevisions(jobId: string): CoverLetterRevision[] {
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT v.id, v.cover_letter_id AS documentId, v.version, v.status, v.content_json, v.change_note, v.created_at FROM cover_letter_revisions v JOIN cover_letters c ON c.id = v.cover_letter_id WHERE c.job_posting_id = ? ORDER BY v.created_at DESC, v.version DESC LIMIT 100'
+  ).all(jobId) as CoverLetterRevisionRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    documentId: row.documentId,
+    version: row.version,
+    status: row.status,
+    content: JSON.parse(row.content_json) as CoverLetterContent,
+    changeNote: row.change_note,
+    createdAt: row.created_at
+  }));
+}
+
+export function restoreCoverLetterRevision(id: string, version: number): CoverLetterRecord {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT content_json FROM cover_letter_revisions WHERE cover_letter_id = ? AND version = ?'
+  ).get(id, version) as { content_json: string } | undefined;
+  if (!row) throw new CoverLetterError('Cover-letter revision not found.', 404);
+  return updateCoverLetter(
+    id,
+    JSON.parse(row.content_json) as CoverLetterContent,
+    'draft',
+    'Restored from version ' + version + ' as a new draft'
+  );
 }
 
 export function renderCoverLetterText(letter: CoverLetterRecord): string {

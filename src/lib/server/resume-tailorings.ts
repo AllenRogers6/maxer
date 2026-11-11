@@ -39,6 +39,7 @@ export interface ResumeTailoring {
   jobTitle: string;
   employerName: string;
   status: 'draft' | 'confirmed';
+  version: number;
   content: TailoredResumeContent;
   analysis: TailoringAnalysis;
   createdAt: string;
@@ -55,7 +56,30 @@ interface TailoringRow {
   status: 'draft' | 'confirmed';
   created_at: string;
   updated_at: string;
+  version: number;
 }
+
+export interface ResumeTailoringRevision {
+  id: string;
+  documentId: string;
+  version: number;
+  status: 'draft' | 'confirmed';
+  content: TailoredResumeContent;
+  changeNote: string | null;
+  createdAt: string;
+}
+
+interface ResumeTailoringRevisionRow {
+  id: string;
+  documentId: string;
+  version: number;
+  status: 'draft' | 'confirmed';
+  content_json: string;
+  change_note: string | null;
+  created_at: string;
+}
+
+const TAILORING_SELECT = `SELECT r.*, COALESCE((SELECT MAX(version) FROM resume_tailoring_revisions v WHERE v.resume_tailoring_id = r.id), 1) AS version FROM resume_tailorings r`;
 
 export class ResumeTailoringError extends Error {
   constructor(message: string, readonly status: number) {
@@ -150,6 +174,7 @@ function parseRow(row: TailoringRow): ResumeTailoring {
     jobTitle: snapshot.title,
     employerName: snapshot.employerName,
     status: row.status,
+    version: row.version,
     content: JSON.parse(row.content_json) as TailoredResumeContent,
     analysis: JSON.parse(row.analysis_json) as TailoringAnalysis,
     createdAt: row.created_at,
@@ -177,22 +202,28 @@ export function createResumeTailoring(jobId: string): ResumeTailoring {
     descriptionText: job.descriptionText,
     manualUrl: job.manualUrl
   });
-  getDatabase().sqlite.prepare(
-    'INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, job.id, sourceProfile, jobSnapshot, JSON.stringify(result.content), JSON.stringify(result.analysis), 'draft', timestamp, timestamp);
-  const row = getDatabase().sqlite.prepare('SELECT * FROM resume_tailorings WHERE id = ?').get(id) as TailoringRow;
-  return parseRow(row);
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const contentJson = JSON.stringify(result.content);
+    client.prepare(
+      'INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, job.id, sourceProfile, jobSnapshot, contentJson, JSON.stringify(result.analysis), 'draft', timestamp, timestamp);
+    client.prepare(
+      'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
+    ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
+  })();
+  return getResumeTailoring(id);
 }
 
 export function listResumeTailorings(jobId: string): ResumeTailoring[] {
   const rows = getDatabase().sqlite.prepare(
-    'SELECT * FROM resume_tailorings WHERE job_posting_id = ? ORDER BY created_at DESC LIMIT 20'
+    TAILORING_SELECT + ' WHERE r.job_posting_id = ? ORDER BY r.created_at DESC LIMIT 20'
   ).all(jobId) as TailoringRow[];
   return rows.map(parseRow);
 }
 
 export function getResumeTailoring(id: string): ResumeTailoring {
-  const row = getDatabase().sqlite.prepare('SELECT * FROM resume_tailorings WHERE id = ?').get(id) as TailoringRow | undefined;
+  const row = getDatabase().sqlite.prepare(TAILORING_SELECT + ' WHERE r.id = ?').get(id) as TailoringRow | undefined;
   if (!row) throw new ResumeTailoringError('Tailored resume not found.', 404);
   return parseRow(row);
 }
@@ -200,14 +231,54 @@ export function getResumeTailoring(id: string): ResumeTailoring {
 export function updateResumeTailoring(
   id: string,
   content: TailoredResumeContent,
-  status: 'draft' | 'confirmed'
+  status: 'draft' | 'confirmed',
+  changeNote?: string | null
 ): ResumeTailoring {
+  const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const result = getDatabase().sqlite.prepare(
-    'UPDATE resume_tailorings SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
-  ).run(JSON.stringify(content), status, timestamp, id);
-  if (result.changes !== 1) throw new ResumeTailoringError('Tailored resume not found.', 404);
-  return getResumeTailoring(id);
+  return client.transaction(() => {
+    const current = client.prepare('SELECT content_json, status FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
+    if (!current) throw new ResumeTailoringError('Tailored resume not found.', 404);
+    const contentJson = JSON.stringify(content);
+    if (current.content_json === contentJson && current.status === status) return getResumeTailoring(id);
+    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get(id) as { version: number };
+    const version = versionRow.version + 1;
+    const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
+    client.prepare(
+      'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(randomUUID(), id, version, status, contentJson, note, timestamp);
+    client.prepare('UPDATE resume_tailorings SET content_json = ?, status = ?, updated_at = ? WHERE id = ?')
+      .run(contentJson, status, timestamp, id);
+    return getResumeTailoring(id);
+  })();
+}
+
+export function listResumeTailoringRevisions(jobId: string): ResumeTailoringRevision[] {
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT v.id, v.resume_tailoring_id AS documentId, v.version, v.status, v.content_json, v.change_note, v.created_at FROM resume_tailoring_revisions v JOIN resume_tailorings r ON r.id = v.resume_tailoring_id WHERE r.job_posting_id = ? ORDER BY v.created_at DESC, v.version DESC LIMIT 100'
+  ).all(jobId) as ResumeTailoringRevisionRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    documentId: row.documentId,
+    version: row.version,
+    status: row.status,
+    content: JSON.parse(row.content_json) as TailoredResumeContent,
+    changeNote: row.change_note,
+    createdAt: row.created_at
+  }));
+}
+
+export function restoreResumeTailoringRevision(id: string, version: number): ResumeTailoring {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT content_json FROM resume_tailoring_revisions WHERE resume_tailoring_id = ? AND version = ?'
+  ).get(id, version) as { content_json: string } | undefined;
+  if (!row) throw new ResumeTailoringError('Resume revision not found.', 404);
+  return updateResumeTailoring(
+    id,
+    JSON.parse(row.content_json) as TailoredResumeContent,
+    'draft',
+    'Restored from version ' + version + ' as a new draft'
+  );
 }
 
 export function renderTailoredResumeText(tailoring: ResumeTailoring): string {
