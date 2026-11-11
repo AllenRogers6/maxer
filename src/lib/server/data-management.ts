@@ -21,7 +21,6 @@ const EXPORT_TABLES = [
   'cover_letters',
   'resume_tailoring_revisions',
   'cover_letter_revisions',
-  'ai_consent_events',
   'ai_consent_events'
 ] as const;
 
