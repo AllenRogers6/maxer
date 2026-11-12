@@ -20,6 +20,8 @@ The branch contains discovery, matching, document preparation/versioning/export,
 
 Remaining work is explicitly separated from the implemented baseline: broader job-source ingestion; live headed-Nodriver/Chrome compatibility and lifecycle acceptance; independent security and AGPL licensing review; production packaging across supported operating systems; and broader platform/employer adapter coverage. Playwright remains the default.
 
+The discovery interface also includes a curated employer switchboard for common Greenhouse and Lever companies, saved search presets, suggestions based on recent searches and saved/applied roles, and opt-in browser and SMTP email notifications. Email alerts require local SMTP configuration; browser notifications require Maxer to remain open in the browser.
+
 ## 2. Product principles
 
 1. **One job-search hub.** Discovery, inspection, matching, preparation, and application tracking should be available inside Maxer wherever the source permits it.
@@ -37,7 +39,10 @@ Remaining work is explicitly separated from the implemented baseline: broader jo
 - Search multiple integrated sources from one Maxer search interface.
 - Display full available job-posting information inside Maxer, with links to original postings and application destinations.
 - Support documented APIs, licensed/partner feeds, public job feeds, and permission-aware public-page collection.
-- Let users add custom employer boards, feeds, and supported source configurations.
+- Let users add custom employer boards, feeds, and supported source configurations, or enable popular employer boards from a curated directory.
+- Save and load reusable search presets containing job wants and dashboard filters.
+- Recommend searches and postings from recent searches and saved/applied roles.
+- Send opt-in browser notifications and email digests for new matches and applications that need attention.
 - Normalize, deduplicate, filter, rank, and explain listings.
 - Tailor resumes and cover letters using confirmed profile facts.
 - Manage destination accounts through user-authorized connections or a local encrypted vault.
