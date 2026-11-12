@@ -25,7 +25,9 @@
   let confirmNewMasterPassword = '';
   let reauthPassword = '';
   let accountId = data.accounts[0]?.id ?? '';
+  let credentialUsername = '';
   let credentialPassword = '';
+  let revealedUsernames: Record<string, string> = {};
   let revealedPasswords: Record<string, string> = {};
   let backupInput: HTMLInputElement | undefined;
   let recentAuth = false;
@@ -63,6 +65,7 @@
       credentials = Array.isArray(result.credentials) ? result.credentials as Credential[] : [];
       if (!unlocked) {
         revealedPasswords = {};
+        revealedUsernames = {};
         setRecentAuth(false);
       }
     } catch (error) {
@@ -139,6 +142,7 @@
     try {
       await api('/api/vault/lock', 'POST', {});
       revealedPasswords = {};
+      revealedUsernames = {};
       setRecentAuth(false);
       unlocked = false;
       notice = 'Vault locked.';
@@ -189,12 +193,20 @@
     try {
       const existing = credentials.find((credential) => credential.accountId === accountId);
       if (existing) {
-        await api('/api/vault/credentials/' + existing.id, 'PATCH', { password: credentialPassword });
-        notice = 'Password updated.';
+        await api('/api/vault/credentials/' + existing.id, 'PATCH', {
+          password: credentialPassword,
+          ...(credentialUsername.trim() ? { username: credentialUsername.trim() } : {})
+        });
+        notice = 'Encrypted login updated.';
       } else {
-        await api('/api/vault/credentials', 'POST', { accountId, password: credentialPassword });
-        notice = 'Password encrypted and saved.';
+        await api('/api/vault/credentials', 'POST', {
+          accountId,
+          password: credentialPassword,
+          ...(credentialUsername.trim() ? { username: credentialUsername.trim() } : {})
+        });
+        notice = 'Login encrypted and saved.';
       }
+      credentialUsername = '';
       credentialPassword = '';
       await refresh();
     } catch (error) {
@@ -209,6 +221,7 @@
     try {
       const result = await api('/api/vault/credentials/' + credential.id + '/reveal', 'POST', {});
       const password = String(result.password ?? '');
+      const username = typeof result.username === 'string' ? result.username : '';
       if (copy) {
         await navigator.clipboard.writeText(password);
         notice = 'Password copied. Maxer will clear it from the clipboard after 30 seconds when browser permissions allow.';
@@ -221,12 +234,16 @@
         }, 30_000);
       } else {
         revealedPasswords = { ...revealedPasswords, [credential.id]: password };
+        revealedUsernames = { ...revealedUsernames, [credential.id]: username };
         const oldTimer = revealTimers[credential.id];
         if (oldTimer !== undefined) window.clearTimeout(oldTimer);
         revealTimers[credential.id] = window.setTimeout(() => {
           const next = { ...revealedPasswords };
           delete next[credential.id];
           revealedPasswords = next;
+          const nextUsernames = { ...revealedUsernames };
+          delete nextUsernames[credential.id];
+          revealedUsernames = nextUsernames;
           delete revealTimers[credential.id];
         }, 30_000);
       }
@@ -242,6 +259,9 @@
       const next = { ...revealedPasswords };
       delete next[credential.id];
       revealedPasswords = next;
+      const nextUsernames = { ...revealedUsernames };
+      delete nextUsernames[credential.id];
+      revealedUsernames = nextUsernames;
       notice = 'Credential deleted.';
       await refresh();
     } catch (error) {
@@ -389,7 +409,7 @@
       </form>
 
       <form class="vault-form vault-credential-form" onsubmit={saveCredential}>
-        <h3>Save or update a password</h3>
+        <h3>Save or update a login</h3>
         <label for="vault-account">Saved account
           <select id="vault-account" bind:value={accountId} required>
             {#each data.accounts as account}
@@ -397,9 +417,13 @@
             {/each}
           </select>
         </label>
+        <label for="vault-username">Username or email (encrypted, optional)
+          <input id="vault-username" bind:value={credentialUsername} maxlength="320" autocomplete="off" />
+        </label>
         <label for="vault-password">Password
           <input id="vault-password" type="password" bind:value={credentialPassword} maxlength="2048" autocomplete="new-password" required />
         </label>
+        <p class="fine-print">Leave the username blank when updating to keep the previously saved username.</p>
         <button class="primary" type="submit" disabled={saving || !accountId || !credentialPassword}>{saving ? 'Saving…' : credentials.some((credential) => credential.accountId === accountId) ? 'Update encrypted password' : 'Save encrypted password'}</button>
         {#if data.accounts.length === 0}<p class="fine-print">Add a platform account before saving a password.</p>{/if}
       </form>
@@ -411,6 +435,7 @@
               <div>
                 <strong>{credential.accountName}</strong>
                 <p>{credential.platformName} · updated {new Date(credential.updatedAt).toLocaleString()}</p>
+                {#if revealedUsernames[credential.id]}<p>Username: {revealedUsernames[credential.id]}</p>{/if}
                 <code>{#if revealedPasswords[credential.id]}{revealedPasswords[credential.id]}{:else}••••••••••••{/if}</code>
               </div>
               <div class="vault-credential-actions">

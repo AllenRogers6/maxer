@@ -97,17 +97,19 @@ describe('local credential vault', () => {
     const account = addConnectedAccount({ platformId: 'linkedin', displayName: 'Backup test account' });
     const secret = 'Backup-secret-that-must-stay-encrypted';
     const recoveryKey = await createVault('another strong master password');
-    const credential = saveVaultCredential(account.id, secret);
+    const credential = saveVaultCredential(account.id, secret, 'backup-user@example.com');
     const backup = await exportVaultBackup(recoveryKey);
 
     expect(JSON.stringify(backup)).not.toContain(secret);
     expect(JSON.stringify(backup)).not.toContain(recoveryKey);
+    expect(JSON.stringify(backup)).not.toContain('backup-user@example.com');
     lockVault();
     getDatabase().sqlite.exec('DELETE FROM vault_credentials; DELETE FROM vault_config;');
 
     restoreVaultBackup(backup, recoveryKey);
     expect(getVaultStatus()).toMatchObject({ configured: true, unlocked: true });
     expect(revealVaultCredential(credential.id)).toBe(secret);
+    expect(revealVaultCredentialDetails(credential.id)).toEqual({ username: 'backup-user@example.com', password: secret });
 
     lockVault();
     expect(unlockVaultWithRecovery(recoveryKey)).toBe(true);

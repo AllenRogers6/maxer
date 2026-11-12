@@ -122,9 +122,10 @@
         <label for="account-name">Account name
           <input id="account-name" bind:value={displayName} maxlength="120" required placeholder="Personal account" />
         </label>
-        <label for="account-identifier">Login email or username (optional)
-          <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="name@example.com" />
+        <label for="account-identifier">Account identifier (optional, not encrypted)
+          <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="Personal account reference" />
         </label>
+        <p class="fine-print">This is ordinary account metadata. Store a login username or email in the Credential vault to encrypt it.</p>
         <label for="account-status">Status
           <select id="account-status" bind:value={status}>
             <option value="not_connected">Not connected</option>

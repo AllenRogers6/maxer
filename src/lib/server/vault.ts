@@ -320,21 +320,41 @@ function credentialRow(id: string): { id: string; account_id: string; ciphertext
   return getDatabase().sqlite.prepare('SELECT id, account_id, ciphertext FROM vault_credentials WHERE id = ?').get(id) as { id: string; account_id: string; ciphertext: string } | undefined;
 }
 
-export function saveVaultCredential(accountId: string, password: string): { id: string; accountId: string; updatedAt: string } {
-  const key = activeKey();
-  if (!accountId || accountId.length > 64 || password.length < 1 || password.length > 2048) throw new Error('Enter a valid account and password.');
-  const client = getDatabase().sqlite;
-  if (!client.prepare('SELECT 1 FROM connected_accounts WHERE id = ?').get(accountId)) throw new Error('Select a saved account.');
-  const existing = client.prepare('SELECT id FROM vault_credentials WHERE account_id = ?').get(accountId) as { id: string } | undefined;
-  const id = existing?.id ?? randomUUID();
-  const now = new Date().toISOString();
-  const plaintext = Buffer.from(JSON.stringify({ password }), 'utf8');
-  let ciphertext: string;
+function decodeCredential(id: string, ciphertext: string, key: Buffer): { username: string | null; password: string } {
+  const plaintext = unseal(ciphertext, key, Buffer.from('maxer-vault-credential-v1:' + id));
   try {
-    ciphertext = seal(key, plaintext, Buffer.from('maxer-vault-credential-v1:' + id));
+    const value = JSON.parse(plaintext.toString('utf8')) as { username?: unknown; password?: unknown };
+    if (typeof value.password !== 'string' || (value.username !== undefined && value.username !== null && typeof value.username !== 'string')) {
+      throw new Error('Credential data is invalid.');
+    }
+    return { username: typeof value.username === 'string' ? value.username : null, password: value.password };
   } finally {
     plaintext.fill(0);
   }
+}
+
+function encodeCredential(id: string, username: string | null, password: string, key: Buffer): string {
+  const plaintext = Buffer.from(JSON.stringify({ username, password }), 'utf8');
+  try {
+    return seal(key, plaintext, Buffer.from('maxer-vault-credential-v1:' + id));
+  } finally {
+    plaintext.fill(0);
+  }
+}
+
+export function saveVaultCredential(accountId: string, password: string, username?: string): { id: string; accountId: string; updatedAt: string } {
+  const key = activeKey();
+  if (!accountId || accountId.length > 64 || password.length < 1 || password.length > 2048 || (username !== undefined && username.length > 320)) {
+    throw new Error('Enter a valid account, username, and password.');
+  }
+  const client = getDatabase().sqlite;
+  if (!client.prepare('SELECT 1 FROM connected_accounts WHERE id = ?').get(accountId)) throw new Error('Select a saved account.');
+  const existing = client.prepare('SELECT id, ciphertext FROM vault_credentials WHERE account_id = ?').get(accountId) as { id: string; ciphertext: string } | undefined;
+  const id = existing?.id ?? randomUUID();
+  const existingUsername = existing && username === undefined ? decodeCredential(id, existing.ciphertext, key).username : null;
+  const normalizedUsername = username === undefined ? existingUsername : username.trim() || null;
+  const ciphertext = encodeCredential(id, normalizedUsername, password, key);
+  const now = new Date().toISOString();
   if (existing) {
     client.prepare('UPDATE vault_credentials SET ciphertext = ?, updated_at = ? WHERE id = ?').run(ciphertext, now, id);
   } else {
@@ -345,39 +365,34 @@ export function saveVaultCredential(accountId: string, password: string): { id: 
   return { id, accountId, updatedAt: now };
 }
 
-
-export function updateVaultCredential(id: string, password: string): { id: string; accountId: string; updatedAt: string } {
+export function updateVaultCredential(id: string, password: string, username?: string): { id: string; accountId: string; updatedAt: string } {
   const key = activeKey();
-  if (!id || id.length > 64 || password.length < 1 || password.length > 2048) throw new Error('Enter a valid password.');
+  if (!id || id.length > 64 || password.length < 1 || password.length > 2048 || (username !== undefined && username.length > 320)) {
+    throw new Error('Enter a valid username and password.');
+  }
   const client = getDatabase().sqlite;
   const row = credentialRow(id);
   if (!row) throw new Error('Credential was not found.');
+  const existingUsername = username === undefined ? decodeCredential(id, row.ciphertext, key).username : null;
+  const normalizedUsername = username === undefined ? existingUsername : username.trim() || null;
+  const ciphertext = encodeCredential(id, normalizedUsername, password, key);
   const now = new Date().toISOString();
-  const plaintext = Buffer.from(JSON.stringify({ password }), 'utf8');
-  let ciphertext: string;
-  try {
-    ciphertext = seal(key, plaintext, Buffer.from('maxer-vault-credential-v1:' + id));
-  } finally {
-    plaintext.fill(0);
-  }
   client.prepare('UPDATE vault_credentials SET ciphertext = ?, updated_at = ? WHERE id = ?').run(ciphertext, now, id);
   audit('vault_credential_updated', id);
   return { id, accountId: row.account_id, updatedAt: now };
 }
 
-export function revealVaultCredential(id: string): string {
+export function revealVaultCredentialDetails(id: string): { username: string | null; password: string } {
   const key = recentKey();
   const row = credentialRow(id);
   if (!row) throw new Error('Credential was not found.');
-  const plaintext = unseal(row.ciphertext, key, Buffer.from('maxer-vault-credential-v1:' + row.id));
-  try {
-    const value = JSON.parse(plaintext.toString('utf8')) as { password?: unknown };
-    if (typeof value.password !== 'string') throw new Error('Credential data is invalid.');
-    audit('vault_credential_revealed', id);
-    return value.password;
-  } finally {
-    plaintext.fill(0);
-  }
+  const value = decodeCredential(row.id, row.ciphertext, key);
+  audit('vault_credential_revealed', id);
+  return value;
+}
+
+export function revealVaultCredential(id: string): string {
+  return revealVaultCredentialDetails(id).password;
 }
 
 export function removeVaultCredentialForAccount(accountId: string): void {
@@ -509,8 +524,8 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
     let secret: Buffer | undefined;
     try {
       secret = unseal(credential.ciphertext, restoredDataKey, Buffer.from('maxer-vault-credential-v1:' + credential.id));
-      const value = JSON.parse(secret.toString('utf8')) as { password?: unknown };
-      if (typeof value.password !== 'string') throw new Error('Invalid credential.');
+      const value = JSON.parse(secret.toString('utf8')) as { username?: unknown; password?: unknown };
+      if (typeof value.password !== 'string' || (value.username !== undefined && value.username !== null && typeof value.username !== 'string')) throw new Error('Invalid credential.');
     } catch {
       restoredDataKey.fill(0);
       throw new Error('Backup contains invalid encrypted credentials.');

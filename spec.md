@@ -23,7 +23,7 @@ The following are **planned expansions, not claims about current functionality**
 - Broader job-source ingestion, including reviewed public-page collection where permitted, custom source adapters, and more comprehensive in-app search.
 - A platform-independent application automation engine and queued application sessions.
 - Two submission modes: authorized automatic submission and prepare/review with explicit user approval.
-- An encrypted local credential vault, verified sign-in/session state, persistent per-site browser profiles, and password-manager integrations. Metadata-only connected-account management is implemented.
+- An initial encrypted local credential vault with master-password unlock, inactivity auto-lock, encrypted username/password records, masked reveal/copy, recovery, and encrypted backup/restore (implemented). Verified sign-in/session state, persistent per-site browser profiles, and password-manager integrations remain planned.
 - A nodriver-based headed Chrome worker, subject to an implementation spike and security review.
 
 ## 2. Product principles
@@ -217,17 +217,15 @@ Track the job/employer, platform, application URL, documents and versions, appli
 
 ### 9.1 Connected account manager
 
-Provide a central account manager for job boards and ATS sites. The metadata-only account manager is implemented: users can add, edit, and delete account records and manage status for supported platforms. Each record stores its platform, display name, optional login email/username, notes, and user-managed connection status. A Connected status is not a verified sign-in. No passwords, tokens, cookies, or browser profiles are stored by this feature. Verified sign-in state, authentication method, browser-profile association, credential reveal/copy, reconnect, and disconnect actions require the future vault and session integrations.
+Provide a central account manager for job boards and ATS sites. The account manager supports platform-linked metadata and user-managed status; a Connected status is not a verified sign-in. Its optional account identifier and notes are ordinary workspace metadata, not encrypted. The separate vault encrypts an optional username/email and password for each saved account. Tokens, cookies, verified sign-in sessions, and browser profiles are not stored.
 
 Users may choose to store a site's login email/username and password in Maxer's native vault. Passwords are masked by default and require explicit reveal/copy plus recent reauthentication. Do not silently capture credentials from page fields or browser traffic. Prefer the user's chosen password manager as the source of truth when connected.
 
 ### 9.2 Native local vault
 
-The native vault is an opt-in, local-only encrypted store for website credentials and user-approved secrets. It must use authenticated encryption with a vetted, maintained cryptographic library; derive or unwrap keys using a memory-hard password-based key derivation such as Argon2id; use unique random nonces and versioned encrypted records; and never keep the master password or plaintext encryption key beside the vault.
+The native vault is an opt-in, local-only encrypted store. It encrypts each optional username/email and password as one account-bound payload using AES-256-GCM with a fresh 96-bit nonce, 128-bit authentication tag, versioned envelope, and additional authenticated data containing the credential ID. A random 256-bit data key is wrapped separately using scrypt (N=131072, r=8, p=1) for the master password and HKDF-SHA256 for an independent random 256-bit recovery key. Neither the master password nor plaintext data key is persisted. The existing owner-login verifier is not a vault key.
 
-The exact cipher, KDF parameters, key-wrapping design, recovery procedure, and implementation library require security review before implementation. AES-256-GCM or XChaCha20-Poly1305 are acceptable design candidates, not permission to implement custom cryptography. Use the OS keyring when practical as an additional key-protection option. The existing local owner login verifier is not itself an encryption key.
-
-The vault must auto-lock after a configurable idle period, require reauthentication for reveal/export/delete, clear copied secrets from the clipboard after a short configurable interval where supported, and never put credentials in logs, crash reports, URLs, browser local storage, or unencrypted exports. Local vault deletion and recovery behavior must be explicit.
+The server keeps the data key in process memory only while unlocked. The vault auto-locks after five minutes of inactivity, and reveal/copy/export/delete require master-password or recovery-key authentication within the previous 60 seconds. Unlock/recovery attempts are rate-limited. Passwords are masked by default; copy attempts to clear the clipboard after 30 seconds where browser permissions allow. Backup archives encrypt vault configuration, linked account metadata, and already encrypted credential records with a key derived from the recovery key. Restore authenticates and validates the archive before insertion. Ordinary JSON exports exclude vault tables and secrets. Independent cryptographic review remains required before production.
 
 Maxer's current SQLite workspace is not application-encrypted. Do not imply the whole database is encrypted. The credential vault and persisted browser profile secrets must be separately protected at rest until whole-database encryption is designed and tested. Full-disk encryption remains recommended.
 
@@ -378,7 +376,7 @@ Add or extend:
 - **SourceAccessPolicy:** source type, host/domain scope, access/terms evidence, approved capabilities, attribution, rate limits, retention, review date, and status.
 - **CustomSourceConfiguration:** validated public feed/API/career-page settings and a secret-provider reference; never store secret values in ordinary JSON.
 - **ExternalAccount:** platform, login identifier, credential-provider reference, connection state, associated browser profile, and timestamps.
-- **VaultConfig / VaultCredential:** singleton key wrappers and per-account versioned AES-256-GCM ciphertext; master-password scrypt parameters and salts; recovery-key wrapper; no plaintext password columns.
+- **VaultConfig / VaultCredential:** singleton key wrappers and per-account versioned AES-256-GCM ciphertext; master-password scrypt parameters and salts; recovery-key wrapper; no plaintext password or username columns.
 - **BrowserProfile:** owner/account reference, directory reference, encrypted-at-rest state, driver version, lock state, and last-used time.
 - **ApplicationAdapter:** platform/tenant, version, supported capabilities, permission evidence/status, and tested destinations.
 - **ApplicationSession:** owner, selected applications, queue state, mode, limits, pause reason, and timestamps.
@@ -433,7 +431,7 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 
 ### Next Phase B — account manager and local vault
 - Account manager UI and records (implemented).
-- Initial local AES-256-GCM vault with a random data key, scrypt master-password wrapping, independent recovery-key wrapping, masked credentials, reauthenticated reveal/copy/delete, and five-minute auto-lock (implemented; independent security review remains required).
+- Initial local AES-256-GCM vault with a random data key, scrypt master-password wrapping, independent recovery-key wrapping, encrypted username/password payloads, masked credentials, reauthenticated reveal/copy/delete, five-minute auto-lock, and authenticated encrypted backup/restore (implemented; independent security review remains required).
 - Recovery-key-encrypted backup export and authenticated restore (implemented).
 - KeePassXC, Bitwarden, 1Password, and Proton Pass integrations through official interfaces.
 - Persistent, isolated browser profiles tied to an account, protected at rest.

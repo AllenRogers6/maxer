@@ -27,7 +27,7 @@ The product supports two distinct submission modes: **authorized automatic submi
 - Read-only Greenhouse and Lever employer-board feeds, Jobicy and Remote OK public feeds, and optional Adzuna and USAJOBS documented API integrations.
 - A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, server-verified tests before activation, disabled-by-default controls, persistent provenance and posting links, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
-- Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website passwords are stored only as authenticated ciphertext in a separate local vault; tokens, cookies, and browser sessions are not stored.
+- Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website usernames and passwords can be stored together as authenticated ciphertext in a separate local vault; tokens, cookies, and browser sessions are not stored.
 - Initial user-triggered visible Playwright assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
 
 ## Planned implementation sequence
@@ -98,7 +98,7 @@ Optional AI document editing requires a server-side provider key and separate ex
 - Resumes and application documents stay under the private local data directory.
 - Profile extraction and document generation run locally; external AI use is opt-in.
 - The existing SQLite workspace is not application-encrypted; use full-disk encryption.
-- The native vault uses AES-256-GCM, scrypt-derived master-password wrapping, an independent random recovery key, and recovery-key-encrypted backups. It has not yet received an independent cryptographic/security review. Never store plaintext passwords or tokens.
+- The native vault encrypts optional usernames and passwords with AES-256-GCM, scrypt-derived master-password wrapping, an independent random recovery key, and recovery-key-encrypted backups. It has not yet received an independent cryptographic/security review. Never store plaintext passwords or tokens.
 - External password-manager integrations must use official, user-authorized interfaces. Maxer must not silently capture passwords.
 - Browser profiles and sign-in state are sensitive. Isolate them per destination account, protect them at rest, and provide lock/disconnect/deletion controls.
 - Never log passwords, cookies, tokens, resumes, or screening answers.

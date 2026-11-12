@@ -5,7 +5,7 @@
 
 ## 1. Scope
 
-Maxer stores job-search preferences, profile information, resumes, generated documents, application history, notes, account records, and—after implementation—encrypted website credentials and persistent browser profiles. It connects to external job sources and may automate permitted candidate application workflows through documented APIs or visible browser sessions.
+Maxer stores job-search preferences, profile information, resumes, generated documents, application history, notes, account records, and encrypted website credentials. Persistent browser profiles remain planned. It connects to external job sources and may automate permitted candidate application workflows through documented APIs or visible browser sessions.
 
 The initial supported deployment is a single-user application on the user's own computer, bound to loopback. Public hosting, multi-user access, and remote administration remain out of scope until separately designed and reviewed.
 
@@ -82,17 +82,17 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 ### 4.5 Local data, vault, and filesystem threats
 
 - Store database, resumes, vault data, and browser profiles under a dedicated private user-data directory outside the repository and web root.
-- The account manager stores platform and ordinary account metadata (display name, optional login identifier, notes, and user-managed status); a Connected label is not verified authentication. Website passwords are stored separately in `vault_credentials` as authenticated ciphertext, linked to an account and deleted with it.
+- The account manager stores platform and ordinary metadata (display name, optional account identifier, notes, and user-managed status); account identifiers entered there are plaintext metadata. A Connected label is not verified authentication. The separate vault stores optional credential usernames and passwords together as authenticated ciphertext in `vault_credentials`, linked to an account and deleted with it.
 - Use owner-only directory/file permissions (typically 0700/0600) and restrictive process umask.
 - Validate file signatures and enforce file size/page limits.
 - Protect SQLite database, WAL, and shared-memory files with the same directory permissions.
 - The current SQLite workspace is not application-encrypted. Recommend full-disk encryption; do not claim otherwise.
-- The planned credential vault must encrypt credential identifiers and secret values at rest with authenticated encryption. Use a vetted library, a memory-hard derivation such as Argon2id, unique nonces, versioned ciphertext, and explicit key recovery. Never implement custom cryptography.
+- The implemented vault encrypts optional credential usernames and passwords together using AES-256-GCM, fresh 96-bit nonces, 128-bit tags, versioned envelopes, and account-bound additional authenticated data. A random 256-bit data key is wrapped using scrypt (N=131072, r=8, p=1) for the master password and HKDF-SHA256 for an independent random 256-bit recovery key. The Node.js built-in cryptographic primitives are used. Independent cryptographic review remains required before production.
 - Never store a master password or plaintext vault key with the vault. Separate the local owner login verifier from the vault encryption key.
-- Reauthentication is required to reveal, export, or delete credentials. Lock the vault on inactivity and clear clipboard copies where supported.
+- Unlocking the vault is separate from owner login. Reveal/copy/export/delete require master-password or recovery-key authentication within the previous 60 seconds. The vault auto-locks after five minutes of inactivity; clipboard clearing is attempted after 30 seconds when browser permissions allow.
 - Browser profiles contain cookies and reusable authentication material. Isolate by user and destination account; protect at rest; prevent concurrent access; provide lock/disconnect/delete controls.
 - Treat temporary decrypted working profiles as sensitive. Ensure orderly shutdown, cleanup, and crash recovery are reviewed and tested.
-- Vault exports and backups must be encrypted and opt-in. Ordinary JSON exports must never contain passwords, cookies, tokens, or recovery keys.
+- Vault backup export is explicit and encrypted using a key derived from the recovery key. The archive contains credential ciphertext and wrapped key material, never plaintext credentials or the recovery key. Ordinary JSON workspace exports exclude vault tables.
 - Permanent deletion must remove application-owned records, documents, vault entries, and browser profiles while explaining filesystem snapshot/SSD limitations.
 
 ### 4.6 Authentication and session threats
@@ -189,7 +189,7 @@ Before expanded discovery:
 - [ ] Challenges and access denials stop further automated access.
 - [ ] Malicious posting content cannot execute or alter configuration.
 
-Before the credential vault:
+Remaining vault security review:
 - [ ] Encryption, KDF, and key recovery are independently reviewed.
 - [ ] No plaintext credential or master key is stored or logged.
 - [ ] Reveal/export requires recent reauthentication.
