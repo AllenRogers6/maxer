@@ -1,5 +1,5 @@
 <script lang="ts">
-  export interface SelectOption{value:string;label:string;disabled?:boolean}
+  interface SelectOption{value:string;label:string;disabled?:boolean}
   export let id='ui-select';
   export let label='';
   export let value='';
@@ -31,13 +31,13 @@
 </script>
 <div class="ui-select">
   {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
-  <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>{open=!open;if(open)activeIndex=Math.max(0,options.findIndex(option=>option.value===value))}} onkeydown={handleKeydown}>
+  <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} onclick={()=>{open=!open;if(open)activeIndex=Math.max(0,options.findIndex(option=>option.value===value))}} onkeydown={handleKeydown}>
     <span>{selected?.label??placeholder}</span><span class:rotated={open} class="ui-select-chevron" aria-hidden="true"></span>
   </button>
   {#if open}
     <ul class="ui-select-menu" id={id+'-listbox'} role="listbox" aria-labelledby={id+'-label'}>
       {#each options as option,index (option.value)}
-        <li id={optionId(index)} role="option" aria-selected={option.value===value} aria-disabled={option.disabled?'true':undefined} class:active={index===activeIndex} class:selected={option.value===value} onclick={()=>choose(option)} onmouseenter={()=>activeIndex=index}>{option.label}</li>
+        <li role="presentation"><button id={optionId(index)} type="button" role="option" aria-selected={option.value===value} disabled={option.disabled} class:active={index===activeIndex} class:selected={option.value===value} onclick={()=>choose(option)} onmouseenter={()=>activeIndex=index}>{option.label}</button></li>
       {/each}
     </ul>
   {/if}
