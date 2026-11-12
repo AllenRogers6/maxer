@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { createApplicationSession, listApplicationSessions } from '#lib/server/application-automation.js';
+import { recoverInterruptedApplicationSubmissions } from '#lib/server/application-submissions.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
@@ -13,6 +14,7 @@ const inputSchema = z.object({
 
 export const GET: RequestHandler = ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  recoverInterruptedApplicationSubmissions();
   return json({ sessions: listApplicationSessions() });
 };
 
