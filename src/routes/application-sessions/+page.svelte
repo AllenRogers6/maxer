@@ -17,6 +17,7 @@
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
+    platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     review: { pageUrl: string; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
@@ -292,6 +293,7 @@
                         <section class="application-preparation" aria-label="Submission approval review">
                           <h4>Approval review · {submissionPreviews[item.id]!.employerName} — {submissionPreviews[item.id]!.title}</h4>
                           <p class="fine-print">Destination: {submissionPreviews[item.id]!.host ?? 'Not verified'} · Permission: {submissionPreviews[item.id]!.permission ? 'Approved for this exact host' : 'Manual submission only'}</p>
+                          <p class="fine-print">Maxer ATS-wide limit: {submissionPreviews[item.id]!.platformLimits.maxDailySubmissions} submissions per rolling 24 hours; {submissionPreviews[item.id]!.platformLimits.maxConcurrency} concurrent · Employer limit: {submissionPreviews[item.id]!.permission?.maxDailySubmissions ?? 'n/a'} per 24 hours; {submissionPreviews[item.id]!.permission?.maxConcurrency ?? 'n/a'} concurrent.</p>
                           {#if submissionPreviews[item.id]!.review}
                             <p class="fine-print">Live employer form: {submissionPreviews[item.id]!.review!.pageUrl} · Submit control: {submissionPreviews[item.id]!.review!.submitControlLabel ?? 'Not detected'}</p>
                             <h5>Visible fields</h5>
