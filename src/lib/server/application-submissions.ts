@@ -47,6 +47,10 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
   }
   if (adapter) {
+    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(adapter.platformId) as { count: number };
+    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(adapter.platformId) as { count: number };
+    if (platformDaily.count >= MAX_PLATFORM_SUBMISSIONS_PER_DAY) reasons.push('Maxer platform-wide daily submission limit reached for this ATS.');
+    if (platformActive.count >= MAX_PLATFORM_SUBMISSION_CONCURRENCY) reasons.push('Maxer platform-wide concurrent submission limit reached for this ATS.');
     const daily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(adapter.id) as { count: number };
     const active = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(adapter.id) as { count: number };
     if (daily.count >= adapter.maxDailySubmissions) reasons.push('The employer platform daily submission limit has been reached.');
@@ -129,13 +133,18 @@ export async function approveAndSubmitApplication(input: {
     }
     const duplicate = client.prepare("SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1").get(preview.applicationId);
     if (duplicate) throw new Error('A submission already exists for this application. Verify its employer-side result first.');
-    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(approvedAdapter.id) as { count: number };
-    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(approvedAdapter.id) as { count: number };
+    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(approvedAdapter.platformId) as { count: number };
+    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(approvedAdapter.platformId) as { count: number };
     const sessionInfo = client.prepare('SELECT max_concurrency, daily_quota FROM application_sessions WHERE id = ?').get(input.sessionId) as { max_concurrency: number; daily_quota: number } | undefined;
     if (!sessionInfo) throw new Error('Application session was not found.');
     const sessionActive = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status = 'submitting'").get(input.sessionId) as { count: number };
     const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(input.sessionId) as { count: number };
-    if (platformDaily.count >= currentPermission.maxDailySubmissions || platformActive.count >= currentPermission.maxConcurrency) {
+    if (platformDaily.count >= MAX_PLATFORM_SUBMISSIONS_PER_DAY || platformActive.count >= MAX_PLATFORM_SUBMISSION_CONCURRENCY) {
+      throw new Error('The Maxer platform-wide ATS limit was reached before approval could be reserved.');
+    }
+    const employerDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(approvedAdapter.id) as { count: number };
+    const employerActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(approvedAdapter.id) as { count: number };
+    if (employerDaily.count >= currentPermission.maxDailySubmissions || employerActive.count >= currentPermission.maxConcurrency) {
       throw new Error('The employer platform rate or concurrency limit was reached before approval could be reserved.');
     }
     if (sessionDaily.count >= sessionInfo.daily_quota || sessionActive.count >= sessionInfo.max_concurrency) {
@@ -201,6 +210,8 @@ function markUncertainSubmission(id: string, itemId: string, sessionId: string, 
   return { status: 'uncertain', confirmed: false, error: 'Submission result is uncertain. Verify directly with the employer; Maxer will not retry automatically.' };
 }
 
+const MAX_PLATFORM_SUBMISSIONS_PER_DAY = 25;
+const MAX_PLATFORM_SUBMISSION_CONCURRENCY = 2;
 let interruptedSubmissionRecoveryDone = false;
 
 export function recoverInterruptedApplicationSubmissions(): void {
