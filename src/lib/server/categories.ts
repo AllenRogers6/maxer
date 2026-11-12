@@ -58,8 +58,9 @@ function matchCategory(title: string, description: string): Array<{slug:string; 
 export function classifyStoredJobs(limit = 10000): void {
   ensureBuiltinCategories();
   const client = getDatabase().sqlite;
-  const rows = client.prepare('SELECT id,title,description_text AS descriptionText FROM job_postings ORDER BY first_seen_at DESC LIMIT ?')
-    .all(Math.max(1, Math.min(limit, 20000))) as Array<{id:string;title:string;descriptionText:string|null}>;
+  const rows = client.prepare(`SELECT j.id,j.title,j.description_text AS descriptionText FROM job_postings j
+    WHERE NOT EXISTS (SELECT 1 FROM job_category_assignments a WHERE a.job_posting_id=j.id AND a.source='system')
+    ORDER BY j.first_seen_at DESC LIMIT ?`).all(Math.max(1, Math.min(limit, 20000))) as Array<{id:string;title:string;descriptionText:string|null}>;
   const findCategory = client.prepare('SELECT id FROM job_categories WHERE slug = ?');
   const insert = client.prepare(`INSERT INTO job_category_assignments (id,job_posting_id,category_id,source,confidence,created_at)
     VALUES (?,?,?,'system',?,?) ON CONFLICT(job_posting_id,category_id) DO UPDATE SET
@@ -111,8 +112,8 @@ export function deleteCategory(id:string):boolean {
   return result.changes>0;
 }
 
-export function getJobCategoryIds(jobId:string):string[] {
-  return (getDatabase().sqlite.prepare('SELECT category_id AS categoryId FROM job_category_assignments WHERE job_posting_id=? ORDER BY source DESC').all(jobId) as Array<{categoryId:string}>).map(row=>row.categoryId);
+export function getJobCategoryIds(jobId:string,customOnly=false):string[] {
+  return (getDatabase().sqlite.prepare(`SELECT a.category_id AS categoryId FROM job_category_assignments a JOIN job_categories c ON c.id=a.category_id WHERE a.job_posting_id=? AND (?=0 OR c.is_builtin=0) ORDER BY a.source DESC`).all(jobId,customOnly?1:0) as Array<{categoryId:string}>).map(row=>row.categoryId);
 }
 
 export function setUserJobCategories(jobId:string,categoryIds:string[]):boolean {
@@ -121,8 +122,8 @@ export function setUserJobCategories(jobId:string,categoryIds:string[]):boolean 
   const unique=[...new Set(categoryIds)].slice(0,12);
   if (unique.length) {
     const placeholders=unique.map(()=>'?').join(',');
-    const found=client.prepare('SELECT COUNT(*) AS count FROM job_categories WHERE id IN ('+placeholders+')').get(...unique) as {count:number};
-    if(found.count!==unique.length) throw new Error('One or more selected categories no longer exist.');
+    const found=client.prepare('SELECT COUNT(*) AS count FROM job_categories WHERE is_builtin=0 AND id IN ('+placeholders+')').get(...unique) as {count:number};
+    if(found.count!==unique.length) throw new Error('Only custom categories can be manually assigned. Built-in categories are suggested automatically.');
   }
   const insert=client.prepare(`INSERT INTO job_category_assignments(id,job_posting_id,category_id,source,confidence,created_at)
     VALUES(?,?,?,'user',100,?) ON CONFLICT(job_posting_id,category_id) DO UPDATE SET source='user',confidence=100`);
