@@ -59,6 +59,25 @@ describe('Greenhouse source adapter', () => {
     });
   });
 
+  it('preserves long descriptions and paragraph/list structure beyond the old excerpt ceiling', async () => {
+    const longDescription = '<p>Responsibilities</p><ul><li>Support customers</li><li>Resolve account issues</li></ul>' + 'Detailed duties. '.repeat(2400);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [{
+        id: 48,
+        title: 'Customer Support Specialist',
+        absolute_url: 'https://boards.greenhouse.io/example/jobs/48',
+        content: longDescription
+      }]
+    })));
+
+    const jobs = await fetchGreenhouse(greenhouse);
+    const description = jobs[0]?.descriptionText ?? '';
+    expect(description.length).toBeGreaterThan(30000);
+    expect(description).toContain('Responsibilities');
+    expect(description).toContain('• Support customers');
+    expect(description).toContain('• Resolve account issues');
+  });
+
   it('retries oversized boards without descriptions and accepts documented null metadata', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(new Response('{"jobs":[]}', {
