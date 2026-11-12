@@ -75,7 +75,9 @@ export function listConnectedAccounts(): ConnectedAccount[] {
 }
 
 export function getConnectedAccount(id: string): ConnectedAccount | null {
-  const row = selectAccounts().get(id) as StoredAccount | undefined;
+  const row = getDatabase().sqlite.prepare(
+    'SELECT a.id, a.platform_id AS platformId, p.display_name AS platformName, p.category AS platformCategory, a.display_name AS displayName, a.login_identifier AS loginIdentifier, a.status, a.notes, a.created_at AS createdAt, a.updated_at AS updatedAt FROM connected_accounts a JOIN application_platforms p ON p.id = a.platform_id WHERE a.id = ?'
+  ).get(id) as StoredAccount | undefined;
   return row ? mapAccount(row) : null;
 }
 
