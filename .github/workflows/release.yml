@@ -37,6 +37,10 @@ jobs:
             platform: macos-arm64
             node_file: node
             archive: maxer-macos-arm64.tar.gz
+          - runner: macos-26-intel
+            platform: macos-x64
+            node_file: node
+            archive: maxer-macos-x64.tar.gz
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
@@ -73,6 +77,10 @@ jobs:
           else
             cp release/start-maxer.sh "$APP/start-maxer.sh"
             chmod +x "$APP/start-maxer.sh" "$APP/runtime/node"
+            if [ "${{ matrix.platform }}" = "macos-arm64" ] || [ "${{ matrix.platform }}" = "macos-x64" ]; then
+              cp release/Start-Maxer.command "$APP/Start-Maxer.command"
+              chmod +x "$APP/Start-Maxer.command"
+            fi
           fi
 
       - name: Create platform archive
@@ -111,4 +119,5 @@ jobs:
           name: Maxer ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
           generate_release_notes: true
           fail_on_unmatched_files: true
+          target_commitish: ${{ github.sha }}
           files: release-assets/*
