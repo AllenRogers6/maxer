@@ -8,7 +8,7 @@ import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionErr
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
-import { evaluateJobPlugins } from './plugins.js';
+import { applyPluginsToStoredJobs, evaluateJobPlugins } from './plugins.js';
 import { classifyStoredJobs, getJobCategoryIds } from './categories.js';
 
 export interface SearchPreferences {
@@ -996,6 +996,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   client.prepare('DELETE FROM search_activity WHERE created_at < ? OR id NOT IN (SELECT id FROM search_activity ORDER BY created_at DESC LIMIT 5000)')
     .run(new Date(Date.now() - 180 * 86400000).toISOString());
   classifyStoredJobs(20000);
+  applyPluginsToStoredJobs(20000);
   if (newlyMatchedJobs.length) {
     const preview = newlyMatchedJobs.slice(0, 4).join('\n');
     createUserNotification({
