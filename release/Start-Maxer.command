@@ -6,6 +6,7 @@ DATA_DIR="$HOME/Library/Application Support/Maxer"
 mkdir -p "$DATA_DIR"
 export MAXER_DATA_DIR="$DATA_DIR"
 export MAXER_BROWSER_DRIVER=playwright
+export PLAYWRIGHT_BROWSERS_PATH="$APP_DIR/runtime/browsers"
 export HOST=127.0.0.1
 export PORT=4173
 export ORIGIN=http://127.0.0.1:4173
