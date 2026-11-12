@@ -84,7 +84,7 @@
       {:else}<p class="empty-hint">Trend signals need at least one month of posting history.</p>{/if}
     </Card>
     <Card padding="lg">
-      <h2>Popular jobs in your workspace</h2><p class="fine-print">Ranked by your recorded views, saves, and application starts—not global Maxer activity.</p>
+      <h2>Popular jobs in your workspace</h2><p class="fine-print">Ranked by your recorded views, saves, application starts, and apply-link opens—not global Maxer activity.</p>
       {#if analytics.popularJobs.length}
         <div class="compact-job-list">
           {#each analytics.popularJobs as job}
