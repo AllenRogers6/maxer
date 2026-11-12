@@ -6,6 +6,14 @@
   let maxConcurrency = 1;
   let notice = '';
   let errorMessage = '';
+  let sessionSearch = '';
+  let sessionStatusFilter = 'all';
+  $: filteredSessions = data.sessions.filter((session) => {
+    const query = sessionSearch.trim().toLowerCase();
+    const text = [session.status, ...session.items.flatMap((item) => [item.title, item.employerName, item.status])].join(' ').toLowerCase();
+    const matchesQuery = !query || text.includes(query);
+    return matchesQuery && (sessionStatusFilter === 'all' || session.status === sessionStatusFilter);
+  });
   let busy = false;
   let adapterPlatform = 'greenhouse';
   let employerName = '';
@@ -266,10 +274,18 @@
   </section>
 
   <section class="panel account-panel">
-    <h2>Saved sessions</h2>
-    {#if data.sessions.length}
-      <div class="account-list">
-        {#each data.sessions as session (session.id)}
+    <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
+    <div class="collection-filter-grid">
+      <label for="session-search">Find a session<input id="session-search" bind:value={sessionSearch} placeholder="Search role, employer, or status…" /></label>
+      <label for="session-status-filter">Session status
+        <select id="session-status-filter" bind:value={sessionStatusFilter}>
+          <option value="all">All statuses</option><option value="queued">Queued</option><option value="running">Running</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="stopped">Stopped</option>
+        </select>
+      </label>
+    </div>
+    {#if filteredSessions.length}
+      <div class="account-list session-card-grid">
+        {#each filteredSessions as session (session.id)}
           <article class="account-card">
             <div class="section-heading"><div><h3>Prepare/review session</h3><p>{session.status} · {session.items.length} application(s)</p></div></div>
             {#if session.pauseReason}<p class="fine-print">{session.pauseReason}</p>{/if}
@@ -352,7 +368,7 @@
         {/each}
       </div>
     {:else}
-      <p class="fine-print">No application sessions created yet.</p>
+      <div class="empty-state"><h3>{data.sessions.length ? 'No sessions match' : 'No application sessions created yet'}</h3><p>{data.sessions.length ? 'Try another search or status.' : 'Create a session after reviewing and preparing an application.'}</p></div>
     {/if}
   </section>
 </main>
