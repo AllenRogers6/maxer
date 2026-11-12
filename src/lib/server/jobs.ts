@@ -580,8 +580,8 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
-      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
-      m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
+      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
+      m.score, m.reasons_json AS reasonsJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -685,8 +685,8 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
-      j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
-      m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
+      j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
+      m.score, m.reasons_json AS reasonsJson, m.breakdown_json AS breakdownJson, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
