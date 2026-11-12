@@ -23,16 +23,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
   const entries = [...form.entries()];
   const values = form.getAll('file');
-  const candidate = values[0];
-  if (entries.length !== 1 || values.length !== 1 || !candidate || typeof candidate !== 'object'
-    || typeof (candidate as File).arrayBuffer !== 'function'
-    || typeof (candidate as File).name !== 'string'
-    || typeof (candidate as File).type !== 'string'
-    || !Number.isSafeInteger((candidate as File).size)) {
+  if (entries.length !== 1 || values.length !== 1 || !(values[0] instanceof File)) {
     return json({ error: 'Choose exactly one resume file.' }, { status: 400 });
   }
 
-  const file = candidate as File;
+  const file = values[0];
   if (file.size > MAX_RESUME_BYTES) return json({ error: 'Resume files must be 10 MiB or smaller.' }, { status: 413 });
   try {
     const resume = saveResumeDocument(file.name, file.type, Buffer.from(await file.arrayBuffer()));
