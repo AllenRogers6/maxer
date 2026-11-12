@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import './app.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import type { LayoutData } from './$types.js';
@@ -43,12 +43,12 @@
     <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span>Maxer</span></a>
     <button class="mobile-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} onclick={() => menuOpen = !menuOpen}>☰</button>
     <nav class:open={menuOpen} aria-label="Main navigation">
-      <a class:active={$page.url.pathname === '/'} href="/" onclick={() => menuOpen = false}>Find jobs</a>
-      <a class:active={$page.url.pathname.startsWith('/sources')} href="/sources" onclick={() => menuOpen = false}>Sources</a>
-      <a class:active={$page.url.pathname.startsWith('/applications')} href="/applications" onclick={() => menuOpen = false}>Applications</a>
-      <a class:active={$page.url.pathname.startsWith('/accounts')} href="/accounts" onclick={() => menuOpen = false}>Accounts</a>
-      <a class:active={$page.url.pathname.startsWith('/resumes') || $page.url.pathname.startsWith('/tailor')} href="/resumes" onclick={() => menuOpen = false}>Resumes</a>
-      <a class:active={$page.url.pathname.startsWith('/preferences')} href="/preferences" onclick={() => menuOpen = false}>Preferences</a>
+      <a class:active={page.url.pathname === '/'} href="/" onclick={() => menuOpen = false}>Find jobs</a>
+      <a class:active={page.url.pathname.startsWith('/sources')} href="/sources" onclick={() => menuOpen = false}>Sources</a>
+      <a class:active={page.url.pathname.startsWith('/applications')} href="/applications" onclick={() => menuOpen = false}>Applications</a>
+      <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts" onclick={() => menuOpen = false}>Accounts</a>
+      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/tailor')} href="/resumes" onclick={() => menuOpen = false}>Resumes</a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} href="/preferences" onclick={() => menuOpen = false}>Preferences</a>
     </nav>
     <div class="nav-tools">
       <button class="quiet-button motion-toggle" type="button" aria-pressed={!animationsEnabled} onclick={toggleAnimations}>{animationsEnabled ? 'Animations on' : 'Animations off'}</button>
