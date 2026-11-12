@@ -6,7 +6,6 @@
   let resumes = [...data.resumes];
   let pendingResumeDelete: PageData['resumes'][number] | null = null;
   let deleteDialogOpen = false;
-  let resumeInput: HTMLInputElement;
   let selectedResume: PageData['resumes'][number] | null = null;
   let resumeDialogOpen = false;
   $: filteredResumes = resumes.filter((resume) => resume.filename.toLowerCase().includes(resumeSearch.trim().toLowerCase()));
@@ -201,7 +200,7 @@
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
     <form class="compact-form" onsubmit={upload}>
       <label for="resume-file">Resume file</label>
-      <input id="resume-file" bind:this={resumeInput} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange={selectFile} required />
+      <input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange={selectFile} required />
       {#if selectedFile}<p class="fine-print">{selectedFile.name} · {formatSize(selectedFile.size)}</p>{/if}
       <button class="primary" type="submit" disabled={busy || !selectedFile}>{busy ? 'Saving…' : 'Upload resume'}</button>
     </form>
