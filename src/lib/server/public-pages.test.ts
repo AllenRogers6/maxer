@@ -13,7 +13,7 @@ describe('JobPosting structured data extraction', () => {
           "@type": "JobPosting",
           "identifier": { "@type": "PropertyValue", "value": "role-123" },
           "title": "Customer Support Associate",
-          "description": "<p>Help customers with account questions.</p><script>alert(1)<\/script>",
+          "description": "<p>Help customers with account questions.</p><script>alert(1)<\\/script>",
           "datePosted": "2026-11-10",
           "validThrough": "2099-12-31T23:59:00Z",
           "employmentType": ["FULL_TIME"],
