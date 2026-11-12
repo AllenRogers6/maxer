@@ -152,7 +152,7 @@ The [release workflow](.github/workflows/release.yml) creates self-contained arc
 
 To publish a release, create and push a version tag such as `v0.2.0`. GitHub Actions builds the platform archives and attaches them to a GitHub Release. The workflow can also be started manually with a version tag input.
 
-End users download the archive matching their computer, extract it, and launch:
+End users download the archive matching their computer, extract it, and launch. The desktop supervisor starts the local web server and scheduled-search worker together, restarts the worker with capped backoff if it stops, and shuts down both processes when the launcher closes:
 - Windows: double-click `Start-Maxer.cmd`.
 - macOS: double-click `Start-Maxer.command`.
 - Linux: run `start-maxer.sh` from the extracted folder.
