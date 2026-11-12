@@ -25,7 +25,7 @@
   let filterPageSize = String(data.searchFilters.pageSize);
   let filterMinScore = String(data.searchFilters.minScore ?? 0);
   let filterDescription = data.searchFilters.hasDescription ? '1' : '';
-  let filterCategoryIds: string[] = [...data.searchFilters.categoryIds];
+  let filterCategoryIds: string[] = [...(data.searchFilters.categoryIds ?? [])];
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -410,7 +410,7 @@
     if (filters.sort !== 'relevance') params.set('sort', filters.sort);
     if (filters.minScore && filters.minScore > 0) params.set('score', String(filters.minScore));
     if (filters.hasDescription) params.set('description', '1');
-    for (const categoryId of filters.categoryIds) params.append('category', categoryId);
+    for (const categoryId of filters.categoryIds ?? []) params.append('category', categoryId);
     params.set('page', String(page));
     params.set('pageSize', String(filters.pageSize));
     return '/?' + params.toString();
