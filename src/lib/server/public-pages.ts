@@ -1,0 +1,502 @@
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { request as httpsRequest, type RequestOptions } from 'node:https';
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy } from './source-access.js';
+import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
+
+const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
+const MAX_DISCOVERY_URLS = 500;
+const CAREER_PATH = /career|jobs?|opportunit|position|opening|vacanc|role|requisition/i;
+const JOB_PATH = /(?:^|\/)(?:jobs?|positions?|openings?|vacancies|roles?|requisitions?)(?:\/|$)/i;
+
+type Address = { address: string; family: number };
+type PageResponse = { status: number; contentType: string; body: string };
+type CollectionState = { pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean };
+
+function decodeEntities(value: string): string {
+  return value.replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (_, digits: string) => {
+      const code = Number(digits);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([\da-f]+);/gi, (_, digits: string) => {
+      const code = Number.parseInt(digits, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
+}
+
+function plainText(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const text = decodeEntities(value
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ').trim());
+  return text.slice(0, 30000) || null;
+}
+
+function isPublicAddress(address: string): boolean {
+  const version = isIP(address);
+  if (version === 4) {
+    const [a, b, c] = address.split('.').map(Number);
+    if (a === undefined || b === undefined || c === undefined) return false;
+    return !(a === 0 || a === 10 || a === 127 || a >= 224
+      || (a === 100 && b >= 64 && b <= 127)
+      || (a === 169 && b === 254)
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99)))
+      || (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100))
+      || (a === 203 && b === 0 && c === 113));
+  }
+  if (version === 6) {
+    const normalized = address.toLowerCase().split('%')[0] ?? '';
+    if (normalized.startsWith('::ffff:')) return isPublicAddress(normalized.slice(7));
+    return !(normalized === '::' || normalized === '::1'
+      || normalized.startsWith('fc') || normalized.startsWith('fd')
+      || /^fe[89ab]/.test(normalized) || normalized.startsWith('ff')
+      || normalized.startsWith('2001:db8:') || normalized.startsWith('2002:')
+      || !/^[23]/.test(normalized));
+  }
+  return false;
+}
+
+function hostIsInScope(hostname: string, sourceHost: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const root = sourceHost.toLowerCase().replace(/\.$/, '');
+  return host === root || host.endsWith('.' + root);
+}
+
+async function validatePageUrl(value: string, sourceHost: string): Promise<{ url: URL; addresses: Address[] }> {
+  const normalized = normalizePublicHttpsUrl(value);
+  if (!normalized) throw new Error('Public-page URLs must use HTTPS and cannot contain credentials or private destinations.');
+  const url = new URL(normalized);
+  if (url.port && url.port !== '443') throw new Error('Public-page collection only supports the standard HTTPS port.');
+  if (!hostIsInScope(url.hostname, sourceHost)) throw new Error('The page is outside the configured source host scope.');
+  let addresses: Address[];
+  try {
+    addresses = await lookup(url.hostname, { all: true, verbatim: true });
+  } catch {
+    throw new Error('The public-page host could not be resolved.');
+  }
+  if (!addresses.length || addresses.some((item) => !isPublicAddress(item.address))) {
+    throw new Error('The public-page host resolves to a private, reserved, or non-public network address.');
+  }
+  return { url, addresses };
+}
+
+function requestPinnedHttps(url: URL, addresses: Address[]): Promise<PageResponse> {
+  const chosen = addresses[0];
+  if (!chosen) throw new Error('The public-page host has no validated network address.');
+  return new Promise((resolve, reject) => {
+    const options: RequestOptions = {
+      method: 'GET',
+      headers: {
+        accept: 'text/html, application/xhtml+xml, application/xml, text/xml, text/plain;q=0.8',
+        'user-agent': 'Maxer/0.1 (+https://maxer.app/source-access; public job listing collector)'
+      },
+      servername: isIP(url.hostname) ? undefined : url.hostname,
+      lookup: ((hostname: string, _lookupOptions: unknown, callback: (...args: unknown[]) => void) => {
+        if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+          callback(new Error('Unexpected DNS lookup hostname.'));
+          return;
+        }
+        callback(null, chosen.address, chosen.family);
+      }) as NonNullable<RequestOptions['lookup']>
+    };
+    const request = httpsRequest(url, options, (response) => {
+      const contentLength = Number(response.headers['content-length'] ?? 0);
+      if (contentLength > MAX_RESPONSE_BYTES) {
+        response.destroy(new Error('Public-page response exceeded the 3 MB size limit.'));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      response.on('data', (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        bytes += buffer.byteLength;
+        if (bytes > MAX_RESPONSE_BYTES) {
+          response.destroy(new Error('Public-page response exceeded the 3 MB size limit.'));
+          return;
+        }
+        chunks.push(buffer);
+      });
+      response.on('end', () => resolve({
+        status: response.statusCode ?? 0,
+        contentType: String(response.headers['content-type'] ?? '').toLowerCase(),
+        body: Buffer.concat(chunks).toString('utf8')
+      }));
+      response.on('error', reject);
+    });
+    request.setTimeout(12000, () => request.destroy(new Error('Public-page request timed out.')));
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+function parseEmploymentType(value: unknown): string | null {
+  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase();
+  if (/full[ -]?time/.test(text)) return 'fulltime';
+  if (/part[ -]?time/.test(text)) return 'parttime';
+  if (/intern/.test(text)) return 'internship';
+  if (/contract|freelance/.test(text)) return 'contract';
+  if (/temporary|seasonal|casual/.test(text)) return 'temporary';
+  return null;
+}
+
+function parseRelationship(value: unknown): string | null {
+  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase();
+  if (/contract|freelance/.test(text)) return 'contract';
+  if (/temporary|seasonal|casual/.test(text)) return 'temporary';
+  if (/permanent|regular/.test(text)) return 'permanent';
+  return null;
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function typeIsJobPosting(value: unknown): boolean {
+  const types = Array.isArray(value) ? value : [value];
+  return types.some((item) => typeof item === 'string' && /(?:^|\/)JobPosting$/i.test(item));
+}
+
+function collectJsonLdNodes(value: unknown, result: Record<string, unknown>[], depth = 0): void {
+  if (depth > 12) return;
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 1000)) collectJsonLdNodes(item, result, depth + 1);
+    return;
+  }
+  const item = record(value);
+  if (!item) return;
+  if (typeIsJobPosting(item['@type'])) result.push(item);
+  const graph = item['@graph'];
+  if (graph !== undefined) collectJsonLdNodes(graph, result, depth + 1);
+  for (const key of ['mainEntity', 'mainEntityOfPage', 'itemListElement']) {
+    if (item[key] !== undefined) collectJsonLdNodes(item[key], result, depth + 1);
+  }
+}
+
+function canonicalUrl(html: string, pageUrl: string): string {
+  const link = /<link\b(?=[^>]*\brel\s*=\s*["'][^"']*canonical[^"']*["'])(?=[^>]*\bhref\s*=\s*["']([^"']+)["'])[^>]*>/i.exec(html);
+  const raw = link?.[1];
+  if (!raw) return pageUrl;
+  try {
+    const url = new URL(decodeEntities(raw), pageUrl);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : pageUrl;
+  } catch { return pageUrl; }
+}
+
+function addressText(value: unknown): string | null {
+  const item = record(value);
+  if (!item) return typeof value === 'string' ? value.trim().slice(0, 250) || null : null;
+  const address = record(item.address) ?? item;
+  const parts = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
+    .map((key) => address[key]).filter((part): part is string => typeof part === 'string' && Boolean(part.trim()));
+  const name = typeof item.name === 'string' ? item.name : '';
+  return (parts.length ? parts.join(', ') : name).slice(0, 250) || null;
+}
+
+function salaryRange(value: unknown): RemoteJob['hourlyPayRange'] {
+  const salary = record(value);
+  if (!salary) return null;
+  const salaryValue = record(salary.value);
+  if (!salaryValue) return null;
+  const unit = String(salaryValue.unitText ?? salary.unitText ?? '').toLowerCase();
+  if (!/hour|\bhr\b/.test(unit)) return null;
+  const minimum = Number(salaryValue.minValue ?? salaryValue.value);
+  const maximum = Number(salaryValue.maxValue ?? salaryValue.value ?? salaryValue.minValue);
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum < 0 || maximum < minimum || maximum > 10000) return null;
+  return { minCents: Math.round(minimum * 100), maxCents: Math.round(maximum * 100) };
+}
+
+function safeListingUrl(value: unknown, pageUrl: string, sourceHost: string): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value, pageUrl);
+    return url.protocol === 'https:' && !url.username && !url.password && hostIsInScope(url.hostname, sourceHost)
+      ? url.toString()
+      : null;
+  } catch { return null; }
+}
+
+export function extractJobPostingStructuredData(html: string, pageUrl: string, employerFallback: string): RemoteJob[] {
+  const rootHost = new URL(pageUrl).hostname;
+  const fallbackUrl = canonicalUrl(html, pageUrl);
+  const scripts = html.match(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script\s*>/gi) ?? [];
+  const jobs: RemoteJob[] = [];
+  for (const script of scripts.slice(0, 100)) {
+    const body = />([\s\S]*?)<\/script\s*>/i.exec(script)?.[1]?.trim();
+    if (!body || body.length > 1024 * 1024) continue;
+    let payload: unknown;
+    try { payload = JSON.parse(body.replace(/^<!--|-->$/g, '').trim()) as unknown; } catch { continue; }
+    const nodes: Record<string, unknown>[] = [];
+    collectJsonLdNodes(payload, nodes);
+    for (const node of nodes) {
+      const title = typeof node.title === 'string' ? node.title.trim().slice(0, 500) : '';
+      if (!title) continue;
+      const organization = record(node.hiringOrganization);
+      const employer = typeof organization?.name === 'string' && organization.name.trim()
+        ? organization.name.trim().slice(0, 200) : employerFallback;
+      const locations = Array.isArray(node.jobLocation) ? node.jobLocation : [node.jobLocation];
+      const location = locations.map(addressText).find((item): item is string => Boolean(item)) ?? addressText(node.applicantLocationRequirements);
+      const locationType = String(node.jobLocationType ?? '').toLowerCase();
+      const arrangementText = [locationType, typeof node.description === 'string' ? node.description.slice(0, 1000) : ''].join(' ');
+      const workArrangement = /telecommute|remote/.test(locationType) ? 'remote'
+        : /hybrid/.test(arrangementText) ? 'hybrid'
+        : /on[ -]?site/.test(arrangementText) ? 'onsite' : null;
+      const sourceUrl = safeListingUrl(node.url, pageUrl, rootHost) ?? safeListingUrl(fallbackUrl, pageUrl, rootHost) ?? pageUrl;
+      const identifier = record(node.identifier);
+      const sourceJobId = (typeof identifier?.value === 'string' || typeof identifier?.value === 'number'
+        ? String(identifier.value) : typeof node.identifier === 'string' || typeof node.identifier === 'number'
+          ? String(node.identifier) : typeof node['@id'] === 'string' ? node['@id'] : sourceUrl).slice(0, 300);
+      const validThrough = typeof node.validThrough === 'string' ? Date.parse(node.validThrough) : NaN;
+      if (Number.isFinite(validThrough) && validThrough < Date.now()) continue;
+      const type = node.employmentType;
+      jobs.push({
+        sourceJobId,
+        title,
+        employerName: employer,
+        locationText: location,
+        employmentType: parseEmploymentType(type),
+        employmentRelationship: parseRelationship(type),
+        workArrangement,
+        descriptionText: plainText(node.description),
+        postedAt: typeof node.datePosted === 'string' && Number.isFinite(Date.parse(node.datePosted))
+          ? new Date(node.datePosted).toISOString() : null,
+        sourceUrl,
+        applyUrl: sourceUrl,
+        hourlyPayRange: salaryRange(node.baseSalary)
+      });
+    }
+  }
+  return jobs;
+}
+
+function parseRobots(body: string): { agents: string[][]; sitemaps: string[] } {
+  const groups: Array<{ agents: string[]; rules: Array<{ allow: boolean; path: string }> }> = [];
+  const sitemaps: string[] = [];
+  let current: { agents: string[]; rules: Array<{ allow: boolean; path: string }> } | null = null;
+  for (const raw of body.split(/\r?\n/).slice(0, 5000)) {
+    const line = raw.split('#', 1)[0]?.trim() ?? '';
+    if (!line) continue;
+    const separator = line.indexOf(':');
+    if (separator < 1) continue;
+    const key = line.slice(0, separator).trim().toLowerCase();
+    const value = line.slice(separator + 1).trim();
+    if (key === 'sitemap' && value) {
+      sitemaps.push(value);
+      continue;
+    }
+    if (key === 'user-agent') {
+      if (!current || current.rules.length) {
+        current = { agents: [], rules: [] };
+        groups.push(current);
+      }
+      current.agents.push(value.toLowerCase());
+    } else if (current && (key === 'allow' || key === 'disallow') && value) {
+      current.rules.push({ allow: key === 'allow', path: value });
+    }
+  }
+  const preferred = groups.filter((group) => group.agents.some((agent) => agent.includes('maxer')));
+  const fallback = groups.filter((group) => group.agents.includes('*'));
+  const selected = preferred.length ? preferred : fallback;
+  return { agents: selected.flatMap((group) => group.agents), sitemaps: [...new Set(sitemaps)].slice(0, 10) };
+}
+
+function isRobotsAllowed(value: URL, robots: ReturnType<typeof parseRobots>): boolean {
+  const path = value.pathname + value.search;
+  const rules: Array<{ allow: boolean; path: string }> = [];
+  const lines = robots as unknown as { rules?: Array<{ allow: boolean; path: string }> };
+  void lines;
+  return !robotsDisallows(path, robots);
+}
+
+function robotsDisallows(path: string, robots: ReturnType<typeof parseRobots>): boolean {
+  const groups = robots as ReturnType<typeof parseRobots> & { rules?: Array<{ allow: boolean; path: string }> };
+  const rules = groups.rules ?? [];
+  let winner: { allow: boolean; length: number } | null = null;
+  for (const rule of rules) {
+    const expression = '^' + rule.path.split('*').map((part) => part.replace(/[.*+?^{}()|[\]\\]/g, '\\$&')).join('.*').replace(/\\\$$/, '$');
+    let matches = false;
+    try { matches = new RegExp(expression).test(path); } catch { continue; }
+    if (matches && (!winner || rule.path.length > winner.length || rule.path.length === winner.length && rule.allow)) {
+      winner = { allow: rule.allow, length: rule.path.length };
+    }
+  }
+  return winner?.allow === false;
+}
+
+function sitemapLocations(body: string): string[] {
+  if (/<!DOCTYPE|<!ENTITY/i.test(body)) throw new Error('Sitemaps with document type or entity declarations are not supported.');
+  return [...body.matchAll(/<(?:[\w.-]+:)?loc\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?loc\s*>/gi)]
+    .slice(0, MAX_DISCOVERY_URLS)
+    .map((match) => decodeEntities((match[1] ?? '').trim()))
+    .filter(Boolean);
+}
+
+function careerLinks(html: string, pageUrl: string, sourceHost: string): string[] {
+  const results: string[] = [];
+  const pattern = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  for (const match of html.matchAll(pattern)) {
+    if (results.length >= 200) break;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(match[1] ?? '')?.[1];
+    if (!href) continue;
+    const label = plainText(match[2]) ?? '';
+    try {
+      const url = new URL(decodeEntities(href), pageUrl);
+      if (url.protocol !== 'https:' || !hostIsInScope(url.hostname, sourceHost)) continue;
+      if (CAREER_PATH.test(url.pathname + ' ' + label)) results.push(url.toString());
+    } catch { /* Invalid links are ignored. */ }
+  }
+  return [...new Set(results)];
+}
+
+function safeCandidate(value: string, base: URL, sourceHost: string): string | null {
+  try {
+    const url = new URL(value, base);
+    if (url.protocol !== 'https:' || url.username || url.password || !hostIsInScope(url.hostname, sourceHost)) return null;
+    url.hash = '';
+    return url.toString();
+  } catch { return null; }
+}
+
+export interface PublicPageCollection {
+  jobs: RemoteJob[];
+  pagesFetched: number;
+  requestLimitReached: boolean;
+  pageLimitReached: boolean;
+}
+
+export async function collectPublicPageJobs(
+  config: SourceConfig,
+  _options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' }
+): Promise<PublicPageCollection> {
+  const initial = normalizePublicHttpsUrl(config.identifier);
+  if (!initial) throw new Error('Configure a public HTTPS career-page URL.');
+  const sourceHost = new URL(initial).hostname;
+  const policy = getSourceAccessPolicy(config.id);
+  if (!policy || policy.status !== 'approved') throw new Error('Public-page access must be approved before testing or collecting.');
+  assertSourceCapabilities(config.id, ['jobs.discover', 'jobs.fetch_details']);
+  const maxPages = Math.max(1, Math.min(100, policy.maxPages));
+  const requestsPerMinute = Math.max(1, Math.min(120, policy.requestsPerMinute));
+  const state: CollectionState = { pagesFetched: 0, requestLimitReached: false, pageLimitReached: false };
+  const jobs = new Map<string, RemoteJob>();
+  const jobPages = new Set<string>();
+  const careerPages = new Set<string>([initial]);
+  const sitemapQueue: string[] = [];
+  const visitedSitemaps = new Set<string>();
+  let robots: ReturnType<typeof parseRobots> = { agents: [], sitemaps: [], rules: [] } as ReturnType<typeof parseRobots>;
+
+  const getPage = async (value: string, capability: 'jobs.discover' | 'jobs.fetch_details'): Promise<PageResponse | null> => {
+    if (state.pagesFetched >= maxPages) {
+      state.pageLimitReached = true;
+      return null;
+    }
+    assertSourceCapabilities(config.id, [capability]);
+    const { url, addresses } = await validatePageUrl(value, sourceHost);
+    if (!consumeSourceRequestBudget(config.id, requestsPerMinute)) {
+      state.requestLimitReached = true;
+      return null;
+    }
+    state.pagesFetched++;
+    let response: PageResponse;
+    try { response = await requestPinnedHttps(url, addresses); }
+    catch (error) {
+      if (error instanceof Error && /redirect/i.test(error.message)) {
+        throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.');
+      }
+      throw error;
+    }
+    if ([401, 403, 429].includes(response.status)) {
+      throw new Error('Collection stopped after HTTP ' + response.status + '. Access denials, rate limits, and bot challenges are never bypassed.');
+    }
+    if (response.status === 404 || response.status === 410) return null;
+    if (response.status < 200 || response.status >= 300) throw new Error('Public page returned HTTP ' + response.status + '.');
+    return response;
+  };
+
+  const origin = new URL(initial).origin;
+  const robotsResponse = await getPage(origin + '/robots.txt', 'jobs.discover');
+  if (robotsResponse) {
+    if (!/text\/plain|text\//.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
+    robots = parseRobots(robotsResponse.body) as ReturnType<typeof parseRobots> & { rules: Array<{ allow: boolean; path: string }> };
+    sitemapQueue.push(...robots.sitemaps);
+  }
+  sitemapQueue.push(origin + '/sitemap.xml');
+
+  const startUrl = await validatePageUrl(initial, sourceHost).then((result) => result.url);
+  if (isRobotsAllowed(startUrl, robots)) {
+    const landing = await getPage(initial, 'jobs.fetch_details');
+    if (landing) {
+      if (!/text\/html|application\/xhtml\+xml/.test(landing.contentType)) throw new Error('Career page returned an unsupported content type.');
+      for (const job of extractJobPostingStructuredData(landing.body, initial, config.displayName)) {
+        jobs.set(job.sourceUrl ?? job.sourceJobId, job);
+      }
+      for (const link of careerLinks(landing.body, initial, sourceHost)) {
+        const safe = safeCandidate(link, startUrl, sourceHost);
+        if (safe) careerPages.add(safe);
+      }
+      for (const link of [...landing.body.matchAll(/(?:href|data-job-url)\s*=\s*["']([^"']+)["']/gi)].slice(0, 300)) {
+        const candidate = safeCandidate(decodeEntities(link[1] ?? ''), startUrl, sourceHost);
+        if (candidate && JOB_PATH.test(new URL(candidate).pathname)) jobPages.add(candidate);
+      }
+    }
+  }
+
+  for (let index = 0; index < sitemapQueue.length && index < 10; index++) {
+    const raw = sitemapQueue[index];
+    if (!raw || visitedSitemaps.has(raw) || state.requestLimitReached || state.pagesFetched >= maxPages) break;
+    const sitemapUrl = safeCandidate(raw, startUrl, sourceHost);
+    if (!sitemapUrl) continue;
+    const url = new URL(sitemapUrl);
+    if (!isRobotsAllowed(url, robots)) continue;
+    visitedSitemaps.add(sitemapUrl);
+    const response = await getPage(sitemapUrl, 'jobs.discover');
+    if (!response) continue;
+    if (!/xml|text\/plain/.test(response.contentType)) continue;
+    for (const location of sitemapLocations(response.body)) {
+      const candidate = safeCandidate(location, url, sourceHost);
+      if (!candidate) continue;
+      const candidateUrl = new URL(candidate);
+      if (/\.xml(?:$|\?)/i.test(candidateUrl.pathname) || /sitemap/i.test(candidateUrl.pathname)) {
+        if (sitemapQueue.length < 10 && !visitedSitemaps.has(candidate)) sitemapQueue.push(candidate);
+      } else if (JOB_PATH.test(candidateUrl.pathname)) {
+        if (isRobotsAllowed(candidateUrl, robots)) jobPages.add(candidate);
+      } else if (CAREER_PATH.test(candidateUrl.pathname) && isRobotsAllowed(candidateUrl, robots)) {
+        careerPages.add(candidate);
+      }
+    }
+  }
+
+  const pageQueue = [...careerPages, ...jobPages].filter((value) => value !== initial);
+  for (const pageUrl of pageQueue.slice(0, MAX_DISCOVERY_URLS)) {
+    if (state.requestLimitReached || state.pagesFetched >= maxPages) break;
+    const url = new URL(pageUrl);
+    if (!isRobotsAllowed(url, robots)) continue;
+    const response = await getPage(pageUrl, 'jobs.fetch_details');
+    if (!response) continue;
+    if (!/text\/html|application\/xhtml\+xml/.test(response.contentType)) continue;
+    for (const job of extractJobPostingStructuredData(response.body, pageUrl, config.displayName)) {
+      jobs.set(job.sourceUrl ?? job.sourceJobId, job);
+    }
+    if (careerPages.has(pageUrl)) {
+      for (const link of careerLinks(response.body, pageUrl, sourceHost)) {
+        const safe = safeCandidate(link, url, sourceHost);
+        if (safe && !careerPages.has(safe) && pageQueue.length < MAX_DISCOVERY_URLS) careerPages.add(safe);
+      }
+    }
+  }
+
+  return {
+    jobs: [...jobs.values()].slice(0, 500),
+    pagesFetched: state.pagesFetched,
+    requestLimitReached: state.requestLimitReached,
+    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages
+  };
+}
+
+export async function fetchPublicPageJobs(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  return (await collectPublicPageJobs(config, options)).jobs;
+}
