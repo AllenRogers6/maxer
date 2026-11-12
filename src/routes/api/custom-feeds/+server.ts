@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { addCustomFeed, CUSTOM_FEED_FORMATS, CUSTOM_FEED_PERMISSION_BASES, listCustomFeeds } from '#lib/server/custom-feeds.js';
+import { addCustomFeed, CUSTOM_FEED_FORMATS, CUSTOM_FEED_PERMISSION_BASES, listCustomFeeds, previewCustomFeed } from '#lib/server/custom-feeds.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
