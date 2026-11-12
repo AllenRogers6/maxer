@@ -21,6 +21,10 @@
   let sourceSearch = '';
   let sourceStatusFilter = 'all';
   let policyDialogSourceId = '';
+  let pendingDelete: { id: string; kind: 'board' | 'feed'; name: string } | null = null;
+  let deleteDialogOpen = false;
+  let publicSearchBusyId = '';
+  let publicSearchNotice = '';
   $: filteredSources = data.sources.filter((source) => {
     const query = sourceSearch.trim().toLowerCase();
     const matchesQuery = !query || [source.displayName, source.kind, source.identifier].join(' ').toLowerCase().includes(query);
@@ -363,6 +367,40 @@
     }
   }
 
+  function requestDelete(kind: 'board' | 'feed', id: string, name: string) {
+    pendingDelete = { kind, id, name };
+    deleteDialogOpen = true;
+  }
+
+  async function confirmDelete() {
+    const pending = pendingDelete;
+    if (!pending) return;
+    deleteDialogOpen = false;
+    if (pending.kind === 'feed') await removeFeed(pending.id);
+    else await removeBoard(pending.id);
+    pendingDelete = null;
+  }
+
+  async function searchPublicPage(id: string) {
+    publicSearchBusyId = id;
+    publicSearchNotice = '';
+    try {
+      const response = await fetch('/api/searches', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sourceIds: [id] })
+      });
+      const result = await response.json() as { error?: string; sourceCount?: number; failedSourceCount?: number; status?: string };
+      if (!response.ok) throw new Error(result.error ?? 'This source could not be searched.');
+      if (!result.sourceCount || result.status === 'failed' || result.failedSourceCount) throw new Error('No results were retrieved. Review source permissions and health history.');
+      location.assign('/?source=' + encodeURIComponent(id));
+    } catch (error) {
+      publicSearchNotice = error instanceof Error ? error.message : 'This source could not be searched.';
+    } finally {
+      publicSearchBusyId = '';
+    }
+  }
+
   async function removeFeed(id: string) {
     feedBusy = true;
     feedNotice = '';
@@ -398,7 +436,7 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">SOURCE COVERAGE</p>
   <h1>Job sources</h1>
-  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Built-in Greenhouse and Lever postings APIs are used for job discovery. Custom public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
+  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Public career pages are fetched only when you explicitly search that source; scheduled searches never crawl them.</p>
   <div class="source-manager-layout">
     <div class="source-tools-column">
   <section class="panel">
@@ -444,7 +482,7 @@
               </div>
               <div class="job-actions">
                 <button class="secondary" type="button" disabled={boardBusy} onclick={() => setBoardEnabled(board.id, !board.enabled)}>{board.enabled ? 'Disable' : 'Enable'}</button>
-                <button class="quiet-button" type="button" disabled={boardBusy} onclick={() => removeBoard(board.id)}>Remove</button>
+                <button class="quiet-button" type="button" disabled={boardBusy} onclick={() => requestDelete('board', board.id, board.displayName)}>Remove</button>
               </div>
             </div>
           </article>
@@ -517,7 +555,7 @@
               <div class="job-actions">
                 <button class="secondary" type="button" disabled={feedBusy || previewingFeedId === feed.id} onclick={() => previewSavedFeed(feed.id)}>{previewingFeedId === feed.id ? 'Testing…' : 'Preview'}</button>
                 <button class="secondary" type="button" disabled={feedBusy} onclick={() => setFeedEnabled(feed.id, !feed.enabled)}>{feed.enabled ? 'Disable' : 'Enable'}</button>
-                <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => removeFeed(feed.id)}>Remove</button>
+                <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => requestDelete('feed', feed.id, feed.displayName)}>Remove</button>
               </div>
             </div>
             {#if savedFeedPreview?.id === feed.id}
@@ -596,6 +634,7 @@
       </div>
     </div>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if publicSearchNotice}<p class="error" role="alert">{publicSearchNotice}</p>{/if}
   {#if policyNotice}<p class="error" role="alert">{policyNotice}</p>{/if}
   {#if filteredSources.length}
     <div class="source-card-grid">
@@ -613,6 +652,9 @@
               <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
               {#if source.kind === 'public_page'}
                 <button class="secondary" type="button" disabled={testingPublicPageId === source.id} onclick={() => testPublicPage(source.id)}>{testingPublicPageId === source.id ? 'Testing…' : 'Test & preview'}</button>
+                {#if source.enabled}
+                  <button class="primary" type="button" disabled={publicSearchBusyId === source.id} onclick={() => searchPublicPage(source.id)}>{publicSearchBusyId === source.id ? 'Searching…' : 'Search this source'}</button>
+                {/if}
               {/if}
               <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>View / manage</button>
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
@@ -719,4 +761,13 @@
   {/if}
   </div>
   </div>
+  <Dialog bind:open={deleteDialogOpen} title={'Remove ' + (pendingDelete?.kind === 'feed' ? 'job feed' : 'custom board') + '?'} description="This removes the source configuration from Maxer. Already collected job records will remain in your workspace.">
+    {#if pendingDelete}
+      <p>Remove <strong>{pendingDelete.name}</strong>?</p>
+      <div class="job-actions">
+        <button class="danger-button" type="button" onclick={confirmDelete} disabled={boardBusy || feedBusy}>Remove source</button>
+        <button class="secondary" type="button" onclick={() => { deleteDialogOpen = false; pendingDelete = null; }}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
