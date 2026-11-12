@@ -16,14 +16,26 @@
     interfacePreferences=loadInterfacePreferences(window.localStorage,reducedMotion.matches);
     animationsEnabled=interfacePreferences.animations;
     applyMotionPreference(animationsEnabled);
-    const themePreferences=loadThemePreferences(window.localStorage);
+    let themePreferences=loadThemePreferences(window.localStorage);
     applyThemePreferences(themePreferences,darkMode.matches);
+    const syncVisualPreferences=()=>{
+      themePreferences=loadThemePreferences(window.localStorage);
+      interfacePreferences=loadInterfacePreferences(window.localStorage,reducedMotion.matches);
+      animationsEnabled=interfacePreferences.animations;
+      applyThemePreferences(themePreferences,darkMode.matches);
+      applyMotionPreference(animationsEnabled);
+    };
     const updateTheme=(event:MediaQueryListEvent)=>{if(themePreferences.mode==='system')applyThemePreferences(themePreferences,event.matches)};
+    window.addEventListener('maxer-ui-preferences-change',syncVisualPreferences);
     const updateScroll=()=>showTop=window.scrollY>480;
     darkMode.addEventListener('change',updateTheme);
     window.addEventListener('scroll',updateScroll,{passive:true});
     updateScroll();
-    return()=>{darkMode.removeEventListener('change',updateTheme);window.removeEventListener('scroll',updateScroll)};
+    return()=>{
+      darkMode.removeEventListener('change',updateTheme);
+      window.removeEventListener('maxer-ui-preferences-change',syncVisualPreferences);
+      window.removeEventListener('scroll',updateScroll);
+    };
   });
   function toggleAnimations(){
     animationsEnabled=!animationsEnabled;
@@ -44,7 +56,9 @@
       <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources')?'page':undefined} href="/sources" onclick={()=>menuOpen=false}>Sources</a>
       <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications')?'page':undefined} href="/applications" onclick={()=>menuOpen=false}>Applications</a>
       <a class:active={page.url.pathname.startsWith('/accounts')} aria-current={page.url.pathname.startsWith('/accounts')?'page':undefined} href="/accounts" onclick={()=>menuOpen=false}>Accounts</a>
-      <a class:active={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')} href="/resumes" onclick={()=>menuOpen=false}>Resumes</a>
+      <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles')?'page':undefined} href="/browser-profiles" onclick={()=>menuOpen=false}>Profiles</a>
+      <a class:active={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')?'page':undefined} href="/resumes" onclick={()=>menuOpen=false}>Resumes</a>
+      <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault')?'page':undefined} href="/vault" onclick={()=>menuOpen=false}>Vault</a>
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" onclick={()=>menuOpen=false}>Settings</a>
     </nav>
     <div class="nav-tools">
