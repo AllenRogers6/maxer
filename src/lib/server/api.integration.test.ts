@@ -184,7 +184,16 @@ describe('authenticated API contracts and persistence', () => {
     const applicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(applicationResponse.status).toBe(201);
     const applicationId = String((await readJson(applicationResponse)).id);
-    expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event)).status).toBe(409);
+    const duplicateApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
+    expect(duplicateApplicationResponse.status).toBe(200);
+    expect(await readJson(duplicateApplicationResponse)).toMatchObject({ id: applicationId, existing: true });
+    const resumeId = '11111111-1111-4111-8111-111111111111';
+    const timestamp = new Date().toISOString();
+    getDatabase().sqlite.prepare('INSERT INTO resume_documents (id, original_filename, media_type, size_bytes, sha256, storage_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(resumeId, 'integration-resume.pdf', 'application/pdf', 1, '0'.repeat(64), resumeId + '.pdf', timestamp);
+    getDatabase().sqlite.prepare('INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?)')
+      .run(resumeId, JSON.stringify({ fullName: 'API Test Candidate', email: 'candidate@example.com', phone: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '' }), timestamp);
+    getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resumeId, applicationId);
     expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
     const incompleteChecklist = {
