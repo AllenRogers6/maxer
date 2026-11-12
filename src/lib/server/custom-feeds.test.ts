@@ -53,6 +53,24 @@ describe('custom feed parsing', () => {
     });
   });
 
+  it('preserves long HTML descriptions and their paragraph boundaries', () => {
+    const description = '<p>Role overview</p><p>Key responsibilities</p>' + 'Detailed work. '.repeat(2400);
+    const jobs = parseCustomFeedContent(JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      items: [{
+        id: 'long-description',
+        title: 'Long Description Role',
+        url: 'https://jobs.example.net/roles/long-description',
+        content_html: description
+      }]
+    }), 'json', 'Example Feed');
+
+    expect(jobs[0]?.descriptionText?.length).toBeGreaterThan(30000);
+    expect(jobs[0]?.descriptionText).toContain('Role overview');
+    expect(jobs[0]?.descriptionText).toContain('Key responsibilities');
+    expect(jobs[0]?.descriptionText).toContain('\\n\\n');
+  });
+
   it('parses Atom entries and link attributes', () => {
     const jobs = parseCustomFeedContent(`<feed xmlns="http://www.w3.org/2005/Atom">
       <entry>
