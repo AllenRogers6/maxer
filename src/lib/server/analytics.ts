@@ -47,8 +47,8 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     totalJobs:scalar('SELECT COUNT(*) AS count FROM job_postings'),
     jobsAdded30:scalar('SELECT COUNT(*) AS count FROM job_postings WHERE first_seen_at>=?',startIso),
     applicationsTotal:scalar('SELECT COUNT(*) AS count FROM applications'),
-    applied30:scalar(`SELECT COUNT(DISTINCT application_id) AS count FROM application_status_events WHERE to_status='applied' AND occurred_at>=?`,startIso),
-    appliedAllTime:scalar(`SELECT COUNT(DISTINCT application_id) AS count FROM application_status_events WHERE to_status='applied'`),
+    applied30:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL AND applied_at>=?',startIso),
+    appliedAllTime:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL'),
     savedJobs:scalar(`SELECT COUNT(*) AS count FROM job_dispositions WHERE state='saved'`),
     totalSearches:scalar('SELECT COUNT(*) AS count FROM search_activity'),
     views30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_view' AND created_at>=?`,startIso)
@@ -56,7 +56,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const daily:AnalyticsDay[]=[];
   const jobsByDay=client.prepare('SELECT substr(first_seen_at,1,10) AS date,COUNT(*) AS count FROM job_postings WHERE first_seen_at>=? GROUP BY substr(first_seen_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
   const createdByDay=client.prepare('SELECT substr(created_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE created_at>=? GROUP BY substr(created_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
-  const appliedByDay=client.prepare(`SELECT substr(occurred_at,1,10) AS date,COUNT(DISTINCT application_id) AS count FROM application_status_events WHERE to_status='applied' AND occurred_at>=? GROUP BY substr(occurred_at,1,10)`).all(startIso) as Array<{date:string;count:number}>;
+  const appliedByDay=client.prepare(`SELECT substr(applied_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE applied_at>=? GROUP BY substr(applied_at,1,10)`).all(startIso) as Array<{date:string;count:number}>;
   const index=(rows:Array<{date:string;count:number}>)=>new Map(rows.map(row=>[row.date,Number(row.count)]));
   const jobsMap=index(jobsByDay),createdMap=index(createdByDay),appliedMap=index(appliedByDay);
   for(let offset=29;offset>=0;offset--){
