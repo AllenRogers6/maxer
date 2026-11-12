@@ -108,7 +108,7 @@ describe('custom feed parsing', () => {
 });
 
 describe('custom feed configuration', () => {
-  it('saves tested feeds disabled until the owner enables them', () => {
+  it('saves feeds disabled and requires a successful test before enabling', () => {
     const feed = addCustomFeed({
       displayName: 'My Custom Feed',
       feedUrl: 'https://feeds.example.net/jobs.xml',
