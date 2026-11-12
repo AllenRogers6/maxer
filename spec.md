@@ -479,3 +479,11 @@ Resolve decisions when their features are implemented. Do not guess about destin
 - [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)
 - [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
 - [nodriver project](https://github.com/ultrafunkamsterdam/nodriver)
+
+
+## Search and resume quality updates
+
+- Search filters support a minimum match score and requiring a substantive job description, in addition to keyword, location, employment type, work arrangement, source, posting age, sorting, and page-size controls. Saved presets preserve these advanced filters.
+- Employer ATS board APIs (Greenhouse and Lever) and documented public/official job APIs/feeds do not require per-employer permission review to enable ordinary job discovery. Permission review remains for custom public career-page extraction and other externally configured sources where authorization or terms must be verified. This job-discovery exemption does not grant browser automation, document upload, screening, or application submission rights.
+- Resume tailoring uses normalized skill-token overlap as well as exact phrase matches. Suggested resume terms are gaps to review, never qualifications to copy into a resume without confirming they are true.
+- Match scoring version is advanced so stored scores are recalculated using the current scoring logic.
