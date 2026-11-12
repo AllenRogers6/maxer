@@ -49,6 +49,69 @@
     data.applications.map((application) => [application.id, { ...application.preparationChecklist }])
   );
 
+  let materialInputs: Record<string, { resumeId: string; tailoringId: string; coverLetterId: string; attachmentIds: string[] }> = Object.fromEntries(
+    data.applications.map((application) => [application.id, {
+      resumeId: application.preparation.selection.resumeId ?? '',
+      tailoringId: application.preparation.selection.tailoringId ?? '',
+      coverLetterId: application.preparation.selection.coverLetterId ?? '',
+      attachmentIds: [...application.preparation.selection.attachmentIds]
+    }])
+  );
+
+  async function saveApplicationMaterials(id: string) {
+    savingPreparationId = id;
+    errorMessage = '';
+    try {
+      const value = materialInputs[id];
+      const response = await fetch('/api/applications/' + id + '/preparation', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          resumeId: value.resumeId || null,
+          tailoringId: value.tailoringId || null,
+          coverLetterId: value.coverLetterId || null,
+          attachmentIds: value.attachmentIds
+        })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to save selected documents.');
+      location.reload();
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Unable to save selected documents.';
+    } finally {
+      savingPreparationId = '';
+    }
+  }
+
+  function updateMaterialField(id: string, field: 'resumeId' | 'tailoringId' | 'coverLetterId', value: string) {
+    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, [field]: value } };
+    void saveApplicationMaterials(id);
+  }
+
+  function toggleMaterialAttachment(id: string, documentId: string, checked: boolean) {
+    const current = materialInputs[id]!.attachmentIds;
+    const attachmentIds = checked ? [...new Set([...current, documentId])] : current.filter((item) => item !== documentId);
+    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, attachmentIds } };
+    void saveApplicationMaterials(id);
+  }
+
+  async function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
+    if (action === 'cancel' && !window.confirm('Cancel this application and remove it from active preparation queues?')) return;
+    errorMessage = '';
+    savingPreparationId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/review', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Application review action failed.');
+      location.reload();
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Application review action failed.';
+    } finally {
+      savingPreparationId = '';
+    }
+  }
+
   function completedPreparationCount(checklist: PreparationChecklist): number {
     return preparationItems.filter((item) => checklist[item.key] === true).length;
   }
@@ -107,22 +170,7 @@
   }
 
   async function confirmFinalReview(id: string) {
-    errorMessage = '';
-    savingPreparationId = id;
-    try {
-      const response = await fetch('/api/applications/' + id, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ finalReview: true })
-      });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Unable to confirm the final review.');
-      location.reload();
-    } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Unable to confirm the final review.';
-    } finally {
-      savingPreparationId = '';
-    }
+    await runReviewAction(id, 'approve');
   }
 
   async function saveBrowserApplicationUrl(id: string, event: SubmitEvent) {
@@ -471,6 +519,84 @@
                 {/if}
               </div>
             </details>
+            <section class="application-preparation" aria-label="Selected application documents">
+              <div class="preparation-heading">
+                <h4>Documents and attachments</h4>
+                <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
+              </div>
+              <label>Resume
+                <select value={materialInputs[application.id]!.resumeId} onchange={(event) => updateMaterialField(application.id, 'resumeId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                  <option value="">Select a resume</option>
+                  {#each application.preparation.resumes as resume (resume.id)}
+                    <option value={resume.id}>{resume.filename}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>Tailored resume
+                <select value={materialInputs[application.id]!.tailoringId} onchange={(event) => updateMaterialField(application.id, 'tailoringId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                  <option value="">No tailored resume selected</option>
+                  {#each application.preparation.tailorings as tailoring (tailoring.id)}
+                    <option value={tailoring.id}>{tailoring.label}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>Cover letter
+                <select value={materialInputs[application.id]!.coverLetterId} onchange={(event) => updateMaterialField(application.id, 'coverLetterId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                  <option value="">No cover letter selected</option>
+                  {#each application.preparation.coverLetters as letter (letter.id)}
+                    <option value={letter.id}>{letter.label}</option>
+                  {/each}
+                </select>
+              </label>
+              <p class="fine-print">Select up to 10 additional PDF or DOCX files as attachments. Upload or manage stored files in <a class="text-link" href="/resumes">Resume documents</a>.</p>
+              {#each application.preparation.resumes.filter((resume) => resume.id !== materialInputs[application.id]!.resumeId) as resume (resume.id)}
+                <label class="check-option">
+                  <input type="checkbox" checked={materialInputs[application.id]!.attachmentIds.includes(resume.id)} onchange={(event) => toggleMaterialAttachment(application.id, resume.id, event.currentTarget.checked)} disabled={savingPreparationId === application.id} />
+                  <span>{resume.filename} · {formatFileSize(resume.sizeBytes)}</span>
+                </label>
+              {/each}
+              <button class="secondary" type="button" onclick={() => saveApplicationMaterials(application.id)} disabled={savingPreparationId === application.id}>Save selected materials</button>
+              {#if application.preparation.selectedDocuments.resume}
+                <p class="fine-print">Resume: {application.preparation.selectedDocuments.resume.filename}</p>
+              {:else}
+                <p class="error">Missing required resume selection.</p>
+              {/if}
+            </section>
+            <section class="application-preparation" aria-label="Application review">
+              <div class="preparation-heading">
+                <h4>Application review</h4>
+                <span>{application.preparation.missing.length ? application.preparation.missing.length + ' issue(s)' : 'Required information present'}</span>
+              </div>
+              <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
+              <h5>Confirmed profile values</h5>
+              <ul class="preparation-list">
+                {#each application.preparation.profileFields as field}
+                  <li><strong>{field.label}:</strong> {field.value || 'Missing'}{#if field.required} · Required{/if}</li>
+                {/each}
+              </ul>
+              <h5>Selected documents</h5>
+              <ul class="preparation-list">
+                <li>Resume: {application.preparation.selectedDocuments.resume?.filename ?? 'Missing'}</li>
+                <li>Tailored resume: {application.preparation.selectedDocuments.tailoring ? 'Version ' + application.preparation.selectedDocuments.tailoring.version + ' · ' + application.preparation.selectedDocuments.tailoring.status : 'Not selected'}</li>
+                <li>Cover letter: {application.preparation.selectedDocuments.coverLetter ? 'Version ' + application.preparation.selectedDocuments.coverLetter.version + ' · ' + application.preparation.selectedDocuments.coverLetter.status : 'Not selected'}</li>
+                {#each application.preparation.selectedDocuments.attachments as attachment}
+                  <li>Attachment: {attachment.filename} · {formatFileSize(attachment.sizeBytes)}</li>
+                {/each}
+              </ul>
+              <p class="fine-print">Screening drafts reviewed: {application.preparation.screening.reviewed} / {application.preparation.screening.total}. Unreviewed drafts are held back from approval.</p>
+              {#if application.preparation.missing.length}
+                <h5>Missing information</h5>
+                <ul class="preparation-list">{#each application.preparation.missing as missing}<li class="error">{missing}</li>{/each}</ul>
+              {/if}
+              <div class="account-card-actions">
+                <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => runReviewAction(application.id, 'edit')}>Edit review</button>
+                <button class="primary" type="button" disabled={savingPreparationId === application.id || application.preparation.missing.length > 0 || !preparationComplete(preparationInputs[application.id] ?? {})} onclick={() => runReviewAction(application.id, 'approve')}>Approve application</button>
+                <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
+              </div>
+              {#if application.finalReviewedAt}
+                <p class="fine-print" role="status">Approved {new Date(application.finalReviewedAt).toLocaleString()}. Submission remains manual.</p>
+              {/if}
+            </section>
             <section class="application-preparation" aria-label="Application preparation checklist">
               <div class="preparation-heading">
                 <h4>Preparation checklist</h4>
