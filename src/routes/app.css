@@ -563,3 +563,15 @@ html[data-theme=dark] .notice{background:var(--mx-accent-soft);color:var(--mx-te
  .compact-form button,.account-form button,.vault-form button{width:100%}
  .job-actions{gap:6px}
 }
+
+.profile-filters,.collection-filter-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(170px,.8fr) auto;align-items:end;gap:12px;margin:14px 0}
+.profile-filters label,.collection-filter-grid label,.credential-search{display:grid;gap:6px;color:var(--mx-text);font-size:11px;font-weight:700}
+.profile-filters input,.profile-filters select,.collection-filter-grid input,.collection-filter-grid select,.credential-search input{width:100%;min-width:0;min-height:39px;padding:8px 10px;border:1px solid var(--mx-border);border-radius:9px;background:var(--mx-surface);color:var(--mx-text);font:inherit;font-size:12px}
+.profile-filters .fine-print,.collection-filter-grid .fine-print{margin:0;padding-bottom:10px}
+.profile-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px}
+.profile-card-grid>.job-card{display:flex;flex-direction:column;gap:9px;padding:15px;border:1px solid var(--mx-border);border-radius:13px;background:var(--mx-surface)}
+.profile-card-grid h3{margin:0;font-size:14px}.profile-card-grid .account-card-actions{margin-top:auto}
+.session-card-grid{align-items:start}.session-card-grid>.account-card{min-width:0;padding:14px;border:1px solid var(--mx-border);border-radius:13px;background:var(--mx-surface)}
+.session-card-grid .preparation-list{max-width:100%;overflow-wrap:anywhere}.session-card-grid .application-preparation{margin:10px 0}
+.credential-search{max-width:420px;margin:14px 0}
+@media(max-width:700px){.profile-filters,.collection-filter-grid{grid-template-columns:1fr}.profile-filters .fine-print,.collection-filter-grid .fine-print{padding:0}.profile-card-grid{grid-template-columns:1fr}}
