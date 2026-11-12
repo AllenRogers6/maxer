@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
   let selected = new Set<string>();
   let dailyQuota = 3;
@@ -33,6 +34,9 @@
   let submissionPreviews: Record<string, SubmissionPreview> = {};
   let submissionAttested: Record<string, boolean> = {};
   let submissionBusyId = '';
+  type PendingSubmissionAction = { kind: 'manual_submitted' | 'automatic_submit' | 'not_submitted'; sessionId: string; itemId: string; employer: string; title: string };
+  let pendingSubmissionAction: PendingSubmissionAction | null = null;
+  let submissionActionDialogOpen = false;
   let accountByApplication: Record<string, string> = Object.fromEntries(data.applications.map((app) => [
     app.id,
     data.accounts.find((account) => account.platformId === app.provider)?.id ?? ''
@@ -122,8 +126,7 @@
     finally { busy = false; }
   }
 
-  async function recordManualSubmission(sessionId: string, itemId: string, employer: string, title: string) {
-    if (!window.confirm('Have you already submitted ' + title + ' to ' + employer + ' directly on the employer website? Maxer will only record your confirmation.')) return;
+  async function performRecordManualSubmission(sessionId: string, itemId: string, employer: string, title: string) {
     busy = true; errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId, {
@@ -138,23 +141,10 @@
     finally { busy = false; }
   }
 
-  async function loadSubmissionPreview(sessionId: string, itemId: string) {
-    submissionBusyId = itemId; errorMessage = '';
-    try {
-      const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission');
-      const result = await response.json() as { preview?: SubmissionPreview; error?: string };
-      if (!response.ok || !result.preview) throw new Error(result.error ?? 'Submission review could not be loaded.');
-      submissionPreviews = { ...submissionPreviews, [itemId]: result.preview };
-      submissionAttested = { ...submissionAttested, [itemId]: false };
-    } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Submission review could not be loaded.';
-    } finally { submissionBusyId = ''; }
-  }
 
-  async function approveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
+  async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
     const preview = submissionPreviews[itemId];
     if (!preview?.canSubmit || !submissionAttested[itemId]) return;
-    if (!window.confirm('Approve and submit ' + title + ' to ' + employer + ' on ' + preview.host + '? This will activate the employer Submit control once.')) return;
     submissionBusyId = itemId; errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
@@ -172,8 +162,8 @@
     } finally { submissionBusyId = ''; }
   }
 
-  async function recordNotSubmitted(sessionId: string, itemId: string, employer: string, title: string) {
-    if (!window.confirm('Have you verified directly with ' + employer + ' that ' + title + ' was not submitted? Only confirm after checking the employer account.')) return;
+
+  async function performRecordNotSubmitted(sessionId: string, itemId: string, employer: string, title: string) {
     busy = true; errorMessage = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId, {
@@ -186,6 +176,35 @@
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'The submission outcome could not be resolved.'; }
     finally { busy = false; }
   }
+
+
+  function recordManualSubmission(sessionId: string, itemId: string, employer: string, title: string) {
+    pendingSubmissionAction = { kind: 'manual_submitted', sessionId, itemId, employer, title };
+    submissionActionDialogOpen = true;
+  }
+
+  function approveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
+    const preview = submissionPreviews[itemId];
+    if (!preview?.canSubmit || !submissionAttested[itemId]) return;
+    pendingSubmissionAction = { kind: 'automatic_submit', sessionId, itemId, employer, title };
+    submissionActionDialogOpen = true;
+  }
+
+  function recordNotSubmitted(sessionId: string, itemId: string, employer: string, title: string) {
+    pendingSubmissionAction = { kind: 'not_submitted', sessionId, itemId, employer, title };
+    submissionActionDialogOpen = true;
+  }
+
+  async function confirmSubmissionAction() {
+    const action = pendingSubmissionAction;
+    if (!action) return;
+    submissionActionDialogOpen = false;
+    pendingSubmissionAction = null;
+    if (action.kind === 'manual_submitted') await performRecordManualSubmission(action.sessionId, action.itemId, action.employer, action.title);
+    else if (action.kind === 'automatic_submit') await performApproveAndSubmit(action.sessionId, action.itemId, action.employer, action.title);
+    else await performRecordNotSubmitted(action.sessionId, action.itemId, action.employer, action.title);
+  }
+
 
   async function claimNext(id: string) {
     busy = true; notice = ''; errorMessage = '';
@@ -371,4 +390,21 @@
       <div class="empty-state"><h3>{data.sessions.length ? 'No sessions match' : 'No application sessions created yet'}</h3><p>{data.sessions.length ? 'Try another search or status.' : 'Create a session after reviewing and preparing an application.'}</p></div>
     {/if}
   </section>
+  <Dialog bind:open={submissionActionDialogOpen} title={pendingSubmissionAction?.kind === 'automatic_submit' ? 'Approve one employer submission?' : pendingSubmissionAction?.kind === 'manual_submitted' ? 'Confirm manual submission?' : 'Confirm submission was not sent?'} description="This confirmation applies to one application only. Maxer records the outcome and never retries an uncertain submission.">
+    {#if pendingSubmissionAction}
+      {#if pendingSubmissionAction.kind === 'automatic_submit'}
+        <p>You are approving one submission for <strong>{pendingSubmissionAction.title}</strong> at {pendingSubmissionAction.employer}.</p>
+        <p class="fine-print">The reviewed employer page and your attestation are already on record. Confirming will activate the employer's final Submit control once. Do not continue unless the destination, documents, and every required response are correct.</p>
+        <div class="job-actions"><button class="danger-button" type="button" onclick={confirmSubmissionAction} disabled={submissionBusyId === pendingSubmissionAction.itemId}>Approve one submission</button><button class="secondary" type="button" onclick={() => { submissionActionDialogOpen=false; pendingSubmissionAction=null; }}>Go back</button></div>
+      {:else if pendingSubmissionAction.kind === 'manual_submitted'}
+        <p>Have you already submitted <strong>{pendingSubmissionAction.title}</strong> to {pendingSubmissionAction.employer} directly on the employer website?</p>
+        <p class="fine-print">This only records your confirmation in Maxer. It will not submit anything or interact with the employer page.</p>
+        <div class="job-actions"><button class="primary" type="button" onclick={confirmSubmissionAction}>Yes, I submitted it</button><button class="secondary" type="button" onclick={() => { submissionActionDialogOpen=false; pendingSubmissionAction=null; }}>Cancel</button></div>
+      {:else}
+        <p>Have you checked directly with {pendingSubmissionAction.employer} and verified that <strong>{pendingSubmissionAction.title}</strong> was not submitted?</p>
+        <p class="fine-print">Only confirm after checking the employer account. This resolves the uncertain result and permits the tracker to continue; it does not submit the application.</p>
+        <div class="job-actions"><button class="danger-button" type="button" onclick={confirmSubmissionAction}>Yes, verified not submitted</button><button class="secondary" type="button" onclick={() => { submissionActionDialogOpen=false; pendingSubmissionAction=null; }}>Cancel</button></div>
+      {/if}
+    {/if}
+  </Dialog>
 </main>
