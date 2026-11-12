@@ -126,6 +126,7 @@ export interface JobSearchFilters {
   pageSize: number;
   minScore?: number;
   hasDescription?: boolean;
+  categoryIds?: string[];
 }
 
 export interface JobSearchResults {
@@ -578,7 +579,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
       ...job,
       sourceDetails,
       sourceNames: job.sourceNames ?? (sourceDetails.map((source) => source.name).join(', ') || null),
-      categoryIds: getJobCategoryIds(job.id, true),
+      categoryIds: getJobCategoryIds(job.id),
       distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
     };
   });
@@ -651,6 +652,11 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     : '0';
   const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
   const values: Array<string | number> = [];
+  const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
+  if (categoryIds.length) {
+    conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
+    values.push(...categoryIds);
+  }
   for (const term of searchTerms) {
     conditions.push("(instr(lower(j.title), lower(?)) > 0 OR instr(lower(j.employer_name), lower(?)) > 0 OR instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0)");
     values.push(term, term, term);
@@ -786,7 +792,7 @@ export interface RunSearchResult {
   newMatchingJobs: number;
 }
 
-export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined } = {}): Promise<RunSearchResult> {
+export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined; sourceIds?: string[] | undefined } = {}): Promise<RunSearchResult> {
   const client = getDatabase().sqlite;
   const runId = randomUUID();
   const startedAt = nowIso();
@@ -800,8 +806,13 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   for (const source of optionalSources) {
     client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
   }
-  const sources = client.prepare('SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 ORDER BY display_name').all() as SourceConfig[];
-  const customFeeds = listEnabledCustomFeeds();
+  const requestedSourceIds = input.sourceIds === undefined ? null : [...new Set(input.sourceIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 5);
+  const sources = (requestedSourceIds === null
+    ? client.prepare("SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 AND kind != 'public_page' ORDER BY display_name").all()
+    : requestedSourceIds.length
+      ? client.prepare("SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 AND id IN (" + requestedSourceIds.map(() => "?").join(",") + ") ORDER BY display_name").all(...requestedSourceIds)
+      : []) as SourceConfig[];
+  const customFeeds = listEnabledCustomFeeds().filter((feed) => requestedSourceIds === null || requestedSourceIds.includes(feed.id));
   const sourceCount = sources.length + customFeeds.length;
   client.prepare('INSERT INTO search_runs (id, status, started_at, source_count) VALUES (?, ?, ?, ?)').run(runId, 'running', startedAt, sourceCount);
   const fetchedBuiltIn = await mapWithConcurrency(sources, 4, async (source) => {
