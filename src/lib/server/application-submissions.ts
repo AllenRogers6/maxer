@@ -26,7 +26,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
   try { adapter = requireApplicationCapability(item.applicationId, 'submit'); }
   catch { reasons.push('This exact employer host has no approved submit permission and public evidence. Use manual submission.'); }
   if (item.status !== 'awaiting_approval') reasons.push('Move the queue item to review-ready before requesting submission approval.');
-  if (application.status !== 'ready' || !application.finalReviewedAt) reasons.push('Complete the application's final review first.');
+  if (application.status !== 'ready' || !application.finalReviewedAt) reasons.push("Complete the application's final review first.");
   if (preparation.missing.length) reasons.push(...preparation.missing);
   if (!preparation.checklistComplete) reasons.push('Complete every application preparation checklist item.');
   if (!['queued','running'].includes(session.status)) reasons.push('Resume the application session before submitting.');
