@@ -662,6 +662,9 @@ export interface BrowserFinalApplicationReview {
   fields: BrowserReviewField[];
   additionalFieldCount: number;
   attachments: BrowserReviewAttachmentField[];
+  submitControlCount: number;
+  submitControlIndex: number | null;
+  submitControlLabel: string | null;
 }
 
 export interface BrowserReviewControl extends BrowserFormField {
@@ -789,6 +792,22 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     })
   );
 
+  const submitControls = await session.page.locator('form button[type="submit"], form input[type="submit"]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLButtonElement | HTMLInputElement;
+      const label = (control instanceof HTMLInputElement ? control.value : control.innerText) ||
+        control.getAttribute('aria-label') || '';
+      const normalized = label.replace(/\\s+/g, ' ').trim().slice(0, 120);
+      if (!/^submit (?:my |your )?application$/i.test(normalized)) return [];
+      return [{
+        index,
+        label: normalized,
+        visible: control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden',
+        enabled: !control.disabled
+      }];
+    })
+  );
+  const visibleSubmitControls = submitControls.filter((control) => control.visible);
   const url = new URL(await session.page.url());
   return {
     employerName: session.details.employerName,
@@ -801,8 +820,68 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       ['input', 'textarea', 'select'].includes(control.tagName) &&
       !(control.tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(control.type))
     ).length - 60),
-    attachments
+    attachments,
+    submitControlCount: visibleSubmitControls.length,
+    submitControlIndex: visibleSubmitControls.length === 1 && visibleSubmitControls[0]!.enabled ? visibleSubmitControls[0]!.index : null,
+    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]!.label : null
   };
+}
+
+
+export async function submitReviewedBrowserApplication(
+  applicationId: string,
+  expectedHost: string,
+  expectedPageUrl: string,
+  expectedControlIndex: number
+): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the visible employer browser before submitting.', 409);
+  }
+  await requireRunningBrowserSession(session);
+  const currentUrl = new URL(await session.page.url());
+  if (currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
+      session.details.host !== expectedHost || !isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, expectedHost)) {
+    throw new BrowserAssistanceError('Submission was blocked because the browser no longer matches the approved employer host.', 403);
+  }
+  if (currentUrl.origin + currentUrl.pathname !== expectedPageUrl) {
+    throw new BrowserAssistanceError('The employer application page changed after approval. Review it again before submitting.', 409);
+  }
+  const review = await getBrowserFinalApplicationReview(applicationId);
+  if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex) {
+    throw new BrowserAssistanceError('The employer submit control changed after approval. Review the current page again.', 409);
+  }
+  const selector = 'form button[type="submit"], form input[type="submit"]';
+  const control = session.page.locator(selector).nth(expectedControlIndex);
+  const clicked = await control.evaluate((element) => {
+    const button = element as HTMLButtonElement | HTMLInputElement;
+    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replace(/\\s+/g, ' ').trim();
+    if (!/^submit (?:my |your )?application$/i.test(label) ||
+        button.disabled || button.getClientRects().length === 0) return false;
+    button.click();
+    return true;
+  });
+  if (!clicked) throw new BrowserAssistanceError('The approved employer submit control is no longer available.', 409);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  try {
+    const result = await session.page.inspect();
+    const after = new URL(result.url);
+    const successSignal = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i.test(result.text) ||
+      /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
+    return {
+      clicked: true,
+      confirmed: successSignal,
+      result: successSignal ? 'success_signal' : 'outcome_uncertain',
+      pageUrl: after.origin + after.pathname
+    };
+  } catch {
+    return {
+      clicked: true,
+      confirmed: false,
+      result: 'outcome_uncertain',
+      pageUrl: expectedPageUrl
+    };
+  }
 }
 
 export interface BrowserAutofillResult {
