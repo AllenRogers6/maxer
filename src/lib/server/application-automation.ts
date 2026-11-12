@@ -29,27 +29,7 @@ export const APPLICATION_PLATFORM_ADAPTERS: Readonly<Record<'greenhouse' | 'leve
   }
 };
 
-export interface ApplicationPlatformAdapter {
-  id: 'greenhouse' | 'lever';
-  displayName: string;
-  allowedHosts: ReadonlySet<string>;
-  capabilities: readonly ApplicationCapability[];
-}
 
-export const APPLICATION_PLATFORM_ADAPTERS: Readonly<Record<'greenhouse' | 'lever', ApplicationPlatformAdapter>> = {
-  greenhouse: {
-    id: 'greenhouse',
-    displayName: 'Greenhouse',
-    allowedHosts: new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io']),
-    capabilities: ['open', 'autofill', 'attach', 'screening', 'submit']
-  },
-  lever: {
-    id: 'lever',
-    displayName: 'Lever',
-    allowedHosts: new Set(['jobs.lever.co']),
-    capabilities: ['open', 'autofill', 'attach', 'screening', 'submit']
-  }
-};
 
 export interface ApplicationAdapter {
   id: string;

@@ -20,7 +20,7 @@ export interface BrowserAssistanceSession {
   startedAt: string;
 }
 
-interface BrowserTarget extends BrowserAssistanceSession {
+interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId'> {
   url: string;
 }
 

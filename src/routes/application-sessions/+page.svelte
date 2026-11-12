@@ -140,7 +140,7 @@
     <p class="fine-print">Record permission separately for each exact employer host. A saved record does not grant permission by itself; submit stays blocked without evidence, your confirmation, and the submit capability.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
-        <select bind:value={adapterPlatform} on:change={() => host = adapterPlatform === 'greenhouse' ? 'boards.greenhouse.io' : 'jobs.lever.co'}>
+        <select bind:value={adapterPlatform} onchange={() => host = adapterPlatform === 'greenhouse' ? 'boards.greenhouse.io' : 'jobs.lever.co'}>
           <option value="greenhouse">Greenhouse</option><option value="lever">Lever</option>
         </select>
       </label>
@@ -151,7 +151,7 @@
       <fieldset>
         <legend>Allowed capabilities</legend>
         {#each ['open','autofill','attach','screening','submit'] as capability}
-          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability)} on:change={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability] : capabilities.filter((item) => item !== capability)} /><span>{capability}</span></label>
+          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability] : capabilities.filter((item) => item !== capability)} /><span>{capability}</span></label>
         {/each}
       </fieldset>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
@@ -189,7 +189,7 @@
         <legend>Select applications ({selected.size} selected)</legend>
         {#each data.applications as application (application.id)}
           <label class="check-option">
-            <input type="checkbox" checked={selected.has(application.id)} on:change={(event) => toggleApplication(application.id, event.currentTarget.checked)} />
+            <input type="checkbox" checked={selected.has(application.id)} onchange={(event) => toggleApplication(application.id, event.currentTarget.checked)} />
             <span>{application.employerName} — {application.title} · {application.status}</span>
           </label>
           {#if selected.has(application.id) && data.accounts.some((account) => account.platformId === application.provider)}
@@ -221,26 +221,26 @@
                   {item.employerName} — {item.title}: {item.status}{#if item.submissionResult} · {item.submissionResult}{/if}
                   <div class="account-card-actions">
                     {#if item.status === 'preparing'}
-                      <button class="secondary" type="button" disabled={busy} on:click={() => updateItem(session.id,item.id,'mark_ready')}>Mark review-ready</button>
+                      <button class="secondary" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'mark_ready')}>Mark review-ready</button>
                     {/if}
                     {#if item.status === 'awaiting_approval' && session.mode === 'automatic'}
-                      <button class="primary" type="button" disabled={busy} on:click={() => submitItem(session.id,item.id,item.employerName,item.title)}>Confirm and submit</button>
+                      <button class="primary" type="button" disabled={busy} onclick={() => submitItem(session.id,item.id,item.employerName,item.title)}>Confirm and submit</button>
                     {:else if item.status === 'awaiting_approval'}
                       <span class="fine-print">Review in Applications, then submit manually on the employer website.</span>
                     {/if}
                     {#if item.status === 'needs_user'}
                       <span class="fine-print">Manual verification required. This submission will not be retried.</span>
-                      <button class="quiet-button" type="button" disabled={busy} on:click={() => updateItem(session.id,item.id,'blocked')}>Resolve without retry</button>
+                      <button class="quiet-button" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'blocked')}>Resolve without retry</button>
                     {/if}
                   </div>
                 </li>
               {/each}
             </ul>
             <div class="account-card-actions">
-              {#if ['queued','running'].includes(session.status)}<button class="secondary" type="button" disabled={busy} on:click={() => sessionAction(session.id,'pause')}>Pause</button>{/if}
-              {#if session.status === 'paused'}<button class="secondary" type="button" disabled={busy} on:click={() => sessionAction(session.id,'resume')}>Resume</button>{/if}
-              {#if !['stopped','completed','failed'].includes(session.status)}<button class="quiet-button" type="button" disabled={busy} on:click={() => sessionAction(session.id,'stop')}>Stop</button>{/if}
-              {#if ['queued','running'].includes(session.status)}<button class="secondary" type="button" disabled={busy} on:click={() => claimNext(session.id)}>Prepare next</button>{/if}
+              {#if ['queued','running'].includes(session.status)}<button class="secondary" type="button" disabled={busy} onclick={() => sessionAction(session.id,'pause')}>Pause</button>{/if}
+              {#if session.status === 'paused'}<button class="secondary" type="button" disabled={busy} onclick={() => sessionAction(session.id,'resume')}>Resume</button>{/if}
+              {#if !['stopped','completed','failed'].includes(session.status)}<button class="quiet-button" type="button" disabled={busy} onclick={() => sessionAction(session.id,'stop')}>Stop</button>{/if}
+              {#if ['queued','running'].includes(session.status)}<button class="secondary" type="button" disabled={busy} onclick={() => claimNext(session.id)}>Prepare next</button>{/if}
             </div>
           </article>
         {/each}

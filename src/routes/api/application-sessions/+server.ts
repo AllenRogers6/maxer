@@ -24,7 +24,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Select applications and a valid session mode.' }, { status: 400 });
   try {
-    const session = createApplicationSession(parsed.data);
+    const session = createApplicationSession({
+      ...parsed.data,
+      accountByApplication: parsed.data.accountByApplication ?? {},
+      maxConcurrency: parsed.data.maxConcurrency ?? 1,
+      dailyQuota: parsed.data.dailyQuota ?? 3,
+      automaticConsent: parsed.data.automaticConsent === true
+    });
     return json({ ok: true, session }, { status: 201 });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'The application session could not be created.' }, { status: 409 });

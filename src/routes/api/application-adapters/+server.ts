@@ -27,7 +27,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Review the adapter fields and permitted capabilities.' }, { status: 400 });
   try {
-    const adapter = saveApplicationAdapter(parsed.data);
+    const adapter = saveApplicationAdapter({
+      ...parsed.data,
+      evidenceUrl: parsed.data.evidenceUrl ?? null,
+      permissionNotes: parsed.data.permissionNotes ?? null,
+      maxDailySubmissions: parsed.data.maxDailySubmissions ?? 3,
+      maxConcurrency: parsed.data.maxConcurrency ?? 1
+    });
     return json({ ok: true, adapter }, { status: 201 });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'The adapter could not be saved.' }, { status: 409 });
