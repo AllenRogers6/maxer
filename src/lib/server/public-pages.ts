@@ -31,17 +31,17 @@ function decodeEntities(value: string): string {
 
 function plainText(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
-  const decoded = decodeEntities(value.replace(/\\(?=<\\/?[a-z!/])/gi, ''));
-  const text = decoded.replace(/<!--[\\s\\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
-    .replace(/<br\\s*\\/?\\s*>/gi, '\\n')
-    .replace(/<li\\b[^>]*>/gi, '\\n• ')
-    .replace(/<\\/li\\s*>/gi, '\\n')
-    .replace(/<h[1-6]\\b[^>]*>/gi, '\\n\\n')
-    .replace(/<\\/(?:p|div|section|article|h[1-6]|tr|ul|ol|table)\\s*>/gi, '\\n\\n')
+  const decoded = decodeEntities(value.replace(/\\(?=<\/?[a-z!/])/gi, ''));
+  const text = decoded.replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n• ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n\n')
+    .replace(/<\/(?:p|div|section|article|h[1-6]|tr|ul|ol|table)\s*>/gi, '\n\n')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/\\[([^\\]]+)\\]\\((?:https?:\\/\\/)[^)]+\\)/g, '$1')
-    .replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]+\)/g, '$1')
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
     .trim();
   return text || null;
 }
