@@ -68,7 +68,7 @@ describe('custom feed parsing', () => {
     expect(jobs[0]?.descriptionText?.length).toBeGreaterThan(30000);
     expect(jobs[0]?.descriptionText).toContain('Role overview');
     expect(jobs[0]?.descriptionText).toContain('Key responsibilities');
-    expect(jobs[0]?.descriptionText).toContain('\\n\\n');
+    expect(jobs[0]?.descriptionText).toContain('\n\n');
   });
 
   it('parses Atom entries and link attributes', () => {
