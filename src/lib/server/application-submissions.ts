@@ -93,6 +93,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
       evidenceUrl: adapter.evidenceUrl, maxDailySubmissions: adapter.maxDailySubmissions,
       maxConcurrency: adapter.maxConcurrency
     } : null,
+    platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
     review: review ? {
       pageUrl: review.pageUrl, fields: review.fields, attachments: review.attachments,
       submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
