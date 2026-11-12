@@ -1,0 +1,135 @@
+import asyncio
+import json
+import os
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from browser_worker import BrowserWorker, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent
+
+
+class BrowserPolicyTests(unittest.TestCase):
+    def test_exact_provider_hosts_are_allowed(self):
+        self.assertTrue(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "greenhouse"))
+        self.assertTrue(permitted_url("https://jobs.lever.co/acme/role", "lever"))
+        self.assertTrue(permitted_url("https://www.google.com/recaptcha/api.js", "greenhouse"))
+
+    def test_untrusted_hosts_and_url_forms_are_rejected(self):
+        values = [
+            "http://boards.greenhouse.io/acme/jobs/1",
+            "https://boards.greenhouse.io.attacker.example/acme/jobs/1",
+            "https://user@boards.greenhouse.io/acme/jobs/1",
+            "https://boards.greenhouse.io:8443/acme/jobs/1",
+            "https://127.0.0.1/acme/jobs/1",
+            "file:///etc/passwd",
+        ]
+        for value in values:
+            with self.subTest(value=value):
+                self.assertFalse(permitted_url(value, "greenhouse"))
+        self.assertFalse(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "lever"))
+
+    def test_unwraps_falsy_cdp_values(self):
+        self.assertIs(unpack_evaluation_result(False), False)
+        self.assertEqual(unpack_evaluation_result(0), 0)
+        self.assertEqual(unpack_evaluation_result(""), "")
+        self.assertIsNone(unpack_evaluation_result(None))
+
+    def test_selector_and_evaluation_callbacks_are_bounded(self):
+        self.assertTrue(valid_selector("input[type=password]:visible"))
+        self.assertFalse(valid_selector("x" * 513))
+        self.assertFalse(valid_selector("input\nbody"))
+        self.assertTrue(valid_callback("(element) => element.value"))
+        self.assertTrue(valid_callback("(elements) => elements.map((element) => element.id)"))
+        self.assertFalse(valid_callback("window.location='https://attacker.example'"))
+        selector, visible_only = selector_source("input:visible")
+        self.assertEqual(json.loads(selector), "input")
+        self.assertTrue(visible_only)
+        selector, visible_only = selector_source("input, textarea")
+        self.assertEqual(json.loads(selector), "input, textarea")
+        self.assertFalse(visible_only)
+
+
+class ParentWatchdogTests(unittest.IsolatedAsyncioTestCase):
+    async def test_worker_stops_when_parent_process_disappears(self):
+        stopped = asyncio.Event()
+        await asyncio.wait_for(watch_parent(-1, stopped), timeout=1)
+        self.assertTrue(stopped.is_set())
+
+
+class BrowserWorkerTests(unittest.TestCase):
+    def test_stopping_worker_removes_its_private_profile(self):
+        worker = BrowserWorker()
+        with tempfile.TemporaryDirectory() as root:
+            profile = Path(root) / "profile"
+            profile.mkdir(mode=0o700)
+            worker.profile_dir = str(profile)
+            asyncio.run(worker._stop())
+            self.assertFalse(profile.exists())
+
+    def test_health_does_not_import_or_launch_nodriver(self):
+        result = asyncio.run(BrowserWorker().handle({"op": "health"}))
+        self.assertEqual(result, {"active": False})
+
+    def test_unknown_operation_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported browser IPC operation"):
+            asyncio.run(BrowserWorker().handle({"op": "unknown"}))
+
+
+class LocalIpcTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        os.chmod(self.directory.name, 0o700)
+        self.socket_path = str(Path(self.directory.name) / "worker.sock")
+        self.token = "a" * 43
+        self.worker = BrowserWorker()
+        self.server = await asyncio.start_unix_server(
+            lambda reader, writer: serve_client(reader, writer, self.worker, self.token),
+            path=self.socket_path,
+            limit=2 * 1024 * 1024 + 1,
+        )
+        os.chmod(self.socket_path, 0o600)
+
+    async def asyncTearDown(self):
+        self.server.close()
+        await self.server.wait_closed()
+        self.directory.cleanup()
+
+    async def exchange(self, request):
+        reader, writer = await asyncio.open_unix_connection(self.socket_path)
+        writer.write((json.dumps(request) + "\n").encode("utf-8"))
+        await writer.drain()
+        response = json.loads(await reader.readline())
+        writer.close()
+        await writer.wait_closed()
+        return response
+
+    async def test_authenticated_versioned_health_request(self):
+        result = await self.exchange({
+            "v": 1, "id": "request-1", "token": self.token, "op": "health"
+        })
+        self.assertEqual(result, {
+            "v": 1, "id": "request-1", "ok": True, "result": {"active": False}
+        })
+
+    async def test_wrong_token_is_rejected_without_echoing_it(self):
+        token = "do-not-echo-this-token"
+        result = await self.exchange({
+            "v": 1, "id": "request-2", "token": token, "op": "health"
+        })
+        self.assertFalse(result["ok"])
+        self.assertNotIn(token, json.dumps(result))
+
+    async def test_unknown_protocol_version_is_rejected(self):
+        result = await self.exchange({
+            "v": 2, "id": "request-3", "token": self.token, "op": "health"
+        })
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "Unsupported local IPC protocol version.")
+
+
+if __name__ == "__main__":
+    unittest.main()

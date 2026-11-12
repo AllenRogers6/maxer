@@ -6,7 +6,7 @@ Maxer is being built as a central hub to find jobs, search across integrated sou
 
 The product supports two distinct submission modes: **authorized automatic submission** where the destination permits it and the user has enabled it; and **prepare, review, and approve**, where Maxer completes permitted preparation and waits for explicit user approval. If the destination requires a human to submit, the user performs that final action.
 
-> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, supported-platform account metadata management, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. An initial local encrypted credential vault with master-password unlock, inactivity auto-lock, masked reveal/copy controls, recovery, and encrypted backup/restore is implemented. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations with explicit Greenhouse/Lever credential handoff are implemented. Verified employer sign-in sessions, persistent browser profiles, nodriver sessions, and the two-mode application engine remain planned.
+> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, supported-platform account metadata management, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. An initial local encrypted credential vault with master-password unlock, inactivity auto-lock, masked reveal/copy controls, recovery, and encrypted backup/restore is implemented. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations with explicit Greenhouse/Lever credential handoff are implemented. An opt-in nodriver Python worker and versioned local IPC are implemented behind a platform-independent driver contract; Playwright remains the default. Live headed-Chrome acceptance, licensing/security review, file attachments, persistent browser profiles, verified sign-in sessions, and the two-mode application engine remain outstanding.
 
 ## Core product direction
 
@@ -28,13 +28,14 @@ The product supports two distinct submission modes: **authorized automatic submi
 - A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, server-verified tests before activation, disabled-by-default controls, persistent provenance and posting links, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
 - Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website usernames and passwords can be stored together as authenticated ciphertext in a separate local vault; tokens, cookies, and browser sessions are not stored.
-- Initial user-triggered visible Playwright assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
+- Initial user-triggered visible browser assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
+- A typed browser-driver abstraction, default Playwright implementation, and opt-in supervised nodriver Python worker with authenticated Unix-domain IPC and dependency-free protocol tests.
 
 ## Planned implementation sequence
 
 1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
 2. **Credential and session layer:** native encrypted local credential storage, reveal/copy/auto-lock/recovery, encrypted backup/restore, and read-only KeePassXC, Bitwarden, 1Password, and Proton Pass integrations with explicit active-browser handoff are implemented. Next: verified sign-in state and isolated browser profiles.
-3. **Application automation engine:** platform adapters, nodriver/Chrome worker, persistent isolated browser profiles, queued application sessions, final review, and two submission modes.
+3. **Application automation engine:** employer-level adapters, persistent isolated browser profiles, queued application sessions, final review, and two submission modes. Nodriver remains experimental until its live compatibility, licensing, and security acceptance gates pass.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
 
 ## Password manager integrations
@@ -75,9 +76,27 @@ Application automation is broader than APIs, but every action is capability- and
 | Validation | Zod |
 | Unit/integration tests | Vitest |
 | E2E tests | Playwright |
-| Planned browser worker | nodriver + Chrome/CDP, isolated behind a local worker interface |
+| Optional browser worker | Experimental nodriver + Chrome/CDP sidecar; Playwright remains the default |
 
-Nodriver is a proposed production browser driver, not part of the current Playwright prototype. It is Python-based, so worker lifecycle, IPC, packaging, security boundaries, and compatibility must be tested before adoption.
+### Browser drivers and optional nodriver worker
+
+The application uses a platform-independent browser-driver interface. Playwright remains the default driver. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
+
+Nodriver 0.50.99 is pinned in `python/requirements-browser.txt`; install it in a dedicated virtual environment and point Maxer at that interpreter:
+
+```bash
+python3 -m venv .venv-browser
+.venv-browser/bin/python -m pip install -r python/requirements-browser.txt
+MAXER_BROWSER_DRIVER=nodriver MAXER_PYTHON="$PWD/.venv-browser/bin/python" npm run dev
+```
+
+The worker is started on demand in its own process group. Each run gets a 0700 private directory, a fresh Chrome profile destroyed on session stop, a 0600 Unix-domain socket, and a random per-process token. Version-1 IPC verifies the same OS user where supported, uses one request per connection, caps messages at 2 MiB, and bounds request/startup times. A parent-process watchdog, capped restart backoff, and process-group termination cover abnormal shutdown. It does not expose a TCP listener or write browser secrets to Maxer's database/logs.
+
+The worker launches a headed, temporary browser profile; enforces the Greenhouse/Lever host allowlist with CDP Fetch interception; blocks WebSocket URLs and downloads; bypasses service workers; closes pop-up page targets; and only provides the DOM operations used by the current assisted-form workflow. It does not implement persistent profiles, file uploads, or a general-purpose browser API. Playwright remains the supported default until headed-browser acceptance tests and a legal/security review pass.
+
+**Nodriver is not production-approved.** Upstream currently labels it Alpha and distributes it under AGPL-3.0; it also advertises anti-detection capabilities. Maxer does not invoke its challenge-solving, stealth, fingerprint-changing, cookie-export, or insecure-certificate bypass features. The worker is opt-in and experimental while license obligations, transitive dependencies, runtime behavior, browser lifecycle, and policy parity are reviewed. Do not enable it in a distributed build without that review.
+
+Run the dependency-free worker protocol tests with `npm run test:browser-worker`. The CI suite runs these tests separately from the Node/Playwright checks.
 
 ## Development setup
 

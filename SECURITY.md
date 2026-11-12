@@ -1,7 +1,7 @@
 # Security Policy — Maxer
 
 **Security posture:** Local-first, single-user application with external job-source and employer integrations.  
-**Status:** Baseline controls, metadata-only connected-account management, and an initial local encrypted credential vault are implemented. The vault still requires independent cryptographic/security review before release. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations and explicit Greenhouse/Lever credential handoff are implemented. Persistent browser profiles, expanded crawler, and full application automation engine remain planned.
+**Status:** Baseline controls, metadata-only connected-account management, and an initial local encrypted credential vault are implemented. The vault still requires independent cryptographic/security review before release. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations and explicit Greenhouse/Lever credential handoff are implemented. An opt-in nodriver worker and authenticated bounded local IPC are implemented with protocol tests; Playwright remains default. Live headed-browser acceptance, licensing, and independent security review remain open. Persistent browser profiles, expanded crawler, and full application automation engine remain planned.
 
 ## 1. Scope
 
@@ -199,8 +199,8 @@ Remaining vault security review:
 
 Before persistent browser sessions:
 - [ ] Profiles are isolated per destination account and protected at rest.
-- [ ] Browser worker IPC is authenticated and bounded.
 - [ ] Browser close/crash/lock cleanup is tested.
+- [ ] Nodriver's optional IPC worker and browser lifecycle have passed live headed-Chrome acceptance tests and an independent security review.
 - [ ] CAPTCHA/MFA/bot/access-denied states pause automation.
 - [ ] No stealth, proxy-based disguise, cookie replay, or fingerprint evasion exists.
 
@@ -219,7 +219,7 @@ The existing code-level review covered local network exposure, request-origin en
 Known current limitations:
 - SQLite is not application-encrypted; use OS full-disk encryption and a private account.
 - The native website credential vault is implemented with encrypted local records, separate master/recovery key wrapping, masked UI controls, reauthentication, five-minute inactivity lock, and encrypted backup/restore. Read-only CLI integrations for KeePassXC, Bitwarden, 1Password, and Proton Pass are implemented with exact-origin, user-confirmed browser handoff. The native vault and handoff still require independent security review. Persistent account browser profiles are not yet implemented.
-- The current browser-assistance prototype is a constrained Playwright workflow for supported Greenhouse/Lever pages. It is not a general multi-platform application engine and does not submit forms.
+- The current browser-assistance prototype uses a driver abstraction with Playwright as the default. An opt-in nodriver Python worker and authenticated, bounded Unix-domain IPC have protocol tests, but live headed-Chrome behavior, license compatibility, WebSocket/download/popup enforcement, worker crash recovery, and independent security review remain acceptance gates. The nodriver option is experimental, Unix-only, and not approved as a production default. Browser assistance remains limited to supported Greenhouse/Lever pages and does not submit forms.
 - The broader source collector/public-page crawler is not yet implemented. Existing connectors are limited to the documented feeds/APIs listed in README and the source-access review.
 - The audit-event table exists, but comprehensive audit recording is not yet wired for every sensitive operation.
 - Requirements in this policy describe planned features; checklists remain unchecked until implementation and tests verify them.

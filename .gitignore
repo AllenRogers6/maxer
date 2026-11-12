@@ -14,3 +14,4 @@ test-results/
 *.sqlite-wal
 *.db
 .DS_Store
+.venv-browser/

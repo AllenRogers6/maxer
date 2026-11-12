@@ -24,7 +24,7 @@ The following are **planned expansions, not claims about current functionality**
 - A platform-independent application automation engine and queued application sessions.
 - Two submission modes: authorized automatic submission and prepare/review with explicit user approval.
 - An initial encrypted local credential vault with master-password unlock, inactivity auto-lock, encrypted username/password records, masked reveal/copy, recovery, and encrypted backup/restore (implemented). Verified sign-in/session state, persistent per-site browser profiles, and password-manager integrations remain planned.
-- A nodriver-based headed Chrome worker, subject to an implementation spike and security review.
+- A typed browser-driver abstraction with Playwright as the default and an opt-in supervised nodriver/Chrome worker using authenticated local IPC (implemented; live headed-Chrome compatibility, packaging, licensing, and independent security acceptance remain open).
 
 ## 2. Product principles
 
@@ -239,9 +239,13 @@ Credential handoff requires explicit user confirmation and an active visible Gre
 
 ### 10.1 Browser driver
 
-The target browser layer is **nodriver**, driving real Chrome/Chromium through Chrome DevTools Protocol. Since nodriver is Python-based while Maxer's application is Node.js/TypeScript, isolate it behind a local worker/sidecar with a small, versioned IPC contract. The worker must be supervised, restartable, bounded, and unable to access unrelated user data. Keep Playwright for E2E testing and as a separately assessed alternative; do not couple application logic directly to one browser driver.
+The browser layer now has a platform-independent `BrowserDriver` contract. Playwright implements the default driver; an opt-in nodriver adapter runs Chrome/Chromium through CDP in a supervised Python sidecar. Application workflows depend on the shared locator/page/session interfaces, not a specific driver.
 
-Before making nodriver the production default, run a compatibility spike covering lifecycle control, form interaction, file attachments, headed Linux display, session persistence, cancellation, cleanup, security boundaries, and packaging. Do not claim the current Playwright prototype already uses nodriver.
+The nodriver worker is experimental and disabled by default. Each run uses a 0700 private directory and disposable Chrome profile, which is removed after session stop. Its version-1 IPC uses a 0600 Unix-domain socket, a random per-process authentication token, same-user peer checks where supported, bounded newline-delimited JSON messages, request timeouts, a parent-process watchdog, capped restart attempts, and process-group termination. The worker provides only the browser operations required by the current assisted-form flow. It enforces the current host allowlist with CDP Fetch interception, blocks WebSocket URLs and downloads, bypasses service workers, and closes new page targets. It does not expose a TCP listener or accept arbitrary browser JavaScript from API clients.
+
+Nodriver's current release is marked Alpha and licensed AGPL-3.0; the upstream project also advertises anti-detection behavior. Maxer does not call its challenge-solving, stealth, fingerprint-altering, cookie-replay, or certificate-warning bypass APIs. Keep nodriver disabled unless explicitly enabled for local compatibility testing. Do not make it the production default until license obligations, upstream behavior, live headed-Chrome compatibility, security boundaries, and packaging are reviewed. Playwright remains the supported default.
+
+The initial worker spike does not implement persistent browser profiles, file attachment, cross-platform Windows IPC, or general-purpose browser control. Before production acceptance, test headed Linux lifecycle, form interaction, file attachments, session persistence, cancellation, browser/worker crash cleanup, WebSocket and popup restrictions, and application packaging.
 
 ### 10.2 Visible and persistent sessions
 
@@ -342,7 +346,7 @@ If the destination presents CAPTCHA, MFA, bot detection, access denial, a rate-l
 | Package manager | npm |
 | Unit/integration tests | Vitest |
 | E2E | Playwright |
-| Browser automation target | nodriver + Chrome/CDP in a supervised Python worker, after compatibility spike |
+| Browser automation target | Playwright by default; optional experimental nodriver + Chrome/CDP Python worker pending live compatibility and security acceptance |
 | Persistent work | Separate Node worker and SQLite task records |
 
 The existing implementation uses Playwright for E2E and the current assisted-browser prototype. Playwright E2E tests do not imply the production application driver must be Playwright.
@@ -434,7 +438,7 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 
 ### Next Phase C — application automation engine
 - Platform-independent adapter contract and employer-level capability/permission registry.
-- Nodriver/Chrome worker compatibility spike and supervised session lifecycle.
+- Complete live nodriver/Chrome compatibility, worker crash/lifecycle, licensing, and security acceptance tests; the experimental worker and versioned local IPC are implemented.
 - Job-specific autofill, document attachment, user-owned screening answers, validation, and complete final review.
 - Multi-job application-session queue with pause/resume, quotas, duplicate protection, and audit history.
 - Authorized automatic submission and prepare/review/approval modes.
@@ -458,7 +462,7 @@ Implement incrementally. Do not block discovery improvements on the vault or bro
 
 ## 19. Open decisions
 
-1. Nodriver worker packaging and IPC after a compatibility spike.
+1. Nodriver licensing/redistribution review, live browser acceptance, file attachment support, cross-platform worker packaging, and production security review.
 2. Independent review of the implemented vault cryptography, scrypt parameters, recovery-key lifecycle, authenticated backup format, and memory/clipboard handling.
 3. Which providers permit public-page crawling, storage, and display of their data.
 4. Provider-specific automated application permissions for each employer/tenant.

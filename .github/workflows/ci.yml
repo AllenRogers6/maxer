@@ -31,6 +31,14 @@ jobs:
         with:
           node-version: 26
 
+      - name: Set up Python 3.12 for the optional browser worker protocol tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run browser worker protocol and IPC tests
+        run: npm run test:browser-worker
+
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
 

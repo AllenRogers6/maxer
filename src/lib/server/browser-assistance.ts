@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { chromium, type Browser, type Page } from 'playwright';
+import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserProvider } from './browser-driver.js';
+export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
-
-export type BrowserProvider = 'greenhouse' | 'lever';
 
 export interface BrowserAssistanceSession {
   id: string;
@@ -23,8 +22,8 @@ interface BrowserTarget extends BrowserAssistanceSession {
 
 interface ActiveBrowserSession {
   details: BrowserAssistanceSession;
-  browser: Browser;
-  page: Page;
+  driverSession: BrowserDriverSession;
+  page: BrowserPage;
 }
 
 export class BrowserAssistanceError extends Error {
@@ -253,8 +252,13 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
   }
 
   if (activeSession) {
-    if (activeSession.details.applicationId === applicationId) return activeSession.details;
-    throw new BrowserAssistanceError('Another assisted browser session is already open. Stop it before opening another application.', 409);
+    if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
+      activeSession = null;
+    } else if (activeSession.details.applicationId === applicationId) {
+      return activeSession.details;
+    } else {
+      throw new BrowserAssistanceError('Another assisted browser session is already open. Stop it before opening another application.', 409);
+    }
   }
 
   if (startingSession) {
@@ -262,7 +266,6 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
   }
 
   const launch = (async (): Promise<BrowserAssistanceSession> => {
-    let browser: Browser | null = null;
     const details: BrowserAssistanceSession = {
       id: randomUUID(),
       applicationId: target.applicationId,
@@ -274,39 +277,13 @@ export async function startApplicationBrowserAssistance(applicationId: string): 
     };
 
     try {
-      browser = await chromium.launch({ headless: false });
-      const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block' });
-      await context.route('**/*', async (route) => {
-        if (isPermittedBrowserRequestUrl(route.request().url(), target.provider)) {
-          await route.continue();
-        } else {
-          await route.abort('blockedbyclient');
-        }
-      });
-
-      await context.routeWebSocket('**/*', async (socket) => {
-        await socket.close({ code: 1008, reason: 'WebSocket access is disabled in the initial assisted session.' });
-      });
-
-      const page = await context.newPage();
-      activeSession = { details, browser, page };
-      browser.on('disconnected', () => {
-        if (activeSession?.details.id === details.id) activeSession = null;
-      });
-      page.on('close', () => {
-        if (activeSession?.details.id === details.id) {
-          activeSession = null;
-          void browser?.close().catch(() => undefined);
-        }
-      });
-
-      await page.goto(target.url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider);
+      activeSession = { details, driverSession, page: driverSession.page };
       return details;
     } catch {
       if (activeSession?.details.id === details.id) activeSession = null;
-      if (browser?.isConnected()) await browser.close().catch(() => undefined);
       throw new BrowserAssistanceError(
-        'A visible browser could not be started or the application page could not be opened. Install Chromium with `npx playwright install chromium` and run Maxer on a graphical desktop.',
+        'A visible browser could not be started. Verify the selected driver, its runtime requirements, and an available graphical desktop.',
         503
       );
     }
@@ -438,10 +415,10 @@ export function buildBrowserApplicationQuestions(
 
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
   const session = activeSession;
-  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
   }
-  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
 
@@ -567,10 +544,10 @@ export function buildBrowserReviewFields(
 
 export async function getBrowserFinalApplicationReview(applicationId: string): Promise<BrowserFinalApplicationReview> {
   const session = activeSession;
-  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing it.', 409);
   }
-  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
   }
 
@@ -635,7 +612,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     })
   );
 
-  const url = new URL(session.page.url());
+  const url = new URL(await session.page.url());
   return {
     employerName: session.details.employerName,
     role: session.details.title,
@@ -658,10 +635,10 @@ export interface BrowserAutofillResult {
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
   const session = activeSession;
-  if (!session || session.details.applicationId !== applicationId || session.page.isClosed() || !session.browser.isConnected()) {
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
   }
-  if (!isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
   }
 
@@ -718,16 +695,16 @@ export async function handoffExternalCredentialToActiveBrowser(
   credential: { username: string | null; password: string }
 ): Promise<{ usernameFilled: boolean; passwordFilled: boolean; host: string }> {
   const session = activeSession;
-  if (!session || session.page.isClosed() || !session.browser.isConnected()) {
+  if (!session || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the visible assisted browser for this application before handing off credentials.', 409);
   }
   const applicationId = session.details.applicationId;
   const target = getBrowserTarget(applicationId);
   let currentUrl: URL;
-  try { currentUrl = new URL(session.page.url()); } catch { throw new BrowserAssistanceError('The active browser page is not a valid destination.', 409); }
+  try { currentUrl = new URL(await session.page.url()); } catch { throw new BrowserAssistanceError('The active browser page is not a valid destination.', 409); }
   if (!target || target.host !== expectedHost || session.details.host !== expectedHost ||
       currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
-      !isPermittedBrowserRequestUrl(session.page.url(), session.details.provider)) {
+      !isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('Credential handoff was blocked because the active page does not exactly match the linked password-manager URL.', 403);
   }
   if (!credential.password || credential.password.length > 2048) {
@@ -791,7 +768,7 @@ export async function stopApplicationBrowserAssistance(applicationId: string): P
   if (!activeSession || activeSession.details.applicationId !== applicationId) return false;
   const current = activeSession;
   activeSession = null;
-  await current.browser.close();
+  await current.driverSession.close();
   return true;
 }
 

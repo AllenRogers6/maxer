@@ -13,7 +13,7 @@ spec.md is the product source of truth. SECURITY.md is authoritative for securit
 
 ## 2. Product scope
 
-Maxer is a local-first, unified job-search and application automation platform. It includes in-app job discovery, matching, documents, account management, and application sessions. The current branch has an initial discovery/document foundation and a limited Playwright browser-assistance prototype; the expanded source collector, credential vault, password-manager adapters, nodriver worker, and two-mode application engine remain planned until implemented and tested.
+Maxer is a local-first, unified job-search and application automation platform. It includes in-app job discovery, matching, documents, account management, and application sessions. The current branch has a discovery/document foundation, an initial Playwright browser-assistance workflow, a typed browser-driver contract, and an opt-in supervised nodriver Python worker with versioned authenticated Unix-domain IPC and protocol tests. Playwright remains the default. Live nodriver browser acceptance, license review, persistent profiles, the expanded source collector, and the two-mode application engine are not production-approved until implemented and tested.
 
 Do not label a planned capability as implemented. Do not imply every recognized platform is supported or that public job-feed access authorizes candidate-form automation.
 
