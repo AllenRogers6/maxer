@@ -117,7 +117,7 @@
   $: filterPageSize = String(data.searchFilters.pageSize);
   $: filterMinScore = String(data.searchFilters.minScore ?? 0);
   $: filterDescription = data.searchFilters.hasDescription ? '1' : '';
-  $: filterCategoryIds = [...data.searchFilters.categoryIds];
+  $: filterCategoryIds = [...(data.searchFilters.categoryIds ?? [])];
 
   function suggestionHref(query: string): string {
     const params = new URLSearchParams();
