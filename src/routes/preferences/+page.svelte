@@ -333,7 +333,7 @@
     <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.notifyActionRequired} /> Notify me when an application needs my attention</label>
     <div class="job-actions">
       <button class="secondary" type="button" onclick={enableBrowserNotifications}>Enable browser / computer notifications</button>
-      <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.browserEnabled} /> Browser notifications enabled</label>
+      <label class="check-option"><input type="checkbox" checked={notificationSettings.browserEnabled} disabled /> Browser notifications enabled</label>
     </div>
     <h3>Email alerts</h3>
     <p class="fine-print">{data.emailDeliveryConfigured ? 'SMTP delivery is configured.' : 'Email delivery is not configured yet. Set MAXER_SMTP_HOST, MAXER_SMTP_PORT=465, MAXER_SMTP_USER, MAXER_SMTP_PASSWORD, and MAXER_SMTP_FROM in your local .env file.'}</p>
