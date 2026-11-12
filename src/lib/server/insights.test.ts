@@ -79,8 +79,8 @@ describe('personal job-search analytics',()=>{
     client.prepare('INSERT INTO search_activity(id,search_query,location_label,filters_json,result_count,created_at) VALUES(?,?,?,?,?,?)')
       .run(randomUUID(),'junior IT support','Minneapolis, MN','{}',1,timestamp);
     const applicationId=randomUUID();
-    client.prepare('INSERT INTO applications(id,job_posting_id,status,created_at,updated_at) VALUES(?,?,?,?,?)')
-      .run(applicationId,jobId,'applied',timestamp,timestamp);
+    client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+      .run(applicationId,jobId,'interview_scheduled',timestamp,timestamp,timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),applicationId,'saved','applied',timestamp);
     const report=getAnalyticsSnapshot();
