@@ -2,11 +2,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as dns from 'node:dns/promises';
 import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
-import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
 
 function approveTestSource(sourceId: string): void {
   const policy = getSourceAccessPolicy(sourceId);
@@ -48,7 +50,102 @@ afterAll(() => {
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('custom feed search ingestion', () => {
+  it('fetches enabled feeds, stores provenance and links, and exposes source-filtered results', async () => {
+    const previousSources = listSources();
+    for (const source of previousSources) updateSourceEnabled(source.id, false);
+
+    const feed = addCustomFeed({
+      displayName: 'Custom Integration Feed',
+      feedUrl: 'https://feeds.integration.example.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.integration.example.net/terms',
+      accessConfirmed: true
+    });
+    recordCustomFeedCheck(feed.id, {
+      checkedAt: new Date().toISOString(),
+      jobCount: 1,
+      error: null
+    });
+    expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+
+    vi.spyOn(dns, 'lookup').mockResolvedValue([
+      { address: '93.184.216.34', family: 4 }
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      items: [{
+        id: 'integration-job-101',
+        title: 'Custom Feed Customer Support Associate',
+        employer: 'Integration Employer',
+        location: 'Bloomington, MN',
+        employment_type: 'Full-time',
+        content_text: 'Customer support. Training provided.',
+        date_published: '2026-11-11T12:00:00.000Z',
+        url: 'https://jobs.integration.example.net/roles/101',
+        apply_url: 'https://jobs.integration.example.net/roles/101/apply'
+      }]
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/feed+json' }
+    })));
+
+    try {
+      const result = await runSearch();
+      expect(result).toMatchObject({
+        status: 'completed',
+        sourceCount: 1,
+        successfulSourceCount: 1,
+        failedSourceCount: 0,
+        resultCount: 1,
+        errorCount: 0
+      });
+      expect(result.sourceResults[0]).toMatchObject({
+        sourceId: feed.id,
+        sourceName: 'Custom Integration Feed',
+        status: 'success',
+        jobsReturned: 1
+      });
+
+      const jobs = searchJobs({
+        query: 'Custom Feed Customer Support',
+        location: '',
+        employmentType: '',
+        workArrangement: '',
+        sourceId: feed.id,
+        postedWithinDays: null,
+        sort: 'relevance',
+        page: 1,
+        pageSize: 20
+      });
+      expect(jobs.total).toBe(1);
+      expect(jobs.jobs[0]).toMatchObject({
+        title: 'Custom Feed Customer Support Associate',
+        employerName: 'Integration Employer',
+        sourceUrl: 'https://jobs.integration.example.net/roles/101',
+        applyUrl: 'https://jobs.integration.example.net/roles/101/apply',
+        sourceNames: 'Custom Integration Feed'
+      });
+      expect(dns.lookup).toHaveBeenCalledWith('feeds.integration.example.net', { all: true, verbatim: true });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      expect(updateCustomFeed(feed.id, { enabled: false })).toBe(true);
+      vi.mocked(fetch).mockClear();
+      const disabledRun = await runSearch();
+      expect(disabledRun).toMatchObject({ status: 'completed', sourceCount: 0, resultCount: 0 });
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      updateCustomFeed(feed.id, { enabled: false });
+      for (const source of previousSources) updateSourceEnabled(source.id, source.enabled);
+    }
+  });
+});
 
 describe('job match summary', () => {
   it('counts eligible and excluded postings separately and reports exclusion reasons', () => {
