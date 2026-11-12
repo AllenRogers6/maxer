@@ -12,6 +12,7 @@ import { addCustomFeed } from './custom-feeds.js';
 import { addConnectedAccount } from './connected-accounts.js';
 import { createVault, saveVaultCredential } from './vault.js';
 import { saveCredentialProviderLink } from './credential-providers.js';
+import { createApplicationSession } from './application-automation.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -67,6 +68,10 @@ function seedWorkspace(): void {
     .run('export-custom-feed-record', feed.id, job.id, 'feed-export-job', 'https://example.com/feed-job', 'https://example.com/feed-apply', now);
   const application = createApplication(job.id);
   updateApplication(application.id, { notes: 'Private application note.' });
+  const applicationSession = createApplicationSession({ applicationIds: [application.id], mode: 'prepare' });
+  const applicationItem = applicationSession.items[0]!;
+  client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-submission-run', application.id, applicationSession.id, applicationItem.id, 'a'.repeat(64), 'submitted', now, now, now, JSON.stringify({ method: 'manual', result: 'User-confirmed submission' }), now, now);
   client.prepare('INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('export-resume-tailoring', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
   client.prepare('INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
@@ -97,7 +102,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 12 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 13 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
@@ -112,6 +117,7 @@ describe('workspace data management', () => {
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);
+    expect(result.data.application_submission_runs).toHaveLength(1);
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
@@ -149,6 +155,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
+    expect(result.deletedCounts.application_submission_runs).toBe(1);
     expect(result.deletedCounts.applications).toBe(1);
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);
@@ -157,7 +164,7 @@ describe('workspace data management', () => {
     for (const table of [
       'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
-      'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
+      'application_status_events', 'application_submission_runs', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
