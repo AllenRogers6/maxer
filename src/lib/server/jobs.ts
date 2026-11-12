@@ -595,8 +595,15 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
       j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt,
       m.score, m.reasons_json AS reasonsJson, d.state AS disposition,
-      COALESCE(j.manual_url, (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)) AS sourceUrl,
-      (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1) AS applyUrl,
+      COALESCE(
+        j.manual_url,
+        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS sourceUrl,
+      COALESCE(
+        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS applyUrl,
       (SELECT group_concat(DISTINCT source_name) FROM (
         SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
