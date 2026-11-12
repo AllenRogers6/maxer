@@ -1,5 +1,5 @@
 <script lang="ts">
-  export interface BreadcrumbItem{label:string;href?:string}
+  interface BreadcrumbItem{label:string;href?:string}
   export let items:BreadcrumbItem[]=[];
 </script>
 {#if items.length}<nav class="ui-breadcrumbs" aria-label="Breadcrumb"><ol>{#each items as item,index (item.label)}<li>{#if item.href&&index!==items.length-1}<a href={item.href}>{item.label}</a>{:else}<span aria-current="page">{item.label}</span>{/if}</li>{/each}</ol></nav>{/if}
