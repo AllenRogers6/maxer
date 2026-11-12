@@ -74,6 +74,10 @@
     return matched.slice('Resume skills match: '.length).split(',').map((item) => item.trim()).filter(Boolean).slice(0, 5);
   }
 
+  function trackApplyOpen(jobId: string) {
+    void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_apply_opened', jobId, origin: 'external-apply-link' }) }).catch(() => undefined);
+  }
+
   async function shareJob(job: PageData['jobs'][number]) {
     const url = job.sourceUrl || job.applyUrl || window.location.href;
     const title = job.title + ' · ' + job.employerName;
@@ -637,7 +641,7 @@
                       <button type="button" class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
                       <a href={'/tailor/' + job.id}>Tailor resume</a>
                       <a href={'/cover-letters/' + job.id}>Cover letter</a>
-                      {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>{/if}
+                      {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(job.id)}>Apply</a>{/if}
                     </div>
                   </article>
                 {/each}
@@ -678,7 +682,7 @@
                 <div class="job-detail-actions">
                   <button type="button" class="primary" onclick={() => trackApplication(selectedJob!.id)}>Start application prep</button>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
-                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>
+                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Apply</a>
                   {/if}
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
                   <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
