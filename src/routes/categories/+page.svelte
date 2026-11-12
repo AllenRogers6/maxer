@@ -35,15 +35,6 @@
     if(response.ok)categories=categories.filter(item=>item.id!==category.id);
     else error='This category could not be deleted.';
   }
-  async function assignSuggested(category:(typeof categories)[number]){
-    notice='';error='';
-    try{
-      const response=await fetch('/api/categories/'+category.id+'/suggest',{method:'POST'});
-      const result=await response.json() as {assigned?:number;error?:string};
-      if(!response.ok)throw new Error(result.error??'Automatic assignment failed.');
-      notice=(result.assigned??0)+' jobs assigned to '+category.name+'.';
-    }catch(reason){error=reason instanceof Error?reason.message:'Automatic assignment failed.'}
-  }
 </script>
 <svelte:head><title>Job categories · Maxer</title></svelte:head>
 <main class="content standalone category-page">
