@@ -1,0 +1,32 @@
+MAXER — DESKTOP-STYLE LOCAL RELEASE
+
+START
+Windows: double-click Start-Maxer.cmd.
+Linux/macOS: open the extracted folder and run start-maxer.sh. On Linux, you may need to right-click the file, open Properties, and allow it to run as a program.
+
+Maxer opens in your browser at:
+http://127.0.0.1:4173
+
+FIRST RUN
+1. Create a local owner password.
+2. Sign in.
+3. Add job sources and configure your search preferences.
+4. Maxer stores its database on this device.
+
+LOCAL DATA
+Windows: %LOCALAPPDATA%\Maxer
+Linux/macOS: ~/.local/share/maxer (or $XDG_DATA_HOME/maxer)
+
+IMPORTANT
+- Keep the launcher window open while using Maxer.
+- To stop Maxer, close the launcher window (or press Ctrl+C in the terminal).
+- Maxer is a local application. The bundled launcher binds only to 127.0.0.1 and does not expose the server to your network.
+- Use Settings to export your workspace and keep backups of important data.
+- Do not delete the local data directory unless you intend to remove your workspace.
+- Do not share your owner password, credential vault master password, or recovery key.
+
+TROUBLESHOOTING
+- If port 4173 is already in use, close the other local Maxer process and start again.
+- Extract the full archive before launching; do not run the launcher from inside the ZIP preview.
+- Keep the app folder intact because it contains the bundled runtime and production dependencies.
+- The release archive includes its own Node runtime. You do not need to install Node.js or run npm commands.
