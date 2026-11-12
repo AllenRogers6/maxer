@@ -290,7 +290,7 @@
           <div>
             <p class="eyebrow">UNIFIED JOB SEARCH</p>
             <h2>Search and filter every connected source</h2>
-            <p class="muted">Search results from enabled, approved sources are combined into one list. Filters and sorting apply consistently across providers.</p>
+            <p class="muted">Search results from enabled, approved sources are combined into one list. Filters and sorting apply consistently across providers. Best-match ranking prioritizes title phrases, then title terms, employer names, and description matches.</p>
           </div>
         </div>
         <form method="GET" action="/" class="preferences-form">
@@ -411,7 +411,7 @@
                     <span class={'job-status status-' + job.status}>{job.status}</span>
                     {#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}
                     {#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}
-                    {#if data.searchFilters.query && job.searchRelevance > 0}<span>Keyword relevance {job.searchRelevance}</span>{/if}
+                    {#if data.searchFilters.query && job.searchRelevance > 0}<span>Keyword rank {job.searchRelevance}</span>{/if}
                   </div>
                   {#if job.descriptionText}
                     <p class="description description-preview">{job.descriptionText.slice(0, 280)}{job.descriptionText.length > 280 ? '…' : ''}</p>
@@ -424,7 +424,7 @@
                   {/if}
                   <div class="job-freshness">
                     {#if job.postedAt}<span>Posted {formatDateTime(job.postedAt)}</span>{/if}
-                    <span>Last verified {freshnessLabel(job.lastVerifiedAt ?? job.lastSeenAt)}</span>
+                    <span>Last seen in Maxer {freshnessLabel(job.lastSeenAt)} · {formatDateTime(job.lastSeenAt)}</span>
                     <span>First seen {formatDateTime(job.firstSeenAt)}</span>
                   </div>
                   {#if job.sourceDetails.length}
@@ -434,7 +434,7 @@
                         <div class="job-source-detail">
                           <strong>{source.name}</strong>
                           {#if source.url}<a href={source.url} target="_blank" rel="noopener noreferrer">Original listing</a>{/if}
-                          <small>Retrieved {freshnessLabel(source.retrievedAt)}</small>
+                          <small>Retrieved {freshnessLabel(source.retrievedAt)} · {formatDateTime(source.retrievedAt)}</small>
                         </div>
                       {/each}
                     </div>
