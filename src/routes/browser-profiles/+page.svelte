@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
   let profiles = data.profiles;
   let busyId = '';
@@ -7,6 +8,8 @@
   let errorMessage = '';
   let profileSearch = '';
   let profilePlatformFilter = 'all';
+  let pendingDeleteProfile: PageData['profiles'][number] | null = null;
+  let deleteDialogOpen = false;
   $: filteredProfiles = profiles.filter((profile) => {
     const query = profileSearch.trim().toLowerCase();
     const matchesQuery = !query || [profile.accountName, profile.platformName, profile.driver].join(' ').toLowerCase().includes(query);
@@ -29,20 +32,28 @@
     } finally { busyId = ''; }
   }
 
-  async function removeProfile(accountId: string) {
-    if (!window.confirm('Delete this encrypted browser profile and its saved sign-in state?')) return;
-    busyId = accountId;
+  function removeProfile(accountId: string) {
+    pendingDeleteProfile = profiles.find((profile) => profile.accountId === accountId) ?? null;
+    deleteDialogOpen = pendingDeleteProfile !== null;
+  }
+
+  async function confirmRemoveProfile() {
+    const profile = pendingDeleteProfile;
+    if (!profile) return;
+    deleteDialogOpen = false;
+    busyId = profile.accountId;
     errorMessage = '';
     try {
-      const response = await fetch('/api/browser-profiles/' + accountId, { method: 'DELETE' });
+      const response = await fetch('/api/browser-profiles/' + profile.accountId, { method: 'DELETE' });
       const result = await response.json() as { error?: string; deleted?: boolean };
       if (!response.ok) throw new Error(result.error ?? 'Profile deletion failed. Unlock and re-authenticate the vault.');
-      profiles = profiles.filter((profile) => profile.accountId !== accountId);
+      profiles = profiles.filter((item) => item.accountId !== profile.accountId);
       notice = 'The encrypted profile was deleted. The external website account was not changed.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Profile deletion failed.';
     } finally {
       busyId = '';
+      pendingDeleteProfile = null;
     }
   }
 </script>
