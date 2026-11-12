@@ -75,7 +75,7 @@ function plainText(value: string | null | undefined): string | null {
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
-    .trim().slice(0, 100000);
+    .trim();
   return text || null;
 }
 
