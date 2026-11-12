@@ -706,7 +706,6 @@
                 <div class="job-detail-secondary-actions">
                   <a href={'/tailor/' + selectedJob.id}>Tailor resume</a>
                   <a href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
-                  <button type="button" class="quiet-button" onclick={() => trackApplication(selectedJob!.id)}>Track application</button>
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'hidden')}>Dismiss job</button>
                 </div>
               </div>
