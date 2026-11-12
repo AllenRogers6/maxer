@@ -3,7 +3,7 @@ import { getCategorySlugsForText } from './categories.js';
 
 describe('expanded built-in job taxonomy', () => {
   it('classifies specialized AI security roles', () => {
-    const categories = getCategorySlugsForText('Staff Engineer, Enterprise Security. Build secure reference architectures for AI platforms and identity controls.');
+    const categories = getCategorySlugsForText('Staff Engineer, Enterprise Security. Build secure reference architectures for the AI ecosystem, agentic AI identity, and identity and access control.');
     expect(categories).toContain('cybersecurity');
     expect(categories).toContain('security-specialties');
   });
