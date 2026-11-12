@@ -8,7 +8,6 @@
   $: maxDaily=Math.max(1,...analytics.daily.map(day=>day.jobsAdded));
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
-  $: maxCategory=Math.max(1,...analytics.risingCategories.map(item=>item.recent));
   function dayLabel(date:string){return new Date(date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 </script>
 <svelte:head><title>Insights · Maxer</title><meta name="description" content="Your personal job-search analytics and local job-market signals."/></svelte:head>
@@ -87,7 +86,7 @@
       {#if analytics.popularJobs.length}
         <div class="compact-job-list">
           {#each analytics.popularJobs as job}
-            <a class="compact-job-row" href={'/?job='+job.id}><span><strong>{job.title}</strong><small>{job.employerName} · {job.locationText??'Location not listed'}</small></span><Badge>{job.count} interactions</Badge></a>
+            <a class="compact-job-row" href={'/?q='+encodeURIComponent(job.title)}><span><strong>{job.title}</strong><small>{job.employerName} · {job.locationText??'Location not listed'}</small></span><Badge>{job.count} interactions</Badge></a>
           {/each}
         </div>
       {:else}<p class="empty-hint">Open or save jobs to build your personal popularity signals.</p>{/if}
@@ -105,10 +104,43 @@
     {:else}<p class="empty-hint">No under-the-radar roles match your current thresholds yet. More postings and a confirmed resume profile improve this list.</p>{/if}
   </Card>
 
-  <Card padding="lg" className="outlook-disclaimer">
-    <h2>Long-term job outlook</h2>
-    <p>{analytics.outlookNote}</p>
-    <p class="fine-print">Maxer currently surfaces short-term demand signals from your own search sources. It does not present these as statistically valid predictions of which careers will be most desired in future years.</p>
-  </Card>
+  <section class="projection-section">
+    <div class="projection-heading">
+      <div><p class="eyebrow">NATIONAL OCCUPATIONAL FORECAST</p><h2>Roles projected to grow, 2025–2035</h2><p class="fine-print">U.S. Bureau of Labor Statistics · released {new Date(data.occupationalOutlook.releaseDate+'T12:00:00').toLocaleDateString()}</p></div>
+      <Badge tone="info">National data</Badge>
+    </div>
+    <div class="projection-grid">
+      <Card padding="lg">
+        <div class="projection-subheading"><div><h3>Fastest percentage growth</h3><p class="fine-print">Occupations expected to grow fastest proportionally.</p></div><a href={data.occupationalOutlook.fastestGrowingUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
+        <div class="projection-list">
+          {#each data.occupationalOutlook.fastestGrowing as occupation,index}
+            <article class="projection-row">
+              <span class="projection-rank">{index+1}</span>
+              <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · $ {occupation.medianAnnualWage.toLocaleString()} median annual wage (2025)</small></div>
+              <div class="projection-stat"><strong>+{occupation.growthPercent.toFixed(1)}%</strong><small>{occupation.employmentChangeThousands.toFixed(1)}k jobs</small></div>
+            </article>
+          {/each}
+        </div>
+      </Card>
+      <Card padding="lg">
+        <div class="projection-subheading"><div><h3>Largest projected job gains</h3><p class="fine-print">Occupations expected to add the most jobs in total.</p></div><a href={data.occupationalOutlook.largestGainsUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
+        <div class="projection-list">
+          {#each data.occupationalOutlook.largestGains as occupation,index}
+            <article class="projection-row">
+              <span class="projection-rank">{index+1}</span>
+              <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · $ {occupation.medianAnnualWage.toLocaleString()} median annual wage (2025)</small></div>
+              <div class="projection-stat"><strong>{occupation.employmentChangeThousands.toFixed(1)}k</strong><small>+{occupation.growthPercent.toFixed(1)}%</small></div>
+            </article>
+          {/each}
+        </div>
+      </Card>
+    </div>
+    <Card padding="lg" className="outlook-disclaimer">
+      <h3>How to interpret this forecast</h3>
+      <p>These are national employment projections, not guarantees that a specific employer will hire or that a role is accessible without the required training. Wage figures are 2025 U.S. median annual wages. They exclude some worker groups such as self-employed workers.</p>
+      <p class="fine-print">The BLS projection is national, while Maxer’s posting trends are drawn from your enabled sources and selected region. Use both together rather than treating either as a personal prediction.</p>
+      <a href={data.occupationalOutlook.methodologyUrl} target="_blank" rel="noopener noreferrer">BLS methodology and data overview</a>
+    </Card>
+  </section>
   <p class="fine-print insights-updated">Updated {new Date(analytics.generatedAt).toLocaleString()}</p>
 </main>
