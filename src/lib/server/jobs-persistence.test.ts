@@ -77,7 +77,7 @@ describe('custom feed search ingestion', () => {
 
     vi.spyOn(dns, 'lookup').mockResolvedValue([
       { address: '93.184.216.34', family: 4 }
-    ]);
+    ] as unknown as Awaited<ReturnType<typeof dns.lookup>>);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       version: 'https://jsonfeed.org/version/1.1',
       items: [{
