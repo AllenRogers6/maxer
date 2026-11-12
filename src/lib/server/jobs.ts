@@ -8,6 +8,8 @@ import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionErr
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
+import { evaluateJobPlugins } from './plugins.js';
+import { classifyStoredJobs } from './categories.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -186,7 +188,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 6;
+const SCORING_VERSION = 7;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -337,6 +339,12 @@ export function scoreJob(
   breakdown.preferredKeywords = preferredScore;
   if (matchedPreferred.length) reasons.push('Preferred keywords found: ' + matchedPreferred.slice(0, 5).join(', '));
 
+  const pluginEffect = evaluateJobPlugins({ title: job.title, employerName: job.employerName, descriptionText: job.descriptionText });
+  breakdown.userPlugins = pluginEffect.scoreAdjustment;
+  if (pluginEffect.matchedPlugins.length) {
+    reasons.push('User plugins: ' + pluginEffect.matchedPlugins.join(', '));
+    if (pluginEffect.badges.length) reasons.push('Plugin labels: ' + pluginEffect.badges.join(', '));
+  }
   const score = Math.max(0, Math.min(100, Object.values(breakdown).reduce((sum, value) => sum + value, 0)));
   return { score, breakdown, reasons, excluded, exclusionReason };
 }
@@ -749,6 +757,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
     client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, input.url, time, time);
   }
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), confirmedSkillTerms());
+  classifyStoredJobs(20000);
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
 }
@@ -984,6 +993,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     }), uniqueJobKeys.size, completedAt);
   client.prepare('DELETE FROM search_activity WHERE created_at < ? OR id NOT IN (SELECT id FROM search_activity ORDER BY created_at DESC LIMIT 5000)')
     .run(new Date(Date.now() - 180 * 86400000).toISOString());
+  classifyStoredJobs(20000);
   if (newlyMatchedJobs.length) {
     const preview = newlyMatchedJobs.slice(0, 4).join('\n');
     createUserNotification({
