@@ -7,6 +7,7 @@ import {
 } from './sources.js';
 import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
+import { fetchPublicPageJobs } from './public-pages.js';
 
 const JOB_READ_CAPABILITIES = [
   'jobs.discover',
@@ -81,6 +82,17 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 10,
     maxPages: 1,
     fetch: (config, options) => fetchUsaJobs(config, options)
+  },
+  public_page: {
+    kind: 'public_page',
+    label: 'Public career page',
+    accessType: 'public_page',
+    endpointHost: 'configured per source',
+    documentationUrl: 'https://developers.google.com/search/docs/appearance/structured-data/job-posting',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 20,
+    fetch: (config, options) => fetchPublicPageJobs(config, options)
   }
 };
 
