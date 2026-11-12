@@ -112,6 +112,53 @@ The worker launches a headed browser using an account-scoped profile; enforces t
 
 Run the worker protocol tests with `npm run test:browser-worker`. Browser profiles are limited to 50 MiB compressed state per destination account. Workspace exports contain profile ciphertext only; the authenticated vault backup carries the key-wrapped profile ciphertext and must be stored securely. The local server body limit is raised to support encrypted profile backup/restore; the service remains loopback-only.
 
+
+## Insights, job categories, and user plugins
+
+The Insights page adds local workspace analytics:
+
+- Jobs in the local database, including all-time totals and postings first seen in the last 30 days.
+- Applications tracked and applications moved to the applied stage in the last 30 days.
+- Daily 30-day charts for new postings and applications submitted.
+- Most searched keywords, inferred search categories, the most common job categories, and the roles with the most recorded views/saves/application starts.
+- Rising categories based on the previous 30-day period, plus high-match, less frequently collected job titles as under-the-radar opportunities.
+
+These popularity metrics are private to this local workspace. They are not global Maxer rankings. Job counts describe postings retained in the current database; deleting the workspace clears the related activity.
+
+### Career outlook source
+
+The national outlook panels use the U.S. Bureau of Labor Statistics' 2025–2035 occupational projections, released August 27, 2026. The app separates fastest percentage growth from occupations with the largest projected numeric job gains and shows 2025 median annual wages. The BLS data is national, not a local hiring guarantee or personal suitability assessment. The app's short-term category trends are calculated separately from postings captured by the user's enabled sources.
+
+Sources: [BLS fastest-growing occupations](https://www.bls.gov/emp/tables/fastest-growing-occupations.htm), [BLS occupations with the most job growth](https://www.bls.gov/emp/tables/occupations-most-job-growth.htm), and [BLS projection methodology and definitions](https://www.bls.gov/emp/documentation/data-overview.htm).
+
+### Categories
+
+Built-in categories are suggested from job titles and descriptions. Users can create, rename, recolor, and delete custom categories, then assign custom labels from the selected job's detail panel. Automatic built-in classifications remain separate and are not overwritten by manual custom labels.
+
+### User plugins
+
+Users can create rule-based plugins or import/export JSON plugin manifests. The current extension API supports:
+- Match terms that must all be present.
+- Exclusion terms that prevent a plugin from matching.
+- A bounded match-score adjustment.
+- A custom result badge.
+- Automatic assignment of existing categories.
+
+Imported plugins are disabled until the user explicitly enables them. Plugin rules are validated JSON, not arbitrary JavaScript. They cannot access the local filesystem, network, credential vault, browser sessions, employer permissions, screening answers, or application submission. This restricted capability model is intentional: executable code plugins would otherwise inherit the privileges of the local Maxer process.
+
+## Downloadable desktop-style releases
+
+The [release workflow](.github/workflows/release.yml) creates self-contained archives for Windows x64, Linux x64, macOS Intel, and Apple Silicon. Each archive includes the matching Node runtime, production build, production dependencies, and database migrations.
+
+To publish a release, create and push a version tag such as `v0.2.0`. GitHub Actions builds the platform archives and attaches them to a GitHub Release. The workflow can also be started manually with a version tag input.
+
+End users download the archive matching their computer, extract it, and launch:
+- Windows: double-click `Start-Maxer.cmd`.
+- macOS: double-click `Start-Maxer.command`.
+- Linux: run `start-maxer.sh` from the extracted folder.
+
+They do not need to install Node.js or run npm commands. The launcher binds to `127.0.0.1` only and keeps the application local to that computer. The launcher window must remain open while Maxer is in use. User data is stored outside the application bundle in the operating system's normal per-user data directory.
+
 ## Development setup
 
 Use Node.js 26.13 or later:
