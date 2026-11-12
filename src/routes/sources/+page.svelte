@@ -553,21 +553,23 @@
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
-          {#if source.kind === 'public_page' && publicPageTestResults[source.id]}
+          {#if source.kind === 'public_page'}
             {@const test = publicPageTestResults[source.id]}
-            <div class="source-feed-preview">
-              <strong>{test.count} structured job postings · {test.pagesFetched} pages checked</strong>
-              {#if test.requestLimitReached}<small>Stopped at this source's per-minute request limit.</small>{/if}
-              {#if test.pageLimitReached}<small>Stopped at this source's approved page limit.</small>{/if}
-              {#if test.timeLimitReached}<small>Stopped at the 60-second collection time limit.</small>{/if}
-              {#each test.preview as item}
-                <div>
-                  <strong>{item.title}</strong>
-                  <small>{item.employerName} · {item.locationText ?? 'Location not disclosed'} · {item.employmentType ?? 'Type not listed'}</small>
-                  {#if item.sourceUrl}<a class="text-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
-                </div>
-              {/each}
-            </div>
+            {#if test}
+              <div class="source-feed-preview">
+                <strong>{test.count} structured job postings · {test.pagesFetched} pages checked</strong>
+                {#if test.requestLimitReached}<small>Stopped at this source's per-minute request limit.</small>{/if}
+                {#if test.pageLimitReached}<small>Stopped at this source's approved page limit.</small>{/if}
+                {#if test.timeLimitReached}<small>Stopped at the 60-second collection time limit.</small>{/if}
+                {#each test.preview as item}
+                  <div>
+                    <strong>{item.title}</strong>
+                    <small>{item.employerName} · {item.locationText ?? 'Location not disclosed'} · {item.employmentType ?? 'Type not listed'}</small>
+                    {#if item.sourceUrl}<a class="text-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
           {/if}
           {#if source.accessPolicy}
             {@const draft = policyDrafts[source.id]}
