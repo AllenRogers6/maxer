@@ -89,7 +89,7 @@
   }
 
 
-  async function updateItem(sessionId: string, itemId: string, action: 'mark_ready' | 'needs_user' | 'blocked') {
+  async function updateItem(sessionId: string, itemId: string, action: 'mark_ready' | 'needs_user' | 'blocked' | 'cancel' | 'retry') {
     busy = true; errorMessage = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId, {
@@ -216,7 +216,7 @@
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
                 <li>
-                  {item.employerName} — {item.title}: {item.status}{#if item.submissionResult} · {item.submissionResult}{/if}
+                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<p class="fine-print">{item.lastError}</p>{/if}
                   <div class="account-card-actions">
                     {#if item.status === 'preparing'}
                       <button class="secondary" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'mark_ready')}>Mark review-ready</button>
@@ -228,6 +228,12 @@
                     {#if item.status === 'needs_user'}
                       <span class="fine-print">Manual verification required. This submission will not be retried.</span>
                       <button class="quiet-button" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'blocked')}>Resolve without retry</button>
+                    {/if}
+                    {#if item.status === 'failed'}
+                      <button class="secondary" type="button" disabled={busy || item.attempts >= 10} onclick={() => updateItem(session.id,item.id,'retry')}>Retry preparation</button>
+                    {/if}
+                    {#if ['queued','preparing','ready','awaiting_approval','paused'].includes(item.status)}
+                      <button class="quiet-button" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'cancel')}>Cancel queue item</button>
                     {/if}
                   </div>
                 </li>
