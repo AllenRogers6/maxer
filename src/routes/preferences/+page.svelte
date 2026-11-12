@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
@@ -125,6 +126,8 @@
   let presetNotice = '';
   let presetError = '';
   let presets = data.presets;
+  let pendingPreset: PageData['presets'][number] | null = null;
+  let presetDeleteDialogOpen = false;
   let selectedPresetId = presets[0]?.id ?? '';
   let notificationSettings = { ...data.notificationSettings };
   let notificationNotice = '';
@@ -169,15 +172,24 @@
     } catch (error) { presetError = error instanceof Error ? error.message : 'Preset could not be loaded.'; }
   }
 
-  async function deletePreset(id: string) {
+  function deletePreset(id: string) {
+    pendingPreset = presets.find((preset) => preset.id === id) ?? null;
+    presetDeleteDialogOpen = pendingPreset !== null;
+  }
+
+  async function confirmDeletePreset() {
+    if (!pendingPreset) return;
+    const preset = pendingPreset;
+    presetDeleteDialogOpen = false;
     presetError = '';
     try {
-      const response = await fetch('/api/search-presets/' + id, { method: 'DELETE' });
+      const response = await fetch('/api/search-presets/' + preset.id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Preset could not be deleted.');
-      presets = presets.filter((preset) => preset.id !== id);
-      if (selectedPresetId === id) selectedPresetId = presets[0]?.id ?? '';
+      presets = presets.filter((item) => item.id !== preset.id);
+      if (selectedPresetId === preset.id) selectedPresetId = presets[0]?.id ?? '';
     } catch (error) { presetError = error instanceof Error ? error.message : 'Preset could not be deleted.'; }
+    finally { pendingPreset = null; }
   }
 
   async function saveNotificationSettings() {
@@ -246,7 +258,16 @@
   <p class="muted">These settings affect future searches and recalculate scores for saved postings. They do not change source coverage.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  <section class="panel visual-settings">
+  <section class="settings-overview" aria-label="Settings shortcuts">
+    <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
+    <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
+    <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
+    <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
+  </section>
+  <nav class="settings-anchor-nav" aria-label="Settings sections">
+    <a href="#appearance">Appearance</a><a href="#search-settings">Search</a><a href="#saved-searches">Presets</a><a href="#notifications">Notifications</a><a href="#privacy">Data and privacy</a>
+  </nav>
+  <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
     {#if visualPreferencesReady}
@@ -292,7 +313,7 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
-  <section class="panel">
+  <section class="panel" id="search-settings">
     <h2>Automatic search</h2>
       <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
       <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
@@ -385,7 +406,7 @@
     </section>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
-  <section class="panel">
+  <section class="panel" id="saved-searches">
     <h2>Saved search presets</h2>
     <p class="muted">Presets capture your saved job wants and can also include the current dashboard filters. Use the dashboard's Save preset control to capture both together.</p>
     <div class="compact-form">
@@ -406,7 +427,7 @@
       {#if presetError}<p class="error" role="alert">{presetError}</p>{/if}
     </div>
   </section>
-  <section class="panel">
+  <section class="panel" id="notifications">
     <h2>Notifications</h2>
     <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
     <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.notifyNewJobs} /> Notify me when new matching jobs are found</label>
@@ -423,7 +444,7 @@
     {#if notificationError}<p class="error" role="alert">{notificationError}</p>{/if}
     <button class="secondary" type="button" onclick={saveNotificationSettings} disabled={notificationSaving}>{notificationSaving ? 'Saving…' : 'Save notification settings'}</button>
   </section>
-  <section class="panel data-management">
+  <section class="panel data-management" id="privacy">
     <h2>Export or delete data</h2>
     <p class="muted">Export your jobs, applications, notes, source settings, preferences, search history, and uploaded resume files as a JSON file. Resume contents are included in Base64; password hashes and session tokens are never included.</p>
     <a class="secondary export-link" href="/api/data/export">Download JSON export</a>
@@ -442,4 +463,10 @@
       <button class="danger-button" type="submit" disabled={deleting || !deletePassword || deleteConfirmation !== 'DELETE'}>{deleting ? 'Deleting…' : 'Permanently delete all data'}</button>
     </form>
   </section>
+  <Dialog bind:open={presetDeleteDialogOpen} title="Delete saved preset?" description="This only deletes the saved filter preset. It does not delete jobs or applications.">
+    {#if pendingPreset}
+      <p>Delete <strong>{pendingPreset.name}</strong>?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmDeletePreset}>Delete preset</button><button class="secondary" type="button" onclick={() => { presetDeleteDialogOpen=false; pendingPreset=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
 </main>
