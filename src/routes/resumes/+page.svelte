@@ -63,12 +63,11 @@
       const body = new FormData();
       body.set('file', selectedFile);
       const response = await fetch('/api/resumes', { method: 'POST', body });
-      const result = await response.json() as { resume?: PageData['resumes'][number]; error?: string };
-      if (!response.ok || !result.resume) throw new Error(result.error ?? 'Resume could not be uploaded.');
-      resumes = [result.resume, ...resumes];
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Resume could not be uploaded.');
       selectedFile = null;
-      if (resumeInput) resumeInput.value = '';
       notice = 'Resume uploaded and saved locally.';
+      location.reload();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be uploaded.';
     } finally {
