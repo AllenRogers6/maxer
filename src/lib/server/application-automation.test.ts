@@ -68,13 +68,13 @@ describe('employer application permission registry', () => {
     })).toThrow('host does not match');
   });
 
-  it('exposes no programmatic upload or submit capabilities', () => {
-    expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'screening']);
+  it('exposes submission only as a separately permissioned capability', () => {
+    expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'screening', 'submit']);
     expect(() => saveApplicationAdapter({
       platformId: 'greenhouse',
       employerName: 'Example Employer',
       host: 'boards.greenhouse.io',
-      capabilities: ['submit'] as never,
+      capabilities: ['upload'] as never,
       permissionConfirmed: true,
       evidenceUrl: 'https://example.com/terms',
       permissionNotes: 'Not allowed'
