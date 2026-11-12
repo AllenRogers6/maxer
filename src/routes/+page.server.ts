@@ -16,6 +16,8 @@ import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
+  const categories = authenticated ? listCategories() : [];
+  const requestedCategoryIds = [...new Set(url.searchParams.getAll('category').filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
   const requestedPostedDays = Number(url.searchParams.get('posted') ?? '');
   const requestedPageSize = Number(url.searchParams.get('pageSize') ?? '10');
   const requestedPage = Number(url.searchParams.get('page') ?? '1');
@@ -34,7 +36,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
     page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
     pageSize: [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 10,
     minScore: [0, 40, 60, 75, 90].includes(requestedMinScore) ? requestedMinScore : 0,
-    hasDescription: hasDescriptionValue
+    hasDescription: hasDescriptionValue,
+    categoryIds: requestedCategoryIds
   };
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
@@ -65,7 +68,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sources,
     searchSources,
     preferences: authenticated ? getSearchPreferences() : null,
-    categories: authenticated ? listCategories() : [],
+    categories,
     presets: authenticated ? listSearchPresets() : [],
     suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [] },
     jobs: searchResults.jobs,
