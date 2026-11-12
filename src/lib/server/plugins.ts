@@ -16,13 +16,21 @@ export interface UserPlugin {
 export interface PluginEffect { scoreAdjustment:number;badges:string[];matchedPlugins:string[];categorySlugs:string[]; }
 const EMPTY_RULES:PluginRules={matchTerms:[],excludeTerms:[],scoreAdjustment:0,badge:'',categorySlugs:[]};
 let enabledPluginCache:Array<{id:string;name:string;rules:PluginRules}>|null=null;
+let enabledPluginRevision='';
+let nextPluginRevisionCheck=0;
 function enabledPlugins(){
-  if(enabledPluginCache)return enabledPluginCache;
-  const rows=getDatabase().sqlite.prepare("SELECT id,name,rules_json AS rulesJson FROM user_plugins WHERE enabled=1 ORDER BY created_at,id").all() as Array<{id:string;name:string;rulesJson:string}>;
+  const client=getDatabase().sqlite;
+  const nowMs=Date.now();
+  if(enabledPluginCache&&nowMs<nextPluginRevisionCheck)return enabledPluginCache;
+  const revision=(client.prepare("SELECT COALESCE(MAX(updated_at),'') AS revision FROM user_plugins").get() as {revision:string}).revision;
+  nextPluginRevisionCheck=nowMs+1000;
+  if(enabledPluginCache&&revision===enabledPluginRevision)return enabledPluginCache;
+  const rows=client.prepare("SELECT id,name,rules_json AS rulesJson FROM user_plugins WHERE enabled=1 ORDER BY created_at,id").all() as Array<{id:string;name:string;rulesJson:string}>;
   enabledPluginCache=rows.map(row=>({id:row.id,name:row.name,rules:parseRules(row.rulesJson)}));
+  enabledPluginRevision=revision;
   return enabledPluginCache;
 }
-function invalidatePluginCache(){enabledPluginCache=null;}
+function invalidatePluginCache(){enabledPluginCache=null;enabledPluginRevision='';nextPluginRevisionCheck=0;}
 
 function cleanTerms(value:unknown):string[] {
   if(!Array.isArray(value)) return [];
