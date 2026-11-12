@@ -1,5 +1,6 @@
 @echo off
 setlocal
+cd /d "%~dp0"
 if not exist "%LOCALAPPDATA%\Maxer" mkdir "%LOCALAPPDATA%\Maxer"
 set "MAXER_DATA_DIR=%LOCALAPPDATA%\Maxer"
 set "HOST=127.0.0.1"
