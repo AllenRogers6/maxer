@@ -6,7 +6,8 @@ import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
   searchQuery: z.string().trim().max(120).optional(),
-  locationLabel: z.string().trim().max(100).optional()
+  locationLabel: z.string().trim().max(100).optional(),
+  sourceIds: z.array(z.uuid()).min(1).max(5).optional()
 }).strict();
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -26,7 +27,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try {
     const result = await runSearch({
       ...(parsed.data.searchQuery !== undefined ? { searchQuery: parsed.data.searchQuery } : {}),
-      ...(parsed.data.locationLabel !== undefined ? { locationLabel: parsed.data.locationLabel } : {})
+      ...(parsed.data.locationLabel !== undefined ? { locationLabel: parsed.data.locationLabel } : {}),
+      ...(parsed.data.sourceIds !== undefined ? { sourceIds: parsed.data.sourceIds } : {})
     });
     void sendPendingEmailNotifications().catch(() => undefined);
     return json(result);
