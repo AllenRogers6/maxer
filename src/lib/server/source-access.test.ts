@@ -156,20 +156,20 @@ describe('public career page source access', () => {
     const source = addSource({
       kind: 'public_page',
       displayName: 'Example Careers',
-      identifier: 'https://careers.example.test/jobs'
+      identifier: 'https://careers.example.org/jobs'
     });
     const config = getDatabase().sqlite.prepare('SELECT enabled FROM source_configurations WHERE id = ?').get(source.id) as { enabled: number };
     expect(config.enabled).toBe(0);
     const initial = getSourceAccessPolicy(source.id);
     expect(initial?.accessType).toBe('public_page');
-    expect(initial?.host).toBe('careers.example.test');
+    expect(initial?.host).toBe('careers.example.org');
     expect(initial?.capabilities.every((item) => !item.allowed)).toBe(true);
     expect(() => updateSourceEnabled(source.id, true)).toThrow(/test and preview/i);
 
     const saved = saveSourceAccessPolicy(source.id, {
       status: 'approved',
-      evidenceUrl: 'https://careers.example.test/terms',
-      termsUrl: 'https://careers.example.test/terms',
+      evidenceUrl: 'https://careers.example.org/terms',
+      termsUrl: 'https://careers.example.org/terms',
       attributionText: null,
       retentionDays: 90,
       requestsPerMinute: 4,
@@ -179,7 +179,7 @@ describe('public career page source access', () => {
         capability: item.capability,
         allowed: true,
         permissionBasis: 'terms_of_service',
-        evidenceUrl: 'https://careers.example.test/terms'
+        evidenceUrl: 'https://careers.example.org/terms'
       }))
     });
     expect(saved.capabilities.every((item) => item.allowed)).toBe(true);
@@ -193,12 +193,12 @@ describe('public career page source access', () => {
     const first = addSource({
       kind: 'public_page',
       displayName: 'Budget Source One',
-      identifier: 'https://one.example.test/careers'
+      identifier: 'https://one.example.org/careers'
     });
     const second = addSource({
       kind: 'public_page',
       displayName: 'Budget Source Two',
-      identifier: 'https://two.example.test/careers'
+      identifier: 'https://two.example.org/careers'
     });
     const now = Date.now();
     expect(consumeSourceRequestBudget(first.id, 1, now)).toBe(true);
