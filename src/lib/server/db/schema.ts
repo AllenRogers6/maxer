@@ -227,6 +227,10 @@ export const applications = sqliteTable('applications', {
   preparationChecklistJson: text('preparation_checklist_json').notNull().default('{}'),
   finalReviewedAt: text('final_reviewed_at'),
   browserApplicationUrl: text('browser_application_url'),
+  selectedResumeId: text('selected_resume_id').references(() => resumeDocuments.id, { onDelete: 'set null' }),
+  selectedTailoringId: text('selected_tailoring_id').references(() => resumeTailorings.id, { onDelete: 'set null' }),
+  selectedCoverLetterId: text('selected_cover_letter_id').references(() => coverLetters.id, { onDelete: 'set null' }),
+  attachmentsJson: text('attachments_json').notNull().default('[]'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_job_unique').on(table.jobPostingId), check('application_status_check', sql`${table.status} in ('saved','preparing','ready','applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn','closed')`)]);
