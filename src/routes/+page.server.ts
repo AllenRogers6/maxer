@@ -1,5 +1,6 @@
 import { ownerExists } from '#lib/server/auth.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
+import { listSearchPresets } from '#lib/server/search-presets.js';
 import {
   getJobMatchSummary,
   getSearchPreferences,
@@ -59,6 +60,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sources,
     searchSources,
     preferences: authenticated ? getSearchPreferences() : null,
+    presets: authenticated ? listSearchPresets() : [],
     suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [] },
     jobs: searchResults.jobs,
     searchResults: {
