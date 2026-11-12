@@ -136,7 +136,16 @@ describe('custom feed search ingestion', () => {
         employerName: 'Integration Employer',
         sourceUrl: 'https://jobs.integration.example.net/roles/101',
         applyUrl: 'https://jobs.integration.example.net/roles/101/apply',
-        sourceNames: 'Custom Integration Feed'
+        sourceNames: 'Custom Integration Feed',
+        lastVerifiedAt: expect.any(String),
+        searchRelevance: expect.any(Number)
+      });
+      expect(jobs.jobs[0]?.sourceDetails).toContainEqual({
+        sourceId: feed.id,
+        name: 'Custom Integration Feed',
+        url: 'https://jobs.integration.example.net/roles/101',
+        applyUrl: 'https://jobs.integration.example.net/roles/101/apply',
+        retrievedAt: expect.any(String)
       });
       expect(fetch).toHaveBeenCalledTimes(1);
 
@@ -149,6 +158,39 @@ describe('custom feed search ingestion', () => {
       updateCustomFeed(feed.id, { enabled: false });
       for (const source of previousSources) updateSourceEnabled(source.id, source.enabled);
     }
+  });
+});
+
+describe('search-specific relevance ranking', () => {
+  it('ranks an exact title phrase ahead of the same phrase found only in the description', () => {
+    const titleMatch = addManualJob({
+      title: 'Orchid Support Coordinator',
+      employerName: 'Title Match Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/orchid-title-match',
+      descriptionText: 'Coordinate support requests and customer follow-up.'
+    });
+    addManualJob({
+      title: 'Operations Specialist',
+      employerName: 'Description Match Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/orchid-description-match',
+      descriptionText: 'This position supports Orchid Support Coordinator workflows.'
+    });
+
+    const results = searchJobs({
+      query: 'Orchid Support Coordinator',
+      location: '',
+      employmentType: '',
+      workArrangement: '',
+      sourceId: '',
+      postedWithinDays: null,
+      sort: 'relevance',
+      page: 1,
+      pageSize: 20
+    });
+    expect(results.jobs[0]?.id).toBe(titleMatch.id);
+    expect(results.jobs[0]?.searchRelevance).toBeGreaterThan(results.jobs[1]?.searchRelevance ?? 0);
   });
 });
 
