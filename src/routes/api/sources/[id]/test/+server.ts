@@ -38,6 +38,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
       pagesFetched: result.pagesFetched,
       requestLimitReached: result.requestLimitReached,
       pageLimitReached: result.pageLimitReached,
+      timeLimitReached: result.timeLimitReached,
       preview: result.jobs.slice(0, 10).map((job) => ({
         title: job.title,
         employerName: job.employerName,
