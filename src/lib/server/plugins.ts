@@ -106,7 +106,11 @@ export function evaluateJobPlugins(job:{id?:string;title:string;employerName:str
 }
 
 export function applyPluginsToStoredJobs(limit=20000):void {
-  const rows=getDatabase().sqlite.prepare('SELECT id,title,employer_name AS employerName,description_text AS descriptionText FROM job_postings ORDER BY first_seen_at DESC LIMIT ?')
+  const client=getDatabase().sqlite;
+  client.prepare("DELETE FROM job_category_assignments WHERE source='plugin'").run();
+  const plugins=enabledPlugins();
+  if(!plugins.length)return;
+  const rows=client.prepare('SELECT id,title,employer_name AS employerName,description_text AS descriptionText FROM job_postings ORDER BY first_seen_at DESC LIMIT ?')
     .all(Math.max(1,Math.min(limit,20000))) as Array<{id:string;title:string;employerName:string;descriptionText:string|null}>;
   for(const job of rows)evaluateJobPlugins(job);
 }
