@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractJobPostingStructuredData, isAccessChallengePage, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
+import { extractJobPostingStructuredData, isAccessChallengePage, isAutomatedScrapingRestrictedHost, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
 
 const pageUrl = 'https://careers.example.test/jobs/customer-support';
 
@@ -45,6 +45,23 @@ describe('JobPosting structured data extraction', () => {
       hourlyPayRange: { minCents: 2200, maxCents: 2700 }
     });
     expect(jobs[0]?.postedAt).toBe(new Date('2026-11-10').toISOString());
+  });
+
+  it('decodes HTML entities and escaped tags into readable job descriptions', () => {
+    const description = '&lt;div class="content-intro"&gt;&lt;p&gt;&lt;strong&gt;Who we are&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;We build secure products.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Responsibilities&lt;/strong&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Build guardrails&lt;/li&gt;&lt;li&gt;Review risks&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;';
+    const html = '<script type="application/ld+json">' + JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Staff Security Engineer',
+      hiringOrganization: { name: 'Example Employer' },
+      description
+    }) + '</script>';
+    const extracted = extractJobPostingStructuredData(html, pageUrl, 'Example')[0]?.descriptionText ?? '';
+    expect(extracted).toContain('Who we are');
+    expect(extracted).toContain('Responsibilities');
+    expect(extracted).toContain('• Build guardrails');
+    expect(extracted).toContain('• Review risks');
+    expect(extracted).not.toContain('&lt;');
+    expect(extracted).not.toContain('<p>');
   });
 
   it('preserves long formatted JobPosting descriptions', () => {
@@ -119,6 +136,15 @@ describe('public network destination validation', () => {
   });
 });
 
+
+describe('restricted automated job board access', () => {
+  it('blocks platforms that prohibit unauthorized scraping', () => {
+    for (const host of ['indeed.com', 'careers.indeed.com', 'linkedin.com', 'www.linkedin.com', 'ziprecruiter.com', 'www.ziprecruiter.com']) {
+      expect(isAutomatedScrapingRestrictedHost(host), host).toBe(true);
+    }
+    expect(isAutomatedScrapingRestrictedHost('careers.example.test')).toBe(false);
+  });
+});
 
 describe('public page challenge handling', () => {
   it('recognizes common anti-bot challenge pages without executing them', () => {
