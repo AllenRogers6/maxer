@@ -3,7 +3,8 @@
   export let title='Dialog';
   export let description='';
   export let closeOnBackdrop=true;
-  function close(){open=false}
+  export let onclose:(()=>void)|undefined=undefined;
+  function close(){open=false;onclose?.()}
   function backdropClick(event:MouseEvent){if(closeOnBackdrop&&event.target===event.currentTarget)close()}
   function manageDialog(node:HTMLDivElement){
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
