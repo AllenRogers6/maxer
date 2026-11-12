@@ -5,6 +5,14 @@
   let busyId = '';
   let notice = '';
   let errorMessage = '';
+  let profileSearch = '';
+  let profilePlatformFilter = 'all';
+  $: filteredProfiles = profiles.filter((profile) => {
+    const query = profileSearch.trim().toLowerCase();
+    const matchesQuery = !query || [profile.accountName, profile.platformName, profile.driver].join(' ').toLowerCase().includes(query);
+    return matchesQuery && (profilePlatformFilter === 'all' || profile.platformName.toLowerCase() === profilePlatformFilter);
+  });
+  $: profilePlatforms = [...new Set(profiles.map((profile) => profile.platformName.toLowerCase()))];
 
 
   async function disconnectProfile(accountId: string) {
@@ -48,9 +56,19 @@
   {#if !data.vaultUnlocked}<p class="notice">Vault locked. Unlock it on the <a href="/vault">vault page</a> to use persistent profiles.</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  {#if profiles.length}
-    <div class="job-list">
-      {#each profiles as profile (profile.accountId)}
+  <section class="panel profile-filters">
+    <label for="profile-search">Find a profile<input id="profile-search" bind:value={profileSearch} placeholder="Search account or platform…" /></label>
+    <label for="profile-platform-filter">Platform
+      <select id="profile-platform-filter" bind:value={profilePlatformFilter}>
+        <option value="all">All platforms</option>
+        {#each profilePlatforms as platform}<option value={platform}>{platform}</option>{/each}
+      </select>
+    </label>
+    <span class="fine-print">{filteredProfiles.length} of {profiles.length} profiles</span>
+  </section>
+  {#if filteredProfiles.length}
+    <div class="profile-card-grid">
+      {#each filteredProfiles as profile (profile.accountId)}
         <article class="job-card">
           <h3>{profile.accountName}</h3>
           <p>{profile.platformName} · {profile.driver}</p>
@@ -63,6 +81,6 @@
       {/each}
     </div>
   {:else}
-    <div class="empty-state"><h2>No persistent profiles</h2><p>Profiles are created automatically the first time you open a supported assisted browser with a saved destination account and an unlocked vault.</p></div>
+    <div class="empty-state"><h2>{profiles.length ? 'No profiles match' : 'No persistent profiles'}</h2><p>{profiles.length ? 'Try a different account name or platform.' : 'Profiles are created automatically the first time you open a supported assisted browser with a saved destination account and an unlocked vault.'}</p></div>
   {/if}
 </main>
