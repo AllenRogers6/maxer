@@ -25,6 +25,7 @@
   let filterPageSize = String(data.searchFilters.pageSize);
   let filterMinScore = String(data.searchFilters.minScore ?? 0);
   let filterDescription = data.searchFilters.hasDescription ? '1' : '';
+  let filterCategoryIds: string[] = [...data.searchFilters.categoryIds];
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -32,7 +33,7 @@
   let suggestionsDismissed = false;
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
-  let selectedCategoryIds: string[] = data.jobs[0]?.categoryIds ?? [];
+  let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
   let categorySaving = false;
   $: selectedJob = data.jobs.find((job) => job.id === selectedJobId) ?? data.jobs[0] ?? null;
@@ -47,7 +48,7 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
-    selectedCategoryIds = categoryOverrides[id] ?? job?.categoryIds ?? [];
+    selectedCategoryIds = categoryOverrides[id] ?? (job?.categoryIds ?? []).filter((categoryId) => data.categories.some((category) => category.id === categoryId && !category.isBuiltin));
     mobileDetailOpen = true;
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
   }
@@ -116,6 +117,7 @@
   $: filterPageSize = String(data.searchFilters.pageSize);
   $: filterMinScore = String(data.searchFilters.minScore ?? 0);
   $: filterDescription = data.searchFilters.hasDescription ? '1' : '';
+  $: filterCategoryIds = [...data.searchFilters.categoryIds];
 
   function suggestionHref(query: string): string {
     const params = new URLSearchParams();
@@ -136,7 +138,7 @@
             query: filterQuery, location: filterLocation, employmentType: filterEmploymentType,
             workArrangement: filterWorkArrangement, sourceId: filterSourceId,
             postedWithinDays: filterPostedDays ? Number(filterPostedDays) : null,
-            sort: filterSort, pageSize: Number(filterPageSize), minScore: Number(filterMinScore), hasDescription: filterDescription === '1'
+            sort: filterSort, pageSize: Number(filterPageSize), minScore: Number(filterMinScore), hasDescription: filterDescription === '1', categoryIds: filterCategoryIds
           }
         })
       });
@@ -172,6 +174,7 @@
       if (typeof filters.pageSize === 'number') params.set('pageSize', String(filters.pageSize));
       if (typeof filters.minScore === 'number' && filters.minScore > 0) params.set('score', String(filters.minScore));
       if (filters.hasDescription === true) params.set('description', '1');
+      if (Array.isArray(filters.categoryIds)) for (const id of filters.categoryIds) if (typeof id === 'string') params.append('category', id);
       location.assign(params.size ? '/?' + params.toString() : '/');
     } catch (error) {
       presetNotice = error instanceof Error ? error.message : 'Preset could not be loaded.';
@@ -212,7 +215,7 @@
 
 
   function descriptionSections(value: string): Array<{ heading: string; paragraphs: string[]; bullets: string[] }> {
-    const headingPattern = /^(overview|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|how to apply|application process)\s*:?[\s]*$/i;
+    const headingPattern = /^(overview|who we are|see yourself at .+|hiring and how we work|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|required|desired|preferred|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|location|travel|compensation|salary|pay|equal opportunity(?: employer)?|stay alert to recruitment fraud|how to apply|application process|application deadline)\\s*:?\\s*$/i;
     const lines = value.replace(/\r/g, '').split('\n').map((line) => line.trim()).filter(Boolean);
     const sections: Array<{ heading: string; paragraphs: string[]; bullets: string[] }> = [];
     let current = { heading: 'Overview', paragraphs: [] as string[], bullets: [] as string[] };
@@ -407,6 +410,7 @@
     if (filters.sort !== 'relevance') params.set('sort', filters.sort);
     if (filters.minScore && filters.minScore > 0) params.set('score', String(filters.minScore));
     if (filters.hasDescription) params.set('description', '1');
+    for (const categoryId of filters.categoryIds) params.append('category', categoryId);
     params.set('page', String(page));
     params.set('pageSize', String(filters.pageSize));
     return '/?' + params.toString();
@@ -518,6 +522,15 @@
                   <option value="">Any description</option><option value="1">Description required</option>
                 </select>
               </label>
+              <fieldset class="search-category-filter">
+                <legend>Job categories</legend>
+                <p class="fine-print">Show jobs assigned to any selected category.</p>
+                <div class="job-category-options">
+                  {#each data.categories as category (category.id)}
+                    <label class="job-category-option"><input type="checkbox" name="category" value={category.id} bind:group={filterCategoryIds} /><span class="category-color" style={'--category-color:' + category.color}></span>{category.name}<small>{category.jobCount}</small></label>
+                  {/each}
+                </div>
+              </fieldset>
               <label for="search-page-size">Results per page
                 <select id="search-page-size" name="pageSize" bind:value={filterPageSize}>
                   <option value="10">10 jobs</option><option value="20">20 jobs</option><option value="50">50 jobs</option>
@@ -636,6 +649,14 @@
                         <span class="job-match-score">{job.score ?? 0}<small>/100</small></span>
                       </div>
                       <p class="job-select-location">{job.locationText ?? 'Location not disclosed'}{job.employmentType ? ' · ' + job.employmentType : ''}</p>
+                      {#if job.categoryIds.length}
+                        <div class="job-card-categories" aria-label="Job categories">
+                          {#each job.categoryIds as categoryId}
+                            {@const category = data.categories.find((item) => item.id === categoryId)}
+                            {#if category}<a href={'/?category=' + encodeURIComponent(category.id)}>{category.name}</a>{/if}
+                          {/each}
+                        </div>
+                      {/if}
                       {#if formatHourlyPay(job)}<p class="job-select-pay">{formatHourlyPay(job)}</p>{/if}
                       <p class="job-select-snippet">{(job.descriptionText ?? 'The employer did not provide a description.').replace(/\s+/g, ' ').slice(0, 150)}{(job.descriptionText ?? '').length > 150 ? '…' : ''}</p>
                       {#if skills.length}
