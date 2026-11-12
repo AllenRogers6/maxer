@@ -21,6 +21,8 @@
   let filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
   let filterSort = data.searchFilters.sort;
   let filterPageSize = String(data.searchFilters.pageSize);
+  let filterMinScore = String(data.searchFilters.minScore ?? 0);
+  let filterDescription = data.searchFilters.hasDescription ? '1' : '';
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -33,6 +35,8 @@
   $: filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
   $: filterSort = data.searchFilters.sort;
   $: filterPageSize = String(data.searchFilters.pageSize);
+  $: filterMinScore = String(data.searchFilters.minScore ?? 0);
+  $: filterDescription = data.searchFilters.hasDescription ? '1' : '';
 
   function suggestionHref(query: string): string {
     const params = new URLSearchParams();
@@ -53,7 +57,7 @@
             query: filterQuery, location: filterLocation, employmentType: filterEmploymentType,
             workArrangement: filterWorkArrangement, sourceId: filterSourceId,
             postedWithinDays: filterPostedDays ? Number(filterPostedDays) : null,
-            sort: filterSort, pageSize: Number(filterPageSize)
+            sort: filterSort, pageSize: Number(filterPageSize), minScore: Number(filterMinScore), hasDescription: filterDescription === '1'
           }
         })
       });
@@ -87,6 +91,8 @@
       if (typeof filters.postedWithinDays === 'number') params.set('posted', String(filters.postedWithinDays));
       if (typeof filters.sort === 'string' && filters.sort !== 'relevance') params.set('sort', filters.sort);
       if (typeof filters.pageSize === 'number') params.set('pageSize', String(filters.pageSize));
+      if (typeof filters.minScore === 'number' && filters.minScore > 0) params.set('score', String(filters.minScore));
+      if (filters.hasDescription === true) params.set('description', '1');
       location.assign(params.size ? '/?' + params.toString() : '/');
     } catch (error) {
       presetNotice = error instanceof Error ? error.message : 'Preset could not be loaded.';
@@ -287,6 +293,8 @@
     if (filters.sourceId) params.set('source', filters.sourceId);
     if (filters.postedWithinDays !== null) params.set('posted', String(filters.postedWithinDays));
     if (filters.sort !== 'relevance') params.set('sort', filters.sort);
+    if (filters.minScore && filters.minScore > 0) params.set('score', String(filters.minScore));
+    if (filters.hasDescription) params.set('description', '1');
     params.set('page', String(page));
     params.set('pageSize', String(filters.pageSize));
     return '/?' + params.toString();
@@ -352,7 +360,7 @@
           <div>
             <p class="eyebrow">UNIFIED JOB SEARCH</p>
             <h2>Search and filter every connected source</h2>
-            <p class="muted">Search results from enabled, approved sources are combined into one list. Filters and sorting apply consistently across providers. Best-match ranking prioritizes title phrases, then title terms, employer names, and description matches.</p>
+            <p class="muted">Search results from enabled supported sources are combined into one list. Filters and sorting apply consistently across providers. Best-match ranking prioritizes title phrases, then title terms, employer names, and description matches.</p>
           </div>
         </div>
         <form method="GET" action="/" class="preferences-form">
@@ -405,6 +413,16 @@
                 <option value="oldest">Oldest postings</option>
                 <option value="company">Company name</option>
                 <option value="recently_seen">Recently retrieved</option>
+              </select>
+            </label>
+            <label for="search-min-score">Minimum match score
+              <select id="search-min-score" name="score" bind:value={filterMinScore}>
+                <option value="0">Any match</option><option value="40">40+ match</option><option value="60">60+ match</option><option value="75">75+ match</option><option value="90">90+ match</option>
+              </select>
+            </label>
+            <label for="search-description">Description quality
+              <select id="search-description" name="description" bind:value={filterDescription}>
+                <option value="">Include listings without descriptions</option><option value="1">Description required</option>
               </select>
             </label>
             <label for="search-page-size">Results per page
