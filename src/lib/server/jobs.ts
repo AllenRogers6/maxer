@@ -72,6 +72,14 @@ export interface JobMatchSummary {
   exclusionReasons: Array<{ reason: string; count: number }>;
 }
 
+export interface JobSourceDetail {
+  sourceId: string;
+  name: string;
+  url: string | null;
+  applyUrl: string | null;
+  retrievedAt: string;
+}
+
 export interface JobListItem {
   id: string;
   title: string;
@@ -90,8 +98,12 @@ export interface JobListItem {
   status: 'active' | 'stale' | 'closed' | 'unknown';
   firstSeenAt: string;
   lastSeenAt: string;
+  lastVerifiedAt: string | null;
   score: number | null;
   reasonsJson: string | null;
+  breakdownJson: string | null;
+  searchRelevance: number;
+  sourceDetails: JobSourceDetail[];
   disposition: 'saved' | 'hidden' | 'seen' | 'applied' | null;
   sourceUrl: string | null;
   applyUrl: string | null;
@@ -504,6 +516,60 @@ export function getJobMatchSummary(): JobMatchSummary {
   };
 }
 
+type JobRow = Omit<JobListItem, 'distanceMiles' | 'sourceDetails'>;
+
+function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListItem[] {
+  if (!rows.length) return [];
+  const client = getDatabase().sqlite;
+  const ids = rows.map((job) => job.id);
+  const placeholders = ids.map(() => '?').join(', ');
+  const sourceRows = client.prepare(`
+    SELECT r.job_posting_id AS jobPostingId, s.id AS sourceId,
+      s.display_name AS name, r.source_url AS url, r.apply_url AS applyUrl,
+      r.retrieved_at AS retrievedAt
+    FROM job_source_records r
+    JOIN source_configurations s ON s.id = r.source_configuration_id
+    WHERE r.job_posting_id IN (${placeholders})
+    UNION ALL
+    SELECT r.job_posting_id AS jobPostingId, f.id AS sourceId,
+      f.display_name AS name, r.source_url AS url, r.apply_url AS applyUrl,
+      r.retrieved_at AS retrievedAt
+    FROM custom_feed_job_records r
+    JOIN custom_feeds f ON f.id = r.feed_id
+    WHERE r.job_posting_id IN (${placeholders})
+    ORDER BY retrievedAt DESC
+  `).all(...ids, ...ids) as Array<JobSourceDetail & { jobPostingId: string }>;
+  const grouped = new Map<string, JobSourceDetail[]>();
+  for (const source of sourceRows) {
+    const items = grouped.get(source.jobPostingId) ?? [];
+    if (!items.some((item) => item.sourceId === source.sourceId)) {
+      items.push({
+        sourceId: source.sourceId,
+        name: source.name,
+        url: source.url,
+        applyUrl: source.applyUrl,
+        retrievedAt: source.retrievedAt
+      });
+    }
+    grouped.set(source.jobPostingId, items);
+  }
+  return rows.map((job) => {
+    const sourceDetails = grouped.get(job.id) ?? (job.manualUrl ? [{
+      sourceId: 'manual',
+      name: 'Manual entry',
+      url: job.manualUrl,
+      applyUrl: job.manualUrl,
+      retrievedAt: job.lastVerifiedAt ?? job.lastSeenAt
+    }] : []);
+    return {
+      ...job,
+      sourceDetails,
+      sourceNames: job.sourceNames ?? sourceDetails.map((source) => source.name).join(', ') || null,
+      distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
+    };
+  });
+}
+
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
   const client = getDatabase().sqlite;
   if (client.prepare('SELECT 1 FROM job_matches WHERE scoring_version < ? LIMIT 1').get(SCORING_VERSION)) {
@@ -536,12 +602,8 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
     WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(view, view, Math.max(1, Math.min(limit, 100))) as Array<Omit<JobListItem, 'distanceMiles'>>;
-  const preferences = getSearchPreferences();
-  return jobs.map((job) => ({
-    ...job,
-    distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
-  }));
+  `).all(view, view, Math.max(1, Math.min(limit, 100))) as JobRow[];
+  return enrichJobRows(jobs, getSearchPreferences());
 }
 
 export function listHiddenJobs(limit = 50): JobListItem[] {
@@ -602,7 +664,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const ordering: Record<JobSearchFilters['sort'], string> = {
-    relevance: 'COALESCE(m.score, 0) DESC, j.last_seen_at DESC',
+    relevance: 'searchRelevance DESC, COALESCE(m.score, 0) DESC, j.last_seen_at DESC',
     newest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at DESC, j.last_seen_at DESC",
     oldest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at ASC, j.last_seen_at DESC",
     company: 'j.employer_name COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC',
@@ -636,13 +698,9 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...values, pageSize, (page - 1) * pageSize) as Array<Omit<JobListItem, 'distanceMiles'>>;
-  const preferences = getSearchPreferences();
+  `).all(...relevanceParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
   return {
-    jobs: rows.map((job) => ({
-      ...job,
-      distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
-    })),
+    jobs: enrichJobRows(rows, getSearchPreferences()),
     total: totalRow.total,
     page,
     pageSize,
