@@ -38,35 +38,73 @@ function plainText(value: unknown): string | null {
   return text.slice(0, 30000) || null;
 }
 
+function cidrMatch(value: bigint, base: bigint, prefix: number, bits: number): boolean {
+  const shift = BigInt(bits - prefix);
+  return (value >> shift) === (base >> shift);
+}
+
+function ipv4Number(address: string): bigint | null {
+  const parts = address.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+  return parts.reduce((value, part) => (value << 8n) | BigInt(part), 0n);
+}
+
+function ipv6Number(address: string): bigint | null {
+  let value = address.toLowerCase().split('%')[0] ?? '';
+  if (value.includes('.')) {
+    const separator = value.lastIndexOf(':');
+    if (separator < 0) return null;
+    const ipv4 = ipv4Number(value.slice(separator + 1));
+    if (ipv4 === null) return null;
+    value = value.slice(0, separator + 1) + (Number((ipv4 >> 16n) & 0xffffn).toString(16)) + ':' + Number(ipv4 & 0xffffn).toString(16);
+  }
+  const halves = value.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0]!.split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const zeros = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (zeros < 0 || halves.length === 1 && left.length !== 8) return null;
+  const groups = halves.length === 2 ? [...left, ...Array(zeros).fill('0'), ...right] : left;
+  if (groups.length !== 8 || groups.some((part) => !/^[\\da-f]{1,4}$/i.test(part))) return null;
+  return groups.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
+}
+
+const BLOCKED_IPV4_CIDRS: Array<[string, number]> = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.31.196.0', 24], ['192.52.193.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
+  ['192.175.48.0', 24], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24],
+  ['224.0.0.0', 4], ['240.0.0.0', 4]
+];
+const BLOCKED_IPV6_CIDRS: Array<[bigint, number]> = [
+  [ipv6Number('2001::')!, 23],
+  [ipv6Number('2001:db8::')!, 32],
+  [ipv6Number('2002::')!, 16],
+  [ipv6Number('3fff::')!, 20]
+];
+
 function isPublicAddress(address: string): boolean {
   const version = isIP(address);
   if (version === 4) {
-    const [a, b, c] = address.split('.').map(Number);
-    if (a === undefined || b === undefined || c === undefined) return false;
-    return !(a === 0 || a === 10 || a === 127 || a >= 224
-      || (a === 100 && b >= 64 && b <= 127)
-      || (a === 169 && b === 254)
-      || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && (b === 0 || b === 168 || (b === 88 && c === 99)))
-      || (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100))
-      || (a === 203 && b === 0 && c === 113));
+    const value = ipv4Number(address);
+    return value !== null && !BLOCKED_IPV4_CIDRS.some(([base, prefix]) =>
+      cidrMatch(value, ipv4Number(base)!, prefix, 32));
   }
-  if (version === 6) {
-    const normalized = address.toLowerCase().split('%')[0] ?? '';
-    if (normalized.startsWith('::ffff:')) return isPublicAddress(normalized.slice(7));
-    return !(normalized === '::' || normalized === '::1'
-      || normalized.startsWith('fc') || normalized.startsWith('fd')
-      || /^fe[89ab]/.test(normalized) || normalized.startsWith('ff')
-      || normalized.startsWith('2001:db8:') || normalized.startsWith('2002:')
-      || !/^[23]/.test(normalized));
+  if (version !== 6) return false;
+  const value = ipv6Number(address);
+  if (value === null) return false;
+  if ((value >> 125n) !== 1n) return false;
+  if ((value >> 96n) === (ipv6Number('::ffff:0:0')! >> 96n)) {
+    const mapped = Number(value & 0xffffffffn);
+    return isPublicAddress([mapped >>> 24, mapped >>> 16 & 255, mapped >>> 8 & 255, mapped & 255].join('.'));
   }
-  return false;
+  return !BLOCKED_IPV6_CIDRS.some(([base, prefix]) => cidrMatch(value, base, prefix, 128));
 }
 
 function hostIsInScope(hostname: string, sourceHost: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   const root = sourceHost.toLowerCase().replace(/\.$/, '');
-  return host === root || host.endsWith('.' + root);
+  return host === root;
 }
 
 async function validatePageUrl(value: string, sourceHost: string): Promise<{ url: URL; addresses: Address[] }> {
