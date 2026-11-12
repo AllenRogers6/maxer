@@ -65,7 +65,9 @@ export function createUserNotification(input: {
   const body = input.body.trim().slice(0, 1000);
   if (!title || !body) return null;
   const id = randomUUID();
-  const result = getDatabase().sqlite.prepare(
+  const client = getDatabase().sqlite;
+  client.prepare("DELETE FROM notifications WHERE created_at < datetime('now','-90 days')").run();
+  const result = client.prepare(
     'INSERT OR IGNORE INTO notifications (id, kind, title, body, href, dedupe_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
   ).run(id, input.kind, title, body, input.href ?? null, input.dedupeKey.slice(0, 240), now());
   return result.changes ? id : null;
