@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
-import { classifyStoredJobs, ensureBuiltinCategories } from './categories.js';
+import { classifyStoredJobs, ensureBuiltinCategories, getCategorySlugsForText } from './categories.js';
 
 const DAY=86400000;
 const iso=(value:number)=>new Date(value).toISOString();
@@ -72,11 +72,14 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     LEFT JOIN analytics_events e ON e.job_posting_id=a.job_posting_id AND e.event_type IN ('job_view','job_saved','job_application_created')
     GROUP BY c.id ORDER BY interactions DESC,jobs DESC,c.name COLLATE NOCASE`).all() as Array<{id:string;slug:string;name:string;color:string;jobs:number;interactions:number}>;
   const activeCategories=categoryRows.filter(row=>row.jobs>0).slice(0,8).map(row=>({label:row.name,count:Number(row.jobs)}));
-  const topSearchCategories=categoryRows.map(category=>{
-    const terms=[category.name.toLowerCase(),category.slug.replace(/-/g,' ')];
-    const count=topSearches.reduce((sum,search)=>sum+(terms.some(term=>term.length>3&&search.label.toLowerCase().includes(term))?search.count:0),0);
-    return {label:category.name,count};
-  }).filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
+  const searchedCategoryCounts=new Map<string,number>();
+  for(const search of topSearches){
+    for(const slug of getCategorySlugsForText(search.label)){
+      searchedCategoryCounts.set(slug,(searchedCategoryCounts.get(slug)??0)+Number(search.count));
+    }
+  }
+  const topSearchCategories=categoryRows.map(category=>({label:category.name,count:searchedCategoryCounts.get(category.slug)??0}))
+    .filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
 
   const popularJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
     COALESCE(m.score,0) AS score,COUNT(e.id) AS count
