@@ -17,7 +17,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'A valid job ID is required.' }, { status: 400 });
   try {
-    return json({ ok: true, ...createApplication(parsed.data.jobId) }, { status: 201 });
+    const application = createApplication(parsed.data.jobId);
+    return json({ ok: true, ...application }, { status: application.existing ? 200 : 201 });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Application could not be created.' }, { status: 409 });
   }
