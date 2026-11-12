@@ -21,6 +21,9 @@
   let filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
   let filterSort = data.searchFilters.sort;
   let filterPageSize = String(data.searchFilters.pageSize);
+  let presetName = '';
+  let selectedPresetId = data.presets[0]?.id ?? '';
+  let presetNotice = '';
 
   $: filterQuery = data.searchFilters.query;
   $: filterLocation = data.searchFilters.location;
@@ -30,6 +33,63 @@
   $: filterPostedDays = data.searchFilters.postedWithinDays?.toString() ?? '';
   $: filterSort = data.searchFilters.sort;
   $: filterPageSize = String(data.searchFilters.pageSize);
+
+  function suggestionHref(query: string): string {
+    const params = new URLSearchParams();
+    params.set('q', query);
+    if (filterLocation) params.set('location', filterLocation);
+    return '/?' + params.toString();
+  }
+
+  async function saveSearchPreset() {
+    presetNotice = '';
+    if (!presetName.trim()) { presetNotice = 'Enter a name for this preset.'; return; }
+    try {
+      const response = await fetch('/api/search-presets', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: presetName,
+          filters: {
+            query: filterQuery, location: filterLocation, employmentType: filterEmploymentType,
+            workArrangement: filterWorkArrangement, sourceId: filterSourceId,
+            postedWithinDays: filterPostedDays ? Number(filterPostedDays) : null,
+            sort: filterSort, pageSize: Number(filterPageSize)
+          }
+        })
+      });
+      const result = await response.json() as { preset?: { id: string; name: string }; error?: string };
+      if (!response.ok || !result.preset) throw new Error(result.error ?? 'Preset could not be saved.');
+      presetName = '';
+      presetNotice = 'Preset saved.';
+      await invalidateAll();
+      selectedPresetId = result.preset.id;
+    } catch (error) {
+      presetNotice = error instanceof Error ? error.message : 'Preset could not be saved.';
+    }
+  }
+
+  async function loadSearchPreset() {
+    if (!selectedPresetId) return;
+    presetNotice = '';
+    try {
+      const response = await fetch('/api/search-presets/' + selectedPresetId + '/load', { method: 'POST' });
+      const result = await response.json() as { filters?: Record<string, unknown>; error?: string };
+      if (!response.ok || !result.filters) throw new Error(result.error ?? 'Preset could not be loaded.');
+      const filters = result.filters;
+      const params = new URLSearchParams();
+      if (typeof filters.query === 'string' && filters.query) params.set('q', filters.query);
+      if (typeof filters.location === 'string' && filters.location) params.set('location', filters.location);
+      if (typeof filters.employmentType === 'string' && filters.employmentType) params.set('type', filters.employmentType);
+      if (typeof filters.workArrangement === 'string' && filters.workArrangement) params.set('work', filters.workArrangement);
+      if (typeof filters.sourceId === 'string' && filters.sourceId) params.set('source', filters.sourceId);
+      if (typeof filters.postedWithinDays === 'number') params.set('posted', String(filters.postedWithinDays));
+      if (typeof filters.sort === 'string' && filters.sort !== 'relevance') params.set('sort', filters.sort);
+      if (typeof filters.pageSize === 'number') params.set('pageSize', String(filters.pageSize));
+      location.assign(params.size ? '/?' + params.toString() : '/');
+    } catch (error) {
+      presetNotice = error instanceof Error ? error.message : 'Preset could not be loaded.';
+    }
+  }
 
   function externalJobSearch(provider: 'indeed' | 'linkedin' | 'ziprecruiter'): string {
     const preferences = data.preferences;
@@ -362,6 +422,24 @@
         <div class="job-actions">
           <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
         </div>
+        <div class="form-grid">
+          <label>Save current filters as a preset
+            <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
+          </label>
+          <div class="job-actions">
+            <button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button>
+          </div>
+          {#if data.presets.length}
+            <label>Load a saved preset
+              <select bind:value={selectedPresetId}>
+                {#each data.presets as preset}<option value={preset.id}>{preset.name}</option>{/each}
+              </select>
+            </label>
+            <div class="job-actions"><button class="secondary" type="button" onclick={loadSearchPreset} disabled={!selectedPresetId}>Load preset</button></div>
+          {/if}
+        </div>
+        {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
+
       </section>
       <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">SEARCH THE WIDER MARKET</p><h2>External job boards</h2><p class="muted">Use the same search terms and location on Indeed, LinkedIn, or ZipRecruiter. These searches open the provider directly; their listings are not scraped into Maxer.</p></div></div>
@@ -371,6 +449,40 @@
           <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">Search ZipRecruiter</a>
         </div>
       </section>
+      {#if data.suggestions.searches.length || data.suggestions.jobs.length}
+        <section class="panel">
+          <div class="section-heading"><div><p class="eyebrow">PERSONALIZED DISCOVERY</p><h2>Suggested searches and jobs</h2><p class="muted">Suggestions adapt to your recent searches and the roles you save or apply to. They do not change your filters automatically.</p></div></div>
+          {#if data.suggestions.searches.length}
+            <h3>Searches to revisit</h3>
+            <div class="job-actions">
+              {#each data.suggestions.searches as suggestion}
+                <a class="secondary" href={suggestionHref(suggestion.query)}>{suggestion.query} · {suggestion.searches} search(es)</a>
+              {/each}
+            </div>
+            <ul class="preparation-list">
+              {#each data.suggestions.searches as suggestion}
+                <li>{suggestion.reason}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if data.suggestions.jobs.length}
+            <h3>Roles similar to your interests</h3>
+            <div class="job-list">
+              {#each data.suggestions.jobs as suggestion (suggestion.job.id)}
+                <article class="job-card">
+                  <h3>{suggestion.job.title}</h3>
+                  <p>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'} · {suggestion.job.score ?? 0}/100 match</p>
+                  <p class="fine-print">{suggestion.reason}</p>
+                  <div class="job-actions">
+                    {#if suggestion.job.applyUrl}<a href={suggestion.job.applyUrl} target="_blank" rel="noopener noreferrer">Open application</a>{:else if suggestion.job.sourceUrl}<a href={suggestion.job.sourceUrl} target="_blank" rel="noopener noreferrer">View posting</a>{/if}
+                    <button class="quiet-button" type="button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
+                  </div>
+                </article>
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
