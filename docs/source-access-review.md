@@ -5,7 +5,7 @@
 
 ## 1. Source permission model
 
-The code now provides a shared `SourceAdapter` contract and a registry for Greenhouse, Lever, Jobicy, Remote OK, Adzuna, and USAJOBS. Adapter metadata declares access type, endpoint host, documentation, request budget, pagination limit, and maximum supported feed capabilities.
+The code now provides a shared `SourceAdapter` contract and a registry for Greenhouse, Lever, Jobicy, Remote OK, Adzuna, USAJOBS, and reviewed public career pages. Adapter metadata declares access type, endpoint host, documentation, default request budget, page limit, and supported capabilities.
 
 Each configured source has a persisted `source_access_policies` record and per-operation rows in `source_access_capabilities`. New and migrated policies start as `unreviewed`; every capability starts denied. Search will not fetch from a source until the policy is `approved` and `jobs.discover`, `jobs.fetch_details`, `jobs.store`, and `jobs.display` have explicit permission bases and HTTPS evidence. Revoking, expiring, restricting, or returning a policy to unreviewed disables all grants.
 
@@ -68,20 +68,24 @@ Do not label aggregator results as native listings from Indeed, LinkedIn, or ano
 
 ## 4. Public-page collection requirements
 
-A public-page collector may be enabled only after per-source review. Its implementation must:
+The `public_page` adapter is implemented as a separate source type. New sources start disabled and unreviewed. The operator must record HTTPS terms/permission evidence and explicitly grant `jobs.discover`, `jobs.fetch_details`, `jobs.store`, and `jobs.display`. A successful source preview less than seven days old is required before enabling. Any policy update invalidates that preview.
 
-- Use an identifiable client and conservative per-domain request budget.
+The collector currently implements the following boundaries:
+
+- Use an identifiable client and a per-source request budget enforced over a rolling 60-second window. The default is 6 requests/minute and 20 pages; approved policy settings may raise these within the hard bounds of 120 requests/minute and 100 pages.
+- Restrict collection to the configured HTTPS hostname. Every request resolves DNS again, rejects any non-public address, and pins the HTTPS socket to a validated address to mitigate DNS rebinding.
+- Limit each source run to 60 seconds, each request to 12 seconds, each response to 3 MB, and discovered URLs to a bounded queue.
 - Respect terms, robots directives, published rate limits, attribution, retention, and removal requests.
 - Fetch public job-listing pages and linked public listing details only; do not crawl authenticated profiles, inboxes, account pages, or private application data.
 - Prefer structured JobPosting data and documented sitemaps/pagination.
-- Validate HTTPS, every redirect, DNS resolution, and destination IP; block loopback, private, link-local, reserved, and metadata ranges.
-- Apply bounded timeouts, response sizes, page counts, concurrency, and depth.
-- Cache results and use conditional requests where supported.
+- Require HTTPS on port 443, reject redirects rather than following them, and block loopback, private, link-local, reserved, multicast, documentation, and metadata ranges.
+- Apply bounded timeouts, response sizes, page counts, request rates, and discovery depth. Requests are sequential.
+- Parse JSON-LD `JobPosting` records first, including employer, title, location, employment type, description, posted/expiry dates, posting URL, and explicit hourly compensation. Discover same-host career/job URLs from the configured page and permitted sitemaps.
 - Stop on 401, 403, 429, CAPTCHA, bot challenge, access denied, or explicit restriction. Do not rotate proxies, change browser fingerprints, solve challenges, or retry to evade a denial.
 - Retain only data the provider permits Maxer to store and display.
 - Keep original posting URL, source name, attribution, retrieval time, and source terms/review record.
 
-A custom source entered by a user is not trusted automatically. Users can save any public career URL as a manual bookmark; automated crawling requires a reviewed adapter and safe fetch policy.
+A custom board bookmark is still manual-only and is never crawled. A `public_page` source is a separate, opt-in connector; it is not added to search until policy approval, preview, and enablement are complete. The current collector reads server-rendered HTML and structured data; it does not execute page JavaScript or automate application forms.
 
 ## 5. Application destination permissions
 
