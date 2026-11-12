@@ -35,7 +35,16 @@ const BUILTIN_CATEGORIES = [
 ] as const;
 
 export function getCategorySlugsForText(value:string):string[] {
-  return matchCategory(value,'').map(item=>item.slug).filter(slug=>slug!=='other-emerging');
+  const normalized=' '+value.toLowerCase().replace(/[^a-z0-9+#.]+/g,' ').trim()+' ';
+  const matched=matchCategory(value,'').map(item=>item.slug).filter(slug=>slug!=='other-emerging');
+  for(const category of BUILTIN_CATEGORIES){
+    const aliases=[category.name,category.slug.replace(/-/g,' ')];
+    if(aliases.some(alias=>{
+      const term=' '+alias.toLowerCase().replace(/[^a-z0-9+#.]+/g,' ').trim()+' ';
+      return term.length>5&&normalized.includes(term);
+    })&&!matched.includes(category.slug))matched.push(category.slug);
+  }
+  return matched;
 }
 
 export function ensureBuiltinCategories(): void {
