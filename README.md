@@ -148,7 +148,7 @@ Imported plugins are disabled until the user explicitly enables them. Plugin rul
 
 ## Downloadable desktop-style releases
 
-The [release workflow](.github/workflows/release.yml) creates self-contained archives for Windows x64, Linux x64, macOS Intel, and Apple Silicon. Each archive includes the matching Node runtime, production build, production dependencies, and database migrations.
+The [release workflow](.github/workflows/release.yml) creates self-contained archives for Windows x64, Linux x64, macOS Intel, and Apple Silicon. Each archive includes the matching Node runtime, Playwright Chromium, production build, production dependencies, and database migrations. Linux archives still rely on shared system libraries provided by the host desktop distribution.
 
 To publish a release, create and push a version tag such as `v0.2.0`. GitHub Actions builds the platform archives and attaches them to a GitHub Release. The workflow can also be started manually with a version tag input.
 
