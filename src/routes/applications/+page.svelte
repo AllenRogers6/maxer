@@ -17,9 +17,6 @@
     application.id,
     data.accounts.find((account) => account.platformId === application.browserProvider)?.id ?? ''
   ]));
-  let resumeAttachmentInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
-    application.id, data.resumes[0]?.id ?? ''
-  ]));
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role' },
@@ -278,25 +275,6 @@
     }
   }
 
-  async function attachResume(applicationId: string, attachmentIndex: number) {
-    questionNotice = '';
-    browserAssistanceBusyId = applicationId;
-    try {
-      const resumeId = resumeAttachmentInputs[applicationId];
-      if (!resumeId) throw new Error('Choose a saved resume.');
-      const response = await fetch('/api/applications/' + applicationId + '/browser-assistance/attachments', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ resumeId, attachmentIndex })
-      });
-      const result = await response.json() as { error?: string; filename?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Resume attachment was blocked.');
-      questionNotice = 'Attached ' + (result.filename ?? 'resume') + '. Refresh the final review to verify the selected file.';
-      await loadFinalApplicationReview(applicationId);
-    } catch (error) {
-      questionNotice = error instanceof Error ? error.message : 'Resume attachment was blocked.';
-    } finally { browserAssistanceBusyId = ''; }
-  }
-
   async function copyReviewedAnswer(applicationId: string, questionId: string) {
     const draft = questionDrafts[applicationId]?.[questionId];
     if (!draft?.reviewed || !draft.answer.trim()) return;
@@ -386,7 +364,7 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">APPLICATION TRACKER</p>
   <h1>Applications</h1>
-  <p class="muted">Track applications, prepare documents, review answers, and run permission-aware application sessions. Final submission stays manual unless an employer-specific adapter has reviewed permission and you explicitly authorize automatic submission.</p>
+  <p class="muted">Track applications, prepare documents, review answers, and run permission-aware application sessions. You always select attachments and activate the employer's final Submit control yourself; Maxer never submits on your behalf.</p>
   <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
@@ -541,7 +519,7 @@
               <h5>Attachments</h5>
               {#if finalApplicationReviews[application.id]!.attachments.length}
                 <ul class="preparation-list">
-                  {#each finalApplicationReviews[application.id]!.attachments as attachment, attachmentIndex}
+                  {#each finalApplicationReviews[application.id]!.attachments as attachment}
                     <li>
                       <strong>{attachment.label}</strong>{#if attachment.required} <span class="fine-print">· Required</span>{/if}
                       {#if attachment.files.length}
@@ -553,20 +531,12 @@
                       {:else}
                         <span class="fine-print"> · No file selected</span>
                       {/if}
-                      {#if activeBrowserAssistanceId === application.id && data.resumes.length}
-                        <label>Resume to attach
-                          <select bind:value={resumeAttachmentInputs[application.id]}>
-                            {#each data.resumes as resume}<option value={resume.id}>{resume.filename} · {formatFileSize(resume.sizeBytes)}</option>{/each}
-                          </select>
-                        </label>
-                        <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => attachResume(application.id, attachmentIndex)}>Attach selected resume</button>
+                      {#if activeBrowserAssistanceId === application.id}
+                        <p class="fine-print">Select required documents directly in the employer's file chooser. Maxer only displays the selected attachment status.</p>
                       {/if}
                     </li>
                   {/each}
                 </ul>
-                {#if activeBrowserAssistanceId === application.id && !data.resumes.length}
-                  <p class="fine-print">Upload a PDF/DOCX resume first. <a href="/resumes">Manage resumes</a>.</p>
-                {/if}
               {:else}
                 <p class="fine-print">No file attachment fields were detected. Check the employer page for any other upload requirements.</p>
               {/if}
@@ -578,7 +548,7 @@
                 <p class="fine-print" role="status">Review acknowledged in this tab. Maxer has not submitted or changed the employer application.</p>
               {/if}
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
-              <p class="fine-print">Maxer does not submit in prepare mode. Automatic submission is available only through an approved employer adapter with explicit permission, completed review, and a separate confirmation.</p>
+              <p class="fine-print">Maxer never activates the employer's final Submit control. After you submit directly on the employer website, record that outcome in Application Sessions.</p>
             </section>
           {/if}
           {#if browserQuestions[application.id]}

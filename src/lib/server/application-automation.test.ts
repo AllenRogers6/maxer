@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
+import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -49,13 +49,16 @@ describe('employer application permission registry', () => {
     })).toThrow('host does not match');
   });
 
-  it('requires explicit evidence and permission confirmation before allowing submission', () => {
+  it('exposes no programmatic upload or submit capabilities', () => {
+    expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'screening']);
     expect(() => saveApplicationAdapter({
       platformId: 'greenhouse',
       employerName: 'Example Employer',
       host: 'boards.greenhouse.io',
-      capabilities: ['submit'],
-      permissionConfirmed: false
-    })).toThrow('Automated submission requires explicit destination permission');
+      capabilities: ['submit'] as never,
+      permissionConfirmed: true,
+      evidenceUrl: 'https://example.com/terms',
+      permissionNotes: 'Not allowed'
+    })).toThrow('Unsupported application capability');
   });
 });

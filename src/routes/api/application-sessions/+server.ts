@@ -5,11 +5,10 @@ import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
   applicationIds: z.array(z.string().uuid()).min(1).max(50),
-  mode: z.enum(['prepare', 'automatic']),
+  mode: z.literal('prepare'),
   accountByApplication: z.record(z.string(), z.string().uuid()).optional(),
   maxConcurrency: z.number().int().min(1).max(2).optional(),
   dailyQuota: z.number().int().min(1).max(25).optional(),
-  automaticConsent: z.literal(true).optional()
 }).strict();
 
 export const GET: RequestHandler = ({ locals }) => {
@@ -28,8 +27,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...parsed.data,
       accountByApplication: parsed.data.accountByApplication ?? {},
       maxConcurrency: parsed.data.maxConcurrency ?? 1,
-      dailyQuota: parsed.data.dailyQuota ?? 3,
-      automaticConsent: parsed.data.automaticConsent === true
+      dailyQuota: parsed.data.dailyQuota ?? 3
     });
     return json({ ok: true, session }, { status: 201 });
   } catch (error) {

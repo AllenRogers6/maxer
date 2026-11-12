@@ -4,7 +4,7 @@ import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type Bro
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { getConnectedAccount } from './connected-accounts.js';
-import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
+import { getConfirmedResumeProfile } from './resumes.js';
 import { requireApplicationCapability } from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
@@ -268,6 +268,8 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
   if (!isVaultUnlocked()) {
     throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
   }
+  try { requireApplicationCapability(applicationId, 'open'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer browser access is not permitted.', 403); }
 
   if (activeSession) {
     if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
@@ -433,6 +435,8 @@ export function buildBrowserApplicationQuestions(
 }
 
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
+  try { requireApplicationCapability(applicationId, 'screening'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
@@ -653,6 +657,8 @@ export interface BrowserAutofillResult {
 }
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
+  try { requireApplicationCapability(applicationId, 'autofill'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
@@ -789,83 +795,6 @@ export async function stopBrowserProfileSession(accountId: string): Promise<bool
   const current = activeSession;
   if (!current || current.details.accountId !== accountId) return false;
   return stopApplicationBrowserAssistance(current.details.applicationId);
-}
-
-export async function attachResumeToActiveBrowser(
-  applicationId: string,
-  resumeId: string,
-  attachmentIndex: number
-): Promise<{ filename: string; fieldIndex: number }> {
-  const session = activeSession;
-  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
-    throw new BrowserAssistanceError('Open the visible assisted browser before attaching a resume.', 409);
-  }
-  if (!Number.isInteger(attachmentIndex) || attachmentIndex < 0 || attachmentIndex > 20) {
-    throw new BrowserAssistanceError('Choose a valid attachment field.', 400);
-  }
-  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
-    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Attachment stopped.', 409);
-  }
-  requireApplicationCapability(applicationId, 'attach');
-  const download = getResumeDocument(resumeId);
-  if (!download) throw new BrowserAssistanceError('The selected resume was not found.', 404);
-  try {
-    await session.page.setInputFiles('input[type="file"]', [{
-      name: download.document.filename,
-      contentType: download.document.contentType,
-      bytes: download.bytes
-    }], attachmentIndex);
-    getDatabase().sqlite.prepare(
-      "INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, 'application_resume_attached', 'application', ?, ?)"
-    ).run(randomUUID(), applicationId, new Date().toISOString());
-    return { filename: download.document.filename, fieldIndex: attachmentIndex };
-  } finally {
-    download.bytes.fill(0);
-  }
-}
-
-export async function submitApplicationThroughActiveBrowser(
-  applicationId: string,
-  expectedHost: string
-): Promise<{ clicked: boolean; confirmationDetected: boolean; host: string }> {
-  const session = activeSession;
-  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
-    throw new BrowserAssistanceError('Open the assisted browser for this application before submitting.', 409);
-  }
-  requireApplicationCapability(applicationId, 'submit');
-  const target = getBrowserTarget(applicationId);
-  let currentUrl: URL;
-  try { currentUrl = new URL(await session.page.url()); }
-  catch { throw new BrowserAssistanceError('The active browser destination is invalid.', 409); }
-  if (!target || target.host !== expectedHost || session.details.host !== expectedHost ||
-      currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
-      !isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider)) {
-    throw new BrowserAssistanceError('Submission was blocked because the active employer host does not match the reviewed permission record.', 403);
-  }
-  const application = getDatabase().sqlite.prepare('SELECT final_reviewed_at FROM applications WHERE id = ?')
-    .get(applicationId) as { final_reviewed_at: string | null } | undefined;
-  if (!application?.final_reviewed_at) {
-    throw new BrowserAssistanceError('Complete and confirm the application preparation checklist and final review first.', 409);
-  }
-  const review = await getBrowserFinalApplicationReview(applicationId);
-  if (review.fields.some((field) => field.required && field.status === 'empty') ||
-      review.attachments.some((attachment) => attachment.required && attachment.files.length === 0)) {
-    throw new BrowserAssistanceError('Required application fields or attachments are missing. Review the employer form before submission.', 409);
-  }
-  const pageText = await session.page.locator('body').evaluate((element) => (element.textContent ?? '').slice(0, 50000));
-  const challenge = /captcha|verify you are human|unusual traffic|access denied|too many requests|rate limit|automated requests|robot check|security challenge/i;
-  if (challenge.test(pageText) || challenge.test(currentUrl.toString())) {
-    throw new BrowserAssistanceError('The employer displayed a security or access challenge. Automation has stopped; complete any permitted verification yourself.', 423);
-  }
-  await session.page.clickSubmit();
-  await new Promise((resolve) => setTimeout(resolve, 2500));
-  const finalUrl = await session.page.url();
-  const finalText = await session.page.locator('body').evaluate((element) => (element.textContent ?? '').slice(0, 50000));
-  const parsedFinalUrl = new URL(finalUrl);
-  const confirmationDetected =
-    /thank you|application (?:has been|was|is) (?:successfully )?submitted|we received your application|your application has been received|submission complete/i.test(finalText) ||
-    /\/(?:confirmation|thank-you|success)(?:\/|$|[?#])/i.test(parsedFinalUrl.pathname + parsedFinalUrl.search);
-  return { clicked: true, confirmationDetected, host: expectedHost };
 }
 
 export async function stopApplicationBrowserAssistance(applicationId: string): Promise<boolean> {

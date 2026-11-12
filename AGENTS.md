@@ -61,7 +61,7 @@ Do not add dependencies or runtimes without verifying maintenance, licensing, No
 
 - Use per-platform/per-employer adapters that declare capabilities and permission evidence.
 - Browser automation is not restricted to APIs, but may only perform actions permitted by the actual destination.
-- Support authorized automatic submission only when destination permission and user authorization are both present.
+- Never programmatically activate an employer's final Submit control. The user selects attachments and completes final submission directly on the employer website.
 - Support prepare/review/approval mode as a first-class workflow. When automated submission is not permitted, leave the final submit action to the user.
 - User approval does not override provider restrictions.
 - Never bypass CAPTCHA, MFA, bot detection, rate limits, access controls, or explicit restrictions.

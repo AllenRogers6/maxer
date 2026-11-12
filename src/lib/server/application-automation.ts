@@ -3,9 +3,9 @@ import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 
-export const APPLICATION_CAPABILITIES = ['open', 'autofill', 'attach', 'screening', 'submit'] as const;
+export const APPLICATION_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
 export type ApplicationCapability = typeof APPLICATION_CAPABILITIES[number];
-export type ApplicationSessionMode = 'prepare' | 'automatic';
+export type ApplicationSessionMode = 'prepare';
 
 export interface ApplicationPlatformAdapter {
   id: 'greenhouse' | 'lever';
@@ -19,13 +19,13 @@ export const APPLICATION_PLATFORM_ADAPTERS: Readonly<Record<'greenhouse' | 'leve
     id: 'greenhouse',
     displayName: 'Greenhouse',
     allowedHosts: new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io']),
-    capabilities: ['open', 'autofill', 'attach', 'screening', 'submit']
+    capabilities: ['open', 'autofill', 'screening']
   },
   lever: {
     id: 'lever',
     displayName: 'Lever',
     allowedHosts: new Set(['jobs.lever.co']),
-    capabilities: ['open', 'autofill', 'attach', 'screening', 'submit']
+    capabilities: ['open', 'autofill', 'screening']
   }
 };
 
@@ -111,9 +111,6 @@ export function saveApplicationAdapter(input: {
   if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
-  if (capabilities.includes('submit') && (!input.permissionConfirmed || !evidenceUrl || !input.permissionNotes?.trim())) {
-    throw new Error('Automated submission requires explicit destination permission confirmation, an HTTPS evidence URL, and a permission review note.');
-  }
   const status = input.permissionConfirmed && evidenceUrl && input.permissionNotes?.trim() ? 'approved' : 'declared';
   const concurrency = 1;
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
@@ -155,20 +152,17 @@ function adapterForApplication(applicationId: string): ApplicationAdapter | null
 
 export function createApplicationSession(input: {
   applicationIds: string[]; mode: ApplicationSessionMode; accountByApplication?: Record<string, string>;
-  maxConcurrency?: number; dailyQuota?: number; automaticConsent?: boolean;
+  maxConcurrency?: number; dailyQuota?: number;
 }): ApplicationSession {
   const ids = [...new Set(input.applicationIds)];
   if (ids.length < 1 || ids.length > 50) throw new Error('Select between 1 and 50 applications.');
-  if (input.mode !== 'prepare' && input.mode !== 'automatic') throw new Error('Choose a valid session mode.');
+  if (input.mode !== 'prepare') throw new Error('Only user-controlled prepare/review sessions are supported.');
   const client = getDatabase().sqlite;
   const targets = ids.map((applicationId) => {
     const target = resolveApplication(applicationId);
     const adapter = adapterForApplication(applicationId);
-    if (input.mode === 'automatic' && (!input.automaticConsent || !adapter || adapter.permissionStatus !== 'approved' || !adapter.evidenceUrl || !adapter.allowedCapabilities.includes('submit'))) {
-      throw new Error('Automatic mode is blocked unless every employer adapter has reviewed HTTPS permission evidence and an explicit submit capability.');
-    }
     const accountId = input.accountByApplication?.[applicationId] ?? null;
-    if (input.mode === 'automatic' && !accountId) throw new Error('Automatic mode requires a matching connected destination account for every application.');
+    if (target.platformId && !accountId) throw new Error('Choose a connected destination account for each supported employer application.');
     if (accountId) {
       const account = client.prepare('SELECT platform_id FROM connected_accounts WHERE id = ?').get(accountId) as { platform_id: string } | undefined;
       if (!account || (target.platformId && account.platform_id !== target.platformId)) throw new Error('Choose a connected account matching the application platform.');
@@ -177,11 +171,11 @@ export function createApplicationSession(input: {
   });
   const id = randomUUID();
   const timestamp = now();
-  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
+  const concurrency = 1;
   const quota = Math.max(1, Math.min(25, Math.trunc(input.dailyQuota ?? 3)));
   client.transaction(() => {
     client.prepare('INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, automatic_consent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, input.mode, 'queued', concurrency, quota, input.mode === 'automatic' ? timestamp : null, timestamp, timestamp);
+      .run(id, 'prepare', 'queued', concurrency, quota, null, timestamp, timestamp);
     const insert = client.prepare('INSERT INTO application_session_items (id, session_id, application_id, adapter_id, account_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     for (const item of targets) insert.run(randomUUID(), id, item.applicationId, item.adapter?.id ?? null, item.accountId, 'queued', timestamp, timestamp);
   })();
@@ -232,7 +226,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
   }
   if (action === 'resume') {
     if (!['paused','queued','running'].includes(session.status)) throw new Error('This application session cannot be resumed.');
-    const unresolved = client.prepare("SELECT 1 FROM application_session_items WHERE session_id = ? AND status IN ('needs_user','submitting') LIMIT 1").get(id);
+    const unresolved = client.prepare("SELECT 1 FROM application_session_items WHERE session_id = ? AND status = 'needs_user' LIMIT 1").get(id);
     if (unresolved) throw new Error('Resolve the uncertain application outcome before resuming this session.');
     client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, updated_at = ? WHERE id = ?").run(now(), id);
     client.prepare("UPDATE application_session_items SET status = 'queued', updated_at = ? WHERE session_id = ? AND status = 'paused'").run(now(), id);
@@ -252,7 +246,7 @@ export function claimNextApplicationSessionItem(id: string): ApplicationSessionI
   return client.transaction(() => {
     const session = client.prepare('SELECT status, max_concurrency FROM application_sessions WHERE id = ?').get(id) as { status: string; max_concurrency: number } | undefined;
     if (!session || !['queued','running'].includes(session.status)) throw new Error('Resume this application session before processing its queue.');
-    const active = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status IN ('preparing','ready','awaiting_approval','submitting')").get(id) as { count: number };
+    const active = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status IN ('preparing','ready','awaiting_approval')").get(id) as { count: number };
     if (active.count >= session.max_concurrency) throw new Error('The session concurrency limit has been reached.');
     const quota = client.prepare("SELECT daily_quota FROM application_sessions WHERE id = ?").get(id) as { daily_quota: number };
     const submitted = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND julianday(submitted_at) >= julianday('now','-1 day')").get(id) as { count: number };
@@ -283,7 +277,14 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
   const client = getDatabase().sqlite;
   const row = client.prepare('SELECT session_id, application_id FROM application_session_items WHERE id = ?').get(id) as { session_id: string; application_id: string } | undefined;
   if (!row) throw new Error('Application session item was not found.');
-  const changed = client.prepare("UPDATE application_session_items SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','queued','needs_user','submitting')").run(status, message?.slice(0, 500) ?? null, now(), id).changes;
+  if (status === 'awaiting_approval') {
+    const review = client.prepare('SELECT final_reviewed_at FROM applications WHERE id = ?')
+      .get(row.application_id) as { final_reviewed_at: string | null } | undefined;
+    if (!review?.final_reviewed_at) {
+      throw new Error('Complete and confirm the final review before marking this application ready.');
+    }
+  }
+  const changed = client.prepare("UPDATE application_session_items SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','queued','needs_user')").run(status, message?.slice(0, 500) ?? null, now(), id).changes;
   if (!changed) throw new Error('This application queue item cannot be changed from its current state.');
   if (status === 'ready' || status === 'awaiting_approval') {
     client.prepare("UPDATE applications SET status = 'ready', updated_at = ? WHERE id = ? AND status IN ('saved','preparing')").run(now(), row.application_id);
@@ -299,50 +300,21 @@ export function getApplicationSessionItem(id: string): {
   sessionId: string;
   applicationId: string;
   mode: ApplicationSessionMode;
-  sessionStatus: string;
-  automaticConsentAt: string | null;
   accountId: string | null;
   adapter: ApplicationAdapter | null;
   status: string;
 } | null {
   const row = getDatabase().sqlite.prepare(
-    'SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.account_id AS accountId, i.status, s.mode, s.status AS sessionStatus, s.automatic_consent_at AS automaticConsentAt FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ?'
+    'SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.account_id AS accountId, i.status, s.mode FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ?'
   ).get(id) as {
     sessionId: string;
     applicationId: string;
     accountId: string | null;
     status: string;
     mode: ApplicationSessionMode;
-    sessionStatus: string;
-    automaticConsentAt: string | null;
   } | undefined;
   if (!row) return null;
   return { ...row, adapter: adapterForApplication(row.applicationId) };
-}
-
-export function beginApplicationSubmission(itemId: string): ReturnType<typeof getApplicationSessionItem> {
-  const client = getDatabase().sqlite;
-  client.transaction(() => {
-    const row = client.prepare(
-      "SELECT i.application_id AS applicationId, s.mode, s.status AS sessionStatus, s.automatic_consent_at AS automaticConsentAt FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ? AND i.status = 'awaiting_approval'"
-    ).get(itemId) as {
-      applicationId: string;
-      mode: ApplicationSessionMode;
-      sessionStatus: string;
-      automaticConsentAt: string | null;
-    } | undefined;
-    if (!row || row.mode !== 'automatic' || row.sessionStatus !== 'running' || !row.automaticConsentAt) {
-      throw new Error('This application session is not actively authorized for automatic submission.');
-    }
-    requireApplicationCapability(row.applicationId, 'submit');
-    assertApplicationSubmissionQuota(itemId);
-    const changed = client.prepare(
-      "UPDATE application_session_items SET status = 'submitting', updated_at = ? WHERE id = ? AND status = 'awaiting_approval'"
-    ).run(now(), itemId).changes;
-    if (!changed) throw new Error('This application was already claimed for submission. Inspect the employer page before retrying.');
-    audit('application_submission_started', 'application_session_item', itemId);
-  }).immediate();
-  return getApplicationSessionItem(itemId);
 }
 
 export function requireApplicationCapability(applicationId: string, capability: ApplicationCapability): ApplicationAdapter {
@@ -353,32 +325,29 @@ export function requireApplicationCapability(applicationId: string, capability: 
   return adapter;
 }
 
-
-export function assertApplicationSubmissionQuota(itemId: string): void {
+export function recordManualApplicationSubmission(itemId: string, confirmed: boolean): void {
+  if (confirmed !== true) throw new Error('Explicit confirmation of manual employer submission is required.');
   const client = getDatabase().sqlite;
   const row = client.prepare(
-    'SELECT i.session_id AS sessionId, i.adapter_id AS adapterId, s.daily_quota AS sessionQuota, a.max_daily_submissions AS adapterQuota FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id LEFT JOIN application_adapters a ON a.id = i.adapter_id WHERE i.id = ?'
-  ).get(itemId) as { sessionId: string; adapterId: string | null; sessionQuota: number; adapterQuota: number | null } | undefined;
-  if (!row || !row.adapterId || !row.adapterQuota) throw new Error('A reviewed employer adapter is required for submission.');
-  const count = client.prepare(
-    "SELECT COUNT(*) AS count FROM application_session_items WHERE adapter_id = ? AND status = 'submitted' AND julianday(submitted_at) >= julianday('now','-1 day')"
-  ).get(row.adapterId) as { count: number };
-  if (count.count >= Math.min(row.sessionQuota, row.adapterQuota)) throw new Error('The employer adapter daily submission limit has been reached.');
-}
-
-export function recordApplicationSubmission(itemId: string, result: string): void {
-  const client = getDatabase().sqlite;
-  const row = client.prepare('SELECT session_id, application_id FROM application_session_items WHERE id = ?').get(itemId) as { session_id: string; application_id: string } | undefined;
-  if (!row) throw new Error('Application session item was not found.');
+    "SELECT i.session_id AS sessionId, i.application_id AS applicationId FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status = 'awaiting_approval' AND s.mode = 'prepare' AND a.final_reviewed_at IS NOT NULL"
+  ).get(itemId) as { sessionId: string; applicationId: string } | undefined;
+  if (!row) throw new Error('Complete the final review before recording a user-confirmed manual submission.');
   const timestamp = now();
   client.transaction(() => {
-    const changed = client.prepare("UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, updated_at = ? WHERE id = ? AND status IN ('ready','awaiting_approval','submitting')").run(result.slice(0, 500), timestamp, timestamp, itemId).changes;
-    if (!changed) throw new Error('This application was already submitted or is no longer ready.');
-    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?").run(timestamp, timestamp, row.application_id);
-    client.prepare("INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'Submitted through approved application session')").run(randomUUID(), row.application_id, null, timestamp);
-    client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(timestamp, timestamp, row.session_id, row.session_id);
-  })();
-  audit('application_submitted', 'application_session_item', itemId);
+    const changed = client.prepare(
+      "UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_approval'"
+    ).run('User confirmed manual submission on employer site.', timestamp, timestamp, itemId).changes;
+    if (!changed) throw new Error('This application was already recorded or is no longer awaiting your confirmation.');
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?")
+      .run(timestamp, timestamp, row.applicationId);
+    client.prepare(
+      "INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, NULL, 'applied', ?, 'User confirmed manual submission on employer site')"
+    ).run(randomUUID(), row.applicationId, timestamp);
+    client.prepare(
+      "UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))"
+    ).run(timestamp, timestamp, row.sessionId, row.sessionId);
+  }).immediate();
+  audit('application_manual_submission_confirmed', 'application_session_item', itemId);
 }
 
 export function saveApplicationAnswerDraft(applicationId: string, questionKey: string, answer: string, reviewed: boolean): void {

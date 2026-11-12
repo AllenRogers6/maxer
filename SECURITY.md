@@ -116,9 +116,9 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Autofill only confirmed profile information and fields the adapter is permitted to populate. Never overwrite existing data without a clear user action.
 - Screening, eligibility, work authorization, demographic, compensation declarations, and legal answers must be user-authored or explicitly selected and reviewed. Never infer an answer.
 - A final review must show the employer, role, URL, populated values, chosen documents, missing fields, and warnings. Protect sensitive answers from unintended exposure, but allow the user to inspect what will be submitted.
-- Automatic submission is allowed only when both destination permission and user authorization are recorded. User approval cannot override a destination prohibition.
-- In prepare/review mode, Maxer may submit after explicit approval only when automated submission is permitted. Otherwise the user directly operates the employer's submit control.
-- Record authorization and verified outcome. A timeout or click attempt is not proof of submission; reconcile status before retrying to prevent duplicates.
+- Maxer must never programmatically activate the employer's final Submit control, even when destination terms appear to permit automation.
+- The user selects files directly in the visible employer browser and reviews all populated fields and answers.
+- After the user submits directly on the employer website, Maxer may record the user's explicit confirmation. This is user-reported status, not independently verified evidence of employer receipt.
 
 ### 4.8 Account and password-manager integration threats
 
@@ -211,15 +211,15 @@ Before persistent browser sessions:
 Before application submission:
 - [ ] Adapter permission evidence applies to the exact destination and operation.
 - [ ] User authorization is recorded.
-- [ ] Both submission modes are tested.
+- [ ] The user-controlled final-submit flow and user-confirmed status recording are tested.
 - [ ] Prepare/review mode displays the outgoing application to the user.
-- [ ] Restricted destinations are user-submitted, not programmatically submitted.
+- [ ] All destinations are user-submitted; Maxer has no programmatic final-submit path.
 - [ ] Duplicate submissions are prevented across retries and restarts.
 
 ## 7. Security review history and known limitations
 
 - Account-scoped Playwright storage snapshots and Nodriver profile archives are encrypted with the local vault key, included in the encrypted vault backup, and flushed before vault lock. This implementation has not received an independent security audit. Profile archives are capped at 50 MiB and use the local `tar` utility for Nodriver profile packaging.
-- The application adapter permission registry records evidence URL, notes, allowed capabilities, and the user's explicit permission confirmation. Maxer does not independently verify the employer's legal interpretation; automatic submission remains disabled unless the user records the exact employer permission and explicitly authorizes the queue.
+- The application adapter permission registry records evidence URL, notes, and user-reviewed capabilities for opening, permitted blank-field autofill, and screening review. Maxer never has a final-submit capability. Employer permission declarations are user-entered and not independently verified.
 - The Nodriver worker and IPC are protocol-tested but live headed-browser lifecycle, packaging and AGPL obligations remain unaccepted. Playwright remains the default.
 
 The existing code-level review covered local network exposure, request-origin enforcement, authentication/session handling, API authorization, database location and permissions, source handling, rendering, deletion, dependency auditing, resume validation, backup/restore, and worker recovery. It is not an independent penetration test or formal certification.

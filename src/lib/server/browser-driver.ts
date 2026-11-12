@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -24,18 +24,10 @@ export interface BrowserLocator {
   fill(value: string, options?: { timeout?: number }): Promise<void>;
 }
 
-export interface BrowserUploadFile {
-  name: string;
-  contentType: string;
-  bytes: Buffer;
-}
-
 export interface BrowserPage {
   url(): Promise<string>;
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
-  setInputFiles(selector: string, files: BrowserUploadFile[], index?: number): Promise<void>;
-  clickSubmit(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -104,19 +96,6 @@ class PlaywrightPage implements BrowserPage {
   async url(): Promise<string> { return this.page.url(); }
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
   locator(selector: string): BrowserLocator { return new PlaywrightLocator(this.page.locator(selector)); }
-  async setInputFiles(selector: string, files: BrowserUploadFile[], index = 0): Promise<void> {
-    if (!files.length || files.length > 5 || !Number.isInteger(index) || index < 0 || index > 20) throw new Error('Invalid attachment selection.');
-    const target = this.page.locator(selector).nth(index);
-    if (await target.count() !== 1 || !(await target.isVisible()) || !(await target.isEnabled())) throw new Error('The selected attachment field is unavailable.');
-    const isFileInput = await target.evaluate((element) => element instanceof HTMLInputElement && element.type === 'file');
-    if (!isFileInput) throw new Error('The selected control is not a file input.');
-    await target.setInputFiles(files.map((file) => ({ name: file.name, mimeType: file.contentType, buffer: file.bytes })));
-  }
-  async clickSubmit(): Promise<void> {
-    const submit = this.page.locator('button[type="submit"]:visible, input[type="submit"]:visible');
-    if (await submit.count() !== 1 || !(await submit.isEnabled())) throw new Error('Automatic submission requires exactly one enabled submit control.');
-    await submit.click({ timeout: 5000 });
-  }
   async close(): Promise<void> { await this.page.close(); }
 }
 
@@ -224,23 +203,6 @@ class NodriverWorkerSupervisor {
   private restartWindowStartedAt = 0;
   private profileAccountId: string | null = null;
 
-  stageAttachment(file: BrowserUploadFile): string {
-    const filename = file.name.toLowerCase();
-    const extension = filename.endsWith('.pdf') ? '.pdf' : filename.endsWith('.docx') ? '.docx' : '';
-    if (!this.privateDirectory || !extension || !Buffer.isBuffer(file.bytes) || file.bytes.length < 1 || file.bytes.length > 10 * 1024 * 1024) {
-      throw new Error('Only PDF and DOCX attachments up to 10 MiB are supported.');
-    }
-    if ((extension === '.pdf' && !file.bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) ||
-        (extension === '.docx' && !(file.bytes[0] === 0x50 && file.bytes[1] === 0x4b && file.bytes[2] === 0x03 && file.bytes[3] === 0x04))) {
-      throw new Error('Attachment content does not match its file type.');
-    }
-    const directory = join(this.privateDirectory, 'attachments');
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    try { chmodSync(directory, 0o700); } catch { /* POSIX modes are unavailable on some systems. */ }
-    const path = join(directory, randomUUID() + extension);
-    writeFileSync(path, file.bytes, { flag: 'wx', mode: 0o600 });
-    return path;
-  }
 
   private signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
     if (process.platform !== 'win32' && child.pid) {
@@ -520,14 +482,6 @@ class NodriverPage implements BrowserPage {
   locator(selector: string): BrowserLocator {
     if (!selector || selector.length > 512) throw new Error('Invalid browser selector.');
     return new NodriverLocator(this.sessionId, selector);
-  }
-  async setInputFiles(selector: string, files: BrowserUploadFile[], index = 0): Promise<void> {
-    if (!selector || selector.length > 512 || !files.length || files.length > 5 || !Number.isInteger(index) || index < 0 || index > 20) throw new Error('Invalid attachment selection.');
-    const paths = files.map((file) => supervisor.stageAttachment(file));
-    await supervisor.request('upload', { sessionId: this.sessionId, selector, index, files: paths });
-  }
-  async clickSubmit(): Promise<void> {
-    await supervisor.request('submit', { sessionId: this.sessionId }, 10_000);
   }
   async close(): Promise<void> {
     await supervisor.request('stop', { sessionId: this.sessionId }, 10_000);

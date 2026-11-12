@@ -4,9 +4,9 @@
 
 Maxer is being built as a central hub to find jobs, search across integrated sources, inspect and open postings, compare matches, prepare job-specific documents, manage job-board accounts, and complete applications through permitted integrations and visible browser sessions.
 
-The product supports two distinct submission modes: **authorized automatic submission** where the destination permits it and the user has enabled it; and **prepare, review, and approve**, where Maxer completes permitted preparation and waits for explicit user approval. If the destination requires a human to submit, the user performs that final action.
+Maxer keeps final employer submission under direct user control. It can prepare permitted fields, review information, and maintain a durable queue, but the user selects attachments and activates the employer's final Submit control. Maxer records the user's confirmation afterward; it never submits an application.
 
-> **Current status:** Discovery, matching, document workflows, destination accounts, and the local encrypted credential vault/password-manager links are implemented. Browser sessions now support per-account encrypted Playwright storage-state snapshots and Nodriver Chrome-profile archives, encrypted by the vault and included in encrypted vault backup/restore. Greenhouse/Lever employer permission records, application adapters, durable session queues, pause/resume, submission quotas, duplicate protection, confirmed-profile autofill, PDF/DOCX attachment, encrypted user-authored answer drafts, final review, and guarded automatic-submit/manual-prepare modes are implemented. Playwright remains the default; Nodriver is experimental and requires live headed-browser, license, packaging, and independent security acceptance before production use.
+> **Current status:** Discovery, matching, document workflows, destination accounts, and the local encrypted credential vault/password-manager links are implemented. Browser sessions now support per-account encrypted Playwright storage-state snapshots and Nodriver Chrome-profile archives, encrypted by the vault and included in encrypted vault backup/restore. Greenhouse/Lever employer permission records, application adapters, durable preparation queues, pause/resume, daily limits, duplicate protection, confirmed-profile autofill, encrypted user-authored answer drafts, final review, and user-confirmed manual submission records are implemented. Users select and attach files directly in the visible employer browser. Playwright remains the default; Nodriver is experimental and requires live headed-browser, license, packaging, and independent security acceptance before production use.
 
 ## Core product direction
 
@@ -17,7 +17,7 @@ The product supports two distinct submission modes: **authorized automatic submi
 - Central account manager with an opt-in encrypted local credential vault and password-manager integrations.
 - Persistent, isolated, user-authorized browser profiles and visible application sessions.
 - Application queues with pause/resume, duplicate prevention, source-specific limits, and durable status.
-- Authorized automatic submission and user-approved review/submission modes.
+- User-controlled final submission, with Maxer tracking preparation and the user's confirmed outcome.
 
 ## Existing implementation
 
@@ -28,14 +28,14 @@ The product supports two distinct submission modes: **authorized automatic submi
 - A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, server-verified tests before activation, disabled-by-default controls, persistent provenance and posting links, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
 - Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website usernames/passwords and per-account browser profile state are stored as authenticated ciphertext in the local vault; external password-manager master passwords and provider session tokens are not stored.
-- Initial user-triggered visible browser assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
+- User-triggered visible browser assistance for supported Greenhouse/Lever pages, with limited blank-field autofill, encrypted user-authored screening-answer drafts, final review, and manual final submission by the user.
 - A typed browser-driver abstraction, default Playwright implementation, and opt-in supervised nodriver Python worker with authenticated Unix-domain IPC and dependency-free protocol tests.
 
 ## Planned implementation sequence
 
 1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
 2. **Credential and session layer:** native encrypted local credential storage, reveal/copy/auto-lock/recovery, encrypted backup/restore, and read-only KeePassXC, Bitwarden, 1Password, and Proton Pass integrations with explicit active-browser handoff are implemented. Next: verified sign-in state and isolated browser profiles.
-3. **Application automation engine:** employer-level adapters, isolated encrypted browser profiles, durable queues, attachment and review controls, and two submission modes are implemented for the current Greenhouse/Lever workflow. Live Nodriver headed-Chrome acceptance, licensing, packaging, and independent security review remain open.
+3. **Application preparation engine:** employer-level adapters, isolated encrypted browser profiles, durable queues, reviewed-answer drafts, final review, and user-controlled manual submission tracking are implemented for the current Greenhouse/Lever workflow. Users select attachments and activate the final employer Submit control. Live Nodriver headed-Chrome acceptance, licensing, packaging, and independent security review remain open.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
 
 ## Password manager integrations
@@ -92,7 +92,7 @@ MAXER_BROWSER_DRIVER=nodriver MAXER_PYTHON="$PWD/.venv-browser/bin/python" npm r
 
 The worker is started on demand in its own process group. Each run gets a 0700 private directory, a per-account Chrome profile restored from a vault-encrypted snapshot and removed from the temporary directory after it is encrypted again, a 0600 Unix-domain socket, and a random per-process token. Version-1 IPC verifies the same OS user where supported, uses one request per connection, caps messages at 2 MiB, and bounds request/startup times. A parent-process watchdog, capped restart backoff, and process-group termination cover abnormal shutdown. It does not expose a TCP listener or write browser secrets to Maxer's database/logs.
 
-The worker launches a headed browser using an account-scoped profile; enforces the Greenhouse/Lever host allowlist with CDP Fetch interception; blocks WebSocket URLs and downloads; bypasses service workers; closes pop-up page targets; and only provides the DOM, file-upload, and guarded submit operations required by the assisted-form workflow. It does not expose general-purpose browser control. The persistent profile is archived in a private directory and encrypted by the unlocked vault before the worker exits. Playwright remains the supported default until Nodriver's headed-browser acceptance tests and legal/security review pass.
+The worker launches a headed browser using an account-scoped profile; enforces the Greenhouse/Lever host allowlist with CDP Fetch interception; blocks WebSocket URLs and downloads; bypasses service workers; closes pop-up page targets; and only provides bounded DOM operations required by the assisted-form workflow. File selection and the final employer Submit action remain under direct user control. It does not expose general-purpose browser control. The persistent profile is archived in a private directory and encrypted by the unlocked vault before the worker exits. Playwright remains the supported default until Nodriver's headed-browser acceptance tests and legal/security review pass.
 
 **Nodriver is not production-approved.** Upstream currently labels it Alpha and distributes it under AGPL-3.0; it also advertises anti-detection capabilities. Maxer does not invoke its challenge-solving, stealth, fingerprint-changing, cookie-export, or insecure-certificate bypass features. The worker is opt-in and experimental while license obligations, transitive dependencies, runtime behavior, browser lifecycle, and policy parity are reviewed. Do not enable it in a distributed build without that review.
 

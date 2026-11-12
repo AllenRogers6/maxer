@@ -4,7 +4,6 @@ import { getApplicationBrowserAssistanceState } from '#lib/server/browser-assist
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
-import { listResumeDocuments } from '#lib/server/resumes.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -15,5 +14,5 @@ export const load: PageServerLoad = ({ locals }) => {
     const platform = detectApplicationPlatform(application.browserApplicationUrl ?? application.postingUrl);
     return { ...application, browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id };
   });
-  return { applications, accounts: listConnectedAccounts(), resumes: listResumeDocuments(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
+  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
 };

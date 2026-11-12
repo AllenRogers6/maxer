@@ -16,7 +16,7 @@ The initial matching objective remains stable, direct-hire, entry-level full-tim
 
 ### Current implementation status
 
-The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, and a visible Greenhouse/Lever browser workflow. It now also contains account-scoped encrypted persistent browser profiles, employer-level adapter/permission records, application queues, resume attachments, encrypted user-authored screening-answer drafts, and explicit prepare/review and authorized automatic-submission paths.
+The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, and a visible Greenhouse/Lever browser workflow. It now also contains account-scoped encrypted persistent browser profiles, employer-level adapter/permission records, preparation queues, encrypted user-authored screening-answer drafts, final review, and user-confirmed manual submission tracking. The user chooses attachments and activates the employer's final Submit control.
 
 Remaining work is explicitly separated from the implemented baseline: broader job-source ingestion; live headed-Nodriver/Chrome compatibility and lifecycle acceptance; independent security and AGPL licensing review; production packaging across supported operating systems; and broader platform/employer adapter coverage. Playwright remains the default.
 
@@ -25,7 +25,7 @@ Remaining work is explicitly separated from the implemented baseline: broader jo
 1. **One job-search hub.** Discovery, inspection, matching, preparation, and application tracking should be available inside Maxer wherever the source permits it.
 2. **Coverage with provenance.** Show source, retrieval time, freshness, attribution, and original destination. Never imply complete market coverage.
 3. **Permission-aware automation.** Support APIs, feeds, public-page collection, and browser workflows only within the destination's documented permissions and access rules.
-4. **Two submission modes.** Support authorized automatic submission and prepare/review with deliberate user approval. Use manual completion when the destination does not permit automated submission.
+4. **User-controlled final submission.** Maxer prepares and reviews the application; the user always selects attachments and activates the employer's final Submit control.
 5. **Human control over truth-sensitive answers.** Never invent profile facts, screening responses, work authorization, eligibility, demographic answers, or legal declarations.
 6. **Local-first privacy.** Keep profile, documents, credentials, and browser state local by default. Obtain explicit consent before sending personal data externally.
 7. **Secure by design.** Minimize secret exposure, encrypt the credential vault and sensitive session data at rest, isolate browser profiles, and never log secrets.
@@ -44,7 +44,7 @@ Remaining work is explicitly separated from the implemented baseline: broader jo
 - Integrate with established password managers through their official interfaces.
 - Run persistent, visible browser sessions for supported platform adapters.
 - Process user-selected application queues with pause, resume, retry, and per-platform limits.
-- Support automatic submission only where the destination explicitly permits it and the user authorizes it.
+- Never programmatically activate an employer's final Submit control; keep the final submission action entirely with the user.
 - Support a full review-and-approval workflow, with manual submission when automation is not permitted.
 - Keep an accurate, privacy-conscious application and session history.
 
@@ -172,32 +172,28 @@ A platform name or public job-feed API does not imply permission for every appli
 
 ### 8.2 Application sessions and queues
 
-Users can select one or more jobs and start a visible application session. Maxer prepares job-specific resumes and cover letters, opens the correct destination, fills supported fields, selects intended attachments, validates the form, and records progress.
+Users can select one or more jobs and start a visible application session. Maxer prepares job-specific documents, opens the correct destination, fills only permitted blank fields, helps review the form, and records progress. The user selects attachments directly in the employer browser.
 
 A session queue supports pause, resume, stop, safe transient retries, per-platform concurrency/request limits, maximum applications per session, duplicate checks, and detailed outcomes. Never submit the same application twice because a timeout obscured the prior result. When a challenge, access denial, or unsupported step occurs, pause and show what requires attention.
 
-### 8.3 Mode A — authorized automatic submission
+### 8.3 User-controlled final submission
 
-Maxer may submit automatically only when the destination explicitly permits the relevant automated submission method and the user has enabled and authorized that mode. Permission can come from a documented API, partner agreement, provider-approved automation, or employer-specific rules that permit the exact browser workflow.
+Maxer never activates the employer's final Submit control or makes a submission request on the user's behalf. It may open a visible employer page, autofill permitted blank fields from confirmed profile facts, keep encrypted drafts of user-authored screening answers, and display a final review. The user must inspect the complete application, choose files through the employer's own file chooser, and click the final Submit control directly.
 
-The user chooses the applications or batch scope and sets applicable limits. Maxer validates the final application against confirmed profile facts and selected documents, records the submission attempt, and reports success only with trustworthy response/evidence.
+After the user has submitted on the employer's website, Maxer can record the user's explicit confirmation in the application ledger. This is user-reported status, not independently verified evidence of employer receipt. Maxer never retries an uncertain submission.
 
-A rate limit is an abuse-prevention safeguard, not permission to automate a restricted destination. Never automatically submit where the destination prohibits it.
+### 8.4 Preparation, review, and confirmation
 
-### 8.4 Mode B — prepare, review, and user approval
-
-Maxer completes permitted preparation and form-filling, then stops before submission. The final review shows:
+The final review shows:
 
 - Employer, job title, application URL, and platform.
-- Populated fields and current values, with sensitive values appropriately protected on screen.
-- Screening, eligibility, demographic, and legal answers that the user entered or explicitly confirmed.
-- Selected resume, cover letter, and other attachments, including filenames and sizes.
+- Populated-field status without disclosing values in API responses.
+- Screening, eligibility, demographic, and legal answers that the user authored or explicitly confirmed.
+- Attachment fields and any files the employer page currently reports as selected.
 - Missing required fields, validation warnings, and unresolved questions.
-- Submission mode and what happens after approval.
+- A clear reminder that the user controls the final employer Submit action.
 
-The user can edit, approve, or cancel. Explicit approval is required for that application or a clearly defined user-authorized batch. If the destination permits Maxer to submit after approval, Maxer may submit. If the destination requires a human to submit or prohibits automated submission, Maxer hands control to the user to perform the final action.
-
-Human approval does not override destination restrictions.
+The user can edit the employer form, select documents, submit or cancel. Maxer may record that the user reports submitting only after an explicit confirmation in Maxer.
 
 ### 8.5 Screening questions and legal declarations
 
@@ -311,10 +307,10 @@ If the destination presents CAPTCHA, MFA, bot detection, access denial, a rate-l
 - **FR-052:** Support pause, resume, stop, failure recovery, per-platform concurrency limits, quotas, and duplicate protection.
 - **FR-053:** Prepare job-specific documents and autofill confirmed profile facts where permitted.
 - **FR-054:** Keep screening and legal answers user-authored or explicitly user-selected and reviewed.
-- **FR-055:** Support automatic submission only where the destination permits it and the user authorized it.
-- **FR-056:** Support prepare/review/approve mode; when automated submission is not permitted, hand final submit to the user.
-- **FR-057:** Show a complete, editable final review before approval-based submission.
-- **FR-058:** Record authorization, submission outcome, and application history without logging secrets.
+- **FR-055:** Never programmatically activate an employer's final Submit control or submit an application on the user's behalf.
+- **FR-056:** Provide preparation/review queues and keep attachment selection and final submission under direct user control.
+- **FR-057:** Show a complete final review, including missing fields, answers, and attachment status.
+- **FR-058:** Record the user's explicit post-submission confirmation as user-reported status without claiming independent verification.
 
 ### 12.7 Browser sessions
 - **FR-060:** Provide a supervised nodriver/Chrome worker behind a typed local interface, subject to compatibility/security acceptance.
@@ -391,7 +387,7 @@ Routes may evolve, but equivalent operations must be behind authenticated owner 
 | Vault | Initialize, unlock/recover/lock, change master password, create/update/reveal/copy/delete records, encrypted backup/restore |
 | Password providers | Connect provider, choose credential, revoke access |
 | Browser sessions | Start, attach/view, pause, resume, stop, clean up |
-| Applications | Prepare, review, approve, submit where permitted, track outcomes |
+| Applications | Prepare, review, user-controlled manual submission tracking, and application history |
 | System | Health, worker status, audit history, backup, deletion |
 
 Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications, Application Sessions, Accounts, Documents, Profile, Search Preferences, Sources, and Settings/Security.
@@ -404,7 +400,7 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Browser processes and profiles are locked, supervised, and cleaned up on shutdown.
 - A session pauses rather than retries when a human verification or access restriction occurs.
 - UI distinguishes prepared, awaiting approval, user action required, submitted, failed, blocked, stale, and unknown.
-- Test source permissions, SSRF protections, vault encryption/recovery, profile isolation, password-manager revocation, browser lifecycle, challenge-stop behavior, and both submission modes.
+- Test source permissions, SSRF protections, vault encryption/recovery, profile isolation, password-manager revocation, browser lifecycle, challenge-stop behavior, final review, and user-confirmed manual submission tracking.
 - Do not mark an employer integration accepted until its exact workflow and permission review pass.
 
 ## 17. Implementation roadmap
@@ -435,7 +431,7 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Account-scoped encrypted browser profiles, with vault-lock flush, disconnect, deletion and encrypted backup/restore (implemented; independent review required).
 - Confirmed profile autofill, PDF/DOCX attachment, user-authored encrypted answer drafts, required-field checks, and final review workflow (implemented for supported pages).
 - Durable multi-application sessions with queue claim, pause/resume/stop, single-browser concurrency, quotas, duplicate prevention, and audit history (implemented).
-- Prepare/review/manual submission mode, plus authorized automatic submission when the employer-specific record grants submit permission and the user confirms the specific action (implemented; destination-specific live acceptance remains required).
+- Prepare/review queues and explicit user-confirmed manual submission tracking (implemented; destination-specific live acceptance remains required).
 - Complete headed Nodriver/Chrome compatibility, crash/lifecycle, packaging, licensing, and security acceptance before production use.
 
 Do not describe permission declarations as independent legal verification or automatically enable capabilities not explicitly recorded for the exact employer.
@@ -448,7 +444,7 @@ Do not describe permission declarations as independent legal verification or aut
 - Users can connect accounts and choose native vault or supported password-manager credentials.
 - All locally stored vault secrets are encrypted at rest and never appear in logs or plaintext exports.
 - Users can run visible, isolated application sessions against tested platform adapters.
-- The two submission modes enforce destination permission.
+- The final employer Submit control is never activated by Maxer; the user controls every submission.
 - User-authored legal/screening answers and final reviews are preserved.
 - Restrictions, CAPTCHA, MFA, bot detection, rate limits, and access denials stop automation without circumvention.
 - Application outcomes are durable, auditable, and protected against duplicate submission.
@@ -456,7 +452,7 @@ Do not describe permission declarations as independent legal verification or aut
 
 ## 19. Open decisions
 
-1. Nodriver licensing/redistribution review, live browser acceptance, file attachment support, cross-platform worker packaging, and production security review.
+1. Nodriver licensing/redistribution review, live browser acceptance, user-operated attachment selection, cross-platform worker packaging, and production security review.
 2. Independent review of the implemented vault cryptography, scrypt parameters, recovery-key lifecycle, authenticated backup format, and memory/clipboard handling.
 3. Which providers permit public-page crawling, storage, and display of their data.
 4. Provider-specific automated application permissions for each employer/tenant.
