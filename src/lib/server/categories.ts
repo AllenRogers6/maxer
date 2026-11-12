@@ -34,6 +34,10 @@ const BUILTIN_CATEGORIES = [
   { slug: 'other-emerging', name: 'Other & Emerging Roles', color: '#64748B', terms: [] }
 ] as const;
 
+export function getCategorySlugsForText(value:string):string[] {
+  return matchCategory(value,'').map(item=>item.slug).filter(slug=>slug!=='other-emerging');
+}
+
 export function ensureBuiltinCategories(): void {
   const client = getDatabase().sqlite;
   const insert = client.prepare(`INSERT INTO job_categories (id,slug,name,color,is_builtin,created_at,updated_at)
@@ -78,6 +82,7 @@ export function classifyStoredJobs(limit = 10000): void {
 
 export function listCategories(): CategoryItem[] {
   ensureBuiltinCategories();
+  classifyStoredJobs(20000);
   const rows = getDatabase().sqlite.prepare(`SELECT c.id,c.slug,c.name,c.color,c.is_builtin AS isBuiltin,
     COUNT(DISTINCT a.job_posting_id) AS jobCount,
     COUNT(DISTINCT CASE WHEN a.source='user' THEN a.job_posting_id END) AS userAssignedCount
