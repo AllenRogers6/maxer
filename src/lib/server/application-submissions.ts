@@ -172,7 +172,7 @@ function recordSubmissionResult(
 function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string) {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const error = message.replace(/\\s+/g, ' ').slice(0, 500);
+  const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, updated_at = ? WHERE id = ?").run(error, timestamp, timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
