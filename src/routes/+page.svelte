@@ -647,9 +647,8 @@
             <div class="pagination-controls">
               <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Previous</a>
               {#each paginationPages() as pageNumber}
-                {#if pageNumber === 1 && data.searchResults.page > 3}<span class="pagination-gap">…</span>{/if}
-                <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
                 {#if pageNumber === data.searchResults.pageCount && data.searchResults.page < data.searchResults.pageCount - 2}<span class="pagination-gap">…</span>{/if}
+                <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
               {/each}
               <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
             </div>
