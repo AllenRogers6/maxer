@@ -398,7 +398,7 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">SOURCE COVERAGE</p>
   <h1>Job sources</h1>
-  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Manual board bookmarks are never crawled. Public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
+  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Built-in Greenhouse and Lever postings APIs are used for job discovery. Custom public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
   <div class="source-manager-layout">
     <div class="source-tools-column">
   <section class="panel">
@@ -415,12 +415,12 @@
           <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
           <span>
             <strong>{board.name}</strong>
-            <small>{board.kind === 'greenhouse' ? 'Greenhouse' : 'Lever'} · {board.category}{#if board.configured && board.permissionStatus !== 'approved'} · permission review required{/if}</small>
+            <small>{board.kind === 'greenhouse' ? 'Greenhouse' : 'Lever'} · {board.category} · Public job-postings API</small>
           </span>
         </label>
       {/each}
     </div>
-    <p class="fine-print">Switching a company on adds its source to Maxer. Review its source-access policy below before the worker fetches listings.</p>
+    <p class="fine-print">Built-in Greenhouse and Lever connectors use their documented public job-postings APIs. They do not require per-employer scraping approval. Custom career-page collection and external feeds remain separately permission-reviewed. Browser assistance and application-form actions require their own permissions.</p>
   </section>
   <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
