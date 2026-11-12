@@ -22,6 +22,7 @@
     if (!visualPreferencesReady) return;
     saveThemePreferences(themePreferences, window.localStorage);
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
+    window.dispatchEvent(new Event('maxer-ui-preferences-change'));
   }
 
   function chooseThemePreset(preset: ThemePreset) {
