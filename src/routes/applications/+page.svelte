@@ -4,6 +4,16 @@
   export let data: PageData;
 
   let errorMessage = '';
+  let applicationSearch = '';
+  let applicationStatusFilter = 'all';
+  $: filteredApplications = data.applications.filter((application) => {
+    const query = applicationSearch.trim().toLowerCase();
+    const matchesQuery = !query || [application.title, application.employerName, application.locationText ?? ''].join(' ').toLowerCase().includes(query);
+    const matchesStatus = applicationStatusFilter === 'all'
+      || (applicationStatusFilter === 'active' && !['rejected', 'withdrawn', 'closed'].includes(application.status))
+      || application.status === applicationStatusFilter;
+    return matchesQuery && matchesStatus;
+  });
   let savingId = '';
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
@@ -483,15 +493,24 @@
   <p class="eyebrow">APPLICATION TRACKER</p>
   <h1>Applications</h1>
   <p class="muted">Track applications, prepare documents, review answers, and run permission-aware application sessions. You always select attachments and activate the employer's final Submit control yourself; Maxer never submits on your behalf.</p>
+  <section class="panel application-filters" aria-label="Filter applications">
+    <label for="application-search">Find an application<input id="application-search" bind:value={applicationSearch} placeholder="Search job title, employer, or location…" /></label>
+    <label for="application-status-filter">Application status
+      <select id="application-status-filter" bind:value={applicationStatusFilter}>
+        <option value="all">All statuses</option><option value="active">Active</option><option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready">Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
+      </select>
+    </label>
+    <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
+  </section>
   <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
   <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features support verified Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages when employer-specific permission is recorded; platform-specific terms and controls always take priority.</p>
-  {#if data.applications.length}
-    <div class="job-list">
-      {#each data.applications as application (application.id)}
+  {#if filteredApplications.length}
+    <div class="job-list application-list">
+      {#each filteredApplications as application (application.id)}
         <article class="job-card">
           <div class="job-main">
             <h3>{application.title}</h3>
@@ -819,6 +838,6 @@
       {/each}
     </div>
   {:else}
-    <div class="empty-state"><h2>No applications tracked</h2><p>Use the Track action on a job to create an application record.</p><a class="text-link" href="/">Find jobs</a></div>
+    <div class="empty-state"><h2>{data.applications.length ? 'No applications match' : 'No applications tracked'}</h2><p>{data.applications.length ? 'Try a different search term or status.' : 'Use the Track action on a job to create an application record.'}</p><a class="text-link" href="/">Find jobs</a></div>
   {/if}
 </main>
