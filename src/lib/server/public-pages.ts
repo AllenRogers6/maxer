@@ -312,7 +312,7 @@ export function extractJobPostingStructuredData(html: string, pageUrl: string, e
           ? new Date(node.datePosted).toISOString() : null,
         sourceUrl,
         applyUrl: sourceUrl,
-        hourlyPayRange: salaryRange(node.baseSalary)
+        hourlyPayRange: salaryRange(node.baseSalary) ?? null
       });
     }
   }
