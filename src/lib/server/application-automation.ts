@@ -438,6 +438,29 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
   audit('application_manual_submission_confirmed', 'application_session_item', itemId);
 }
 
+export function recordManualNonSubmission(itemId: string, confirmed: boolean): void {
+  if (confirmed !== true) throw new Error('Explicit confirmation that the employer did not receive the application is required.');
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    "SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status AS itemStatus FROM application_session_items i JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status = 'needs_user' AND a.final_reviewed_at IS NOT NULL"
+  ).get(itemId) as { sessionId: string; applicationId: string; itemStatus: string } | undefined;
+  if (!row) throw new Error('Only an uncertain application with a completed final review can be resolved this way.');
+  const timestamp = now();
+  client.transaction(() => {
+    const prior = client.prepare("SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1")
+      .get(row.applicationId) as { id: string; status: string } | undefined;
+    if (!prior || prior.status !== 'uncertain') throw new Error('There is no uncertain submission to resolve.');
+    const changed = client.prepare("UPDATE application_submission_runs SET status = 'failed', error = 'User verified that the employer did not receive this application.', completed_at = ?, updated_at = ? WHERE id = ? AND status = 'uncertain'")
+      .run(timestamp, timestamp, prior.id).changes;
+    if (!changed) throw new Error('The submission outcome was already resolved.');
+    client.prepare("UPDATE application_session_items SET status = 'failed', submission_result = 'User verified not submitted; retry requires a new review and approval.', last_error = 'User verified the previous attempt was not submitted.', updated_at = ? WHERE id = ? AND status = 'needs_user'")
+      .run(timestamp, itemId);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Previous submission verified not sent; review before retrying', updated_at = ? WHERE id = ?")
+      .run(timestamp, row.sessionId);
+  }).immediate();
+  audit('application_submission_verified_not_sent', 'application_session_item', itemId);
+}
+
 export function saveApplicationAnswerDraft(applicationId: string, questionKey: string, answer: string, reviewed: boolean): void {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before saving screening-answer drafts.');
   const normalized = questionKey.trim();
