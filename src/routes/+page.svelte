@@ -733,7 +733,7 @@
                   <div><h3>Your categories</h3><p class="fine-print">Built-in categories are suggested automatically. Choose custom labels for your own organization.</p></div>
                   {#if data.categories.length}
                     <div class="job-category-options">
-                      {#each data.categories as category (category.id)}
+                      {#each data.categories.filter((item) => !item.isBuiltin) as category (category.id)}
                         <label class="job-category-option"><input type="checkbox" checked={selectedCategoryIds.includes(category.id)} onchange={(event) => selectedCategoryIds = event.currentTarget.checked ? [...selectedCategoryIds, category.id] : selectedCategoryIds.filter((id) => id !== category.id)} /><span class="category-color" style={'--category-color:'+category.color}></span>{category.name}</label>
                       {/each}
                     </div>
