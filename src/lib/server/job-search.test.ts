@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addManualJob, searchJobs, type JobSearchFilters } from './jobs.js';
+import { addManualJob, createApplication, listApplications, searchJobs, type JobSearchFilters } from './jobs.js';
 import { addCustomFeed } from './custom-feeds.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -61,7 +61,9 @@ beforeAll(() => {
   });
   customFeedId = feed.id;
   client.prepare('INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run('aster-feed-record', feed.id, firstJobId, 'aster-support-1', 'https://example.com/aster', 'https://example.com/aster/apply', new Date().toISOString());
+    .run('aster-feed-record', feed.id, firstJobId, 'aster-support-1', 'https://jobs.aster.example.net/roles/support', 'https://jobs.aster.example.net/roles/support/apply', new Date().toISOString());
+  client.prepare('UPDATE job_postings SET manual_url = NULL WHERE id = ?').run(firstJobId);
+  createApplication(firstJobId);
 
   for (let index = 1; index <= 9; index++) {
     const created = addManualJob({
@@ -112,6 +114,13 @@ describe('unified job search', () => {
     expect(result.total).toBe(1);
     expect(result.jobs[0]?.id).toBe(firstJobId);
     expect(result.jobs[0]?.sourceNames).toContain('Aster Custom Feed');
+  });
+
+  it('preserves custom feed posting and application links', () => {
+    const result = searchJobs(filters({ sourceId: customFeedId }));
+    expect(result.jobs[0]?.sourceUrl).toBe('https://jobs.aster.example.net/roles/support');
+    expect(result.jobs[0]?.applyUrl).toBe('https://jobs.aster.example.net/roles/support/apply');
+    expect(listApplications()[0]?.postingUrl).toBe('https://jobs.aster.example.net/roles/support');
   });
 
   it('clamps invalid page sizes and pages to supported bounds', () => {
