@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 APP_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$APP_DIR"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/maxer"
 mkdir -p "$DATA_DIR"
 export MAXER_DATA_DIR="$DATA_DIR"
