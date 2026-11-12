@@ -1,10 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getApplicationSessionItem, recordManualApplicationSubmission, updateApplicationSessionItem } from '#lib/server/application-automation.js';
+import { getApplicationSessionItem, recordManualApplicationSubmission, retryApplicationSessionItem, updateApplicationSessionItem } from '#lib/server/application-automation.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['mark_ready', 'needs_user', 'blocked', 'failed']), message: z.string().max(500).optional() }).strict(),
+  z.object({ action: z.enum(['mark_ready', 'needs_user', 'blocked', 'failed', 'cancel']), message: z.string().max(500).optional() }).strict(),
+  z.object({ action: z.literal('retry') }).strict(),
   z.object({ action: z.literal('record_submitted'), confirmed: z.literal(true) }).strict()
 ]);
 
@@ -19,9 +20,11 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   try {
     if (parsed.data.action === 'record_submitted') {
       recordManualApplicationSubmission(params.itemId, parsed.data.confirmed);
+    } else if (parsed.data.action === 'retry') {
+      retryApplicationSessionItem(params.itemId);
     } else {
-      const status = parsed.data.action === 'mark_ready' ? 'awaiting_approval' : parsed.data.action;
-      updateApplicationSessionItem(params.itemId, status, parsed.data.message);
+      const status = parsed.data.action === 'mark_ready' ? 'awaiting_approval' : parsed.data.action === 'cancel' ? 'blocked' : parsed.data.action;
+      updateApplicationSessionItem(params.itemId, status, parsed.data.action === 'cancel' ? 'Cancelled by user' : parsed.data.message);
     }
     return json({ ok: true });
   } catch (error) {
