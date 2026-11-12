@@ -1,6 +1,39 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
+  import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
+  import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
+
+  let themePreferences: ThemePreferences = defaultThemePreferences();
+  let interfacePreferences: InterfacePreferences = defaultInterfacePreferences();
+  let visualPreferencesReady = false;
+
+  onMount(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    themePreferences = loadThemePreferences(window.localStorage);
+    interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion);
+    applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
+    applyMotionPreference(interfacePreferences.animations);
+    visualPreferencesReady = true;
+  });
+
+  function persistTheme() {
+    if (!visualPreferencesReady) return;
+    saveThemePreferences(themePreferences, window.localStorage);
+    applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function chooseThemePreset(preset: ThemePreset) {
+    themePreferences = { ...themePreferences, preset };
+    persistTheme();
+  }
+
+  function persistInterfacePreferences() {
+    saveInterfacePreferences(interfacePreferences, window.localStorage);
+    applyMotionPreference(interfacePreferences.animations);
+    window.dispatchEvent(new Event('maxer-ui-preferences-change'));
+  }
 
   let locationLabel = data.preferences.locationLabel;
   let postalCode = data.preferences.postalCode ?? '';
@@ -212,6 +245,52 @@
   <p class="muted">These settings affect future searches and recalculate scores for saved postings. They do not change source coverage.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  <section class="panel visual-settings">
+    <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
+    <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
+    {#if visualPreferencesReady}
+      <div class="visual-settings-grid">
+        <label>Color mode
+          <select bind:value={themePreferences.mode} onchange={persistTheme}>
+            <option value="system">Use device setting</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <div class="theme-presets">
+          <span class="visual-label">Accent theme</span>
+          <div class="theme-preset-list">
+            {#each Object.entries(THEME_PRESETS) as entry}
+              <button type="button" class="theme-preset" class:chosen={themePreferences.preset === entry[0]} aria-pressed={themePreferences.preset === entry[0]} onclick={() => chooseThemePreset(entry[0] as ThemePreset)}>
+                <span class="theme-swatch" style={'--swatch:' + entry[1].accent}></span>{entry[1].name}
+              </button>
+            {/each}
+            <button type="button" class="theme-preset" class:chosen={themePreferences.preset === 'custom'} aria-pressed={themePreferences.preset === 'custom'} onclick={() => chooseThemePreset('custom')}>
+              <span class="theme-swatch custom-swatch"></span>Custom
+            </button>
+          </div>
+        </div>
+      </div>
+      {#if themePreferences.preset === 'custom'}
+        <div class="theme-color-grid">
+          <label>Accent<input type="color" bind:value={themePreferences.custom.accent} onchange={persistTheme} /></label>
+          <label>Background<input type="color" bind:value={themePreferences.custom.background} onchange={persistTheme} /></label>
+          <label>Surface<input type="color" bind:value={themePreferences.custom.surface} onchange={persistTheme} /></label>
+          <label>Muted surface<input type="color" bind:value={themePreferences.custom.surfaceMuted} onchange={persistTheme} /></label>
+          <label>Primary text<input type="color" bind:value={themePreferences.custom.text} onchange={persistTheme} /></label>
+          <label>Muted text<input type="color" bind:value={themePreferences.custom.muted} onchange={persistTheme} /></label>
+          <label>Border<input type="color" bind:value={themePreferences.custom.border} onchange={persistTheme} /></label>
+        </div>
+        <p class="fine-print">For readable controls and labels, keep strong contrast between text, surfaces, and accents.</p>
+      {/if}
+      <div class="visual-toggles">
+        <label class="check-option"><input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} /> Enable subtle animations</label>
+        <label class="check-option"><input type="checkbox" bind:checked={interfacePreferences.suggestedSearches} onchange={persistInterfacePreferences} /> Show suggested searches on the Jobs page</label>
+      </div>
+    {:else}
+      <p class="fine-print">Loading appearance preferences…</p>
+    {/if}
+  </section>
   <section class="panel">
     <h2>Automatic search</h2>
       <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
