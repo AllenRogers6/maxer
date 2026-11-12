@@ -38,6 +38,7 @@ export interface ApplicationSessionItem {
   attempts: number;
   submissionResult: string | null;
   submittedAt: string | null;
+  lastError: string | null;
 }
 
 export interface ApplicationSession {
@@ -172,7 +173,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
   const session = client.prepare('SELECT * FROM application_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
   if (!session) return null;
   const rows = client.prepare(
-    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE i.session_id = ? ORDER BY i.created_at, i.id'
+    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
   return {
     id, mode: session.mode as ApplicationSessionMode, status: String(session.status),
@@ -187,7 +188,8 @@ export function getApplicationSession(id: string): ApplicationSession | null {
         employerName: String(row.employerName), host, adapterId: row.adapterId ? String(row.adapterId) : null,
         accountId: row.accountId ? String(row.accountId) : null, status: String(row.status),
         attempts: Number(row.attempts), submissionResult: row.submissionResult ? String(row.submissionResult) : null,
-        submittedAt: row.submittedAt ? String(row.submittedAt) : null
+        submittedAt: row.submittedAt ? String(row.submittedAt) : null,
+        lastError: row.lastError ? String(row.lastError) : null
       };
     })
   };
@@ -342,7 +344,7 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
       throw new Error('Complete and confirm the final review before marking this application ready.');
     }
   }
-  const changed = client.prepare("UPDATE application_session_items SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','queued','needs_user')").run(status, message?.slice(0, 500) ?? null, now(), id).changes;
+  const changed = client.prepare("UPDATE application_session_items SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','queued','needs_user','paused')").run(status, message?.slice(0, 500) ?? null, now(), id).changes;
   if (!changed) throw new Error('This application queue item cannot be changed from its current state.');
   if (status === 'ready' || status === 'awaiting_approval') {
     client.prepare("UPDATE applications SET status = 'ready', updated_at = ? WHERE id = ? AND status IN ('saved','preparing')").run(now(), row.application_id);
