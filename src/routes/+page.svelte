@@ -424,7 +424,7 @@
   <div class="app-shell">
       <main class="content">
       <section class="page-heading">
-        <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Your job data stays on this device.</p></div>
+        <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Review matches, compare details, and prepare applications without losing control of submission.</p></div>
         <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
       </section>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
@@ -650,7 +650,7 @@
                   <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
                 </div>
                 <div class="job-detail-actions">
-                  <button type="button" class="primary" onclick={() => trackApplication(selectedJob!.id)}>Auto Apply · review first</button>
+                  <button type="button" class="primary" onclick={() => trackApplication(selectedJob!.id)}>Start application prep</button>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
                     <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>
                   {/if}
