@@ -83,7 +83,7 @@ const BLOCKED_IPV6_CIDRS: Array<[bigint, number]> = [
   [ipv6Number('3fff::')!, 20]
 ];
 
-function isPublicAddress(address: string): boolean {
+export function isPublicAddress(address: string): boolean {
   const version = isIP(address);
   if (version === 4) {
     const value = ipv4Number(address);
