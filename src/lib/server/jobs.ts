@@ -155,6 +155,7 @@ export type ApplicationPreparationChecklist = {
 
 export interface ApplicationListItem {
   id: string;
+  jobPostingId: string;
   status: string;
   appliedAt: string | null;
   followUpAt: string | null;
@@ -973,7 +974,8 @@ export function listApplications(): ApplicationListItem[] {
       (SELECT NULLIF(r.source_url, '') FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       (SELECT NULLIF(r.source_url, '') FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       NULLIF(j.manual_url, '')
-    ) AS postingUrl
+    ) AS postingUrl,
+    a.job_posting_id AS jobPostingId
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
     ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history' | 'preparationChecklist'> & { preparationChecklistJson: string }>;
   const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');
@@ -987,6 +989,8 @@ export function listApplications(): ApplicationListItem[] {
 export function createApplication(jobId: string) {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) throw new Error('Job was not found.');
+  const existing = client.prepare('SELECT id FROM applications WHERE job_posting_id = ?').get(jobId) as { id: string } | undefined;
+  if (existing) return { id: existing.id, existing: true };
   const id = randomUUID();
   const time = nowIso();
   client.transaction(() => {
@@ -994,7 +998,7 @@ export function createApplication(jobId: string) {
     client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, NULL, ?, ?)').run(randomUUID(), id, 'saved', time);
     updateDisposition(jobId, 'saved');
   })();
-  return { id };
+  return { id, existing: false };
 }
 
 export function updateApplication(id: string, input: {
