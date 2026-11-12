@@ -7,6 +7,7 @@ import { fetchSourceJobs } from './source-adapters.js';
 import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
+import { createUserNotification } from './notifications.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -848,6 +849,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const candidateSkills = confirmedSkillTerms();
   let resultCount = 0;
   let errorCount = 0;
+  const newlyMatchedJobs: string[] = [];
   const uniqueJobKeys = new Set<string>();
   const successfulSourceIds: string[] = [];
   for (const result of fetched) {
@@ -898,6 +900,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         : null;
       const match = scoreJob({ ...job, hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, candidateSkills);
       const jobId = prior?.id ?? randomUUID();
+      if (!prior && !match.excluded) newlyMatchedJobs.push(job.title + ' — ' + job.employerName);
       if (prior) {
         client.prepare(`UPDATE job_postings SET employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
           work_arrangement = COALESCE(?, work_arrangement), pay_min_cents = COALESCE(?, pay_min_cents),
@@ -959,9 +962,89 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   }
 
   const status = sourceCount > 0 && errorCount === sourceCount ? 'failed' : errorCount ? 'partial' : 'completed';
+  const completedAt = nowIso();
   client.prepare('UPDATE search_runs SET status = ?, completed_at = ?, result_count = ?, error_count = ? WHERE id = ?')
-    .run(status, nowIso(), resultCount, errorCount, runId);
-  return { id: runId, status, sourceCount, successfulSourceCount, failedSourceCount, resultCount, uniqueResultCount: uniqueJobKeys.size, errorCount, sourceResults };
+    .run(status, completedAt, resultCount, errorCount, runId);
+  client.prepare('INSERT INTO search_activity (id, search_query, location_label, filters_json, result_count, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), searchQuery, locationLabel, JSON.stringify({
+      targetTitles: pref.targetTitles,
+      requiredKeywords: pref.requiredKeywords,
+      preferredKeywords: pref.preferredKeywords,
+      employmentTypes: pref.employmentTypes
+    }), uniqueJobKeys.size, completedAt);
+  if (newlyMatchedJobs.length) {
+    const preview = newlyMatchedJobs.slice(0, 4).join('\n');
+    createUserNotification({
+      kind: 'new_jobs',
+      title: newlyMatchedJobs.length + ' new matching job' + (newlyMatchedJobs.length === 1 ? '' : 's'),
+      body: preview + (newlyMatchedJobs.length > 4 ? '\n+' + (newlyMatchedJobs.length - 4) + ' more. Open Maxer to review.' : ''),
+      href: '/',
+      dedupeKey: 'new-jobs:' + runId
+    });
+  }
+  return { id: runId, status, sourceCount, successfulSourceCount, failedSourceCount, resultCount, uniqueResultCount: uniqueJobKeys.size, errorCount, sourceResults, newMatchingJobs: newlyMatchedJobs.length };
+}
+
+
+export interface SuggestedJob {
+  job: JobListItem;
+  reason: string;
+}
+export interface SearchSuggestion {
+  query: string;
+  reason: string;
+  searches: number;
+}
+export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: SuggestedJob[] } {
+  const client = getDatabase().sqlite;
+  const searches = client.prepare(`
+    SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
+    FROM search_activity
+    WHERE trim(search_query) != '' AND created_at >= datetime('now','-45 days')
+    GROUP BY lower(search_query)
+    ORDER BY searches DESC, lastUsed DESC
+    LIMIT 8
+  `).all() as Array<{ query: string; searches: number; lastUsed: string }>;
+  const savedTitles = client.prepare(`
+    SELECT j.title, COUNT(*) AS savedCount
+    FROM job_postings j JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE d.state IN ('saved','applied')
+    GROUP BY lower(j.title)
+    ORDER BY savedCount DESC, MAX(d.updated_at) DESC
+    LIMIT 8
+  `).all() as Array<{ title: string; savedCount: number }>;
+  const searchSuggestions: SearchSuggestion[] = searches.map((item) => ({
+    query: item.query,
+    searches: item.searches,
+    reason: item.searches > 1 ? 'You searched for this ' + item.searches + ' times recently.' : 'From your recent search history.'
+  }));
+  const interests = new Map<string, string>();
+  const stopWords = new Set(['and','the','for','with','from','into','this','that','full','time','part','entry','level','associate','specialist','representative','role']);
+  for (const saved of savedTitles) {
+    const tokens = saved.title.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !stopWords.has(token));
+    for (const token of tokens) interests.set(token, 'Similar to a role you saved or applied to: ' + saved.title);
+  }
+  for (const search of searches.slice(0, 5)) {
+    for (const token of search.query.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
+      if (!interests.has(token)) interests.set(token, 'Based on your recent searches for: ' + search.query);
+    }
+  }
+  const candidates = new Map<string, SuggestedJob>();
+  for (const [term, reason] of [...interests.entries()].slice(0, 12)) {
+    const result = searchJobs({
+      query: term, location: '', employmentType: '', workArrangement: '', sourceId: '',
+      postedWithinDays: 30, sort: 'relevance', page: 1, pageSize: 8
+    });
+    for (const job of result.jobs) {
+      if (job.disposition === 'saved' || job.disposition === 'applied' || job.disposition === 'hidden') continue;
+      const existing = candidates.get(job.id);
+      if (!existing || (job.score ?? 0) > (existing.job.score ?? 0)) candidates.set(job.id, { job, reason });
+    }
+  }
+  const recommendedJobs = [...candidates.values()]
+    .sort((a, b) => (b.job.score ?? 0) - (a.job.score ?? 0) || Date.parse(b.job.lastSeenAt) - Date.parse(a.job.lastSeenAt))
+    .slice(0, 6);
+  return { searches: searchSuggestions.slice(0, 5), jobs: recommendedJobs };
 }
 
 export function listApplications(): ApplicationListItem[] {
