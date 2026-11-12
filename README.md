@@ -15,6 +15,12 @@ Maxer supports explicit per-application submission approval only when the exact 
 - Suggested searches and job postings are derived from recent searches and the roles you save or apply to. Suggestions never change filters automatically.
 - Browser/computer notifications are opt-in and appear while Maxer is open in the browser with notification permission granted. Email digests are opt-in and require SMTP settings in `.env`: `MAXER_SMTP_HOST`, `MAXER_SMTP_PORT=465`, `MAXER_SMTP_USER`, `MAXER_SMTP_PASSWORD`, and `MAXER_SMTP_FROM`. SMTP credentials remain in environment variables, not the Maxer database. Email currently supports implicit TLS SMTP on port 465.
 
+## Search quality and employer access
+
+The dashboard includes advanced match-score and description-quality filters, and saved presets retain these controls. Search scoring is versioned and recalculated when the matching model changes. Resume tailoring compares normalized skill terms and phrases; gaps are suggestions only and must never be represented as candidate qualifications without confirmation.
+
+Greenhouse/Lever employer board APIs and documented public/official job feeds can be enabled without a separate permission workflow for each employer. Permission review remains for custom public career-page extraction and other sources requiring authorization. This discovery access does not authorize automated application submission or bypass application-site controls.
+
 ## Core product direction
 
 - One in-app search across public feeds, documented APIs, licensed/partner sources, and permitted public job pages.
