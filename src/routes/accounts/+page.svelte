@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
   type Account = PageData['accounts'][number];
   type AccountStatus = Account['status'];
@@ -15,6 +16,15 @@
   let deletingId = '';
   let notice = '';
   let errorMessage = '';
+  let accountSearch = '';
+  let accountStatusFilter = 'all';
+  let selectedAccount: Account | null = null;
+  let accountDialogOpen = false;
+  $: filteredAccounts = accounts.filter((account) => {
+    const query = accountSearch.trim().toLowerCase();
+    const matchesQuery = !query || [account.displayName, account.platformName, account.platformCategory, account.loginIdentifier ?? ''].join(' ').toLowerCase().includes(query);
+    return matchesQuery && (accountStatusFilter === 'all' || account.status === accountStatusFilter);
+  });
 
   function resetForm() {
     editingId = null;
@@ -145,11 +155,19 @@
     </section>
     <section class="panel account-panel">
       <div class="section-heading">
-        <div><h2>Saved accounts</h2><p class="fine-print">{accounts.length} account {accounts.length === 1 ? 'record' : 'records'}</p></div>
+        <div><h2>Saved accounts</h2><p class="fine-print">{filteredAccounts.length} of {accounts.length} account records</p></div>
       </div>
-      {#if accounts.length}
+      <div class="account-filters">
+        <label for="account-search">Find an account<input id="account-search" bind:value={accountSearch} placeholder="Search name or platform…" /></label>
+        <label for="account-status-filter">Status
+          <select id="account-status-filter" bind:value={accountStatusFilter}>
+            <option value="all">All statuses</option><option value="not_connected">Not connected</option><option value="connected">Connected</option><option value="needs_attention">Needs attention</option><option value="disabled">Disabled</option>
+          </select>
+        </label>
+      </div>
+      {#if filteredAccounts.length}
         <div class="account-list">
-          {#each accounts as account (account.id)}
+          {#each filteredAccounts as account (account.id)}
             <article class="account-card">
               <div class="account-card-heading">
                 <div>
@@ -162,15 +180,31 @@
               {#if account.notes}<p>{account.notes}</p>{/if}
               <p class="fine-print">Updated {new Date(account.updatedAt).toLocaleString()}</p>
               <div class="account-card-actions">
-                <button class="secondary" type="button" onclick={() => editAccount(account)}>Edit</button>
+                <button class="secondary" type="button" onclick={() => { selectedAccount = account; accountDialogOpen = true; }}>View / manage</button>
+                <button class="quiet-button" type="button" onclick={() => editAccount(account)}>Edit</button>
                 <button class="quiet-button" type="button" disabled={deletingId === account.id} onclick={() => deleteAccount(account)}>{deletingId === account.id ? 'Deleting…' : 'Delete'}</button>
               </div>
             </article>
           {/each}
         </div>
       {:else}
-        <div class="empty-state"><h3>No accounts saved</h3><p>Add an account to keep its platform and login identifier organized. Maxer will not request or store its password in this step.</p></div>
+        <div class="empty-state"><h3>{accounts.length ? 'No accounts match' : 'No accounts saved'}</h3><p>{accounts.length ? 'Try another name or status filter.' : 'Add an account to keep its platform and login identifier organized. Maxer will not request or store its password in this step.'}</p></div>
       {/if}
     </section>
   </div>
+  <Dialog bind:open={accountDialogOpen} title={selectedAccount?.displayName ?? 'Account details'} description="Account metadata only. Passwords and recovery codes stay in the encrypted credential vault.">
+    {#if selectedAccount}
+      <div class="account-dialog-details">
+        <p><strong>Platform:</strong> {selectedAccount.platformName} · {selectedAccount.platformCategory}</p>
+        <p><strong>Status:</strong> {statusLabel(selectedAccount.status)}</p>
+        <p><strong>Identifier:</strong> {selectedAccount.loginIdentifier || 'Not set'}</p>
+        <p><strong>Notes:</strong> {selectedAccount.notes || 'No notes'}</p>
+        <p class="fine-print">Updated {new Date(selectedAccount.updatedAt).toLocaleString()}</p>
+        <div class="account-form-actions">
+          <button class="primary" type="button" onclick={() => { editAccount(selectedAccount!); accountDialogOpen = false; }}>Edit account</button>
+          <button class="quiet-button" type="button" onclick={() => { const item = selectedAccount!; accountDialogOpen = false; void deleteAccount(item); }}>Delete account</button>
+        </div>
+      </div>
+    {/if}
+  </Dialog>
 </main>
