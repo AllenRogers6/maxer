@@ -642,7 +642,7 @@
               <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
               <div class="job-detail-summary">
                 <div class="job-detail-title-row">
-                  <div><p class="eyebrow">JOB DETAILS</p><h2>{selectedJob.title}</h2><p>{selectedJob.employerName}</p></div>
+                  <div><p class="eyebrow">JOB DETAILS</p><h2 aria-label={'Job details: ' + selectedJob.title}>{selectedJob.title}</h2><p>{selectedJob.employerName}</p></div>
                   <span class="score">{selectedJob.score ?? 0}<small>/100 match</small></span>
                 </div>
                 <div class="job-meta">
