@@ -6,7 +6,7 @@ import type { RequestHandler } from './$types.js';
 const schema=z.object({categoryIds:z.array(z.string().uuid()).max(12)}).strict();
 export const GET:RequestHandler=({locals,params})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
-  return json({categoryIds:getJobCategoryIds(params.id)});
+  return json({categoryIds:getJobCategoryIds(params.id,true)});
 };
 export const PUT:RequestHandler=async({locals,params,request})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
