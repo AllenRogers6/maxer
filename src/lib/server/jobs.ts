@@ -121,6 +121,8 @@ export interface JobSearchFilters {
   sort: 'relevance' | 'newest' | 'oldest' | 'company' | 'recently_seen';
   page: number;
   pageSize: number;
+  minScore?: number;
+  hasDescription?: boolean;
 }
 
 export interface JobSearchResults {
@@ -663,6 +665,13 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     conditions.push('j.posted_at >= ?');
     values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
   }
+  const minScore = [0, 40, 60, 75, 90].includes(filters.minScore ?? 0) ? (filters.minScore ?? 0) : 0;
+  if (minScore > 0) {
+    conditions.push('COALESCE(m.score, 0) >= ?');
+    values.push(minScore);
+  }
+  if (filters.hasDescription === true) conditions.push("length(trim(COALESCE(j.description_text, ''))) > 0");
+
 
   const where = conditions.join(' AND ');
   const totalRow = client.prepare(`
