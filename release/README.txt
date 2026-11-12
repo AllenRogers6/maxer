@@ -15,7 +15,7 @@ FIRST RUN
 
 LOCAL DATA
 Windows: %LOCALAPPDATA%\Maxer
-Linux/macOS: ~/.local/share/maxer (or $XDG_DATA_HOME/maxer)
+Linux: ~/.local/share/maxer (or $XDG_DATA_HOME/maxer)\nmacOS: ~/Library/Application Support/Maxer
 
 IMPORTANT
 - Keep the launcher window open while using Maxer.
