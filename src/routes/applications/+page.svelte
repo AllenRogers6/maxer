@@ -495,7 +495,7 @@
   <p class="muted">Track applications, prepare documents, review answers, and run permission-aware application sessions. You always select attachments and activate the employer's final Submit control yourself; Maxer never submits on your behalf.</p>
   <section class="panel application-filters" aria-label="Filter applications">
     <label for="application-search">Find an application<input id="application-search" bind:value={applicationSearch} placeholder="Search job title, employer, or location…" /></label>
-    <label for="application-status-filter">Application status
+    <label for="application-status-filter">Filter applications
       <select id="application-status-filter" bind:value={applicationStatusFilter}>
         <option value="all">All statuses</option><option value="active">Active</option><option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready">Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
       </select>
