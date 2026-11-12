@@ -709,6 +709,8 @@
             {/if}
               </section>
             </Dialog>
+            {/if}
+          {/if}
         </article>
       {/each}
     </div>
