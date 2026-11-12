@@ -102,9 +102,12 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 13 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 14 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
+    expect(result.data.search_presets).toHaveLength(0);
+    expect(result.data.search_activity).toHaveLength(0);
+    expect(result.data.notifications).toHaveLength(0);
     expect(result.data.custom_boards).toHaveLength(1);
     expect(result.data.connected_accounts).toHaveLength(1);
     expect(result.data.credential_provider_links).toHaveLength(1);
@@ -156,6 +159,9 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
     expect(result.deletedCounts.application_submission_runs).toBe(1);
+    expect(result.deletedCounts.notifications).toBe(0);
+    expect(result.deletedCounts.search_presets).toBe(0);
+    expect(result.deletedCounts.search_activity).toBe(0);
     expect(result.deletedCounts.applications).toBe(1);
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);
@@ -164,7 +170,7 @@ describe('workspace data management', () => {
     for (const table of [
       'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
-      'application_status_events', 'application_submission_runs', 'search_runs', 'audit_events', 'login_attempts',
+      'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
