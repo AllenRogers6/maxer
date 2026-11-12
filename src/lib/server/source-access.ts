@@ -249,7 +249,7 @@ export function saveSourceAccessPolicy(
       .run(randomUUID(), 'source_access_policy.updated', 'source_access_policy', policy.id, time);
   })();
   if (source.kind === 'public_page') {
-    client.prepare('UPDATE source_configurations SET last_tested_at = NULL, last_test_error = NULL WHERE id = ?')
+    client.prepare('UPDATE source_configurations SET enabled = 0, last_tested_at = NULL, last_test_error = NULL WHERE id = ?')
       .run(sourceConfigurationId);
   }
   const saved = getSourceAccessPolicy(sourceConfigurationId);
