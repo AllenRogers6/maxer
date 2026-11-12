@@ -73,6 +73,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     host: adapter?.host ?? null,
     finalReviewedAt: application.finalReviewedAt,
     selection: preparation.selection,
+    selectedDocuments: preparation.selectedDocuments,
     checklist: preparation.checklist,
     profileFields: preparation.profileFields,
     review: review ? {
@@ -164,7 +165,8 @@ export async function approveAndSubmitApplication(input: {
       preview.applicationId,
       permission.host,
       approvedReview.pageUrl,
-      approvedReview.submitControlIndex
+      approvedReview.submitControlIndex,
+      approvedReview
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The browser submission outcome could not be verified.';
