@@ -38,8 +38,10 @@
   async function api(path: string, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
     const response = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      ...(body === undefined ? {} : {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      })
     });
     const result = await response.json() as Record<string, unknown>;
     if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Vault request failed.');
