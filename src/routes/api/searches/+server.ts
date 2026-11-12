@@ -28,7 +28,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...(parsed.data.searchQuery !== undefined ? { searchQuery: parsed.data.searchQuery } : {}),
       ...(parsed.data.locationLabel !== undefined ? { locationLabel: parsed.data.locationLabel } : {})
     });
-    void sendPendingEmailNotifications();
+    void sendPendingEmailNotifications().catch(() => undefined);
     return json(result);
   } catch {
     return json({ error: 'Search could not be completed.' }, { status: 500 });
