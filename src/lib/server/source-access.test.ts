@@ -44,7 +44,7 @@ describe('shared source adapter registry', () => {
 });
 
 describe('source access policy registry', () => {
-  it('defaults to unreviewed and denies every adapter capability', () => {
+  it('does not require per-employer permission approval for documented ATS APIs', () => {
     const source = addSource({
       kind: 'greenhouse',
       displayName: 'Unreviewed Policy Employer',
@@ -54,9 +54,8 @@ describe('source access policy registry', () => {
     expect(policy?.status).toBe('unreviewed');
     expect(policy?.accessType).toBe('employer_ats');
     expect(policy?.host).toBe('boards-api.greenhouse.io');
-    expect(policy?.capabilities.every((item) => !item.allowed)).toBe(true);
-    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
-    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow(/not approved/i);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow();
   });
 
   it('requires evidence for each granted operation and persists individual permissions', () => {
