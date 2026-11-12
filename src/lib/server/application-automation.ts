@@ -102,7 +102,7 @@ export function saveApplicationAdapter(input: {
   const timestamp = now();
   client.prepare(
     'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
-  ).run(id, input.platformId, host, employerName, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+  ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
   audit('application_adapter_permission_updated', 'application_adapter', id);
   const result = listApplicationAdapters().find((item) => item.id === id);
   if (!result) throw new Error('The application adapter could not be loaded.');
