@@ -8,11 +8,19 @@ Maxer supports explicit per-application submission approval only when the exact 
 
 > **Current status:** Discovery, matching, document workflows, destination accounts, and the local encrypted credential vault/password-manager links are implemented. Browser sessions now support per-account encrypted Playwright storage-state snapshots and Nodriver Chrome-profile archives, encrypted by the vault and included in encrypted vault backup/restore. six-ATS employer permission records (Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters), a shared adapter registry, durable preparation queues, pause/resume, per-platform/session rate and concurrency limits, duplicate protection, confirmed-profile autofill, encrypted user-authored answer drafts, final review, explicit per-application approval, permission-gated browser submission, uncertain-outcome recovery, and durable submission history are implemented. Users select required files directly in the visible employer browser; Maxer does not upload or choose files for them. Playwright remains the default; Nodriver is experimental and requires live headed-browser, license, packaging, and independent security acceptance before production use.
 
+## Discovery, presets, and notifications
+
+- The Sources page includes a curated employer directory with one-switch Greenhouse/Lever setup for common companies, including Stripe and Cloudflare. Enabling an employer adds its source; each source still requires its own permission review before listings can be fetched.
+- Search presets save your job-want preferences and the dashboard filters. Load a preset to restore the saved preferences and search filters.
+- Suggested searches and job postings are derived from recent searches and the roles you save or apply to. Suggestions never change filters automatically.
+- Browser/computer notifications are opt-in and appear while Maxer is open in the browser with notification permission granted. Email digests are opt-in and require SMTP settings in `.env`: `MAXER_SMTP_HOST`, `MAXER_SMTP_PORT=465`, `MAXER_SMTP_USER`, `MAXER_SMTP_PASSWORD`, and `MAXER_SMTP_FROM`. SMTP credentials remain in environment variables, not the Maxer database. Email currently supports implicit TLS SMTP on port 465.
+
 ## Core product direction
 
 - One in-app search across public feeds, documented APIs, licensed/partner sources, and permitted public job pages.
 - Full available job details, source attribution, freshness, match explanations, and original posting/application links.
-- Custom employer boards, feeds, and source configurations with preview and access-policy review.
+- Custom employer boards, feeds, curated one-switch employer directory, and source configurations with preview and access-policy review.
+- Saved search presets, pattern-based job suggestions, browser notifications, and opt-in email digests.
 - Job-specific resume and cover-letter preparation from confirmed profile facts.
 - Central account manager with an opt-in encrypted local credential vault and password-manager integrations.
 - Persistent, isolated, user-authorized browser profiles and visible application sessions.
