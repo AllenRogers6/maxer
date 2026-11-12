@@ -72,10 +72,12 @@
     if (!selectedPresetId) return;
     presetNotice = '';
     try {
-      const response = await fetch('/api/search-presets/' + selectedPresetId + '/load', { method: 'POST' });
-      const result = await response.json() as { filters?: Record<string, unknown>; error?: string };
-      if (!response.ok || !result.filters) throw new Error(result.error ?? 'Preset could not be loaded.');
-      const filters = result.filters;
+      const response = await fetch('/api/search-presets/' + encodeURIComponent(selectedPresetId), { method: 'POST', headers: { 'accept': 'application/json' } });
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.includes('application/json')) throw new Error(response.status === 404 ? 'Preset load endpoint was not found. Refresh Maxer and try again.' : 'The server returned an unexpected response while loading this preset.');
+      const result = await response.json() as { preferences?: { filters?: Record<string, unknown> }; error?: string };
+      const filters = result.preferences?.filters;
+      if (!response.ok || !filters) throw new Error(result.error ?? 'Preset could not be loaded.');
       const params = new URLSearchParams();
       if (typeof filters.query === 'string' && filters.query) params.set('q', filters.query);
       if (typeof filters.location === 'string' && filters.location) params.set('location', filters.location);
