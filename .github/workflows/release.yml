@@ -68,6 +68,9 @@ jobs:
           export PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.playwright-browsers"
           npx playwright install chromium
 
+      - name: Remove development-only dependencies
+        run: npm prune --omit=dev --no-audit --no-fund
+
       - name: Assemble portable application bundle
         shell: bash
         run: |
@@ -81,7 +84,6 @@ jobs:
           cp worker.mjs "$APP/worker.mjs"
           cp drizzle/*.sql "$APP/drizzle/"
           cp release/README.txt "$APP/README.txt"
-          npm prune --omit=dev --no-audit --no-fund
           if [ "${{ matrix.platform }}" = "windows-x64" ]; then
             cp release/Start-Maxer.cmd "$APP/Start-Maxer.cmd"
           else
