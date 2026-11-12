@@ -4,9 +4,9 @@
 
 Maxer is being built as a central hub to find jobs, search across integrated sources, inspect and open postings, compare matches, prepare job-specific documents, manage job-board accounts, and complete applications through permitted integrations and visible browser sessions.
 
-Maxer keeps final employer submission under direct user control. It can prepare permitted fields, review information, and maintain a durable queue, but the user selects attachments and activates the employer's final Submit control. Maxer records the user's confirmation afterward; it never submits an application.
+Maxer supports explicit per-application submission approval only when the exact employer host has documented, reviewed permission for submission. It revalidates the live form and review snapshot, requires the user to confirm screening/legal answers and attachments, then activates one unambiguous employer Submit control. Destinations without permission or forms needing manual review remain user-submitted. Uncertain outcomes pause for manual verification and are never retried automatically.
 
-> **Current status:** Discovery, matching, document workflows, destination accounts, and the local encrypted credential vault/password-manager links are implemented. Browser sessions now support per-account encrypted Playwright storage-state snapshots and Nodriver Chrome-profile archives, encrypted by the vault and included in encrypted vault backup/restore. six-ATS employer permission records (Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters), a shared adapter registry, durable preparation queues, pause/resume, daily limits, duplicate protection, confirmed-profile autofill, encrypted user-authored answer drafts, final review, and user-confirmed manual submission records are implemented. Users select and attach files directly in the visible employer browser. Playwright remains the default; Nodriver is experimental and requires live headed-browser, license, packaging, and independent security acceptance before production use.
+> **Current status:** Discovery, matching, document workflows, destination accounts, and the local encrypted credential vault/password-manager links are implemented. Browser sessions now support per-account encrypted Playwright storage-state snapshots and Nodriver Chrome-profile archives, encrypted by the vault and included in encrypted vault backup/restore. six-ATS employer permission records (Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters), a shared adapter registry, durable preparation queues, pause/resume, per-platform/session rate and concurrency limits, duplicate protection, confirmed-profile autofill, encrypted user-authored answer drafts, final review, explicit per-application approval, permission-gated browser submission, uncertain-outcome recovery, and durable submission history are implemented. Users select required files directly in the visible employer browser; Maxer does not upload or choose files for them. Playwright remains the default; Nodriver is experimental and requires live headed-browser, license, packaging, and independent security acceptance before production use.
 
 ## Core product direction
 
@@ -17,7 +17,7 @@ Maxer keeps final employer submission under direct user control. It can prepare 
 - Central account manager with an opt-in encrypted local credential vault and password-manager integrations.
 - Persistent, isolated, user-authorized browser profiles and visible application sessions.
 - Application queues with pause/resume, duplicate prevention, source-specific limits, and durable status.
-- User-controlled final submission, with Maxer tracking preparation and the user's confirmed outcome.
+- Explicitly approved submission for exact employer hosts with documented submit permission; manual handoff remains the default when any check fails.
 
 ## Existing implementation
 
@@ -28,14 +28,14 @@ Maxer keeps final employer submission under direct user control. It can prepare 
 - A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, server-verified tests before activation, disabled-by-default controls, persistent provenance and posting links, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
 - Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website usernames/passwords and per-account browser profile state are stored as authenticated ciphertext in the local vault; external password-manager master passwords and provider session tokens are not stored.
-- User-triggered visible browser assistance for supported Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters pages, with limited blank-field autofill, encrypted user-authored screening-answer drafts, final review, and manual final submission by the user.
+- User-triggered visible browser assistance for supported Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters pages, with limited blank-field autofill, encrypted user-authored screening-answer drafts, full review, explicit submission approval, and manual handoff for restricted or ambiguous forms.
 - A typed browser-driver abstraction, default Playwright implementation, and opt-in supervised nodriver Python worker with authenticated Unix-domain IPC and dependency-free protocol tests.
 
 ## Planned implementation sequence
 
 1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
 2. **Credential and session layer:** native encrypted local credential storage, reveal/copy/auto-lock/recovery, encrypted backup/restore, and read-only KeePassXC, Bitwarden, 1Password, and Proton Pass integrations with explicit active-browser handoff are implemented. Next: verified sign-in state and isolated browser profiles.
-3. **Application preparation engine:** employer-level adapters, isolated encrypted browser profiles, durable queues, reviewed-answer drafts, final review, and user-controlled manual submission tracking are implemented for the current six-ATS browser workflow. Users select attachments and activate the final employer Submit control. Live Nodriver headed-Chrome acceptance, licensing, packaging, and independent security review remain open.
+3. **Application preparation and submission engine:** employer-level adapters, isolated encrypted browser profiles, durable queues, reviewed-answer drafts, final review, exact-host submit permissions, hash-bound per-application approval, submission results/recovery, rate limits, and manual fallback are implemented for the six-ATS workflow. Users select attachments and personally review screening/legal answers. Live employer acceptance, live Nodriver headed-Chrome acceptance, licensing, packaging, and independent security review remain open.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
 
 ## Password manager integrations
