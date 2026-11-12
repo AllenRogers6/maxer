@@ -29,7 +29,7 @@ export interface CategoryTrend { id:string;slug:string;name:string;color:string;
 export interface AnalyticsSnapshot {
   generatedAt:string;
   periodDays:number;
-  metrics:{totalJobs:number;jobsAdded30:number;applicationsTotal:number;applied30:number;appliedAllTime:number;savedJobs:number;totalSearches:number;views30:number};
+  metrics:{totalJobs:number;jobsAdded30:number;applicationsTotal:number;applicationsCreated30:number;applied30:number;appliedAllTime:number;savedJobs:number;saved30:number;totalSearches:number;views30:number;applyOpens30:number};
   daily:AnalyticsDay[];
   topSearches:AnalyticsCount[];
   topSearchCategories:AnalyticsCount[];
@@ -51,6 +51,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     totalJobs:scalar('SELECT COUNT(*) AS count FROM job_postings'),
     jobsAdded30:scalar('SELECT COUNT(*) AS count FROM job_postings WHERE first_seen_at>=?',startIso),
     applicationsTotal:scalar('SELECT COUNT(*) AS count FROM applications'),
+    applicationsCreated30:scalar('SELECT COUNT(*) AS count FROM applications WHERE created_at>=?',startIso),
     applied30:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL AND applied_at>=?',startIso),
     appliedAllTime:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL'),
     savedJobs:scalar(`SELECT COUNT(*) AS count FROM job_dispositions WHERE state='saved'`),
@@ -73,7 +74,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const categoryRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,COUNT(DISTINCT a.job_posting_id) AS jobs,
     COUNT(DISTINCT e.id) AS interactions
     FROM job_categories c LEFT JOIN job_category_assignments a ON a.category_id=c.id
-    LEFT JOIN analytics_events e ON e.job_posting_id=a.job_posting_id AND e.event_type IN ('job_view','job_saved','job_application_created')
+    LEFT JOIN analytics_events e ON e.job_posting_id=a.job_posting_id AND e.event_type IN ('job_view','job_saved','job_application_created','job_apply_opened')
     GROUP BY c.id ORDER BY interactions DESC,jobs DESC,c.name COLLATE NOCASE`).all() as Array<{id:string;slug:string;name:string;color:string;jobs:number;interactions:number}>;
   const activeCategories=categoryRows.filter(row=>row.jobs>0).slice(0,8).map(row=>({label:row.name,count:Number(row.jobs)}));
   const searchedCategoryCounts=new Map<string,number>();
