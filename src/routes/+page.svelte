@@ -442,6 +442,7 @@
         <div class="job-actions">
           <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
         </div>
+        <details class="advanced-search-options"><summary>Saved filter presets</summary>
         <div class="form-grid">
           <label>Save current filters as a preset
             <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
@@ -459,6 +460,7 @@
           {/if}
         </div>
         {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
+        </details>
 
       </section>
       <section class="panel">
