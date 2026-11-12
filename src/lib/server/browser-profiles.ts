@@ -117,7 +117,11 @@ export async function restoreNodriverBrowserProfile(accountId: string, privateDi
   }
 }
 
-export async function saveNodriverBrowserProfile(accountId: string, privateDirectory: string): Promise<void> {
+export async function saveNodriverBrowserProfile(
+  accountId: string,
+  privateDirectory: string,
+  cleanupProfile = true
+): Promise<void> {
   const profile = join(privateDirectory, 'profile');
   let archive: Buffer | undefined;
   try {
@@ -125,6 +129,6 @@ export async function saveNodriverBrowserProfile(accountId: string, privateDirec
     saveBrowserProfileSnapshot(accountId, 'nodriver', archive);
   } finally {
     archive?.fill(0);
-    rmSync(profile, { recursive: true, force: true });
+    if (cleanupProfile) rmSync(profile, { recursive: true, force: true });
   }
 }

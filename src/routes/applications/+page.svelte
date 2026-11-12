@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
   export let data: PageData;
 
@@ -13,6 +14,18 @@
     data.applications.map((application) => [application.id, application.browserApplicationUrl ?? ''])
   );
   let activeBrowserAssistanceId = data.applications.find((application) => application.browserAssistanceActive)?.id ?? '';
+  interface BrowserAttention {
+    kind: string;
+    message: string;
+    detectedAt: string;
+  }
+  interface BrowserSessionState {
+    status: 'running' | 'paused' | 'interrupted' | 'stopped';
+    attention: BrowserAttention | null;
+    recovered?: boolean;
+  }
+  let browserAssistanceSessions: Record<string, BrowserSessionState> = {};
+  let browserAssistanceStatusBusyId = '';
   let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
     application.id,
     data.accounts.find((account) => account.platformId === application.browserProvider)?.id ?? ''
@@ -133,6 +146,49 @@
     }
   }
 
+  async function refreshBrowserAssistance(id: string, showErrors = false) {
+    browserAssistanceStatusBusyId = showErrors ? id : browserAssistanceStatusBusyId;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance');
+      const result = await response.json() as { error?: string; session?: BrowserSessionState | null };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to check the browser session.');
+      if (result.session) browserAssistanceSessions = { ...browserAssistanceSessions, [id]: result.session };
+      else {
+        const next = { ...browserAssistanceSessions };
+        delete next[id];
+        browserAssistanceSessions = next;
+      }
+      return result.session ?? null;
+    } catch (error) {
+      if (showErrors) browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to check the browser session.';
+      return null;
+    } finally {
+      if (showErrors) browserAssistanceStatusBusyId = '';
+    }
+  }
+
+  async function changeBrowserAssistanceState(id: string, action: 'pause' | 'resume') {
+    browserAssistanceNotice = '';
+    browserAssistanceBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      const result = await response.json() as { error?: string; session?: BrowserSessionState };
+      if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to update the browser session.');
+      browserAssistanceSessions = { ...browserAssistanceSessions, [id]: result.session };
+      browserAssistanceNotice = action === 'pause'
+        ? 'Maxer browser assistance is paused. The visible employer page remains available for manual use.'
+        : 'Verification is clear. Maxer browser assistance has resumed; review the employer page before continuing.';
+    } catch (error) {
+      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to update the browser session.';
+      await refreshBrowserAssistance(id);
+    } finally {
+      browserAssistanceBusyId = '';
+    }
+  }
+
   async function startBrowserAssistance(id: string) {
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
@@ -143,10 +199,13 @@
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accountId })
       });
-      const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string } };
+      const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string; status: BrowserSessionState['status']; attention: BrowserAttention | null; recovered?: boolean } };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to open the assisted browser.');
       activeBrowserAssistanceId = id;
-      browserAssistanceNotice = 'A visible ' + result.session.provider + ' browser is open for ' + result.session.employerName + ' — ' + result.session.title + '. This step opens the page only; complete all fields and screening questions yourself. Maxer will not submit the application.';
+      browserAssistanceSessions = { ...browserAssistanceSessions, [id]: result.session };
+      browserAssistanceNotice = result.session.recovered
+        ? 'The last encrypted browser-profile checkpoint was restored for ' + result.session.employerName + ' — ' + result.session.title + '. Review the employer page manually; unsaved form changes may not have been recovered. No actions were replayed.'
+        : 'A visible ' + result.session.provider + ' browser is open for ' + result.session.employerName + ' — ' + result.session.title + '. This step opens the page only; complete all fields and screening questions yourself. Maxer will not submit the application.';
     } catch (error) {
       browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
     } finally {
@@ -181,6 +240,9 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to close the assisted browser.');
       activeBrowserAssistanceId = '';
+      const remainingSessions = { ...browserAssistanceSessions };
+      delete remainingSessions[id];
+      browserAssistanceSessions = remainingSessions;
       const remainingReviews = { ...finalApplicationReviews };
       delete remainingReviews[id];
       finalApplicationReviews = remainingReviews;
@@ -196,6 +258,14 @@
     }
   }
 
+
+  onMount(() => {
+    const timer = window.setInterval(() => {
+      if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
+    }, 3000);
+    if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
+    return () => window.clearInterval(timer);
+  });
 
   interface BrowserQuestion {
     id: string;
@@ -463,10 +533,15 @@
           </div>
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
-              {#if activeBrowserAssistanceId === application.id}
-                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
+              {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'interrupted'}
+                <p class="fine-print" role="status">The previous browser process ended. Restore its last encrypted profile checkpoint and review the employer page manually.</p>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.vaultUnlocked} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
+              {:else if activeBrowserAssistanceId === application.id}
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
                 <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
+                <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause browser assistance</button>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || browserAssistanceSessions[application.id]?.status !== 'paused'} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Resume after verification</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
@@ -478,10 +553,24 @@
                       {/each}
                     </select>
                   </label>
-                  <button class="secondary" type="button" disabled={!data.vaultUnlocked || !browserAccountInputs[application.id] || Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open assisted browser'}</button>
+                  <button class="secondary" type="button" disabled={!data.vaultUnlocked || !browserAccountInputs[application.id] || Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
                 {:else if !data.accounts.some((account) => account.platformId === application.browserProvider)}
                   <p class="fine-print">Add a {application.applicationPlatform} account before creating its isolated persistent browser profile. <a href="/accounts">Open account manager</a>.</p>
                 {/if}
+              {/if}
+              {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'paused'}
+                <section class="application-preparation" aria-label="Browser session manual attention" role="alert">
+                  <div class="preparation-heading">
+                    <h4>Manual attention required</h4>
+                    <span>{browserAssistanceSessions[application.id]?.attention?.kind?.replace(/_/g, ' ') ?? 'Browser assistance paused'}</span>
+                  </div>
+                  <p>{browserAssistanceSessions[application.id]?.attention?.message ?? 'Browser assistance is paused. Complete any required steps in the visible employer browser before resuming.'}</p>
+                  <p class="fine-print">The Chrome window remains available for manual interaction. Maxer will not solve challenges, retry denied requests, or continue its browser actions until the challenge is no longer detected and you select Resume.</p>
+                  <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Check verification and resume</button>
+                </section>
+              {/if}
+              {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'running'}
+                <button class="quiet-button" type="button" disabled={browserAssistanceStatusBusyId === application.id} onclick={() => refreshBrowserAssistance(application.id, true)}>{browserAssistanceStatusBusyId === application.id ? 'Checking…' : 'Check browser status'}</button>
               {/if}
             </div>
           {/if}

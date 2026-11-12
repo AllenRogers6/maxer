@@ -1,13 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserProvider } from './browser-driver.js';
+import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { getConnectedAccount } from './connected-accounts.js';
 import { getConfirmedResumeProfile } from './resumes.js';
-import { requireApplicationCapability } from './application-automation.js';
+import {
+  pauseApplicationSessionsForInterruption,
+  pauseApplicationSessionsForVerification,
+  requireApplicationCapability,
+  resumeApplicationSessionsAfterVerification
+} from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
+
+export type BrowserVerificationKind = 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
+
+export interface BrowserVerificationAttention {
+  kind: BrowserVerificationKind;
+  message: string;
+  detectedAt: string;
+}
 
 export interface BrowserAssistanceSession {
   id: string;
@@ -18,9 +31,12 @@ export interface BrowserAssistanceSession {
   title: string;
   host: string;
   startedAt: string;
+  status: 'running' | 'paused' | 'interrupted' | 'stopped';
+  attention: BrowserVerificationAttention | null;
+  recovered?: boolean;
 }
 
-interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId'> {
+interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'status' | 'attention' | 'recovered'> {
   url: string;
 }
 
@@ -28,6 +44,7 @@ interface ActiveBrowserSession {
   details: BrowserAssistanceSession;
   driverSession: BrowserDriverSession;
   page: BrowserPage;
+  monitor: NodeJS.Timeout | null;
 }
 
 export class BrowserAssistanceError extends Error {
@@ -142,6 +159,119 @@ export function confirmedProfileFieldValue(
 
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
+let recoveryInitialized = false;
+
+function initializeBrowserSessionRecovery(): void {
+  if (recoveryInitialized) return;
+  const timestamp = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    "UPDATE browser_assistance_sessions SET state = 'interrupted', attention_type = COALESCE(attention_type, 'session_interrupted'), attention_message = COALESCE(attention_message, 'The previous browser process ended unexpectedly. Start the assisted browser to restore its last encrypted profile checkpoint, then review the employer page manually.'), interrupted_at = ?, updated_at = ? WHERE state IN ('running','paused')"
+  ).run(timestamp, timestamp);
+  recoveryInitialized = true;
+}
+
+function persistBrowserSession(details: BrowserAssistanceSession): void {
+  const timestamp = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
+  ).run(
+    details.id, details.applicationId, details.accountId, details.provider, details.status,
+    details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
+    details.status === 'interrupted' ? timestamp : null, timestamp
+  );
+}
+
+function persistedBrowserSession(applicationId: string): BrowserAssistanceSession | null {
+  initializeBrowserSessionRecovery();
+  const row = getDatabase().sqlite.prepare(
+    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
+  ).get(applicationId) as {
+    id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status'];
+    attentionType: BrowserVerificationKind | null; attentionMessage: string | null; startedAt: string;
+    employerName: string; title: string; url: string | null;
+  } | undefined;
+  if (!row) return null;
+  let host = '';
+  try { host = row.url ? new URL(row.url).hostname : ''; } catch { host = ''; }
+  return {
+    id: row.id, applicationId: row.applicationId, accountId: row.accountId, provider: row.provider,
+    employerName: row.employerName, title: row.title, host, startedAt: row.startedAt,
+    status: row.state,
+    attention: row.attentionType && row.attentionMessage
+      ? { kind: row.attentionType, message: row.attentionMessage, detectedAt: row.startedAt }
+      : null
+  };
+}
+
+export function detectBrowserVerification(inspection: BrowserPageInspection): BrowserVerificationAttention | null {
+  const pageUrl = inspection.url.toLowerCase();
+  const content = (inspection.title + '\n' + inspection.text + '\n' + pageUrl).slice(0, 10_000);
+  const detectedAt = new Date().toISOString();
+  if (inspection.httpStatus === 429 || /too many requests|rate.?limit|try again later|temporarily blocked|request limit/i.test(content)) {
+    return { kind: 'rate_limit', message: 'The employer is rate-limiting this session. Follow the employer’s instructions and wait before continuing. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
+  }
+  if (/captcha|robot check|verify (?:that )?you (?:are|re) human|unusual traffic|automated request|security challenge/i.test(content)) {
+    return { kind: 'captcha', message: 'Complete the CAPTCHA or human verification in the visible employer browser. Do not bypass it. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
+  }
+  if (inspection.httpStatus !== 403 && /multi[-\s]?factor|two[-\s]?factor|authenticator|one[-\s]?time (?:password|passcode)|verification code|security code|verify your identity|enter (?:the )?(?:code|passcode)|check your (?:email|phone)|text message code/i.test(content)) {
+    return { kind: 'mfa', message: 'Complete the employer’s MFA or identity verification in the visible browser. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
+  }
+  if ([401, 403].includes(inspection.httpStatus ?? 0) || /access denied|not authorized|forbidden|request blocked|permission denied|you do not have access|account suspended/i.test(content)) {
+    return { kind: 'access_denied', message: 'The employer has denied access to this page. Follow the employer’s instructions or contact the employer. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
+  }
+  return null;
+}
+
+async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Promise<void> {
+  if (session.monitor) clearInterval(session.monitor);
+  session.monitor = null;
+  if (activeSession === session) activeSession = null;
+  session.details.status = 'interrupted';
+  session.details.attention = {
+    kind: 'session_interrupted',
+    message: 'The browser process stopped unexpectedly. Start the assisted browser to restore the last encrypted profile checkpoint. Review the employer page manually; unsaved form changes may not be recoverable.',
+    detectedAt: new Date().toISOString()
+  };
+  persistBrowserSession(session.details);
+  pauseApplicationSessionsForInterruption(session.details.applicationId, session.details.attention.message);
+}
+
+async function inspectActiveBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  if (activeSession !== session) return;
+  if (!(await session.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(session);
+    return;
+  }
+  let inspection: BrowserPageInspection;
+  try { inspection = await session.page.inspect(); }
+  catch {
+    if (!(await session.driverSession.isConnected().catch(() => false))) await markBrowserSessionInterrupted(session);
+    return;
+  }
+  const attention = detectBrowserVerification(inspection);
+  if (!attention) return;
+  if (session.details.attention?.kind === attention.kind && session.details.status === 'paused') return;
+  session.details.attention = attention;
+  session.details.status = 'paused';
+  await session.driverSession.pause().catch(() => undefined);
+  persistBrowserSession(session.details);
+  pauseApplicationSessionsForVerification(session.details.applicationId, attention.message);
+}
+
+async function requireRunningBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  await inspectActiveBrowserSession(session);
+  if (session.details.status === 'interrupted') {
+    throw new BrowserAssistanceError(session.details.attention?.message ?? 'The browser session was interrupted. Reopen it to restore the last encrypted profile checkpoint.', 503);
+  }
+  if (session.details.attention) throw new BrowserAssistanceError(session.details.attention.message, 423);
+  if (session.details.status === 'paused' || await session.driverSession.isPaused()) {
+    throw new BrowserAssistanceError('Browser assistance is paused. Resume it from Applications after reviewing the visible employer page.', 423);
+  }
+}
+
+async function monitorBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  await inspectActiveBrowserSession(session);
+}
 
 registerVaultLockHandler(async () => {
   const current = activeSession;
@@ -257,65 +387,110 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
 }
 
 export async function startApplicationBrowserAssistance(applicationId: string, accountId: string): Promise<BrowserAssistanceSession> {
+  initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
-  if (!target) {
-    throw new BrowserAssistanceError('Browser assistance currently supports verified Greenhouse and Lever application pages only.', 422);
-  }
+  if (!target) throw new BrowserAssistanceError('Browser assistance currently supports verified Greenhouse and Lever application pages only.', 422);
   const account = getConnectedAccount(accountId);
-  if (!account || account.platformId !== target.provider) {
-    throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
-  }
-  if (!isVaultUnlocked()) {
-    throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
-  }
+  if (!account || account.platformId !== target.provider) throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
+  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
   try { requireApplicationCapability(applicationId, 'open'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer browser access is not permitted.', 403); }
 
   if (activeSession) {
     if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
-      activeSession = null;
+      await markBrowserSessionInterrupted(activeSession);
     } else if (activeSession.details.applicationId === applicationId && activeSession.details.accountId === accountId) {
+      await inspectActiveBrowserSession(activeSession);
       return activeSession.details;
     } else {
       throw new BrowserAssistanceError('Another assisted browser session is already open. Stop it before opening another application.', 409);
     }
   }
-
-  if (startingSession) {
-    throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
-  }
+  if (startingSession) throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
 
   const launch = (async (): Promise<BrowserAssistanceSession> => {
+    const prior = getDatabase().sqlite.prepare(
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND account_id = ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
+    ).get(applicationId, accountId) as { id: string } | undefined;
     const details: BrowserAssistanceSession = {
-      id: randomUUID(),
+      id: prior?.id ?? randomUUID(),
       applicationId: target.applicationId,
       accountId,
       provider: target.provider,
       employerName: target.employerName,
       title: target.title,
       host: target.host,
-      startedAt: new Date().toISOString()
+      startedAt: new Date().toISOString(),
+      status: 'running',
+      attention: null,
+      recovered: Boolean(prior)
     };
 
     try {
       const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId);
-      activeSession = { details, driverSession, page: driverSession.page };
+      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
+      activeSession = current;
+      persistBrowserSession(details);
+      current.monitor = setInterval(() => { void monitorBrowserSession(current); }, 3000);
+      current.monitor.unref?.();
+      await inspectActiveBrowserSession(current);
       return details;
-    } catch {
+    } catch (error) {
       if (activeSession?.details.id === details.id) activeSession = null;
       throw new BrowserAssistanceError(
-        'A visible browser could not be started. Verify the selected driver, its runtime requirements, and an available graphical desktop.',
+        error instanceof Error ? error.message : 'A visible browser could not be started. Verify the selected driver and graphical desktop.',
         503
       );
     }
   })();
 
   startingSession = launch;
-  try {
-    return await launch;
-  } finally {
-    if (startingSession === launch) startingSession = null;
+  try { return await launch; }
+  finally { if (startingSession === launch) startingSession = null; }
+}
+
+export async function inspectApplicationBrowserAssistanceSession(applicationId: string): Promise<BrowserAssistanceSession | null> {
+  initializeBrowserSessionRecovery();
+  const current = activeSession;
+  if (current?.details.applicationId === applicationId) await inspectActiveBrowserSession(current);
+  return current?.details.applicationId === applicationId ? current.details : persistedBrowserSession(applicationId);
+}
+
+export async function pauseApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Open the assisted browser before pausing it.', 409);
+  if (!(await current.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(current);
+    throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
   }
+  await current.driverSession.pause();
+  current.details.status = 'paused';
+  persistBrowserSession(current.details);
+  return current.details;
+}
+
+export async function resumeApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Reopen the assisted browser before resuming it.', 409);
+  if (!(await current.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(current);
+    throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
+  }
+  const attention = detectBrowserVerification(await current.page.inspect());
+  if (attention) {
+    current.details.attention = attention;
+    current.details.status = 'paused';
+    await current.driverSession.pause().catch(() => undefined);
+    persistBrowserSession(current.details);
+    pauseApplicationSessionsForVerification(applicationId, attention.message);
+    throw new BrowserAssistanceError(attention.message, 423);
+  }
+  await current.driverSession.resume();
+  current.details.attention = null;
+  current.details.status = 'running';
+  persistBrowserSession(current.details);
+  resumeApplicationSessionsAfterVerification(applicationId);
+  return current.details;
 }
 
 
@@ -441,6 +616,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
   }
   try { requireApplicationCapability(applicationId, 'screening'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
+  await requireRunningBrowserSession(session);
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
@@ -570,6 +746,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing it.', 409);
   }
+  await requireRunningBrowserSession(session);
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
   }
@@ -663,6 +840,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   }
   try { requireApplicationCapability(applicationId, 'autofill'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
+  await requireRunningBrowserSession(session);
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
   }
@@ -801,10 +979,16 @@ export async function stopApplicationBrowserAssistance(applicationId: string): P
   if (!activeSession || activeSession.details.applicationId !== applicationId) return false;
   const current = activeSession;
   activeSession = null;
+  if (current.monitor) clearInterval(current.monitor);
+  current.monitor = null;
   await current.driverSession.close();
+  current.details.status = 'stopped';
+  current.details.attention = null;
+  persistBrowserSession(current.details);
   return true;
 }
 
 export function getApplicationBrowserAssistanceSession(applicationId: string): BrowserAssistanceSession | null {
-  return activeSession?.details.applicationId === applicationId ? activeSession.details : null;
+  initializeBrowserSessionRecovery();
+  return activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId);
 }

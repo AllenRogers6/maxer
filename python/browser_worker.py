@@ -90,12 +90,15 @@ class BrowserWorker:
         self.tab: Any = None
         self.session_id: str | None = None
         self.provider: str | None = None
+        self.paused = False
+        self.last_http_status: int | None = None
 
     async def _stop(self) -> None:
         browser, self.browser = self.browser, None
         self.tab = None
         self.session_id = None
         self.provider = None
+        self.paused = False
         if browser is not None:
             try:
                 result = browser.stop()
@@ -143,7 +146,21 @@ class BrowserWorker:
             self.tab = browser.main_tab
             self.session_id = session_id
             self.provider = provider
+            self.paused = False
+            self.last_http_status = None
             tab = self.tab
+            async def on_response(event: Any) -> None:
+                try:
+                    response = event.response
+                    host = urlsplit(response.url).hostname
+                    if host in PROVIDER_HOSTS[provider]:
+                        status = int(response.status)
+                        self.last_http_status = status if status in {401, 403, 429} else None
+                except Exception:
+                    pass
+
+            tab.add_handler(cdp.network.ResponseReceived, on_response)
+            await tab.send(cdp.network.enable())
             await browser.send(cdp.browser.set_download_behavior(behavior='deny'))
             await tab.send(cdp.network.set_bypass_service_worker(True))
             await tab.send(cdp.network.set_blocked_ur_ls(urls=['ws://*', 'wss://*']))
@@ -213,8 +230,31 @@ class BrowserWorker:
             tab = self._require_session(request)
             if self.browser.stopped:
                 await self._stop()
-                return {"active": False, "url": ""}
-            return {"active": True, "url": str(tab.url)}
+                return {"active": False, "url": "", "paused": False}
+            return {"active": True, "url": str(tab.url), "paused": self.paused}
+        if op == "pause":
+            self._require_session(request)
+            self.paused = True
+            return {"paused": True}
+        if op == "resume":
+            self._require_session(request)
+            self.paused = False
+            return {"paused": False}
+        if op == "inspect":
+            tab = self._require_session(request)
+            result = await tab.evaluate(
+                "JSON.stringify({title:document.title,text:(document.body?.innerText||'').slice(0,8000)})",
+                return_by_value=True,
+            )
+            payload = json.loads(unpack_evaluation_result(result) or "{}")
+            return {
+                "url": str(tab.url),
+                "title": str(payload.get("title", ""))[:300],
+                "text": str(payload.get("text", ""))[:8000],
+                "httpStatus": self.last_http_status,
+            }
+        if op in {"count", "evaluate", "fill"} and self.paused:
+            raise ValueError("Browser assistance is paused for manual attention.")
         if op == "count":
             tab = self._require_session(request)
             selector = request.get("selector")

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -73,6 +74,20 @@ class BrowserWorkerTests(unittest.TestCase):
     def test_health_does_not_import_or_launch_nodriver(self):
         result = asyncio.run(BrowserWorker().handle({"op": "health"}))
         self.assertEqual(result, {"active": False})
+
+    def test_pause_blocks_automation_but_keeps_session_inspectable_and_resumable(self):
+        worker = BrowserWorker()
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(url="https://boards.greenhouse.io/acme/jobs/1")
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+        request = {"sessionId": worker.session_id}
+        self.assertEqual(asyncio.run(worker.handle({"op": "pause", **request})), {"paused": True})
+        with self.assertRaisesRegex(ValueError, "paused for manual attention"):
+            asyncio.run(worker.handle({"op": "count", **request, "selector": "body"}))
+        self.assertTrue(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
+        self.assertEqual(asyncio.run(worker.handle({"op": "resume", **request})), {"paused": False})
+        self.assertFalse(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
 
     def test_unknown_operation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported browser IPC operation"):

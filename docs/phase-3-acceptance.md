@@ -47,10 +47,14 @@ Do not mark the experimental worker production-accepted until all are tested:
 - Headed Chrome launches on the local desktop and remains visible and controllable.
 - The isolated worker exposes only documented, authenticated local IPC operations.
 - Start, attach/view, pause, resume, stop, crash recovery, timeout, and clean shutdown work.
+- Pausing blocks Maxer browser operations while keeping the headed browser open for the user to complete employer verification manually.
+- Playwright and Nodriver encrypted profile checkpoints are written periodically; force-termination recovery opens the saved profile and application page for user review without replaying field edits or submission actions.
+- A forced-termination test removes the temporary Nodriver profile after checkpointing, restores it from the encrypted database snapshot, and verifies the restored profile bytes.
 - Persistent profiles are isolated by connected account/destination, encrypted with the vault key, included in encrypted vault backup, and removed from the temporary profile directory after flush.
 - Session lock and disconnect revoke or remove access as designed.
 - The worker does not use stealth, fingerprint concealment, proxy-based identity disguise, cookie replay, TLS impersonation, or challenge solvers.
-- CAPTCHA/MFA/bot-detection/access-denied states pause automation with a clear handoff.
+- CAPTCHA, MFA, HTTP 401/403, access-denied, and HTTP 429/rate-limit signals pause automation, display the required manual action, and block resume until a fresh inspection no longer detects the challenge.
+- A crash leaves the durable session marked interrupted; recovery is explicit and does not replay form edits or submit an application.
 - Profile autofill uses only confirmed facts and preserves existing values.
 - The user selects attachments in the employer browser and confirms the selected files in final review.
 - Screening/legal answers are user-authored or explicitly selected, encrypted as local drafts, reviewed, and never inferred or submitted without user review.

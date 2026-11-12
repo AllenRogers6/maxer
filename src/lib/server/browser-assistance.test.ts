@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('accepts direct Greenhouse application pages', () => {
@@ -42,6 +42,32 @@ describe('supported browser-assistance URLs', () => {
     expect(isPermittedBrowserRequestUrl('https://example.com/script.js', 'lever')).toBe(false);
     expect(isPermittedBrowserRequestUrl('http://127.0.0.1:4173/api', 'greenhouse')).toBe(false);
     expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io:8443/acme/jobs/12345', 'greenhouse')).toBe(false);
+  });
+});
+
+describe('manual verification handoff detection', () => {
+  const inspect = (overrides: Partial<{ url: string; title: string; text: string; httpStatus: number | null }> = {}) => ({
+    url: 'https://boards.greenhouse.io/acme/jobs/1',
+    title: 'Application',
+    text: '',
+    httpStatus: null,
+    ...overrides
+  });
+
+  it('classifies CAPTCHA and MFA challenges without storing page content', () => {
+    expect(detectBrowserVerification(inspect({ text: 'Please verify you are human to continue' }))?.kind).toBe('captcha');
+    expect(detectBrowserVerification(inspect({ text: 'Enter the one-time verification code from your authenticator app' }))?.kind).toBe('mfa');
+  });
+
+  it('classifies access denial and rate limits from status codes and page text', () => {
+    expect(detectBrowserVerification(inspect({ httpStatus: 403 }))?.kind).toBe('access_denied');
+    expect(detectBrowserVerification(inspect({ httpStatus: 429 }))?.kind).toBe('rate_limit');
+    expect(detectBrowserVerification(inspect({ text: 'Too many requests. Please try again later.' }))?.kind).toBe('rate_limit');
+    expect(detectBrowserVerification(inspect({ httpStatus: 401, text: 'Enter the verification code from your authenticator app.' }))?.kind).toBe('mfa');
+  });
+
+  it('does not flag ordinary application content', () => {
+    expect(detectBrowserVerification(inspect({ text: 'Complete your profile and upload your resume.' }))).toBeNull();
   });
 });
 

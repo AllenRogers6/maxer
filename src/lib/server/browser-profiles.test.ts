@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addConnectedAccount } from './connected-accounts.js';
@@ -8,7 +8,9 @@ import {
   deleteBrowserProfile,
   listBrowserProfiles,
   loadBrowserProfileSnapshot,
-  saveBrowserProfileSnapshot
+  restoreNodriverBrowserProfile,
+  saveBrowserProfileSnapshot,
+  saveNodriverBrowserProfile
 } from './browser-profiles.js';
 import { createVault, lockVault } from './vault.js';
 
@@ -54,5 +56,27 @@ describe('encrypted account-scoped browser profiles', () => {
     restored?.fill(0);
     expect(deleteBrowserProfile(account.id)).toBe(true);
     expect(listBrowserProfiles()).toHaveLength(0);
+  });
+
+  it('restores the last encrypted Nodriver checkpoint after the temporary profile is force-removed', async () => {
+    const account = addConnectedAccount({ platformId: 'greenhouse', displayName: 'Crash recovery account' });
+    await createVault('a distinct browser profile master password');
+    const sourceDirectory = mkdtempSync(join(testDirectory!, 'browser-source-'));
+    const sourceProfile = join(sourceDirectory, 'profile');
+    mkdirSync(sourceProfile, { mode: 0o700 });
+    writeFileSync(join(sourceProfile, 'Cookies'), 'encrypted-checkpoint-cookie-state');
+    await saveNodriverBrowserProfile(account.id, sourceDirectory, false);
+
+    const stored = getDatabase().sqlite.prepare(
+      'SELECT ciphertext FROM browser_profiles WHERE account_id = ?'
+    ).get(account.id) as { ciphertext: string };
+    expect(stored.ciphertext).not.toContain('encrypted-checkpoint-cookie-state');
+
+    rmSync(sourceDirectory, { recursive: true, force: true });
+    expect(existsSync(sourceProfile)).toBe(false);
+    const restoredDirectory = mkdtempSync(join(testDirectory!, 'browser-restored-'));
+    await restoreNodriverBrowserProfile(account.id, restoredDirectory);
+    expect(readFileSync(join(restoredDirectory, 'profile', 'Cookies'), 'utf8')).toBe('encrypted-checkpoint-cookie-state');
+    rmSync(restoredDirectory, { recursive: true, force: true });
   });
 });

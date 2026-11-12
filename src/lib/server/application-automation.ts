@@ -218,18 +218,37 @@ export function listApplicationSessions(): ApplicationSession[] {
 
 export function setApplicationSessionState(id: string, action: 'pause' | 'resume' | 'stop'): ApplicationSession {
   const client = getDatabase().sqlite;
-  const session = client.prepare('SELECT status FROM application_sessions WHERE id = ?').get(id) as { status: string } | undefined;
+  const session = client.prepare('SELECT status, pause_reason AS pauseReason FROM application_sessions WHERE id = ?').get(id) as { status: string; pauseReason: string | null } | undefined;
   if (!session) throw new Error('Application session was not found.');
+  if (action !== 'stop') {
+    const verification = client.prepare(
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+    ).get(id);
+    if (verification) throw new Error('Complete the employer verification in Applications before changing or resuming this queue.');
+    const interrupted = client.prepare(
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+    ).get(id);
+    if (interrupted) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
+  }
   if (action === 'pause') {
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Paused by user', updated_at = ? WHERE id = ?").run(now(), id);
     client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), id);
   }
   if (action === 'resume') {
     if (!['paused','queued','running'].includes(session.status)) throw new Error('This application session cannot be resumed.');
+    if (session.pauseReason?.startsWith('Verification required:')) {
+      throw new Error('Complete the employer verification in Applications, then resume the browser session there.');
+    }
+    if (session.pauseReason?.startsWith('Browser interrupted:')) {
+      const unrecovered = client.prepare(
+        "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+      ).get(id);
+      if (unrecovered) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
+    }
     const unresolved = client.prepare("SELECT 1 FROM application_session_items WHERE session_id = ? AND status = 'needs_user' LIMIT 1").get(id);
     if (unresolved) throw new Error('Resolve the uncertain application outcome before resuming this session.');
     client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, updated_at = ? WHERE id = ?").run(now(), id);
-    client.prepare("UPDATE application_session_items SET status = 'queued', updated_at = ? WHERE session_id = ? AND status = 'paused'").run(now(), id);
+    client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'").run(now(), id);
   }
   if (action === 'stop') {
     client.prepare("UPDATE application_sessions SET status = 'stopped', pause_reason = 'Stopped by user', updated_at = ?, completed_at = ? WHERE id = ?").run(now(), now(), id);
@@ -239,6 +258,63 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
   const result = getApplicationSession(id);
   if (!result) throw new Error('Application session was not found.');
   return result;
+}
+
+
+export function pauseApplicationSessionsForVerification(applicationId: string, message: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const reason = 'Verification required: ' + message.replace(/\s+/g, ' ').slice(0, 400);
+  const ids = client.prepare(
+    "SELECT DISTINCT session_id AS id FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+        .run(reason, timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET last_error = ? WHERE session_id = ? AND application_id = ? AND status = 'paused'")
+        .run(reason, id, applicationId);
+    }
+  })();
+  for (const { id } of ids) audit('application_session_verification_paused', 'application_session', id);
+}
+
+export function pauseApplicationSessionsForInterruption(applicationId: string, message: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const reason = 'Browser interrupted: ' + message.replace(/\s+/g, ' ').slice(0, 400);
+  const ids = client.prepare(
+    "SELECT DISTINCT session_id AS id FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+        .run(reason, timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET last_error = ? WHERE session_id = ? AND application_id = ? AND status = 'paused'")
+        .run(reason, id, applicationId);
+    }
+  })();
+}
+
+export function resumeApplicationSessionsAfterVerification(applicationId: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const ids = client.prepare(
+    "SELECT DISTINCT s.id FROM application_sessions s JOIN application_session_items i ON i.session_id = s.id WHERE i.application_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Verification required:%' AND s.status = 'paused' AND s.pause_reason LIKE 'Verification required:%'"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'")
+        .run(timestamp, id);
+    }
+  })();
+  for (const { id } of ids) audit('application_session_verification_cleared', 'application_session', id);
 }
 
 export function claimNextApplicationSessionItem(id: string): ApplicationSessionItem | null {

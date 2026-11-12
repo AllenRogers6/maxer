@@ -431,6 +431,23 @@ export const browserProfiles = sqliteTable('browser_profiles', {
   check('browser_profile_size_check', sql`${table.snapshotBytes} between 0 and 52428800`)
 ]);
 
+export const browserAssistanceSessions = sqliteTable('browser_assistance_sessions', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  accountId: text('account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  provider: text('provider').notNull(),
+  state: text('state').notNull(),
+  attentionType: text('attention_type'),
+  attentionMessage: text('attention_message'),
+  startedAt: text('started_at').notNull(),
+  interruptedAt: text('interrupted_at'),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever')`),
+  check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
+  index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt)
+]);
+
 export const applicationAdapters = sqliteTable('application_adapters', {
   id: text('id').primaryKey(),
   platformId: text('platform_id').notNull().references(() => applicationPlatforms.id, { onDelete: 'restrict' }),
@@ -497,4 +514,4 @@ export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', 
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
 
-export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, applicationAdapters, applicationSessions, applicationSessionItems, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

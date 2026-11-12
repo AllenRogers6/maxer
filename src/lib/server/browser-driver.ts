@@ -11,6 +11,13 @@ import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserP
 export type BrowserDriverName = 'playwright' | 'nodriver';
 export type BrowserProvider = 'greenhouse' | 'lever';
 
+export interface BrowserPageInspection {
+  url: string;
+  title: string;
+  text: string;
+  httpStatus: number | null;
+}
+
 export interface BrowserLocator {
   count(): Promise<number>;
   first(): BrowserLocator;
@@ -28,12 +35,16 @@ export interface BrowserPage {
   url(): Promise<string>;
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
+  inspect(): Promise<BrowserPageInspection>;
   close(): Promise<void>;
 }
 
 export interface BrowserDriverSession {
   page: BrowserPage;
   isConnected(): Promise<boolean>;
+  isPaused(): Promise<boolean>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -69,21 +80,24 @@ function validateTarget(urlValue: string, provider: BrowserProvider): URL {
 }
 
 class PlaywrightLocator implements BrowserLocator {
-  constructor(private readonly locator: Locator) {}
-  count(): Promise<number> { return this.locator.count(); }
-  first(): BrowserLocator { return new PlaywrightLocator(this.locator.first()); }
-  nth(index: number): BrowserLocator { return new PlaywrightLocator(this.locator.nth(index)); }
+  constructor(private readonly locator: Locator, private readonly assertActive: () => void = () => undefined) {}
+  count(): Promise<number> { this.assertActive(); return this.locator.count(); }
+  first(): BrowserLocator { this.assertActive(); return new PlaywrightLocator(this.locator.first(), this.assertActive); }
+  nth(index: number): BrowserLocator { this.assertActive(); return new PlaywrightLocator(this.locator.nth(index), this.assertActive); }
   evaluate<R>(callback: (element: Element) => R): Promise<R> {
+    this.assertActive();
     return this.locator.evaluate(callback as never) as Promise<R>;
   }
   evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R> {
+    this.assertActive();
     return this.locator.evaluateAll(callback as never) as Promise<R>;
   }
-  inputValue(options?: { timeout?: number }): Promise<string> { return this.locator.inputValue(options); }
-  isVisible(): Promise<boolean> { return this.locator.isVisible(); }
-  isEnabled(): Promise<boolean> { return this.locator.isEnabled(); }
-  isDisabled(): Promise<boolean> { return this.locator.isDisabled(); }
+  inputValue(options?: { timeout?: number }): Promise<string> { this.assertActive(); return this.locator.inputValue(options); }
+  isVisible(): Promise<boolean> { this.assertActive(); return this.locator.isVisible(); }
+  isEnabled(): Promise<boolean> { this.assertActive(); return this.locator.isEnabled(); }
+  isDisabled(): Promise<boolean> { this.assertActive(); return this.locator.isDisabled(); }
   async fill(value: string, options?: { timeout?: number }): Promise<void> {
+    this.assertActive();
     if ((await this.locator.inputValue(options)).trim()) {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
@@ -92,10 +106,21 @@ class PlaywrightLocator implements BrowserLocator {
 }
 
 class PlaywrightPage implements BrowserPage {
-  constructor(private readonly page: Page) {}
+  constructor(private readonly page: Page, private readonly isPaused: () => boolean, private readonly responseStatus: () => number | null) {}
   async url(): Promise<string> { return this.page.url(); }
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
-  locator(selector: string): BrowserLocator { return new PlaywrightLocator(this.page.locator(selector)); }
+  locator(selector: string): BrowserLocator {
+    return new PlaywrightLocator(this.page.locator(selector), () => {
+      if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
+    });
+  }
+  async inspect(): Promise<BrowserPageInspection> {
+    const data = await this.page.evaluate(() => ({
+      title: document.title.slice(0, 300),
+      text: (document.body?.innerText ?? '').slice(0, 8000)
+    }));
+    return { url: this.page.url(), title: data.title, text: data.text, httpStatus: this.responseStatus() };
+  }
   async close(): Promise<void> { await this.page.close(); }
 }
 
@@ -133,24 +158,42 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         await socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
+      let paused = false;
+      let lastHttpStatus: number | null = null;
+      page.on('response', (response) => {
+        try {
+          const responseUrl = new URL(response.url());
+          if (response.request().resourceType() === 'document' && PROVIDER_HOSTS[provider].has(responseUrl.hostname.toLowerCase())) {
+            lastHttpStatus = [401, 403, 429].includes(response.status()) ? response.status() : null;
+          }
+        } catch { /* Ignore malformed response URLs. */ }
+      });
       await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 20_000 });
+      let checkpointBusy = false;
+      const checkpoint = async (): Promise<void> => {
+        if (!profileAccountId || checkpointBusy) return;
+        checkpointBusy = true;
+        try {
+          const state = await context.storageState({ indexedDB: true });
+          const bytes = Buffer.from(JSON.stringify(state), 'utf8');
+          try { saveBrowserProfileSnapshot(profileAccountId, 'playwright', bytes); }
+          finally { bytes.fill(0); }
+        } catch { /* The previous encrypted checkpoint remains available. */ }
+        finally { checkpointBusy = false; }
+      };
+      const checkpointTimer = setInterval(() => { void checkpoint(); }, 20_000);
+      checkpointTimer.unref?.();
       this.browser = browser;
       this.activeSessionId = sessionId;
       let closed = false;
       const close = async (): Promise<void> => {
         if (closed) return;
         closed = true;
+        clearInterval(checkpointTimer);
+        await checkpoint();
         if (this.activeSessionId === sessionId) {
           this.activeSessionId = null;
           this.browser = null;
-        }
-        if (profileAccountId) {
-          try {
-            const state = await context.storageState({ indexedDB: true });
-            const bytes = Buffer.from(JSON.stringify(state), 'utf8');
-            try { saveBrowserProfileSnapshot(profileAccountId, 'playwright', bytes); }
-            finally { bytes.fill(0); }
-          } catch { /* Browser shutdown remains mandatory if profile persistence fails. */ }
         }
         if (browser?.isConnected()) await browser.close().catch(() => undefined);
       };
@@ -162,8 +205,11 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         }
       });
       return {
-        page: new PlaywrightPage(page),
+        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus),
         isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
+        isPaused: async () => paused,
+        pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
+        resume: async () => { if (closed) throw new Error('The browser session is closed.'); paused = false; },
         close
       };
     } catch {
@@ -384,6 +430,11 @@ class NodriverWorkerSupervisor {
     }
   }
 
+  async checkpointProfile(accountId: string): Promise<void> {
+    if (this.profileAccountId !== accountId || !this.privateDirectory) return;
+    await saveNodriverBrowserProfile(accountId, this.privateDirectory, false);
+  }
+
   async persistProfile(accountId: string): Promise<void> {
     if (this.profileAccountId !== accountId || !this.privateDirectory) return;
     await saveNodriverBrowserProfile(accountId, this.privateDirectory);
@@ -473,6 +524,9 @@ class NodriverPage implements BrowserPage {
     if (!result.active) throw new Error('The browser session is closed.');
     return result.url;
   }
+  async inspect(): Promise<BrowserPageInspection> {
+    return supervisor.request<BrowserPageInspection>('inspect', { sessionId: this.sessionId }, 5000);
+  }
   async isClosed(): Promise<boolean> {
     try {
       const result = await supervisor.request<{ active: boolean }>('status', { sessionId: this.sessionId }, 2000);
@@ -509,9 +563,19 @@ class NodriverBrowserDriver implements BrowserDriver {
     }
     this.activeSessionId = sessionId;
     let closed = false;
+    let checkpointBusy = false;
+    const checkpoint = async (): Promise<void> => {
+      if (!profileAccountId || checkpointBusy || closed) return;
+      checkpointBusy = true;
+      try { await supervisor.checkpointProfile(profileAccountId); } catch { /* Retain the last valid encrypted checkpoint. */ }
+      finally { checkpointBusy = false; }
+    };
+    const checkpointTimer = setInterval(() => { void checkpoint(); }, 20_000);
+    checkpointTimer.unref?.();
     const close = async (): Promise<void> => {
       if (closed) return;
       closed = true;
+      clearInterval(checkpointTimer);
       try {
         await supervisor.request('stop', { sessionId }, 10_000);
         if (profileAccountId) await supervisor.persistProfile(profileAccountId);
@@ -533,6 +597,13 @@ class NodriverBrowserDriver implements BrowserDriver {
           return false;
         }
       },
+      isPaused: async () => {
+        if (closed) return false;
+        const result = await supervisor.request<{ paused: boolean }>('status', { sessionId }, 2000);
+        return result.paused;
+      },
+      pause: async () => { await supervisor.request('pause', { sessionId }, 3000); },
+      resume: async () => { await supervisor.request('resume', { sessionId }, 3000); },
       close
     };
   }
