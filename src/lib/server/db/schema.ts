@@ -45,7 +45,7 @@ export const searchPresets = sqliteTable('search_presets', {
   preferencesJson: text('preferences_json').notNull(),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
-}, (table) => [uniqueIndex('search_presets_name_unique').on(table.name), index('search_presets_updated_idx').on(table.updatedAt)]);
+}, (table) => [uniqueIndex('search_presets_name_unique').on(sql.raw('lower(name)')), index('search_presets_updated_idx').on(table.updatedAt)]);
 
 export const searchActivity = sqliteTable('search_activity', {
   id: text('id').primaryKey(),
