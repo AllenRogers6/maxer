@@ -26,7 +26,8 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
       retryApplicationSessionItem(params.itemId);
     } else {
       const status = parsed.data.action === 'mark_ready' ? 'awaiting_approval' : parsed.data.action === 'cancel' ? 'blocked' : parsed.data.action;
-      updateApplicationSessionItem(params.itemId, status, parsed.data.action === 'cancel' ? 'Cancelled by user' : parsed.data.message);
+      const message = 'message' in parsed.data ? parsed.data.message : undefined;
+      updateApplicationSessionItem(params.itemId, status, parsed.data.action === 'cancel' ? 'Cancelled by user' : message);
     }
     return json({ ok: true });
   } catch (error) {
