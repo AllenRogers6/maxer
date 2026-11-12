@@ -30,11 +30,16 @@ export const preferences = sqliteTable('preferences', {
   preferredKeywordsJson: text('preferred_keywords_json').notNull().default('[]'),
   excludedKeywordsJson: text('excluded_keywords_json').notNull().default('[]'),
   maxPostingAgeDays: integer('max_posting_age_days'),
+  browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
+  emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
+  notificationEmail: text('notification_email'),
+  notifyNewJobs: integer('notify_new_jobs', { mode: 'boolean' }).notNull().default(true),
+  notifyActionRequired: integer('notify_action_required', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 });
 
-export const applicationPlatforms = sqliteTable('application_platforms', {
+export const searchPresets = sqliteTable('search_presets', {\n  id: text('id').primaryKey(),\n  name: text('name').notNull(),\n  preferencesJson: text('preferences_json').notNull(),\n  createdAt: text('created_at').notNull(),\n  updatedAt: text('updated_at').notNull()\n}, (table) => [uniqueIndex('search_presets_name_unique').on(table.name), index('search_presets_updated_idx').on(table.updatedAt)]);\n\nexport const searchActivity = sqliteTable('search_activity', {\n  id: text('id').primaryKey(),\n  searchQuery: text('search_query').notNull().default(''),\n  locationLabel: text('location_label').notNull().default(''),\n  filtersJson: text('filters_json').notNull().default('{}'),\n  resultCount: integer('result_count').notNull().default(0),\n  createdAt: text('created_at').notNull()\n}, (table) => [index('search_activity_pattern_idx').on(table.createdAt, table.searchQuery)]);\n\nexport const notifications = sqliteTable('notifications', {\n  id: text('id').primaryKey(),\n  kind: text('kind').notNull(),\n  title: text('title').notNull(),\n  body: text('body').notNull(),\n  href: text('href'),\n  dedupeKey: text('dedupe_key').notNull().unique(),\n  readAt: text('read_at'),\n  emailSentAt: text('email_sent_at'),\n  emailAttemptedAt: text('email_attempted_at'),\n  emailAttempts: integer('email_attempts').notNull().default(0),\n  emailError: text('email_error'),\n  createdAt: text('created_at').notNull()\n}, (table) => [check('notification_kind_check', sql`${table.kind} in ('new_jobs','action_required','system')`), index('notifications_created_idx').on(table.createdAt), index('notifications_email_idx').on(table.emailSentAt, table.emailAttempts, table.createdAt)]);\n\nexport const applicationPlatforms = sqliteTable('application_platforms', {
   id: text('id').primaryKey(),
   displayName: text('display_name').notNull(),
   category: text('category').notNull(),
@@ -544,4 +549,4 @@ export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', 
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
 
-export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, searchPresets, searchActivity, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
