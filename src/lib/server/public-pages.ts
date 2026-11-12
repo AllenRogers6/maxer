@@ -370,6 +370,7 @@ export interface PublicPageCollection {
   pagesFetched: number;
   requestLimitReached: boolean;
   pageLimitReached: boolean;
+  timeLimitReached: boolean;
 }
 
 export async function collectPublicPageJobs(
