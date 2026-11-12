@@ -5,6 +5,7 @@ cd "$APP_DIR"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/maxer"
 mkdir -p "$DATA_DIR"
 export MAXER_DATA_DIR="$DATA_DIR"
+export MAXER_BROWSER_DRIVER=playwright
 export HOST=127.0.0.1
 export PORT=4173
 export ORIGIN=http://127.0.0.1:4173
