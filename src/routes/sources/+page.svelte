@@ -33,6 +33,14 @@
   let feedTested: { feedUrl: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
   let savedFeedPreview: { id: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
   let previewingFeedId = '';
+  type PublicPagePreviewItem = { title: string; employerName: string; locationText: string | null; employmentType: string | null; workArrangement: string | null; postedAt: string | null; sourceUrl: string | null };
+  type PublicPageTestResult = { count: number; pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean; timeLimitReached: boolean; preview: PublicPagePreviewItem[] };
+  let publicPageName = '';
+  let publicPageUrl = '';
+  let publicPageBusy = false;
+  let publicPageNotice = '';
+  let testingPublicPageId = '';
+  let publicPageTestResults: Record<string, PublicPageTestResult> = {};
   let policyNotice = '';
   let policySavingId = '';
   let policyDrafts = Object.fromEntries(data.sources.filter((source) => source.accessPolicy).map((source) => {
@@ -270,6 +278,62 @@
     }
   }
 
+  async function addPublicPage(event: SubmitEvent) {
+    event.preventDefault();
+    publicPageBusy = true;
+    publicPageNotice = '';
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'public_page', displayName: publicPageName, identifier: publicPageUrl })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Unable to save this career page.');
+      location.reload();
+    } catch (error) {
+      publicPageNotice = error instanceof Error ? error.message : 'Unable to save this career page.';
+    } finally {
+      publicPageBusy = false;
+    }
+  }
+
+  async function testPublicPage(id: string) {
+    testingPublicPageId = id;
+    publicPageNotice = '';
+    try {
+      const response = await fetch('/api/sources/' + id + '/test', { method: 'POST' });
+      const result = await response.json() as {
+        error?: string;
+        count?: number;
+        pagesFetched?: number;
+        requestLimitReached?: boolean;
+        pageLimitReached?: boolean;
+        timeLimitReached?: boolean;
+        preview?: PublicPagePreviewItem[];
+      };
+      if (!response.ok || !result.preview) throw new Error(result.error ?? 'Career page test failed.');
+      publicPageTestResults = {
+        ...publicPageTestResults,
+        [id]: {
+          count: result.count ?? result.preview.length,
+          pagesFetched: result.pagesFetched ?? 0,
+          requestLimitReached: Boolean(result.requestLimitReached),
+          pageLimitReached: Boolean(result.pageLimitReached),
+          timeLimitReached: Boolean(result.timeLimitReached),
+          preview: result.preview
+        }
+      };
+    } catch (error) {
+      publicPageNotice = error instanceof Error ? error.message : 'Career page test failed.';
+      const next = { ...publicPageTestResults };
+      delete next[id];
+      publicPageTestResults = next;
+    } finally {
+      testingPublicPageId = '';
+    }
+  }
+
   async function removeFeed(id: string) {
     feedBusy = true;
     feedNotice = '';
@@ -305,7 +369,7 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">SOURCE COVERAGE</p>
   <h1>Job sources</h1>
-  <p class="muted">Maxer recognizes major ATS providers, job boards, and employer career portals. Save any public HTTPS board below for one-click manual access. Read-only job feeds are available from Greenhouse, Lever, Jobicy, and Remote OK. Adzuna and USAJOBS are enabled when their API credentials are configured. Other sites remain manual-only unless an authorized feed is added.</p>
+  <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Manual board bookmarks are never crawled. Public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
   <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>
@@ -423,6 +487,23 @@
       <p class="fine-print">No custom feeds configured.</p>
     {/if}
   </section>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>Public career-page collection</h2>
+        <p class="fine-print">Add an unauthenticated employer career page. Maxer discovers only same-site career and job URLs, checks robots.txt, prefers structured JobPosting data, and applies the approved page and request budgets.</p>
+      </div>
+    </div>
+    <form class="compact-form" onsubmit={addPublicPage}>
+      <label for="public-page-name">Employer / source name</label>
+      <input id="public-page-name" bind:value={publicPageName} maxlength="100" required placeholder="Example employer" />
+      <label for="public-page-url">Public HTTPS career-page URL</label>
+      <input id="public-page-url" type="url" bind:value={publicPageUrl} maxlength="2048" required placeholder="https://careers.example.com/jobs" />
+      <button class="secondary" type="submit" disabled={publicPageBusy || !publicPageName.trim() || !publicPageUrl.trim()}>{publicPageBusy ? 'Saving…' : 'Add disabled career page'}</button>
+    </form>
+    <p class="fine-print">Adding a URL does not authorize collection. Open the source's access policy, record its terms/permission evidence, and explicitly grant discovery, detail fetch, storage, and display permissions. Preview must pass before enabling.</p>
+    {#if publicPageNotice}<p class="error" role="alert">{publicPageNotice}</p>{/if}
+  </section>
   <details class="panel">
     <summary><strong>Supported platform directory</strong></summary>
     <p class="fine-print">Detection is informational. It does not imply an API integration or permission to automate that site. Manual access is available for all public HTTPS destinations.</p>
@@ -466,9 +547,28 @@
             </div>
             <div class="job-actions">
               <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
+              {#if source.kind === 'public_page'}
+                <button class="secondary" type="button" disabled={testingPublicPageId === source.id} onclick={() => testPublicPage(source.id)}>{testingPublicPageId === source.id ? 'Testing…' : 'Test & preview'}</button>
+              {/if}
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
+          {#if source.kind === 'public_page' && publicPageTestResults[source.id]}
+            {@const test = publicPageTestResults[source.id]}
+            <div class="source-feed-preview">
+              <strong>{test.count} structured job postings · {test.pagesFetched} pages checked</strong>
+              {#if test.requestLimitReached}<small>Stopped at this source's per-minute request limit.</small>{/if}
+              {#if test.pageLimitReached}<small>Stopped at this source's approved page limit.</small>{/if}
+              {#if test.timeLimitReached}<small>Stopped at the 60-second collection time limit.</small>{/if}
+              {#each test.preview as item}
+                <div>
+                  <strong>{item.title}</strong>
+                  <small>{item.employerName} · {item.locationText ?? 'Location not disclosed'} · {item.employmentType ?? 'Type not listed'}</small>
+                  {#if item.sourceUrl}<a class="text-link" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
           {#if source.accessPolicy}
             {@const draft = policyDrafts[source.id]}
             {#if draft}
