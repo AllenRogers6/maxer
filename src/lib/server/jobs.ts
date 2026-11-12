@@ -845,7 +845,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const failedSourceCount = sourceResults.length - successfulSourceCount;
   const ownerAtCompletion = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
   if ((ownerAtStart?.password_hash ?? null) !== (ownerAtCompletion?.password_hash ?? null)) {
-    return { id: runId, status: 'cancelled', sourceCount, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults };
+    return { id: runId, status: 'cancelled', sourceCount, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults, newMatchingJobs: 0 };
   }
   const candidateSkills = confirmedSkillTerms();
   let resultCount = 0;
