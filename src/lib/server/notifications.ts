@@ -136,12 +136,12 @@ async function sendSmtpMail(to: string, subject: string, body: string): Promise<
     throw new Error('SMTP sender or recipient address is invalid.');
   }
   const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
+  const read = smtpResponseReader(socket);
   socket.setTimeout(15000, () => socket.destroy(new Error('SMTP connection timed out.')));
   await new Promise<void>((resolve, reject) => {
     socket.once('secureConnect', resolve);
     socket.once('error', reject);
   });
-  const read = smtpResponseReader(socket);
   const expect = async (command: string | null, accepted: number[]) => {
     if (command !== null) socket.write(command + '\r\n');
     const response = await read();
@@ -176,13 +176,20 @@ export async function sendPendingEmailNotifications(): Promise<{ sent: number; c
   if (!settings.emailEnabled || !settings.emailAddress || !isEmailDeliveryConfigured()) return { sent: 0, configured: isEmailDeliveryConfigured() };
   const client = getDatabase().sqlite;
   const timestamp = now();
-  const rows = client.prepare(
-    "SELECT id, kind, title, body, href FROM notifications WHERE email_sent_at IS NULL AND email_attempts < 3 AND julianday(created_at) >= julianday('now','-7 days') AND (email_attempted_at IS NULL OR julianday(email_attempted_at) <= julianday('now','-2 minutes')) ORDER BY created_at LIMIT 20"
-  ).all() as Array<{ id: string; kind: string; title: string; body: string; href: string | null }>;
+  const rows = client.transaction(() => {
+    const pending = client.prepare(
+      "SELECT id, kind, title, body, href FROM notifications WHERE email_sent_at IS NULL AND email_attempts < 3 AND julianday(created_at) >= julianday('now','-7 days') AND (email_attempted_at IS NULL OR julianday(email_attempted_at) <= julianday('now','-2 minutes')) ORDER BY created_at LIMIT 20"
+    ).all() as Array<{ id: string; kind: string; title: string; body: string; href: string | null }>;
+    const reserved: typeof pending = [];
+    const reserve = client.prepare("UPDATE notifications SET email_attempted_at = ?, email_attempts = email_attempts + 1, email_error = NULL WHERE id = ? AND email_sent_at IS NULL AND email_attempts < 3 AND (email_attempted_at IS NULL OR julianday(email_attempted_at) <= julianday('now','-2 minutes'))");
+    for (const row of pending) {
+      if (reserve.run(timestamp, row.id).changes === 1) reserved.push(row);
+    }
+    return reserved;
+  }).immediate();
   if (!rows.length) return { sent: 0, configured: true };
   const ids = rows.map((row) => row.id);
   const placeholders = ids.map(() => '?').join(',');
-  client.prepare('UPDATE notifications SET email_attempted_at = ?, email_attempts = email_attempts + 1, email_error = NULL WHERE id IN (' + placeholders + ')').run(timestamp, ...ids);
   const content = rows.map((row) =>
     '[' + row.kind.replaceAll('_', ' ').toUpperCase() + '] ' + row.title + '\n' + row.body +
     (row.href ? '\nOpen Maxer: ' + row.href : '')
