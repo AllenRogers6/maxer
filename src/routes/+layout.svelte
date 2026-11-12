@@ -59,7 +59,7 @@
       <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles')?'page':undefined} href="/browser-profiles" onclick={()=>menuOpen=false}>Profiles</a>
       <a class:active={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')?'page':undefined} href="/resumes" onclick={()=>menuOpen=false}>Resumes</a>
       <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault')?'page':undefined} href="/vault" onclick={()=>menuOpen=false}>Vault</a>
-      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" onclick={()=>menuOpen=false}>Settings</a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" aria-label="Preferences" onclick={()=>menuOpen=false}>Settings</a>
     </nav>
     <div class="nav-tools">
       <button class="quiet-button motion-toggle" type="button" aria-pressed={animationsEnabled} onclick={toggleAnimations}>{animationsEnabled?'Animations on':'Animations off'}</button>
