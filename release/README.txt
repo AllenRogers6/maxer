@@ -28,7 +28,8 @@ IMPORTANT
 - Do not share your owner password, credential vault master password, or recovery key.
 
 TROUBLESHOOTING
-- Linux desktop distributions must provide Chromium's shared system libraries. If a browser session reports a missing shared library, install the runtime libraries required by Playwright Chromium for your distribution; the Maxer server and job-search pages can still run independently.\n- If port 4173 is already in use, close the other local Maxer process and start again.
+- Linux desktop distributions must provide Chromium's shared system libraries. If a browser session reports a missing shared library, install the runtime libraries required by Playwright Chromium for your distribution; the Maxer server and job-search pages can still run independently.
+- If port 4173 is already in use, close the other local Maxer process and start again.
 - Extract the full archive before launching; do not run the launcher from inside the ZIP preview.
 - Keep the app folder intact because it contains the bundled runtime and production dependencies.
 - The release archive includes its own Node runtime. You do not need to install Node.js or run npm commands.
