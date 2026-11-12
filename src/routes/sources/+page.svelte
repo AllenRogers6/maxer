@@ -62,6 +62,26 @@
     { ...source.healthHistory, loading: false, error: '' }
   ])) as Record<string, HistoryState>;
 
+  let employerBoardBusy = '';
+  let employerBoardNotice = '';
+
+  async function setEmployerBoardEnabled(id: string, enabled: boolean) {
+    employerBoardBusy = id;
+    employerBoardNotice = '';
+    try {
+      const response = await fetch('/api/employer-boards/' + id, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Employer board could not be updated.');
+      location.reload();
+    } catch (error) {
+      employerBoardNotice = error instanceof Error ? error.message : 'Employer board could not be updated.';
+    } finally { employerBoardBusy = ''; }
+  }
+
   function getHistory(id: string): HistoryState {
     return histories[id] ?? { events: [], hasMore: false, loading: false, error: '' };
   }
@@ -370,6 +390,27 @@
   <p class="eyebrow">SOURCE COVERAGE</p>
   <h1>Job sources</h1>
   <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Manual board bookmarks are never crawled. Public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>Popular employer boards</h2>
+        <p class="fine-print">Enable a company with one switch. Maxer already knows its Greenhouse or Lever board identifier; no slug lookup or manual setup is needed.</p>
+      </div>
+    </div>
+    {#if employerBoardNotice}<p class="error" role="alert">{employerBoardNotice}</p>{/if}
+    <div class="check-grid">
+      {#each data.employerBoards as board (board.id)}
+        <label class="check-option">
+          <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
+          <span>
+            <strong>{board.name}</strong>
+            <small>{board.kind === 'greenhouse' ? 'Greenhouse' : 'Lever'} · {board.category}{#if board.configured && board.permissionStatus !== 'approved'} · permission review required{/if}</small>
+          </span>
+        </label>
+      {/each}
+    </div>
+    <p class="fine-print">Switching a company on adds its source to Maxer. Review its source-access policy below before the worker fetches listings.</p>
+  </section>
   <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>
