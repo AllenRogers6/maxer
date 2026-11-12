@@ -84,14 +84,12 @@
 
   function updateMaterialField(id: string, field: 'resumeId' | 'tailoringId' | 'coverLetterId', value: string) {
     materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, [field]: value } };
-    void saveApplicationMaterials(id);
   }
 
   function toggleMaterialAttachment(id: string, documentId: string, checked: boolean) {
     const current = materialInputs[id]!.attachmentIds;
     const attachmentIds = checked ? [...new Set([...current, documentId])] : current.filter((item) => item !== documentId);
     materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, attachmentIds } };
-    void saveApplicationMaterials(id);
   }
 
   async function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
@@ -623,12 +621,7 @@
                 {:else}
                   <p class="fine-print">Final review confirms that the employer, role, documents, and answers have been checked. Maxer will not submit the application.</p>
                 {/if}
-                <button
-                  class="secondary"
-                  type="button"
-                  disabled={!preparationComplete(preparationInputs[application.id] ?? {}) || savingPreparationId === application.id}
-                  onclick={() => confirmFinalReview(application.id)}
-                >{savingPreparationId === application.id ? 'Saving…' : application.finalReviewedAt ? 'Review again' : 'Confirm final review & mark ready'}</button>
+                <p class="fine-print">Use the Application review section below to edit, approve, or cancel this application.</p>
               </div>
             </section>
           <section class="application-preparation" aria-label="Assisted browser setup">
