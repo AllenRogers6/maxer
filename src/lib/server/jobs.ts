@@ -578,7 +578,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
       ...job,
       sourceDetails,
       sourceNames: job.sourceNames ?? (sourceDetails.map((source) => source.name).join(', ') || null),
-      categoryIds: getJobCategoryIds(job.id),
+      categoryIds: getJobCategoryIds(job.id, true),
       distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
     };
   });
