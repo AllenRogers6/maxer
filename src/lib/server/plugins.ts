@@ -48,6 +48,11 @@ function mapPlugin(row:Record<string,unknown>):UserPlugin {
   };
 }
 
+export function getUserPluginManifest(id:string):{name:string;version:string;description:string;rules:PluginRules}|null {
+  const plugin=listUserPlugins().find(item=>item.id===id);
+  return plugin?{name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules}:null;
+}
+
 export function listUserPlugins():UserPlugin[] {
   const rows=getDatabase().sqlite.prepare(`SELECT id,name,version,description,enabled,rules_json AS rulesJson,created_at AS createdAt,updated_at AS updatedAt
     FROM user_plugins ORDER BY created_at DESC`).all() as Array<Record<string,unknown>>;
