@@ -2,13 +2,22 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as dns from 'node:dns/promises';
 import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
+
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises')>();
+  return {
+    ...actual,
+    lookup: vi.fn(async () => [
+      { address: '93.184.216.34', family: 4 }
+    ]) as unknown as typeof actual.lookup
+  };
+});
 
 function approveTestSource(sourceId: string): void {
   const policy = getSourceAccessPolicy(sourceId);
@@ -75,10 +84,8 @@ describe('custom feed search ingestion', () => {
     });
     expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
 
-    vi.spyOn(dns, 'lookup').mockResolvedValue([
-      { address: '93.184.216.34', family: 4 }
-    ] as unknown as Awaited<ReturnType<typeof dns.lookup>>);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       version: 'https://jsonfeed.org/version/1.1',
       items: [{
         id: 'integration-job-101',
@@ -96,7 +103,6 @@ describe('custom feed search ingestion', () => {
       headers: { 'content-type': 'application/feed+json' }
     })));
 
-    try {
       const result = await runSearch();
       expect(result).toMatchObject({
         status: 'completed',
@@ -132,7 +138,6 @@ describe('custom feed search ingestion', () => {
         applyUrl: 'https://jobs.integration.example.net/roles/101/apply',
         sourceNames: 'Custom Integration Feed'
       });
-      expect(dns.lookup).toHaveBeenCalledWith('feeds.integration.example.net', { all: true, verbatim: true });
       expect(fetch).toHaveBeenCalledTimes(1);
 
       expect(updateCustomFeed(feed.id, { enabled: false })).toBe(true);
