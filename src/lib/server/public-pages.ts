@@ -110,10 +110,18 @@ async function validatePageUrl(value: string, sourceHost: string): Promise<{ url
   if (url.port && url.port !== '443') throw new Error('Public-page collection only supports the standard HTTPS port.');
   if (!hostIsInScope(url.hostname, sourceHost)) throw new Error('The page is outside the configured source host scope.');
   let addresses: Address[];
+  let dnsTimer: NodeJS.Timeout | undefined;
   try {
-    addresses = await lookup(url.hostname, { all: true, verbatim: true });
+    addresses = await Promise.race([
+      lookup(url.hostname, { all: true, verbatim: true }),
+      new Promise<Address[]>((_, reject) => {
+        dnsTimer = setTimeout(() => reject(new Error('DNS lookup timed out.')), 5000);
+      })
+    ]);
   } catch {
-    throw new Error('The public-page host could not be resolved.');
+    throw new Error('The public-page host could not be resolved within 5 seconds.');
+  } finally {
+    if (dnsTimer) clearTimeout(dnsTimer);
   }
   if (!addresses.length || addresses.some((item) => !isPublicAddress(item.address))) {
     throw new Error('The public-page host resolves to a private, reserved, or non-public network address.');
@@ -164,7 +172,9 @@ function requestPinnedHttps(url: URL, addresses: Address[]): Promise<PageRespons
       }));
       response.on('error', reject);
     });
+    const hardTimeout = setTimeout(() => request.destroy(new Error('Public-page request exceeded the 12-second timeout.')), 12000);
     request.setTimeout(12000, () => request.destroy(new Error('Public-page request timed out.')));
+    request.on('close', () => clearTimeout(hardTimeout));
     request.on('error', reject);
     request.end();
   });
@@ -443,6 +453,10 @@ export async function collectPublicPageJobs(
     }
     assertSourceCapabilities(config.id, [capability]);
     const { url, addresses } = await validatePageUrl(value, sourceHost);
+    if (Date.now() - startedAt >= MAX_COLLECTION_MS) {
+      state.timeLimitReached = true;
+      return null;
+    }
     if (!consumeSourceRequestBudget(config.id, requestsPerMinute)) {
       state.requestLimitReached = true;
       return null;
