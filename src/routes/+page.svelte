@@ -1,5 +1,7 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { loadInterfacePreferences } from '#lib/ui/preferences.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -26,6 +28,49 @@
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
+  let suggestionsEnabled = true;
+  let suggestionsDismissed = false;
+  let selectedJobId = data.jobs[0]?.id ?? '';
+  let mobileDetailOpen = false;
+  $: selectedJob = data.jobs.find((job) => job.id === selectedJobId) ?? data.jobs[0] ?? null;
+
+  onMount(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    suggestionsEnabled = loadInterfacePreferences(window.localStorage, reducedMotion).suggestedSearches;
+    suggestionsDismissed = window.sessionStorage.getItem('maxer-suggestions-dismissed') === '1';
+    if (!data.jobs.some((job) => job.id === selectedJobId)) selectedJobId = data.jobs[0]?.id ?? '';
+  });
+
+  function selectJob(id: string) {
+    selectedJobId = id;
+    mobileDetailOpen = true;
+  }
+
+  function qualificationChips(reasons: string[]): string[] {
+    const matched = reasons.find((reason) => reason.startsWith('Resume skills match: '));
+    if (!matched) return [];
+    return matched.slice('Resume skills match: '.length).split(',').map((item) => item.trim()).filter(Boolean).slice(0, 5);
+  }
+
+  async function shareJob(job: PageData['jobs'][number]) {
+    const url = job.sourceUrl || job.applyUrl || window.location.href;
+    const title = job.title + ' · ' + job.employerName;
+    const text = [job.title, job.employerName, job.locationText].filter(Boolean).join(' · ');
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text, url });
+        notice = 'Job shared.';
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        notice = 'Job link copied to clipboard.';
+      } else {
+        window.prompt('Copy this job link', url);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      notice = 'Unable to share this job from the current browser.';
+    }
+  }
 
   $: filterQuery = data.searchFilters.query;
   $: filterLocation = data.searchFilters.location;
@@ -233,6 +278,8 @@
   }
 
   async function runSearch() {
+    suggestionsDismissed = true;
+    window.sessionStorage.setItem('maxer-suggestions-dismissed', '1');
     notice = 'Searching all enabled job sources…';
     working = true;
     try {
@@ -389,103 +436,86 @@
             <p class="muted">Search results from enabled supported sources are combined into one list. Filters and sorting apply consistently across providers. Best-match ranking prioritizes title phrases, then title terms, employer names, and description matches.</p>
           </div>
         </div>
-        <form method="GET" action="/" class="preferences-form">
-          <div class="form-grid">
-            <label for="search-query">Search keywords or role
+        <form method="GET" action="/" class="search-toolbar-form">
+          <div class="search-basic-grid">
+            <label for="search-query">Keywords or job title
               <input id="search-query" name="q" bind:value={filterQuery} maxlength="120" placeholder="Customer service, IT support, warehouse…" />
             </label>
-            <label for="search-location">Search area
+            <label for="search-location">Location
               <input id="search-location" name="location" bind:value={filterLocation} maxlength="100" placeholder={data.preferences?.locationLabel ?? 'City, state or ZIP'} />
             </label>
-            <label for="search-type">Employment type
+            <label for="search-type">Job type
               <select id="search-type" name="type" bind:value={filterEmploymentType}>
-                <option value="">All types</option>
-                <option value="fulltime">Full-time</option>
-                <option value="parttime">Part-time</option>
-                <option value="internship">Internship</option>
-                <option value="contract">Contract</option>
-                <option value="temporary">Temporary</option>
+                <option value="">All types</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option>
               </select>
             </label>
             <label for="search-work">Work arrangement
               <select id="search-work" name="work" bind:value={filterWorkArrangement}>
-                <option value="">All arrangements</option>
-                <option value="onsite">On-site</option>
-                <option value="hybrid">Hybrid</option>
-                <option value="remote">Remote</option>
+                <option value="">All arrangements</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option>
               </select>
             </label>
-            <label for="search-source">Source
-              <select id="search-source" name="source" bind:value={filterSourceId}>
-                <option value="">All sources</option>
-                {#each data.searchSources as source}
-                  <option value={source.id}>{source.displayName}{source.enabled ? '' : ' (disabled)'}</option>
-                {/each}
-              </select>
-            </label>
-            <label for="search-posted">Posted within
+            <label for="search-posted">Date posted
               <select id="search-posted" name="posted" bind:value={filterPostedDays}>
-                <option value="">Any time</option>
-                <option value="7">7 days</option>
-                <option value="14">14 days</option>
-                <option value="30">30 days</option>
-                <option value="90">90 days</option>
-              </select>
-            </label>
-            <label for="search-sort">Sort by
-              <select id="search-sort" name="sort" bind:value={filterSort}>
-                <option value="relevance">Best match</option>
-                <option value="newest">Newest postings</option>
-                <option value="oldest">Oldest postings</option>
-                <option value="company">Company name</option>
-                <option value="recently_seen">Recently retrieved</option>
-              </select>
-            </label>
-            <label for="search-min-score">Minimum match score
-              <select id="search-min-score" name="score" bind:value={filterMinScore}>
-                <option value="0">Any match</option><option value="40">40+ match</option><option value="60">60+ match</option><option value="75">75+ match</option><option value="90">90+ match</option>
-              </select>
-            </label>
-            <label for="search-description">Description quality
-              <select id="search-description" name="description" bind:value={filterDescription}>
-                <option value="">Include listings without descriptions</option><option value="1">Description required</option>
-              </select>
-            </label>
-            <label for="search-page-size">Results per page
-              <select id="search-page-size" name="pageSize" bind:value={filterPageSize}>
-                <option value="10">10</option>
-                <option value="20">20</option>
-                <option value="50">50</option>
+                <option value="">Any time</option><option value="7">Past 7 days</option><option value="14">Past 14 days</option><option value="30">Past 30 days</option><option value="90">Past 90 days</option>
               </select>
             </label>
           </div>
+          <details class="advanced-search-options">
+            <summary>Advanced filters</summary>
+            <div class="search-advanced-grid">
+              <label for="search-source">Source
+                <select id="search-source" name="source" bind:value={filterSourceId}>
+                  <option value="">All sources</option>
+                  {#each data.searchSources as source}<option value={source.id}>{source.displayName}{source.enabled ? '' : ' (disabled)'}</option>{/each}
+                </select>
+              </label>
+              <label for="search-sort">Sort by
+                <select id="search-sort" name="sort" bind:value={filterSort}>
+                  <option value="relevance">Best match</option><option value="newest">Newest postings</option><option value="oldest">Oldest postings</option><option value="company">Company name</option><option value="recently_seen">Recently retrieved</option>
+                </select>
+              </label>
+              <label for="search-min-score">Minimum match score
+                <select id="search-min-score" name="score" bind:value={filterMinScore}>
+                  <option value="0">Any match</option><option value="40">40+ match</option><option value="60">60+ match</option><option value="75">75+ match</option><option value="90">90+ match</option>
+                </select>
+              </label>
+              <label for="search-description">Description
+                <select id="search-description" name="description" bind:value={filterDescription}>
+                  <option value="">Any description</option><option value="1">Description required</option>
+                </select>
+              </label>
+              <label for="search-page-size">Results per page
+                <select id="search-page-size" name="pageSize" bind:value={filterPageSize}>
+                  <option value="10">10 jobs</option><option value="20">20 jobs</option><option value="50">50 jobs</option>
+                </select>
+              </label>
+            </div>
+          </details>
           <input type="hidden" name="page" value="1" />
-          <div class="job-actions">
+          <div class="search-toolbar-actions">
             <button class="primary" type="submit">Apply filters</button>
-            <a class="text-link" href="/">Clear filters</a>
+            <a class="text-link" href="/">Clear all</a>
+            <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
           </div>
         </form>
         <div class="job-actions">
           <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
         </div>
-        <details class="advanced-search-options"><summary>Saved filter presets</summary>
-        <div class="form-grid">
-          <label>Save current filters as a preset
-            <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
-          </label>
-          <div class="job-actions">
-            <button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button>
-          </div>
-          {#if data.presets.length}
-            <label>Load a saved preset
-              <select bind:value={selectedPresetId}>
-                {#each data.presets as preset}<option value={preset.id}>{preset.name}</option>{/each}
-              </select>
+        <details class="advanced-search-options saved-presets">
+          <summary>Saved filter presets</summary>
+          <div class="form-grid">
+            <label>Save current filters as a preset
+              <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
             </label>
-            <div class="job-actions"><button class="secondary" type="button" onclick={loadSearchPreset} disabled={!selectedPresetId}>Load preset</button></div>
-          {/if}
-        </div>
-        {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
+            <div class="job-actions"><button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button></div>
+            {#if data.presets.length}
+              <label>Load a saved preset
+                <select bind:value={selectedPresetId}>{#each data.presets as preset}<option value={preset.id}>{preset.name}</option>{/each}</select>
+              </label>
+              <div class="job-actions"><button class="secondary" type="button" onclick={loadSearchPreset} disabled={!selectedPresetId}>Load preset</button></div>
+            {/if}
+          </div>
+          {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
         </details>
 
       </section>
@@ -497,163 +527,190 @@
           <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">Search ZipRecruiter</a>
         </div>
       </section>
-      {#if data.suggestions.searches.length || data.suggestions.jobs.length}
-        <section class="panel">
-          <div class="section-heading"><div><p class="eyebrow">PERSONALIZED DISCOVERY</p><h2>Suggested searches and jobs</h2><p class="muted">Suggestions adapt to your recent searches and the roles you save or apply to. They do not change your filters automatically.</p></div></div>
-          {#if data.suggestions.searches.length}
-            <h3>Searches to revisit</h3>
-            <div class="job-actions">
-              {#each data.suggestions.searches as suggestion}
-                <a class="secondary" href={suggestionHref(suggestion.query)}>{suggestion.query} · {suggestion.searches} search(es)</a>
-              {/each}
-            </div>
-            <ul class="preparation-list">
-              {#each data.suggestions.searches as suggestion}
-                <li>{suggestion.reason}</li>
-              {/each}
-            </ul>
-          {/if}
-          {#if data.suggestions.jobs.length}
-            <h3>Roles similar to your interests</h3>
-            <div class="job-list">
-              {#each data.suggestions.jobs as suggestion (suggestion.job.id)}
-                <article class="job-card">
-                  <h3>{suggestion.job.title}</h3>
-                  <p>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'} · {suggestion.job.score ?? 0}/100 match</p>
-                  <p class="fine-print">{suggestion.reason}</p>
-                  <div class="job-actions">
-                    {#if suggestion.job.applyUrl}<a href={suggestion.job.applyUrl} target="_blank" rel="noopener noreferrer">Open application</a>{:else if suggestion.job.sourceUrl}<a href={suggestion.job.sourceUrl} target="_blank" rel="noopener noreferrer">View posting</a>{/if}
-                    <button class="quiet-button" type="button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
-                  </div>
-                </article>
-              {/each}
-            </div>
-          {/if}
-        </section>
-      {/if}
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
         <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
         <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
       </section>
-      <section class="section">
-        <div class="section-heading"><div><p class="eyebrow">MATCHED OPENINGS</p><h2>Search results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs</p></div><a href="/applications">View applications</a></div>
-        {#if data.jobs.length === 0}
-          <div class="empty-state">
-            {#if data.matchSummary.totalPostings === 0}
-              <h3>No jobs have been retrieved yet</h3>
-              <p>Search enabled sources to collect postings, or configure employer boards and public feeds.</p>
-              <a class="text-link" href="/sources">Configure job sources</a>
-            {:else}
-              <h3>No jobs match these filters</h3>
-              <p>Broaden your keywords or location, or remove one or more filters. Existing postings remain saved in Maxer.</p>
-              <a class="text-link" href="/">Clear search filters</a>
-            {/if}
+      <section class="section job-results-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">MATCHED OPENINGS</p><h2>Job results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs · sorted by {data.searchFilters.sort === 'relevance' ? 'best match' : data.searchFilters.sort.replace('_', ' ')}</p></div>
+          <a href="/applications">View applications</a>
+        </div>
+        {#if data.searchFilters.query || data.searchFilters.location || data.searchFilters.employmentType || data.searchFilters.workArrangement || data.searchFilters.postedWithinDays || data.searchFilters.minScore || data.searchFilters.hasDescription || data.searchFilters.sourceId}
+          <div class="active-filter-row" aria-label="Active search filters">
+            {#if data.searchFilters.query}<span class="active-filter-chip">Keywords: {data.searchFilters.query}</span>{/if}
+            {#if data.searchFilters.location}<span class="active-filter-chip">Location: {data.searchFilters.location}</span>{/if}
+            {#if data.searchFilters.employmentType}<span class="active-filter-chip">{data.searchFilters.employmentType}</span>{/if}
+            {#if data.searchFilters.workArrangement}<span class="active-filter-chip">{data.searchFilters.workArrangement}</span>{/if}
+            {#if data.searchFilters.postedWithinDays}<span class="active-filter-chip">Past {data.searchFilters.postedWithinDays} days</span>{/if}
+            {#if data.searchFilters.minScore}<span class="active-filter-chip">{data.searchFilters.minScore}+ match</span>{/if}
+            {#if data.searchFilters.hasDescription}<span class="active-filter-chip">Description required</span>{/if}
+            <a class="text-link" href="/">Clear filters</a>
           </div>
-        {:else}
-          <div class="job-list">
-            {#each data.jobs as job (job.id)}
-              {@const reasons = matchReasons(job.reasonsJson)}
-              {@const factors = matchFactors(job.breakdownJson)}
-              <article class="job-card job-result-card">
-                <div class="job-main">
-                  <div class="job-card-heading">
-                    <div>
-                      <h3>{job.title}</h3>
-                      <p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>
-                    </div>
-                    <span class="score">{job.score ?? 0}<small>/100 match</small></span>
-                  </div>
-                  <div class="job-meta">
-                    <span>{job.employmentType ?? 'Employment type unknown'}</span>
-                    <span>{job.workArrangement ?? 'Work arrangement unknown'}</span>
-                    <span class={'job-status status-' + job.status}>{job.status}</span>
-                    {#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}
-                    {#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}
-                    {#if data.searchFilters.query && job.searchRelevance > 0}<span>Keyword rank {job.searchRelevance}</span>{/if}
-                  </div>
-                  {#if job.descriptionText}
-                    <p class="description description-preview">{job.descriptionText.slice(0, 280)}{job.descriptionText.length > 280 ? '…' : ''}</p>
-                    <details class="job-details">
-                      <summary>Read complete job description</summary>
-                      <div class="job-description-full">
-                        {#each descriptionSections(job.descriptionText) as section}
-                          <section class="description-section">
-                            <h4>{section.heading}</h4>
-                            {#each section.paragraphs as paragraph}<p>{paragraph}</p>{/each}
-                            {#if section.bullets.length}<ul>{#each section.bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}
-                          </section>
-                        {/each}
-                      </div>
-                    </details>
-                  {:else}
-                    <p class="description description-missing">The source did not provide a job description.</p>
-                  {/if}
-                  <div class="job-freshness">
-                    {#if job.postedAt}<span>Posted {formatDateTime(job.postedAt)}</span>{/if}
-                    <span>Last seen in Maxer {freshnessLabel(job.lastSeenAt)} · {formatDateTime(job.lastSeenAt)}</span>
-                    <span>First seen {formatDateTime(job.firstSeenAt)}</span>
-                  </div>
-                  {#if job.sourceDetails.length}
-                    <div class="job-source-attribution">
-                      <strong>Source attribution</strong>
-                      {#each job.sourceDetails as source}
-                        <div class="job-source-detail">
-                          <strong>{source.name}</strong>
-                          {#if source.url}<a href={source.url} target="_blank" rel="noopener noreferrer">Original listing</a>{/if}
-                          <small>Retrieved {freshnessLabel(source.retrievedAt)} · {formatDateTime(source.retrievedAt)}</small>
-                        </div>
+        {/if}
+        <div class="job-browser">
+          <aside class="job-browser-list" aria-label="Job search results">
+            {#if suggestionsEnabled && !suggestionsDismissed && !data.searchFilters.query && !data.searchFilters.location && data.suggestions.searches.length + data.suggestions.jobs.length > 0}
+              <details class="suggestions-dropdown">
+                <summary><span>Suggested for you</span><small>{data.suggestions.searches.length + data.suggestions.jobs.length} ideas</small></summary>
+                <div class="suggestions-content">
+                  {#if data.suggestions.searches.length}
+                    <h3>Searches to revisit</h3>
+                    <div class="suggestion-links">
+                      {#each data.suggestions.searches as suggestion}
+                        <a href={suggestionHref(suggestion.query)}>{suggestion.query}<small>{suggestion.searches} recent search{suggestion.searches === 1 ? '' : 'es'}</small></a>
                       {/each}
                     </div>
                   {/if}
-                  <details class="match-details">
-                    <summary>Why this match · {job.score ?? 0}/100</summary>
-                    {#if reasons.length}
-                      <ul class="match-reasons">
-                        {#each reasons as reason}
-                          <li>{reason}</li>
-                        {/each}
-                      </ul>
-                    {:else}
-                      <p class="fine-print">No specific positive match signals were recorded for this listing.</p>
-                    {/if}
-                    {#if factors.length}
-                      <div class="match-factors">
-                        {#each factors as factor}
-                          <div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>
-                        {/each}
+                  {#if data.suggestions.jobs.length}
+                    <h3>Roles similar to your interests</h3>
+                    {#each data.suggestions.jobs as suggestion (suggestion.job.id)}
+                      <div class="suggested-job">
+                        <strong>{suggestion.job.title}</strong>
+                        <span>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'}</span>
+                        <small>{suggestion.reason}</small>
+                        <button type="button" class="quiet-button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
                       </div>
-                    {/if}
-                    <p class="fine-print">The score is a ranking aid based on your saved preferences and confirmed resume skills. Verify requirements and details with the employer.</p>
-                  </details>
+                    {/each}
+                  {/if}
                 </div>
-                <div class="job-actions job-result-actions">
-                  {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
-                  {#if job.applyUrl && job.applyUrl !== job.sourceUrl}<a href={job.applyUrl} target="_blank" rel="noopener noreferrer">Apply with employer</a>{/if}
-                  <a class="text-link" href={'/tailor/' + job.id}>Tailor resume</a>
-                  <a class="text-link" href={'/cover-letters/' + job.id}>Cover letter</a>
-                  <button class="secondary" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
-                  <button class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
-                  <button class="quiet-button" onclick={() => setDisposition(job.id, 'hidden')}>Dismiss</button>
+              </details>
+            {/if}
+            {#if data.jobs.length === 0}
+              <div class="empty-state">
+                {#if data.matchSummary.totalPostings === 0}
+                  <h3>No jobs retrieved yet</h3>
+                  <p>Search enabled sources to collect postings, or configure employer boards and public feeds.</p>
+                  <a class="text-link" href="/sources">Configure job sources</a>
+                {:else}
+                  <h3>No jobs match these filters</h3>
+                  <p>Broaden your keywords or location, or remove one or more filters. Existing postings remain saved.</p>
+                  <a class="text-link" href="/">Clear search filters</a>
+                {/if}
+              </div>
+            {:else}
+              <div class="job-cards-list">
+                {#each data.jobs as job (job.id)}
+                  {@const reasons = matchReasons(job.reasonsJson)}
+                  {@const skills = qualificationChips(reasons)}
+                  <article class="job-select-card" class:selected={selectedJob?.id === job.id}>
+                    <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
+                      <div class="job-select-heading">
+                        <div><h3>{job.title}</h3><p>{job.employerName}</p></div>
+                        <span class="job-match-score">{job.score ?? 0}<small>/100</small></span>
+                      </div>
+                      <p class="job-select-location">{job.locationText ?? 'Location not disclosed'}{job.employmentType ? ' · ' + job.employmentType : ''}</p>
+                      {#if formatHourlyPay(job)}<p class="job-select-pay">{formatHourlyPay(job)}</p>{/if}
+                      <p class="job-select-snippet">{(job.descriptionText ?? 'The employer did not provide a description.').replace(/\s+/g, ' ').slice(0, 150)}{(job.descriptionText ?? '').length > 150 ? '…' : ''}</p>
+                      {#if skills.length}
+                        <div class="qualification-chips" aria-label="Matched resume qualifications">
+                          {#each skills as skill}<span>✓ {skill}</span>{/each}
+                        </div>
+                      {/if}
+                    </button>
+                    <div class="job-select-actions">
+                      <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
+                      {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>{/if}
+                    </div>
+                  </article>
+                {/each}
+              </div>
+              {#if data.searchResults.total > 0}
+                <nav class="pagination-bar job-list-pagination" aria-label="Job result pages">
+                  <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()}</p>
+                  <div class="pagination-controls">
+                    <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Prev</a>
+                    {#each paginationPages() as pageNumber}
+                      {#if pageNumber === data.searchResults.pageCount && data.searchResults.page < data.searchResults.pageCount - 2}<span class="pagination-gap">…</span>{/if}
+                      <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
+                    {/each}
+                    <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
+                  </div>
+                </nav>
+              {/if}
+            {/if}
+          </aside>
+          {#if selectedJob}
+            {@const selectedReasons = matchReasons(selectedJob.reasonsJson)}
+            {@const selectedFactors = matchFactors(selectedJob.breakdownJson)}
+            <section class="job-detail-panel" class:mobile-open={mobileDetailOpen} aria-label="Selected job details">
+              <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
+              <div class="job-detail-summary">
+                <div class="job-detail-title-row">
+                  <div><p class="eyebrow">JOB DETAILS</p><h2>{selectedJob.title}</h2><p>{selectedJob.employerName}</p></div>
+                  <span class="score">{selectedJob.score ?? 0}<small>/100 match</small></span>
                 </div>
-              </article>
-            {/each}
-          </div>
-        {/if}
-        {#if data.searchResults.total > 0}
-          <nav class="pagination-bar" aria-label="Job result pages">
-            <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()} jobs</p>
-            <div class="pagination-controls">
-              <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Previous</a>
-              {#each paginationPages() as pageNumber}
-                {#if pageNumber === data.searchResults.pageCount && data.searchResults.page < data.searchResults.pageCount - 2}<span class="pagination-gap">…</span>{/if}
-                <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
-              {/each}
-              <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
-            </div>
-          </nav>
-        {/if}
+                <div class="job-meta">
+                  <span>{selectedJob.locationText ?? 'Location not disclosed'}</span>
+                  <span>{selectedJob.employmentType ?? 'Type not specified'}</span>
+                  <span>{selectedJob.workArrangement ?? 'Arrangement not specified'}</span>
+                  {#if formatHourlyPay(selectedJob)}<span>{formatHourlyPay(selectedJob)}</span>{/if}
+                  <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
+                </div>
+                <div class="job-detail-actions">
+                  <button type="button" class="primary" onclick={() => trackApplication(selectedJob!.id)}>Auto Apply · review first</button>
+                  {#if selectedJob.applyUrl || selectedJob.sourceUrl}
+                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>
+                  {/if}
+                  <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
+                  <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
+                </div>
+                <p class="fine-print">Auto Apply starts guided preparation. You review the details and retain control of the final submission.</p>
+              </div>
+              <div class="job-detail-body">
+                <section>
+                  <h3>Job description</h3>
+                  {#if selectedJob.descriptionText}
+                    {#each descriptionSections(selectedJob.descriptionText) as section,index}
+                      <details class="detail-description-section" open={index === 0}>
+                        <summary>{section.heading}</summary>
+                        <div class="job-description-full">
+                          {#each section.paragraphs as paragraph}<p>{paragraph}</p>{/each}
+                          {#if section.bullets.length}<ul>{#each section.bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}
+                        </div>
+                      </details>
+                    {/each}
+                  {:else}
+                    <p class="muted">The employer did not provide a job description.</p>
+                  {/if}
+                </section>
+                <section>
+                  <h3>Your match</h3>
+                  {#if qualificationChips(selectedReasons).length}
+                    <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span>✓ {skill}</span>{/each}</div>
+                  {/if}
+                  {#if selectedReasons.length}
+                    <ul class="match-reasons">{#each selectedReasons as reason}<li>{reason}</li>{/each}</ul>
+                  {/if}
+                  {#if selectedFactors.length}
+                    <details class="match-details"><summary>Score breakdown · {selectedJob.score ?? 0}/100</summary><div class="match-factors">{#each selectedFactors as factor}<div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>{/each}</div></details>
+                  {/if}
+                </section>
+                <section class="job-detail-meta">
+                  <h3>Listing information</h3>
+                  <p>Posted {formatDateTime(selectedJob.postedAt)}</p>
+                  <p>Last seen {freshnessLabel(selectedJob.lastSeenAt)} · {formatDateTime(selectedJob.lastSeenAt)}</p>
+                  {#if selectedJob.sourceDetails.length}
+                    <h4>Sources</h4>
+                    {#each selectedJob.sourceDetails as source}
+                      <p><strong>{source.name}</strong>{#if source.url} · <a href={source.url} target="_blank" rel="noopener noreferrer">Original listing</a>{/if}</p>
+                    {/each}
+                  {/if}
+                </section>
+                <div class="job-detail-secondary-actions">
+                  <a href={'/tailor/' + selectedJob.id}>Tailor resume</a>
+                  <a href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
+                  <button type="button" class="quiet-button" onclick={() => trackApplication(selectedJob!.id)}>Track application</button>
+                  <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'hidden')}>Dismiss job</button>
+                </div>
+              </div>
+            </section>
+          {:else}
+            <section class="job-detail-panel job-detail-placeholder"><div><p class="eyebrow">SELECT A JOB</p><h2>Your next opportunity, at a glance.</h2><p class="muted">Choose a job from the list to review the description, qualifications, and application actions.</p></div></section>
+          {/if}
+        </div>
       </section>
       {#if data.hiddenJobs.length > 0}
         <section class="section">
