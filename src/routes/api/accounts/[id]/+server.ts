@@ -28,6 +28,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
 
 export const DELETE: RequestHandler = ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  if (!removeConnectedAccount(params.id)) return json({ error: 'Account was not found.' }, { status: 404 });
-  return json({ ok: true });
+  try {
+    if (!removeConnectedAccount(params.id)) return json({ error: 'Account was not found.' }, { status: 404 });
+    return json({ ok: true });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Account could not be deleted.' }, { status: 403 });
+  }
 };

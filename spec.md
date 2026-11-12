@@ -378,7 +378,7 @@ Add or extend:
 - **SourceAccessPolicy:** source type, host/domain scope, access/terms evidence, approved capabilities, attribution, rate limits, retention, review date, and status.
 - **CustomSourceConfiguration:** validated public feed/API/career-page settings and a secret-provider reference; never store secret values in ordinary JSON.
 - **ExternalAccount:** platform, login identifier, credential-provider reference, connection state, associated browser profile, and timestamps.
-- **VaultRecord:** opaque ID, versioned encrypted payload, salt/KDF metadata, nonce, authentication tag, and timestamps; no plaintext password columns.
+- **VaultConfig / VaultCredential:** singleton key wrappers and per-account versioned AES-256-GCM ciphertext; master-password scrypt parameters and salts; recovery-key wrapper; no plaintext password columns.
 - **BrowserProfile:** owner/account reference, directory reference, encrypted-at-rest state, driver version, lock state, and last-used time.
 - **ApplicationAdapter:** platform/tenant, version, supported capabilities, permission evidence/status, and tested destinations.
 - **ApplicationSession:** owner, selected applications, queue state, mode, limits, pause reason, and timestamps.
@@ -397,7 +397,7 @@ Routes may evolve, but equivalent operations must be behind authenticated owner 
 | Jobs | List, details, open source/apply page, save, dismiss, recheck |
 | Documents | Upload, parse, confirm profile, generate versions, export/delete |
 | Accounts | List/add/edit/connect/disconnect/delete account records |
-| Vault | Unlock/lock, create/update/reveal/copy/delete records, encrypted export |
+| Vault | Initialize, unlock/recover/lock, change master password, create/update/reveal/copy/delete records, encrypted backup/restore |
 | Password providers | Connect provider, choose credential, revoke access |
 | Browser sessions | Start, attach/view, pause, resume, stop, clean up |
 | Applications | Prepare, review, approve, submit where permitted, track outcomes |
@@ -432,9 +432,9 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Keep restricted platforms manual or partner-authorized.
 
 ### Next Phase B — account manager and local vault
-- Account manager UI and records.
-- Security-reviewed encrypted local credential vault.
-- Reveal/copy/auto-lock/recovery/export/delete flows.
+- Account manager UI and records (implemented).
+- Initial local AES-256-GCM vault with a random data key, scrypt master-password wrapping, independent recovery-key wrapping, masked credentials, reauthenticated reveal/copy/delete, and five-minute auto-lock (implemented; independent security review remains required).
+- Recovery-key-encrypted backup export and authenticated restore (implemented).
 - KeePassXC, Bitwarden, 1Password, and Proton Pass integrations through official interfaces.
 - Persistent, isolated browser profiles tied to an account, protected at rest.
 
@@ -465,7 +465,7 @@ Implement incrementally. Do not block discovery improvements on the vault or bro
 ## 19. Open decisions
 
 1. Nodriver worker packaging and IPC after a compatibility spike.
-2. Exact vault cryptographic library, KDF parameters, recovery, and encrypted backup format after security review.
+2. Independent review of the implemented vault cryptography, scrypt parameters, recovery-key lifecycle, authenticated backup format, and memory/clipboard handling.
 3. Which providers permit public-page crawling, storage, and display of their data.
 4. Provider-specific automated application permissions for each employer/tenant.
 5. Initial custom source builder scope: feeds/API first, public-page collection after SSRF and policy review.

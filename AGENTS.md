@@ -76,8 +76,8 @@ Do not add dependencies or runtimes without verifying maintenance, licensing, No
 - Do not log passwords, cookies, access tokens, recovery keys, resumes, or full screening answers.
 - Do not silently capture passwords from website fields or traffic.
 - Prefer official, user-authorized password-manager interfaces. Planned integrations: KeePassXC, Bitwarden, 1Password, Proton Pass.
-- Native vault secrets must use authenticated encryption and a reviewed memory-hard key-derivation/key-recovery design. Never implement custom cryptography or store plaintext credentials.
-- Mask passwords by default; require recent authentication before revealing/exporting.
+- The initial native vault uses AES-256-GCM credential encryption, scrypt-based master-password key wrapping, and a separate random recovery key wrapped with HKDF-SHA256. This implementation still requires independent security review; never store plaintext credentials or keys.
+- Mask passwords by default; require recent authentication before revealing, copying, exporting, or deleting credentials. Auto-lock on inactivity and application logout.
 - Keep credentials and persistent browser profiles isolated by destination account. Protect profiles at rest, lock them, and delete them on user request.
 - Never export cookies to HTTP clients or reuse them for bulk requests.
 - No cloud credential sync unless separately specified, opt-in, end-to-end encrypted, and security-reviewed.

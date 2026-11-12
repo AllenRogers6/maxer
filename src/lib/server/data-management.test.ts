@@ -10,6 +10,7 @@ import { saveResumeDocument } from './resumes.js';
 import { addCustomBoard } from './custom-boards.js';
 import { addCustomFeed } from './custom-feeds.js';
 import { addConnectedAccount } from './connected-accounts.js';
+import { createVault, saveVaultCredential } from './vault.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -81,11 +82,14 @@ function seedWorkspace(): void {
 }
 
 describe('workspace data management', () => {
-  it('exports workspace records without authentication secrets', () => {
+  it('exports workspace records without authentication or vault secrets', async () => {
     seedWorkspace();
+    await createVault('data export test master password');
+    const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
+    saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 9 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 10 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
@@ -108,19 +112,26 @@ describe('workspace data management', () => {
     expect(result.resumeFiles).toHaveLength(1);
     expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
     expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
-    expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts']));
+    expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials']));
+    expect(result.data).not.toHaveProperty('vault_credentials');
+    expect(JSON.stringify(result)).not.toContain('Do-not-export-this-password');
     expect(JSON.stringify(result)).not.toContain('not-exported');
     expect(JSON.stringify(result)).not.toContain('private-session-hash');
   });
 
-  it('permanently removes workspace data and permits a fresh owner setup', async () => {
+  it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
+    await createVault('data deletion test master password');
+    const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
+    saveVaultCredential(account.id, 'Delete-this-vault-password');
     const migrationsBefore = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     const result = deleteWorkspaceData();
 
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
     expect(result.deletedCounts.connected_accounts).toBe(1);
+    expect(result.deletedCounts.vault_credentials).toBe(1);
+    expect(result.deletedCounts.vault_config).toBe(1);
     expect(result.deletedCounts.custom_feeds).toBe(1);
     expect(result.deletedCounts.custom_feed_job_records).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
@@ -133,7 +144,7 @@ describe('workspace data management', () => {
 
     const client = getDatabase().sqlite;
     for (const table of [
-      'owners', 'sessions', 'preferences', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'

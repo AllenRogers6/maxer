@@ -103,7 +103,8 @@
   <p class="eyebrow">DESTINATION ACCOUNTS</p>
   <h1>Account manager</h1>
   <p class="muted">Keep track of the job boards and hiring platforms where you have candidate accounts.</p>
-  <div class="notice account-explainer" role="note">This manager stores account metadata only. It does not sign in or store passwords, tokens, cookies, or browser profiles. Connection status is manually managed and is not verified by Maxer.</div>
+  <div class="notice account-explainer" role="note">This manager stores account metadata only. Passwords are stored separately in the locally encrypted vault. Connection status is manually managed and is not verified by Maxer.</div>
+  <p><a class="secondary" href="/vault">Manage encrypted passwords →</a></p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <div class="account-layout">

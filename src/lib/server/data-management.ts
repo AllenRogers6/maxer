@@ -1,4 +1,5 @@
 import { getDatabase } from './db/index.js';
+import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
 
 const EXPORT_TABLES = [
@@ -33,6 +34,9 @@ const EXPORT_TABLES = [
 const DELETE_TABLES = [
   'source_access_capabilities',
   'source_access_policies',
+  'vault_credentials',
+  'vault_config',
+  'vault_unlock_attempts',
   'ai_consent_events',
   'worker_heartbeats',
   'scheduled_tasks',
@@ -64,7 +68,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 9;
+  version: 10;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -81,15 +85,16 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 9,
+    version: 10,
     generatedAt: new Date().toISOString(),
-    excludedTables: ['owners', 'sessions', 'login_attempts', 'schema_migrations'],
+    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,
     resumeFiles: exportResumeFiles()
   };
 }
 
 export function deleteWorkspaceData(): { deletedCounts: Record<string, number>; storageCompacted: boolean } {
+  lockVault();
   const { sqlite } = getDatabase();
   removeAllResumeFiles();
   sqlite.pragma('secure_delete = ON');

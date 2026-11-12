@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { removeVaultCredentialForAccount } from './vault.js';
 
 export const CONNECTED_ACCOUNT_STATUSES = ['not_connected', 'connected', 'needs_attention', 'disabled'] as const;
 export type ConnectedAccountStatus = typeof CONNECTED_ACCOUNT_STATUSES[number];
@@ -120,5 +121,8 @@ export function updateConnectedAccount(id: string, input: { platformId?: string 
 }
 
 export function removeConnectedAccount(id: string): boolean {
-  return getDatabase().sqlite.prepare('DELETE FROM connected_accounts WHERE id = ?').run(id).changes > 0;
+  const client = getDatabase().sqlite;
+  if (!client.prepare('SELECT 1 FROM connected_accounts WHERE id = ?').get(id)) return false;
+  removeVaultCredentialForAccount(id);
+  return client.prepare('DELETE FROM connected_accounts WHERE id = ?').run(id).changes > 0;
 }
