@@ -241,7 +241,7 @@
         </div>
         <form method="GET" action="/" class="preferences-form">
           <div class="form-grid">
-            <label for="search-query">Keywords or job title
+            <label for="search-query">Search keywords or role
               <input id="search-query" name="q" bind:value={filterQuery} maxlength="120" placeholder="Customer service, IT support, warehouse…" />
             </label>
             <label for="search-location">Location
