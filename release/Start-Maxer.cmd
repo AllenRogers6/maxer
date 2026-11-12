@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 if not exist "%LOCALAPPDATA%\Maxer" mkdir "%LOCALAPPDATA%\Maxer"
 set "MAXER_DATA_DIR=%LOCALAPPDATA%\Maxer"
+set "MAXER_BROWSER_DRIVER=playwright"
 set "HOST=127.0.0.1"
 set "PORT=4173"
 set "ORIGIN=http://127.0.0.1:4173"
