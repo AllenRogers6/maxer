@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractJobPostingStructuredData, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
+import { extractJobPostingStructuredData, isAccessChallengePage, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
 
 const pageUrl = 'https://careers.example.test/jobs/customer-support';
 
@@ -99,5 +99,14 @@ describe('public network destination validation', () => {
     for (const address of ['127.0.0.1', '10.0.0.1', '169.254.169.254', '192.0.2.10', '198.51.100.12', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', '2001:db8::1', '::ffff:8.8.8.8']) {
       expect(isPublicAddress(address), address).toBe(false);
     }
+  });
+});
+
+
+describe('public page challenge handling', () => {
+  it('recognizes common anti-bot challenge pages without executing them', () => {
+    expect(isAccessChallengePage('<html><title>Just a moment...</title></html>')).toBe(true);
+    expect(isAccessChallengePage('<script src="/cdn-cgi/challenge-platform/"></script>')).toBe(true);
+    expect(isAccessChallengePage('<html><title>Careers</title><body>Open roles available</body></html>')).toBe(false);
   });
 });
