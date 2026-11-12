@@ -29,14 +29,7 @@ function decodeEntities(value: string): string {
     });
 }
 
-function plainText(value: unknown): string | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  const text = decodeEntities(value
-    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ').trim());
-  return text.slice(0, 30000) || null;
-}
+undefined
 
 function cidrMatch(value: bigint, base: bigint, prefix: number, bits: number): boolean {
   const shift = BigInt(bits - prefix);
