@@ -344,12 +344,7 @@
   </main>
 {:else}
   <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="/"><span class="brand-mark small">M</span> Maxer</a>
-      <nav aria-label="Main navigation"><a class="active" href="/">Find jobs</a><a href="/sources">Sources</a><a href="/applications">Applications</a><a href="/accounts">Accounts</a><a href="/resumes">Resumes</a><a href="/preferences">Preferences</a></nav>
-      <button class="quiet-button" onclick={logout}>Lock</button>
-    </header>
-    <main class="content">
+      <main class="content">
       <section class="page-heading">
         <div><p class="eyebrow">YOUR SEARCH WORKSPACE</p><h1>Find your next job.</h1><p class="muted">Relevant openings, ranked transparently. Your job data stays on this device.</p></div>
         <button class="primary" onclick={runSearch} disabled={working}>{working ? 'Searching…' : 'Run search'}</button>
