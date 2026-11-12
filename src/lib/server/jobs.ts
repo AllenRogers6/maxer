@@ -763,6 +763,7 @@ export interface RunSearchResult {
   uniqueResultCount: number;
   errorCount: number;
   sourceResults: SearchSourceResult[];
+  newMatchingJobs: number;
 }
 
 export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined } = {}): Promise<RunSearchResult> {
