@@ -119,7 +119,7 @@ Public visibility alone is not permission to crawl, store, republish, or automat
 
 ### 6.3 Custom board and source builder
 
-Custom employer boards can be saved as manual links. Custom RSS 2.0, Atom, and JSON Feed URLs can be configured as read-only job sources. The feed editor captures a name, public feed URL, format (or automatic detection), terms/documentation URL, and permission basis. Users must test the connection and inspect a sample preview before saving; feeds are saved disabled and require explicit access confirmation before they can be enabled for unified searches.
+Custom employer boards can be saved as manual links. Custom RSS 2.0, Atom, and JSON Feed URLs can be configured as read-only job sources. The feed editor captures a name, public feed URL, format (or automatic detection), terms/documentation URL, and permission basis. Users must test the connection and inspect a sample preview before saving; the server repeats the test when saving, feeds remain disabled by default, and the latest saved test must succeed before a disabled feed can be enabled for unified searches. Explicit access confirmation is also required.
 
 Feed retrieval accepts public HTTPS hosts only, checks DNS answers for private and non-public IP ranges, rejects redirects, applies a 12-second timeout and 5 MB response limit, validates response content types, and rejects XML document-type/entity declarations. Only recognized job entries with a title are normalized. Feed provenance is retained separately so source filters, deduplication, attribution, and data export continue to work. Custom HTML career pages remain manual links unless a separately reviewed adapter is implemented.
 
