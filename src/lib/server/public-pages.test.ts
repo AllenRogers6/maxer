@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractJobPostingStructuredData, isRobotsAllowed, parseRobots } from './public-pages.js';
+import { extractJobPostingStructuredData, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
 
 const pageUrl = 'https://careers.example.test/jobs/customer-support';
 
@@ -88,5 +88,16 @@ Allow: /jobs
 Disallow: /account`);
     expect(isRobotsAllowed(new URL('https://careers.example.test/jobs'), robots)).toBe(true);
     expect(isRobotsAllowed(new URL('https://careers.example.test/account'), robots)).toBe(false);
+  });
+});
+
+
+describe('public network destination validation', () => {
+  it('accepts global addresses and rejects private, reserved, mapped, and link-local ranges', () => {
+    expect(isPublicAddress('8.8.8.8')).toBe(true);
+    expect(isPublicAddress('2606:4700:4700::1111')).toBe(true);
+    for (const address of ['127.0.0.1', '10.0.0.1', '169.254.169.254', '192.0.2.10', '198.51.100.12', '224.0.0.1', '::1', 'fc00::1', 'fe80::1', '2001:db8::1', '::ffff:8.8.8.8']) {
+      expect(isPublicAddress(address), address).toBe(false);
+    }
   });
 });
