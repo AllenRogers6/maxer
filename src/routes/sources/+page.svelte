@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
   import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
   type HealthEvent = PageData['sources'][number]['healthHistory']['events'][number];
   type HistoryState = { events: HealthEvent[]; hasMore: boolean; loading: boolean; error: string };
@@ -17,6 +18,14 @@
     capabilities: AccessPolicy['capabilities'];
   };
   let errorMessage = '';
+  let sourceSearch = '';
+  let sourceStatusFilter = 'all';
+  let policyDialogSourceId = '';
+  $: filteredSources = data.sources.filter((source) => {
+    const query = sourceSearch.trim().toLowerCase();
+    const matchesQuery = !query || [source.displayName, source.kind, source.identifier].join(' ').toLowerCase().includes(query);
+    return matchesQuery && (sourceStatusFilter === 'all' || (sourceStatusFilter === 'enabled' ? source.enabled : !source.enabled));
+  });
   let savingId = '';
   let boardName = '';
   let boardUrl = '';
@@ -390,6 +399,8 @@
   <p class="eyebrow">SOURCE COVERAGE</p>
   <h1>Job sources</h1>
   <p class="muted">Connect documented ATS APIs and feeds, or add an employer career page for permission-reviewed collection of public JobPosting data. Manual board bookmarks are never crawled. Public-page collection starts disabled and requires source-specific approval, a successful preview, and bounded access rules.</p>
+  <div class="source-manager-layout">
+    <div class="source-tools-column">
   <section class="panel">
     <div class="section-heading">
       <div>
@@ -573,11 +584,22 @@
     <p class="fine-print">Each API connector retrieves postings only for the configured employer board. Custom boards are saved as manual links and are not fetched, scraped, or included in automatic searches.</p>
     <a class="text-link" href="/">Go to dashboard to add a board</a>
   </section>
+  </div>
+  <div class="source-results-column">
+    <div class="source-results-heading">
+      <div><p class="eyebrow">CONNECTED SOURCES</p><h2>Your sources</h2><p class="fine-print">{filteredSources.length} of {data.sources.length} configured sources</p></div>
+      <div class="source-list-filters">
+        <label for="source-search">Find a source<input id="source-search" bind:value={sourceSearch} placeholder="Search name or type…" /></label>
+        <label for="source-status-filter">Status
+          <select id="source-status-filter" bind:value={sourceStatusFilter}><option value="all">All sources</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select>
+        </label>
+      </div>
+    </div>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if policyNotice}<p class="error" role="alert">{policyNotice}</p>{/if}
-  {#if data.sources.length}
-    <div class="job-list">
-      {#each data.sources as source}
+  {#if filteredSources.length}
+    <div class="source-card-grid">
+      {#each filteredSources as source}
         <article class="job-card source-card">
           <div class="source-card-heading">
             <div>
@@ -591,6 +613,7 @@
               {#if source.kind === 'public_page'}
                 <button class="secondary" type="button" disabled={testingPublicPageId === source.id} onclick={() => testPublicPage(source.id)}>{testingPublicPageId === source.id ? 'Testing…' : 'Test & preview'}</button>
               {/if}
+              <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>View / manage</button>
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
@@ -615,8 +638,9 @@
           {#if source.accessPolicy}
             {@const draft = policyDrafts[source.id]}
             {#if draft}
-            <details class="source-history">
-              <summary><strong>Access policy · {source.accessPolicy.status}</strong></summary>
+            <Dialog open={policyDialogSourceId === source.id} title={'Manage ' + source.displayName} description="Review source health and configure its documented access permissions." onclose={() => policyDialogSourceId = ''}>
+              <div class="source-policy-dialog">
+                <h3>Access policy · {source.accessPolicy.status}</h3>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
               <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
@@ -660,10 +684,8 @@
                 <button class="secondary" type="submit" disabled={policySavingId === source.id}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
-            </details>
-            {/if}
-          {/if}
-          <section class="source-history" aria-label={'Health history for ' + source.displayName}>
+              </div>
+              <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>
             {#if getHistory(source.id).events.length}
               <ol class="health-events">
@@ -685,11 +707,14 @@
             {#if getHistory(source.id).hasMore}
               <button class="secondary history-more" disabled={getHistory(source.id).loading} onclick={() => loadMoreHistory(source.id)}>{getHistory(source.id).loading ? 'Loading…' : 'Load older attempts'}</button>
             {/if}
-          </section>
+              </section>
+            </Dialog>
         </article>
       {/each}
     </div>
   {:else}
-    <div class="empty-state"><h2>No sources configured</h2><p>Add an employer board from the dashboard.</p><a class="text-link" href="/">Return to dashboard</a></div>
+    <div class="empty-state"><h2>{data.sources.length ? 'No sources match' : 'No sources configured'}</h2><p>{data.sources.length ? 'Try another source name or status filter.' : 'Add an employer board from the tools panel.'}</p></div>
   {/if}
+  </div>
+  </div>
 </main>
