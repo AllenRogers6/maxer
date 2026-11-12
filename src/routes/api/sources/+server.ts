@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { addSource, listSources } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types.js';
 
-const inputSchema = z.object({
-  kind: z.enum(['greenhouse', 'lever']),
-  displayName: z.string().trim().min(1).max(100),
-  identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/i)
-});
+const base = {
+  displayName: z.string().trim().min(1).max(100)
+};
+const inputSchema = z.discriminatedUnion('kind', [
+  z.object({ ...base, kind: z.enum(['greenhouse', 'lever']), identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/i) }).strict(),
+  z.object({ ...base, kind: z.literal('public_page'), identifier: z.string().trim().url().max(2048) }).strict()
+]);
 
 export const GET: RequestHandler = ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
