@@ -39,7 +39,39 @@ export const preferences = sqliteTable('preferences', {
   updatedAt: text('updated_at').notNull()
 });
 
-export const searchPresets = sqliteTable('search_presets', {\n  id: text('id').primaryKey(),\n  name: text('name').notNull(),\n  preferencesJson: text('preferences_json').notNull(),\n  createdAt: text('created_at').notNull(),\n  updatedAt: text('updated_at').notNull()\n}, (table) => [uniqueIndex('search_presets_name_unique').on(table.name), index('search_presets_updated_idx').on(table.updatedAt)]);\n\nexport const searchActivity = sqliteTable('search_activity', {\n  id: text('id').primaryKey(),\n  searchQuery: text('search_query').notNull().default(''),\n  locationLabel: text('location_label').notNull().default(''),\n  filtersJson: text('filters_json').notNull().default('{}'),\n  resultCount: integer('result_count').notNull().default(0),\n  createdAt: text('created_at').notNull()\n}, (table) => [index('search_activity_pattern_idx').on(table.createdAt, table.searchQuery)]);\n\nexport const notifications = sqliteTable('notifications', {\n  id: text('id').primaryKey(),\n  kind: text('kind').notNull(),\n  title: text('title').notNull(),\n  body: text('body').notNull(),\n  href: text('href'),\n  dedupeKey: text('dedupe_key').notNull().unique(),\n  readAt: text('read_at'),\n  emailSentAt: text('email_sent_at'),\n  emailAttemptedAt: text('email_attempted_at'),\n  emailAttempts: integer('email_attempts').notNull().default(0),\n  emailError: text('email_error'),\n  createdAt: text('created_at').notNull()\n}, (table) => [check('notification_kind_check', sql`${table.kind} in ('new_jobs','action_required','system')`), index('notifications_created_idx').on(table.createdAt), index('notifications_email_idx').on(table.emailSentAt, table.emailAttempts, table.createdAt)]);\n\nexport const applicationPlatforms = sqliteTable('application_platforms', {
+export const searchPresets = sqliteTable('search_presets', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  preferencesJson: text('preferences_json').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [uniqueIndex('search_presets_name_unique').on(table.name), index('search_presets_updated_idx').on(table.updatedAt)]);
+
+export const searchActivity = sqliteTable('search_activity', {
+  id: text('id').primaryKey(),
+  searchQuery: text('search_query').notNull().default(''),
+  locationLabel: text('location_label').notNull().default(''),
+  filtersJson: text('filters_json').notNull().default('{}'),
+  resultCount: integer('result_count').notNull().default(0),
+  createdAt: text('created_at').notNull()
+}, (table) => [index('search_activity_pattern_idx').on(table.createdAt, table.searchQuery)]);
+
+export const notifications = sqliteTable('notifications', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  href: text('href'),
+  dedupeKey: text('dedupe_key').notNull().unique(),
+  readAt: text('read_at'),
+  emailSentAt: text('email_sent_at'),
+  emailAttemptedAt: text('email_attempted_at'),
+  emailAttempts: integer('email_attempts').notNull().default(0),
+  emailError: text('email_error'),
+  createdAt: text('created_at').notNull()
+}, (table) => [check('notification_kind_check', sql`${table.kind} in ('new_jobs','action_required','system')`), index('notifications_created_idx').on(table.createdAt), index('notifications_email_idx').on(table.emailSentAt, table.emailAttempts, table.createdAt)]);
+
+export const applicationPlatforms = sqliteTable('application_platforms', {
   id: text('id').primaryKey(),
   displayName: text('display_name').notNull(),
   category: text('category').notNull(),
