@@ -699,3 +699,24 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
   .global-nav .nav-tools{order:3;display:flex;flex:1 0 100%;justify-content:flex-end;margin-left:0}
   .mobile-menu-toggle{display:none}
 }
+
+.settings-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0 12px}
+.settings-overview a{display:grid;align-content:start;gap:7px;min-height:108px;padding:15px;border:1px solid var(--mx-border);border-radius:12px;background:var(--mx-surface);transition:border-color .15s,transform .15s}
+.settings-overview a:hover{border-color:var(--mx-accent);transform:translateY(-1px)}
+.settings-overview strong{color:var(--mx-text);font-size:13px}
+.settings-overview span{color:var(--mx-muted);font-size:11px;line-height:1.5}
+.settings-anchor-nav{position:sticky;top:8px;z-index:8;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:8px;border:1px solid var(--mx-border);border-radius:12px;background:var(--mx-surface);box-shadow:0 4px 18px rgb(10 30 35 / 6%)}
+.settings-anchor-nav a{padding:8px 10px;border-radius:8px;color:var(--mx-muted);font-size:11px;font-weight:700}
+.settings-anchor-nav a:hover{background:var(--mx-accent-soft);color:var(--mx-accent)}
+.search-category-filter{grid-column:1/-1;min-width:0;margin:0;padding:12px;border:1px solid var(--mx-border);border-radius:11px}
+.search-category-filter legend{padding:0 5px;color:var(--mx-text);font-size:12px;font-weight:750}
+.search-category-filter>p{margin:0 0 10px}
+.search-category-filter .job-category-options{max-height:240px;overflow:auto;padding-right:3px}
+.search-category-filter .job-category-option{min-width:0}
+.search-category-filter .job-category-option small{margin-left:auto}
+.job-card-categories{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}
+.job-card-categories a{display:inline-flex;align-items:center;min-height:21px;padding:3px 7px;border:1px solid var(--mx-border);border-radius:999px;background:var(--mx-surface-muted);color:var(--mx-muted);font-size:9px;font-weight:700}
+.job-card-categories a:hover{border-color:var(--mx-accent);color:var(--mx-accent)}
+@media(max-width:900px){.settings-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.settings-overview{grid-template-columns:1fr 1fr;gap:7px}.settings-overview a{min-height:100px;padding:12px}.settings-anchor-nav{position:static}.search-category-filter .job-category-options{grid-template-columns:1fr}}
+@media(max-width:360px){.settings-overview{grid-template-columns:1fr}}
