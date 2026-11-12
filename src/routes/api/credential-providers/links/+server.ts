@@ -19,7 +19,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Select a saved account, password-manager login, and supported HTTPS application URL.' }, { status: 400 });
   try {
-    return json({ ok: true, link: saveCredentialProviderLink(parsed.data) }, { status: 201 });
+    return json({ ok: true, link: saveCredentialProviderLink({ ...parsed.data, vaultName: parsed.data.vaultName ?? null }) }, { status: 201 });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Password-manager login could not be linked.' }, { status: 400 });
   }
