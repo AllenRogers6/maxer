@@ -65,7 +65,7 @@ function ipv6Number(address: string): bigint | null {
   const zeros = halves.length === 2 ? 8 - left.length - right.length : 0;
   if (zeros < 0 || halves.length === 1 && left.length !== 8) return null;
   const groups = halves.length === 2 ? [...left, ...Array(zeros).fill('0'), ...right] : left;
-  if (groups.length !== 8 || groups.some((part) => !/^[\\da-f]{1,4}$/i.test(part))) return null;
+  if (groups.length !== 8 || groups.some((part) => !/^[\da-f]{1,4}$/i.test(part))) return null;
   return groups.reduce((result, part) => (result << 16n) | BigInt(parseInt(part, 16)), 0n);
 }
 
@@ -94,10 +94,6 @@ function isPublicAddress(address: string): boolean {
   const value = ipv6Number(address);
   if (value === null) return false;
   if ((value >> 125n) !== 1n) return false;
-  if ((value >> 96n) === (ipv6Number('::ffff:0:0')! >> 96n)) {
-    const mapped = Number(value & 0xffffffffn);
-    return isPublicAddress([mapped >>> 24, mapped >>> 16 & 255, mapped >>> 8 & 255, mapped & 255].join('.'));
-  }
   return !BLOCKED_IPV6_CIDRS.some(([base, prefix]) => cidrMatch(value, base, prefix, 128));
 }
 
