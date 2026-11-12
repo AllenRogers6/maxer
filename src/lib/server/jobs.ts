@@ -186,7 +186,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 5;
+const SCORING_VERSION = 6;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
