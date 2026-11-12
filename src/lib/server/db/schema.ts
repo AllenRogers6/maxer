@@ -508,6 +508,28 @@ export const applicationSessionItems = sqliteTable('application_session_items', 
   index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt)
 ]);
 
+export const applicationSubmissionRuns = sqliteTable('application_submission_runs', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id').notNull().references(() => applicationSessions.id, { onDelete: 'cascade' }),
+  sessionItemId: text('session_item_id').notNull().references(() => applicationSessionItems.id, { onDelete: 'cascade' }),
+  adapterId: text('adapter_id').notNull().references(() => applicationAdapters.id, { onDelete: 'restrict' }),
+  approvalHash: text('approval_hash').notNull(),
+  status: text('status').notNull(),
+  manualReviewConfirmedAt: text('manual_review_confirmed_at').notNull(),
+  approvedAt: text('approved_at').notNull(),
+  startedAt: text('started_at'),
+  completedAt: text('completed_at'),
+  resultJson: text('result_json'),
+  error: text('error'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('application_submission_status_check', sql\`${table.status} in ('approved','submitting','submitted','failed','uncertain','manual_required','cancelled')\`),
+  uniqueIndex('application_submission_hash_unique').on(table.applicationId, table.approvalHash),
+  index('application_submission_history_idx').on(table.applicationId, table.createdAt)
+]);
+
 export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
@@ -518,4 +540,4 @@ export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', 
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
 
-export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
