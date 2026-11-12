@@ -9,7 +9,7 @@ import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
 import { evaluateJobPlugins } from './plugins.js';
-import { classifyStoredJobs } from './categories.js';
+import { classifyStoredJobs, getJobCategoryIds } from './categories.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -111,6 +111,7 @@ export interface JobListItem {
   sourceUrl: string | null;
   applyUrl: string | null;
   sourceNames: string | null;
+  categoryIds: string[];
 }
 
 export interface JobSearchFilters {
@@ -577,6 +578,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
       ...job,
       sourceDetails,
       sourceNames: job.sourceNames ?? (sourceDetails.map((source) => source.name).join(', ') || null),
+      categoryIds: getJobCategoryIds(job.id),
       distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
     };
   });
