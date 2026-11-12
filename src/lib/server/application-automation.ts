@@ -39,6 +39,7 @@ export interface ApplicationSessionItem {
   submissionResult: string | null;
   submittedAt: string | null;
   lastError: string | null;
+  submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
 }
 
 export interface ApplicationSession {
@@ -93,7 +94,7 @@ export function saveApplicationAdapter(input: {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
   const status = input.permissionConfirmed && evidenceUrl && input.permissionNotes?.trim() ? 'approved' : 'declared';
-  const concurrency = 1;
+  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string } | undefined;
@@ -154,7 +155,7 @@ export function createApplicationSession(input: {
   });
   const id = randomUUID();
   const timestamp = now();
-  const concurrency = 1;
+  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.dailyQuota ?? 3)));
   client.transaction(() => {
     client.prepare('INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, automatic_consent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -175,6 +176,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
   const rows = client.prepare(
     'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
+  const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
   return {
     id, mode: session.mode as ApplicationSessionMode, status: String(session.status),
     maxConcurrency: Number(session.max_concurrency), dailyQuota: Number(session.daily_quota),
@@ -189,7 +191,8 @@ export function getApplicationSession(id: string): ApplicationSession | null {
         accountId: row.accountId ? String(row.accountId) : null, status: String(row.status),
         attempts: Number(row.attempts), submissionResult: row.submissionResult ? String(row.submissionResult) : null,
         submittedAt: row.submittedAt ? String(row.submittedAt) : null,
-        lastError: row.lastError ? String(row.lastError) : null
+        lastError: row.lastError ? String(row.lastError) : null,
+        submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory']
       };
     })
   };
@@ -306,7 +309,7 @@ export function claimNextApplicationSessionItem(id: string): ApplicationSessionI
   return client.transaction(() => {
     const session = client.prepare('SELECT status, max_concurrency FROM application_sessions WHERE id = ?').get(id) as { status: string; max_concurrency: number } | undefined;
     if (!session || !['queued','running'].includes(session.status)) throw new Error('Resume this application session before processing its queue.');
-    const active = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status IN ('preparing','ready','awaiting_approval')").get(id) as { count: number };
+    const active = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status IN ('preparing','ready','awaiting_approval','submitting')").get(id) as { count: number };
     if (active.count >= session.max_concurrency) throw new Error('The session concurrency limit has been reached.');
     const quota = client.prepare("SELECT daily_quota FROM application_sessions WHERE id = ?").get(id) as { daily_quota: number };
     const submitted = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND julianday(submitted_at) >= julianday('now','-1 day')").get(id) as { count: number };
@@ -423,6 +426,9 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
       "UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))"
     ).run(timestamp, timestamp, row.sessionId, row.sessionId);
   }).immediate();
+  const adapter = getApplicationSessionItem(itemId)?.adapter ?? null;
+  client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), row.applicationId, row.sessionId, itemId, adapter?.id ?? null, createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'), 'submitted', timestamp, timestamp, timestamp, JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }), timestamp, timestamp);
   audit('application_manual_submission_confirmed', 'application_session_item', itemId);
 }
 
