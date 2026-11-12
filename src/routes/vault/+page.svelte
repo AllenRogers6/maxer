@@ -36,6 +36,20 @@
   let errorMessage = '';
   let authTimer: number | undefined;
   let revealTimers: Record<string, number> = {};
+  type ProviderId = 'keepassxc' | 'bitwarden' | '1password' | 'protonpass';
+  type ProviderStatus = { id: ProviderId; name: string; installed: boolean; unlocked: boolean; message: string };
+  type ProviderItem = { id: string; title: string; username: string | null; url: string | null; vaultName: string | null };
+  type ProviderLink = { accountId: string; accountName: string; platformName: string; provider: ProviderId; itemRef: string; itemTitle: string; vaultName: string | null; itemUrl: string; linkedAt: string; updatedAt: string };
+  let providerStatuses: ProviderStatus[] = [];
+  let providerLinks: ProviderLink[] = [];
+  let selectedProvider: ProviderId = 'bitwarden';
+  let providerQuery = '';
+  let providerVaultName = '';
+  let providerItems: ProviderItem[] = [];
+  let selectedProviderItemId = '';
+  let providerAccountId = data.accounts[0]?.id ?? '';
+  let providerItemUrl = '';
+  let providerBusy = false;
 
   async function api(path: string, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
     const response = await fetch(path, {
@@ -73,7 +87,105 @@
     }
   }
 
+  async function refreshProviders() {
+    try {
+      const result = await api('/api/credential-providers');
+      providerStatuses = Array.isArray(result.providers) ? result.providers as ProviderStatus[] : [];
+      providerLinks = Array.isArray(result.links) ? result.links as ProviderLink[] : [];
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Password managers could not be checked.';
+    }
+  }
+
+  async function searchProviderItems() {
+    if (providerQuery.trim().length < 2) {
+      errorMessage = 'Enter at least 2 characters to search the password manager.';
+      return;
+    }
+    providerBusy = true;
+    errorMessage = '';
+    try {
+      const params = new URLSearchParams({
+        provider: selectedProvider,
+        query: providerQuery.trim(),
+        ...(providerVaultName.trim() ? { vaultName: providerVaultName.trim() } : {})
+      });
+      const result = await api('/api/credential-providers/items?' + params.toString());
+      providerItems = Array.isArray(result.items) ? result.items as ProviderItem[] : [];
+      selectedProviderItemId = providerItems[0]?.id ?? '';
+      providerItemUrl = providerItems[0]?.url ?? '';
+      if (!providerItems.length) notice = 'No login items matched that search.';
+    } catch (error) {
+      providerItems = [];
+      errorMessage = error instanceof Error ? error.message : 'Password-manager search failed.';
+    } finally {
+      providerBusy = false;
+    }
+  }
+
+  async function linkProviderItem() {
+    const item = providerItems.find((entry) => entry.id === selectedProviderItemId);
+    if (!item || !providerAccountId) {
+      errorMessage = 'Choose a Maxer account and a password-manager login.';
+      return;
+    }
+    providerBusy = true;
+    errorMessage = '';
+    try {
+      await api('/api/credential-providers/links', 'POST', {
+        accountId: providerAccountId,
+        provider: selectedProvider,
+        itemRef: item.id,
+        itemTitle: item.title,
+        vaultName: (item.vaultName ?? providerVaultName.trim()) || null,
+        itemUrl: providerItemUrl.trim() || item.url || ''
+      });
+      await refreshProviders();
+      notice = 'External login linked. Maxer stores only its reference, not the password.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Password-manager login could not be linked.';
+    } finally {
+      providerBusy = false;
+    }
+  }
+
+  async function unlinkProviderItem(accountId: string) {
+    if (!window.confirm('Unlink this password-manager item from the Maxer account?')) return;
+    try {
+      await api('/api/credential-providers/links/' + accountId, 'DELETE');
+      await refreshProviders();
+      notice = 'Password-manager link removed.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Password-manager link could not be removed.';
+    }
+  }
+
+  async function handoffProviderCredential(link: ProviderLink) {
+    const confirmed = window.confirm(
+      'Fill the selected ' + link.provider + ' login into the active visible browser page on ' +
+      new URL(link.itemUrl).hostname + '? Maxer will not submit the application.'
+    );
+    if (!confirmed) return;
+    providerBusy = true;
+    errorMessage = '';
+    try {
+      const result = await api('/api/credential-providers/handoff', 'POST', {
+        accountId: link.accountId,
+        confirmed: true
+      });
+      notice = 'Credential handoff complete on ' + String(result.host) +
+        '. Username filled: ' + String(result.usernameFilled === true ? 'yes' : 'no') +
+        '. Password filled: ' + String(result.passwordFilled === true ? 'yes' : 'no') +
+        '. Review the form yourself; nothing was submitted.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Credential handoff failed.';
+    } finally {
+      providerBusy = false;
+    }
+  }
+
   onMount(() => {
+    void refreshProviders();
     void refresh();
     const interval = window.setInterval(() => void refresh(), 15000);
     return () => {
@@ -391,6 +503,92 @@
         <button class="secondary" type="button" onclick={copyRecoveryKey}>Copy recovery key</button>
       </div>
     {/if}
+  </section>
+
+
+  <section class="panel provider-panel">
+    <div class="vault-heading">
+      <div>
+        <h2>Password manager integrations</h2>
+        <p class="muted">Use your existing password manager as the source of truth. Maxer saves only the selected item reference and never imports or stores provider passwords.</p>
+      </div>
+      <button class="secondary" type="button" disabled={providerBusy} onclick={refreshProviders}>Refresh providers</button>
+    </div>
+    <div class="provider-status-grid">
+      {#each providerStatuses as provider (provider.id)}
+        <div class="provider-status">
+          <strong>{provider.name}</strong>
+          <span class:provider-ready={provider.installed && provider.unlocked}>{provider.installed ? provider.unlocked ? 'Ready' : 'Needs unlock' : 'Not detected'}</span>
+          <p>{provider.message}</p>
+        </div>
+      {/each}
+    </div>
+    <p class="fine-print">Unlock the manager using its own official application or CLI before searching. Maxer never asks for provider master passwords, API keys, or session tokens.</p>
+
+    <div class="provider-link-form">
+      <h3>Link an existing login</h3>
+      <label for="provider-kind">Password manager
+        <select id="provider-kind" bind:value={selectedProvider} onchange={() => { providerItems = []; selectedProviderItemId = ''; providerItemUrl = ''; }}>
+          <option value="keepassxc">KeePassXC</option>
+          <option value="bitwarden">Bitwarden</option>
+          <option value="1password">1Password</option>
+          <option value="protonpass">Proton Pass</option>
+        </select>
+      </label>
+      <label for="provider-vault">Vault name (optional)
+        <input id="provider-vault" bind:value={providerVaultName} maxlength="120" placeholder="Limit search to a vault" />
+      </label>
+      <label for="provider-search">{selectedProvider === 'keepassxc' ? 'Exact KeePassXC entry title' : 'Search login title'}
+        <input id="provider-search" bind:value={providerQuery} maxlength="120" placeholder={selectedProvider === 'keepassxc' ? 'Exact entry title' : 'Employer or website'} />
+      </label>
+      {#if selectedProvider === 'keepassxc'}<p class="fine-print">KeePassXC lookup uses the exposed Title, Username, and URL attributes to select the exact entry. Keep KeePassXC unlocked and its Secret Service group exposed.</p>{/if}
+      <button class="secondary" type="button" disabled={providerBusy || providerQuery.trim().length < 2} onclick={searchProviderItems}>{providerBusy ? 'Searching…' : 'Search password manager'}</button>
+      {#if providerItems.length}
+        <label for="provider-item">Login item
+          <select id="provider-item" bind:value={selectedProviderItemId} onchange={() => {
+            const item = providerItems.find((entry) => entry.id === selectedProviderItemId);
+            providerItemUrl = item?.url ?? '';
+          }}>
+            {#each providerItems as item (item.id)}
+              <option value={item.id}>{item.title}{item.vaultName ? ' · ' + item.vaultName : ''}</option>
+            {/each}
+          </select>
+        </label>
+        <label for="provider-item-url">Expected application origin
+          <input id="provider-item-url" bind:value={providerItemUrl} maxlength="2048" placeholder="https://boards.greenhouse.io" required />
+        </label>
+        <label for="provider-account">Link to Maxer account
+          <select id="provider-account" bind:value={providerAccountId} required>
+            {#each data.accounts as account (account.id)}
+              <option value={account.id}>{account.displayName} · {account.platformName}</option>
+            {/each}
+          </select>
+        </label>
+        <button class="primary" type="button" disabled={providerBusy || !providerAccountId || !providerItemUrl.trim()} onclick={linkProviderItem}>Link login to account</button>
+      {/if}
+    </div>
+
+    <div class="provider-linked-list">
+      <h3>Linked external logins</h3>
+      {#if providerLinks.length}
+        {#each providerLinks as link (link.accountId)}
+          <article class="provider-linked-item">
+            <div>
+              <strong>{link.accountName}</strong>
+              <p>{link.provider} · {link.itemTitle} · {link.itemUrl}</p>
+              <p class="fine-print">{link.platformName} · reference only; password remains in provider vault</p>
+            </div>
+            <div class="vault-actions">
+              <button class="primary" type="button" disabled={providerBusy} onclick={() => handoffProviderCredential(link)}>Fill into active browser</button>
+              <button class="quiet-button" type="button" disabled={providerBusy} onclick={() => unlinkProviderItem(link.accountId)}>Unlink</button>
+            </div>
+          </article>
+        {/each}
+      {:else}
+        <p class="fine-print">No external logins linked yet.</p>
+      {/if}
+    </div>
+    <p class="fine-print">Secure handoff works only when a visible Greenhouse or Lever assisted browser is open on the exact HTTPS origin saved with the login. It fills one unfilled username/password pair only. It does not submit forms or bypass MFA, CAPTCHA, or site restrictions.</p>
   </section>
 
   {#if unlocked}

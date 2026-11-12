@@ -87,6 +87,23 @@ export const vaultUnlockAttempts = sqliteTable('vault_unlock_attempts', {
   attempts: integer('attempts').notNull().default(0)
 }, (table) => [check('vault_unlock_attempts_singleton', sql`${table.id} = 1`), check('vault_unlock_attempts_count_check', sql`${table.attempts} >= 0`)]);
 
+export const credentialProviderLinks = sqliteTable('credential_provider_links', {
+  accountId: text('account_id').primaryKey().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  provider: text('provider').notNull(),
+  itemRef: text('item_ref').notNull(),
+  itemTitle: text('item_title').notNull(),
+  vaultName: text('vault_name'),
+  itemUrl: text('item_url').notNull(),
+  linkedAt: text('linked_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('credential_provider_link_provider_check', sql`${table.provider} in ('keepassxc','bitwarden','1password','protonpass')`),
+  check('credential_provider_link_ref_check', sql`length(${table.itemRef}) between 1 and 4096`),
+  check('credential_provider_link_title_check', sql`length(${table.itemTitle}) between 1 and 256`),
+  check('credential_provider_link_url_check', sql`length(${table.itemUrl}) between 1 and 2048`),
+  index('credential_provider_links_provider_idx').on(table.provider, table.itemTitle)
+]);
+
 export const sourceConfigurations = sqliteTable('source_configurations', {
   id: text('id').primaryKey(),
   kind: text('kind').notNull(),
@@ -400,4 +417,4 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, vaultConfig, vaultCredentials, vaultUnlockAttempts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

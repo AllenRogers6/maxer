@@ -1,7 +1,7 @@
 # Security Policy — Maxer
 
 **Security posture:** Local-first, single-user application with external job-source and employer integrations.  
-**Status:** Baseline controls, metadata-only connected-account management, and an initial local encrypted credential vault are implemented. The vault still requires independent cryptographic/security review before release. Password-manager integrations, persistent browser profiles, expanded crawler, and full application automation engine remain planned.
+**Status:** Baseline controls, metadata-only connected-account management, and an initial local encrypted credential vault are implemented. The vault still requires independent cryptographic/security review before release. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations and explicit Greenhouse/Lever credential handoff are implemented. Persistent browser profiles, expanded crawler, and full application automation engine remain planned.
 
 ## 1. Scope
 
@@ -123,11 +123,11 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 ### 4.8 Account and password-manager integration threats
 
 - Do not silently collect credentials from web forms, browser memory, network traffic, or password-manager UI.
-- Prefer official, user-authorized interfaces from KeePassXC, Bitwarden, 1Password, and Proton Pass.
+- Use only the official local interfaces: KeePassXC Secret Service via `secret-tool`, Bitwarden `bw`, 1Password `op`, and Proton Pass `pass-cli`. Child processes use fixed executable names, argument arrays without a shell, bounded timeouts/output, and a minimal environment allowlist.
 - Request only the selected credential for the selected site; do not import an entire external vault unless the user explicitly requests a supported encrypted migration.
-- Validate destination origin before credential handoff. Never autofill a password into a lookalike domain or unvalidated redirect.
-- Keep provider tokens and IPC channels private, short-lived where possible, and revocable.
-- Revoke provider authorization on disconnect and clear temporary credential material.
+- Validate exact HTTPS origin before credential handoff. Handoff is accepted only when the linked item origin, active application target, and visible browser page host match exactly. Never autofill a password into a lookalike domain, redirect, or unrelated page.
+- Provider session variables are passed only to the matching CLI process when needed; Maxer never persists provider tokens or master passwords. Provider item links store references and supported HTTPS origins only. Unlinking removes the local reference without signing the user out of the provider.
+- Provider disconnect removes Maxer's item references; provider sessions remain managed by the official provider client. Clear temporary credential variables and do not return passwords from handoff APIs. Handoff fills one empty username field and one unique empty password field, does not overwrite populated controls, and never submits the application.
 - Do not store password-manager master passwords in Maxer.
 - Do not transmit vault content, website passwords, cookies, or recovery codes to AI providers.
 
@@ -218,7 +218,7 @@ The existing code-level review covered local network exposure, request-origin en
 
 Known current limitations:
 - SQLite is not application-encrypted; use OS full-disk encryption and a private account.
-- The native website credential vault is implemented with encrypted local records, separate master/recovery key wrapping, masked UI controls, reauthentication, five-minute inactivity lock, and encrypted backup/restore. It has not yet received independent cryptographic review. Password-manager integrations and persistent account browser profiles are not yet implemented.
+- The native website credential vault is implemented with encrypted local records, separate master/recovery key wrapping, masked UI controls, reauthentication, five-minute inactivity lock, and encrypted backup/restore. Read-only CLI integrations for KeePassXC, Bitwarden, 1Password, and Proton Pass are implemented with exact-origin, user-confirmed browser handoff. The native vault and handoff still require independent security review. Persistent account browser profiles are not yet implemented.
 - The current browser-assistance prototype is a constrained Playwright workflow for supported Greenhouse/Lever pages. It is not a general multi-platform application engine and does not submit forms.
 - The broader source collector/public-page crawler is not yet implemented. Existing connectors are limited to the documented feeds/APIs listed in README and the source-access review.
 - The audit-event table exists, but comprehensive audit recording is not yet wired for every sensitive operation.

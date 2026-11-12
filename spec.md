@@ -231,14 +231,9 @@ Maxer's current SQLite workspace is not application-encrypted. Do not imply the 
 
 ### 9.3 Password-manager integrations
 
-Support external password-manager integrations through documented and officially supported interfaces, with explicit user authorization. Prioritize:
+Read-only integrations for KeePassXC Secret Service (`secret-tool`), Bitwarden CLI (`bw`), 1Password CLI (`op`), and Proton Pass CLI (`pass-cli`) are implemented. The user searches login metadata, selects one item, and links its provider reference and supported HTTPS origin to one Maxer account. Provider passwords and provider session tokens are never persisted by Maxer. Provider authentication remains in the provider's official application/CLI; Maxer does not request provider master passwords or import whole vaults.
 
-1. KeePassXC.
-2. Bitwarden.
-3. 1Password.
-4. Proton Pass.
-
-Allow users to choose an external provider as their source of truth and select a specific credential for a specific destination. Prefer local IPC, official CLI, browser integration, or another documented interface. Do not scrape password-manager UIs, export an entire vault without consent, or retain unnecessary copies. If an integration is unavailable, use the native vault or let the user sign in manually.
+Credential handoff requires explicit user confirmation and an active visible Greenhouse/Lever browser session. The linked item origin, supported application target, and current page hostname must match exactly. Maxer fills only a unique empty visible password field and, when unambiguous, an empty username/email field. It does not overwrite values, fill screening/legal fields, submit the form, or bypass MFA/CAPTCHA. The final application action remains with the user. Unlinking removes only Maxer's local item reference; provider logout remains the responsibility of the provider app.
 
 ## 10. Browser-session architecture
 
@@ -432,8 +427,9 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 ### Next Phase B — account manager and local vault
 - Account manager UI and records (implemented).
 - Initial local AES-256-GCM vault with a random data key, scrypt master-password wrapping, independent recovery-key wrapping, encrypted username/password payloads, masked credentials, reauthenticated reveal/copy/delete, five-minute auto-lock, and authenticated encrypted backup/restore (implemented; independent security review remains required).
+- Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI providers; account/item linking; exact-origin, user-confirmed active-browser handoff (implemented; independent security review remains required).
 - Recovery-key-encrypted backup export and authenticated restore (implemented).
-- KeePassXC, Bitwarden, 1Password, and Proton Pass integrations through official interfaces.
+- Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations with explicit exact-origin credential handoff (implemented).
 - Persistent, isolated browser profiles tied to an account, protected at rest.
 
 ### Next Phase C — application automation engine

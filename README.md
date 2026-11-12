@@ -6,7 +6,7 @@ Maxer is being built as a central hub to find jobs, search across integrated sou
 
 The product supports two distinct submission modes: **authorized automatic submission** where the destination permits it and the user has enabled it; and **prepare, review, and approve**, where Maxer completes permitted preparation and waits for explicit user approval. If the destination requires a human to submit, the user performs that final action.
 
-> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, supported-platform account metadata management, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. An initial local encrypted credential vault with master-password unlock, inactivity auto-lock, masked reveal/copy controls, recovery, and encrypted backup/restore is implemented. Verified employer sign-in sessions, persistent browser profiles, password-manager integrations, nodriver sessions, and the two-mode application engine remain planned.
+> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, supported-platform account metadata management, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. An initial local encrypted credential vault with master-password unlock, inactivity auto-lock, masked reveal/copy controls, recovery, and encrypted backup/restore is implemented. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations with explicit Greenhouse/Lever credential handoff are implemented. Verified employer sign-in sessions, persistent browser profiles, nodriver sessions, and the two-mode application engine remain planned.
 
 ## Core product direction
 
@@ -33,9 +33,26 @@ The product supports two distinct submission modes: **authorized automatic submi
 ## Planned implementation sequence
 
 1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
-2. **Credential and session layer:** native encrypted local credential storage, reveal/copy/auto-lock/recovery, and encrypted backup/restore are implemented. Next: verified sign-in state, isolated browser profiles, and KeePassXC, Bitwarden, 1Password, and Proton Pass integrations.
+2. **Credential and session layer:** native encrypted local credential storage, reveal/copy/auto-lock/recovery, encrypted backup/restore, and read-only KeePassXC, Bitwarden, 1Password, and Proton Pass integrations with explicit active-browser handoff are implemented. Next: verified sign-in state and isolated browser profiles.
 3. **Application automation engine:** platform adapters, nodriver/Chrome worker, persistent isolated browser profiles, queued application sessions, final review, and two submission modes.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
+
+## Password manager integrations
+
+Maxer reads credentials from the password manager already installed and authorized on the same computer. It stores only the provider item reference linked to a Maxer account; provider passwords, master passwords, API keys, and session tokens are not copied into Maxer's database.
+
+| Provider | Local interface | Setup |
+|---|---|---|
+| KeePassXC | FreeDesktop Secret Service via `secret-tool` | Enable **Tools → Settings → Secret Service Integration** in KeePassXC, expose the group containing the login, and ensure `secret-tool` is installed. |
+| Bitwarden | Official `bw` CLI | Run `bw login`, then `bw unlock`. Start Maxer in an environment containing the resulting `BW_SESSION` variable. |
+| 1Password | Official `op` CLI | Install the 1Password CLI and sign in using the supported CLI/desktop-app authorization flow. |
+| Proton Pass | Official `pass-cli` | Install Pass CLI and run `pass-cli login`. |
+
+Provider sessions remain owned by their password-manager applications. Maxer does not sign out or revoke them; unlinking an item only removes Maxer's local reference. Searches are restricted to login entries, return metadata only, and are capped. The user selects one item and links it to a saved Maxer account.
+
+For credential handoff, the user explicitly confirms the action. Maxer requires a visible assisted browser session on the exact HTTPS origin saved with that provider item, currently limited to supported Greenhouse and Lever application hosts. It fills only an empty, uniquely identified username field and exactly one empty, visible password field. It never fills screening/legal answers, overwrites values, submits the form, or bypasses site controls. Review the page and perform the final action yourself.
+
+Official setup references: [KeePassXC Secret Service](https://keepassxc.org/docs/KeePassXC_UserGuide#_secret_service_integration), [Bitwarden CLI](https://bitwarden.com/help/cli/), [1Password CLI item commands](https://www.1password.dev/cli/reference/management-commands/item), and [Proton Pass CLI](https://protonpass.github.io/pass-cli/).
 
 ## Source and automation policy
 

@@ -9,6 +9,7 @@ const EXPORT_TABLES = [
   'source_access_capabilities',
   'custom_boards',
   'connected_accounts',
+  'credential_provider_links',
   'custom_feeds',
   'job_postings',
   'job_source_records',
@@ -34,6 +35,7 @@ const EXPORT_TABLES = [
 const DELETE_TABLES = [
   'source_access_capabilities',
   'source_access_policies',
+  'credential_provider_links',
   'vault_credentials',
   'vault_config',
   'vault_unlock_attempts',
@@ -68,7 +70,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 10;
+  version: 11;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -85,7 +87,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 10,
+    version: 11,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,

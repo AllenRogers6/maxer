@@ -1,0 +1,8 @@
+import { json } from '@sveltejs/kit';
+import { removeCredentialProviderLink } from '#lib/server/credential-providers.js';
+import type { RequestHandler } from './$types.js';
+
+export const DELETE: RequestHandler = ({ locals, params }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  return json({ ok: true, removed: removeCredentialProviderLink(params.accountId) });
+};

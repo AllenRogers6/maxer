@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('accepts direct Greenhouse application pages', () => {
@@ -250,5 +250,15 @@ describe('user-controlled final application action', () => {
     }
     expect(source.includes(['request', 'Submit'].join(''))).toBe(false);
     expect(source.includes(['form.', 'submit('].join(''))).toBe(false);
+  });
+});
+
+
+describe('external credential handoff', () => {
+  it('requires an active visible assisted browser session', async () => {
+    await expect(handoffExternalCredentialToActiveBrowser('boards.greenhouse.io', {
+      username: 'candidate@example.com',
+      password: 'never-log-this-password'
+    })).rejects.toThrow('Open the visible assisted browser');
   });
 });
