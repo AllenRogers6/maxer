@@ -24,7 +24,17 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Enter a feed name, valid HTTPS feed and terms URLs, format, permission basis, and access confirmation.' }, { status: 400 });
   try {
-    return json({ ok: true, feed: addCustomFeed(parsed.data) }, { status: 201 });
+    const preview = await previewCustomFeed({
+      feedUrl: parsed.data.feedUrl,
+      feedFormat: parsed.data.feedFormat,
+      displayName: parsed.data.displayName
+    });
+    const checkedAt = new Date().toISOString();
+    const feed = addCustomFeed({
+      ...parsed.data,
+      initialTest: { checkedAt, jobCount: preview.jobs.length }
+    });
+    return json({ ok: true, feed, testedCount: preview.jobs.length }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to save this feed.';
     return json({ error: message }, { status: 400 });
