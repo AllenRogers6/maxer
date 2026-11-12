@@ -410,6 +410,7 @@
     type: string;
     required: boolean;
     status: 'populated' | 'empty' | 'manual-review';
+    value?: string;
   }
 
   interface FinalReviewAttachmentField {
@@ -721,6 +722,7 @@
                       <strong>{field.label}</strong>
                       <span class="fine-print"> · {field.type}{field.required ? ' · Required' : ''} · {
                         field.status === 'populated' ? 'Populated' : field.status === 'empty' ? 'Empty' : 'Review manually (answer not inspected)'
+                     }{#if field.value} · {field.value}{/if}{' '}
                       }</span>
                     </li>
                   {/each}
