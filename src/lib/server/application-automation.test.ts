@@ -68,6 +68,21 @@ describe('employer application permission registry', () => {
     })).toThrow('host does not match');
   });
 
+  it('approves submission only with explicit permission evidence for the exact employer host', () => {
+    const adapter = saveApplicationAdapter({
+      platformId: 'greenhouse',
+      employerName: 'Example Employer',
+      host: 'boards.greenhouse.io',
+      capabilities: ['open', 'submit'],
+      permissionConfirmed: true,
+      evidenceUrl: 'https://example.com/terms',
+      permissionNotes: 'Employer documentation permits application form submission.'
+    });
+    expect(adapter.permissionStatus).toBe('approved');
+    expect(adapter.host).toBe('boards.greenhouse.io');
+    expect(adapter.allowedCapabilities).toContain('submit');
+  });
+
   it('exposes submission only as a separately permissioned capability', () => {
     expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'screening', 'submit']);
     expect(() => saveApplicationAdapter({
