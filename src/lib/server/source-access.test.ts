@@ -8,6 +8,7 @@ import { SOURCE_ADAPTERS, listSourceAdapters } from './source-adapters.js';
 import {
   assertSourceCapabilities,
   getSourceAccessPolicy,
+  listSourceAccessPolicies,
   isSourceCapabilityAllowed,
   consumeSourceRequestBudget,
   saveSourceAccessPolicy
@@ -55,6 +56,7 @@ describe('source access policy registry', () => {
     expect(policy?.accessType).toBe('employer_ats');
     expect(policy?.host).toBe('boards-api.greenhouse.io');
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+    expect(listSourceAccessPolicies().some((item) => item.sourceConfigurationId === source.id)).toBe(false);
     expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow();
   });
 
