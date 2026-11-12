@@ -581,4 +581,61 @@ export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', 
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
 
-export const schema = { owners, sessions, preferences, searchPresets, searchActivity, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const analyticsEvents = sqliteTable('analytics_events', {
+  id: text('id').primaryKey(),
+  eventType: text('event_type').notNull(),
+  jobPostingId: text('job_posting_id').references(() => jobPostings.id, { onDelete: 'set null' }),
+  metadataJson: text('metadata_json').notNull().default('{}'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('analytics_event_type_check', sql`${table.eventType} in ('job_view','job_saved','job_application_created','job_apply_opened')`),
+  index('analytics_events_type_date_idx').on(table.eventType, table.createdAt),
+  index('analytics_events_job_idx').on(table.jobPostingId, table.createdAt)
+]);
+
+export const jobCategories = sqliteTable('job_categories', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  color: text('color').notNull().default('#0D9488'),
+  isBuiltin: integer('is_builtin', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('job_category_name_check', sql`length(${table.name}) between 1 and 60`),
+  check('job_category_color_check', sql`length(${table.color}) = 7`),
+  index('job_categories_name_idx').on(table.name)
+]);
+
+export const jobCategoryAssignments = sqliteTable('job_category_assignments', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  categoryId: text('category_id').notNull().references(() => jobCategories.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  confidence: integer('confidence').notNull().default(100),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('job_category_assignment_source_check', sql`${table.source} in ('system','user','plugin')`),
+  check('job_category_assignment_confidence_check', sql`${table.confidence} between 0 and 100`),
+  uniqueIndex('job_category_assignment_unique').on(table.jobPostingId, table.categoryId),
+  index('job_category_assignments_category_idx').on(table.categoryId, table.jobPostingId),
+  index('job_category_assignments_job_idx').on(table.jobPostingId, table.source)
+]);
+
+export const userPlugins = sqliteTable('user_plugins', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  version: text('version').notNull(),
+  description: text('description').notNull().default(''),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  rulesJson: text('rules_json').notNull().default('{}'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('user_plugin_name_check', sql`length(${table.name}) between 1 and 80`),
+  check('user_plugin_version_check', sql`length(${table.version}) between 1 and 32`),
+  check('user_plugin_description_check', sql`length(${table.description}) <= 500`),
+  index('user_plugins_enabled_idx').on(table.enabled, table.updatedAt)
+]);
+
+export const schema = { owners, sessions, preferences, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
