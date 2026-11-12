@@ -781,7 +781,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const fieldLabel = labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         control.getAttribute('name') || control.id || 'File attachment';
       return {
-        label: fieldLabel.replace(/\s+/g, ' ').trim().slice(0, 200),
+        label: fieldLabel.trim().replaceAll('\n', ' ').replaceAll('\r', ' ').slice(0, 200),
         required: control.required,
         files: Array.from(control.files ?? []).slice(0, 10).map((file) => ({
           name: file.name.slice(0, 200),
@@ -797,7 +797,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const control = element as HTMLButtonElement | HTMLInputElement;
       const label = (control instanceof HTMLInputElement ? control.value : control.innerText) ||
         control.getAttribute('aria-label') || '';
-      const normalized = label.replace(/\s+/g, ' ').trim().slice(0, 120);
+      const normalized = label.replaceAll('\n', ' ').replaceAll('\r', ' ').trim().split(' ').filter(Boolean).join(' ').slice(0, 120);
       if (!/^submit (?:my |your )?application$/i.test(normalized)) return [];
       return [{
         index,
@@ -855,7 +855,7 @@ export async function submitReviewedBrowserApplication(
   const control = session.page.locator(selector).nth(expectedControlIndex);
   const clicked = await control.evaluate((element) => {
     const button = element as HTMLButtonElement | HTMLInputElement;
-    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replace(/\s+/g, ' ').trim();
+    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
     if (!/^submit (?:my |your )?application$/i.test(label) ||
         button.disabled || button.getClientRects().length === 0) return false;
     button.click();
