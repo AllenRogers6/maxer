@@ -3,9 +3,13 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
   let resumeSearch = '';
+  let resumes = [...data.resumes];
+  let pendingResumeDelete: PageData['resumes'][number] | null = null;
+  let deleteDialogOpen = false;
+  let resumeInput: HTMLInputElement;
   let selectedResume: PageData['resumes'][number] | null = null;
   let resumeDialogOpen = false;
-  $: filteredResumes = data.resumes.filter((resume) => resume.filename.toLowerCase().includes(resumeSearch.trim().toLowerCase()));
+  $: filteredResumes = resumes.filter((resume) => resume.filename.toLowerCase().includes(resumeSearch.trim().toLowerCase()));
 
   type ProfileDraft = {
     fullName: string;
@@ -59,9 +63,12 @@
       const body = new FormData();
       body.set('file', selectedFile);
       const response = await fetch('/api/resumes', { method: 'POST', body });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Resume could not be uploaded.');
-      location.reload();
+      const result = await response.json() as { resume?: PageData['resumes'][number]; error?: string };
+      if (!response.ok || !result.resume) throw new Error(result.error ?? 'Resume could not be uploaded.');
+      resumes = [result.resume, ...resumes];
+      selectedFile = null;
+      if (resumeInput) resumeInput.value = '';
+      notice = 'Resume uploaded and saved locally.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be uploaded.';
     } finally {
@@ -152,22 +159,33 @@
     errorMessage = '';
   }
 
-  async function removeResume(id: string) {
-    if (!confirm('Permanently delete this resume file?')) return;
+  function requestRemoveResume(id: string) {
+    pendingResumeDelete = resumes.find((resume) => resume.id === id) ?? null;
+    deleteDialogOpen = pendingResumeDelete !== null;
+  }
+
+  async function confirmRemoveResume() {
+    const target = pendingResumeDelete;
+    if (!target) return;
+    deleteDialogOpen = false;
     busy = true;
     errorMessage = '';
     try {
-      const response = await fetch('/api/resumes/' + id, { method: 'DELETE' });
+      const response = await fetch('/api/resumes/' + target.id, { method: 'DELETE' });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Resume could not be deleted.');
-      if (activeResumeId === id) discardDraft();
-      location.reload();
+      resumes = resumes.filter((resume) => resume.id !== target.id);
+      if (activeResumeId === target.id) discardDraft();
+      if (selectedResume?.id === target.id) { selectedResume = null; resumeDialogOpen = false; }
+      notice = 'Resume deleted.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Resume could not be deleted.';
     } finally {
       busy = false;
+      pendingResumeDelete = null;
     }
   }
+
 </script>
 
 <svelte:head><title>Resumes · Maxer</title></svelte:head>
@@ -184,7 +202,7 @@
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
     <form class="compact-form" onsubmit={upload}>
       <label for="resume-file">Resume file</label>
-      <input id="resume-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange={selectFile} required />
+      <input id="resume-file" bind:this={resumeInput} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange={selectFile} required />
       {#if selectedFile}<p class="fine-print">{selectedFile.name} · {formatSize(selectedFile.size)}</p>{/if}
       <button class="primary" type="submit" disabled={busy || !selectedFile}>{busy ? 'Saving…' : 'Upload resume'}</button>
     </form>
@@ -291,7 +309,7 @@
               <button class="secondary" type="button" onclick={() => { selectedResume = resume; resumeDialogOpen = true; }}>View / manage</button>
               <a href={'/api/resumes/' + resume.id}>Download</a>
               <button class="secondary" type="button" onclick={() => extractResume(resume.id, resume.filename)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
-              <button class="danger-button" type="button" onclick={() => removeResume(resume.id)} disabled={busy}>Delete</button>
+              <button class="danger-button" type="button" onclick={() => requestRemoveResume(resume.id)} disabled={busy}>Delete</button>
             </div>
           </article>
         {/each}
@@ -311,8 +329,17 @@
         <div class="account-form-actions">
           <a class="secondary" href={'/api/resumes/' + selectedResume.id}>Download original</a>
           <button class="primary" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void extractResume(item.id, item.filename); }} disabled={busy}>Extract details</button>
-          <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void removeResume(item.id); }} disabled={busy}>Delete file</button>
+          <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; requestRemoveResume(item.id); }} disabled={busy}>Delete file</button>
         </div>
+      </div>
+    {/if}
+  </Dialog>
+  <Dialog bind:open={deleteDialogOpen} title="Delete resume?" description="This permanently removes the original file from local resume storage.">
+    {#if pendingResumeDelete}
+      <p>Delete <strong>{pendingResumeDelete.filename}</strong>?</p>
+      <div class="job-actions">
+        <button class="danger-button" type="button" onclick={confirmRemoveResume} disabled={busy}>Delete resume</button>
+        <button class="secondary" type="button" onclick={() => { deleteDialogOpen = false; pendingResumeDelete = null; }}>Cancel</button>
       </div>
     {/if}
   </Dialog>
