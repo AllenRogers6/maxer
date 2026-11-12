@@ -30,6 +30,36 @@ const BUILTIN_CATEGORIES = [
   { slug: 'administrative', name: 'Administrative', color: '#64748B', terms: ['administrative assistant','executive assistant','office manager','data entry','receptionist','coordinator','scheduler','clerical'] },
   { slug: 'design-creative', name: 'Design & Creative', color: '#A855F7', terms: ['graphic designer','ux designer','ui designer','product designer','visual designer','video editor','photographer','creative director'] },
   { slug: 'human-resources', name: 'Human Resources', color: '#DB2777', terms: ['human resources','hr generalist','recruiter','talent acquisition','people operations','benefits specialist','hr coordinator'] },
+  { slug: 'legal-compliance', name: 'Legal & Compliance', color: '#334155', terms: ['paralegal','legal assistant','attorney','lawyer','compliance analyst','compliance officer','contract administrator','legal operations','regulatory affairs'] },
+  { slug: 'security-public-safety', name: 'Security & Public Safety', color: '#475569', terms: ['security guard','security officer','loss prevention','dispatcher','firefighter','police officer','emergency management','public safety'] },
+  { slug: 'construction', name: 'Construction & Building', color: '#B45309', terms: ['construction manager','construction laborer','project superintendent','estimator','heavy equipment operator','concrete finisher','roofing','drywall'] },
+  { slug: 'manufacturing', name: 'Manufacturing & Production', color: '#64748B', terms: ['production operator','assembly technician','manufacturing associate','cnc operator','quality control inspector','plant operator','fabrication'] },
+  { slug: 'science-laboratory', name: 'Science & Laboratory', color: '#0891B2', terms: ['laboratory technician','lab technician','research scientist','chemist','microbiologist','clinical research coordinator','research associate','biologist'] },
+  { slug: 'government-public-service', name: 'Government & Public Service', color: '#1D4ED8', terms: ['public policy','government relations','city planner','public administration','case worker','social worker','community outreach','grant coordinator'] },
+  { slug: 'environment-energy', name: 'Environment & Energy', color: '#15803D', terms: ['environmental scientist','environmental technician','renewable energy','solar installer','wind technician','sustainability analyst','energy auditor','water treatment'] },
+  { slug: 'transportation-aviation', name: 'Transportation & Aviation', color: '#0369A1', terms: ['truck driver','cdl driver','delivery driver','pilot','aviation mechanic','aircraft technician','flight attendant','transit operator','fleet manager'] },
+  { slug: 'property-facilities', name: 'Property & Facilities', color: '#78716C', terms: ['property manager','facilities manager','building engineer','maintenance worker','janitorial','custodian','groundskeeper','leasing consultant'] },
+  { slug: 'personal-care-childcare', name: 'Personal Care & Childcare', color: '#DB2777', terms: ['childcare','child care','daycare','nanny','babysitter','personal care aide','beautician','cosmetologist','massage therapist'] },
+  { slug: 'insurance', name: 'Insurance', color: '#0F766E', terms: ['insurance claims','claims adjuster','underwriter','insurance agent','actuary','risk analyst','policy services'] },
+  { slug: 'real-estate', name: 'Real Estate', color: '#A16207', terms: ['real estate agent','realtor','real estate analyst','leasing agent','mortgage processor','title examiner','appraisal'] },
+  { slug: 'procurement-sourcing', name: 'Procurement & Sourcing', color: '#475569', terms: ['buyer','sourcing specialist','purchasing agent','procurement analyst','vendor manager','category manager','strategic sourcing'] },
+  { slug: 'writing-translation', name: 'Writing & Translation', color: '#7C3AED', terms: ['technical writer','content writer','editor','proofreader','translator','localization specialist','grant writer','medical writer'] },
+  { slug: 'media-entertainment', name: 'Media & Entertainment', color: '#9333EA', terms: ['journalist','producer','sound engineer','audio technician','broadcast','animator','game designer','production assistant'] },
+  { slug: 'banking-investments', name: 'Banking & Investments', color: '#15803D', terms: ['bank teller','loan officer','credit analyst','investment analyst','financial advisor','wealth management','mortgage loan'] },
+  { slug: 'insurance-actuarial', name: 'Actuarial & Risk', color: '#0F766E', terms: ['actuarial analyst','actuary','enterprise risk','quantitative analyst','model validation','operational risk'] },
+  { slug: 'food-agriculture', name: 'Agriculture & Food Production', color: '#65A30D', terms: ['farm worker','agricultural technician','agronomist','food scientist','food safety','quality assurance food','greenhouse grower','livestock'] },
+  { slug: 'hospitality-travel', name: 'Travel & Events', color: '#EA580C', terms: ['event coordinator','event planner','travel agent','tour coordinator','conference services','guest relations','reservations agent'] },
+  { slug: 'telecommunications', name: 'Telecommunications', color: '#0284C7', terms: ['telecommunications technician','fiber technician','network installer','wireless technician','telecom engineer','cable technician'] },
+  { slug: 'research-analysis', name: 'Research & Policy Analysis', color: '#6366F1', terms: ['policy analyst','research analyst','program evaluator','market researcher','survey researcher','operations research analyst'] },
+  { slug: 'ai-ml-specialist', name: 'AI & Machine Learning', color: '#8B5CF6', terms: ['machine learning engineer','ml engineer','ai engineer','llm engineer','prompt engineer','ai researcher','mlops engineer','computer vision engineer'] },
+  { slug: 'cloud-infrastructure', name: 'Cloud & Infrastructure', color: '#2563EB', terms: ['cloud engineer','cloud architect','platform engineer','infrastructure engineer','kubernetes administrator','cloud operations'] },
+  { slug: 'security-specialties', name: 'Security Specialties', color: '#7C3AED', terms: ['application security','appsec','product security','cloud security','identity security','iam engineer','grc analyst','security operations engineer','ai security'] },
+  { slug: 'data-engineering-bi', name: 'Data Engineering & BI', color: '#0F766E', terms: ['analytics engineer','data warehouse','etl developer','business intelligence analyst','power bi developer','tableau developer','data platform engineer'] },
+  { slug: 'product-project', name: 'Product & Project Management', color: '#4F46E5', terms: ['product manager','project manager','program manager','scrum master','agile coach','delivery manager','product owner'] },
+  { slug: 'customer-experience', name: 'Customer Experience', color: '#0D9488', terms: ['customer experience','customer success manager','implementation specialist','onboarding specialist','client relations','technical account manager'] },
+  { slug: 'quality-regulatory', name: 'Quality & Regulatory Affairs', color: '#64748B', terms: ['quality assurance','quality assurance specialist','regulatory compliance','regulatory affairs specialist','validation engineer','quality systems'] },
+  { slug: 'nonprofit-community', name: 'Nonprofit & Community Work', color: '#C24173', terms: ['nonprofit','fundraising','development associate','volunteer coordinator','community organizer','program officer','donor relations'] },
+  { slug: 'sports-recreation', name: 'Sports & Recreation', color: '#16A34A', terms: ['athletic trainer','fitness instructor','personal trainer','recreation coordinator','sports coach','sports program'] },
   { slug: 'retail-hospitality', name: 'Retail & Hospitality', color: '#EA580C', terms: ['retail associate','cashier','store manager','restaurant','server','bartender','hotel','front desk','food service','barista'] },
   { slug: 'other-emerging', name: 'Other & Emerging Roles', color: '#64748B', terms: [] }
 ] as const;
@@ -64,7 +94,7 @@ function matchCategory(title: string, description: string): Array<{slug:string; 
   const text = (' ' + (title + ' ' + description).toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ') + ' ');
   const matches = BUILTIN_CATEGORIES.filter((category) => category.terms.length && category.terms.some((term) => text.includes(term.toLowerCase())))
     .map((category) => ({ slug: category.slug, confidence: category.slug === 'other-emerging' ? 25 : 80 }))
-    .slice(0, 3);
+    .slice(0, 4);
   return matches.length ? matches : [{ slug: 'other-emerging', confidence: 35 }];
 }
 
