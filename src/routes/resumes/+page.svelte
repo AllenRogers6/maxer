@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
+  let resumeSearch = '';
+  let selectedResume: PageData['resumes'][number] | null = null;
+  let resumeDialogOpen = false;
+  $: filteredResumes = data.resumes.filter((resume) => resume.filename.toLowerCase().includes(resumeSearch.trim().toLowerCase()));
 
   type ProfileDraft = {
     fullName: string;
@@ -269,11 +274,13 @@
 
   <section class="section">
     <div class="section-heading"><div><p class="eyebrow">LOCAL FILES</p><h2>Stored resumes</h2></div><span class="fine-print">{data.resumes.length} / 20 files</span></div>
+    <label class="resume-search" for="resume-search">Find a resume<input id="resume-search" bind:value={resumeSearch} placeholder="Search file names…" /></label>
     {#if data.resumes.length === 0}
       <div class="empty-state"><h3>No resumes uploaded</h3><p>Your original files remain unchanged. Upload a PDF or DOCX to extract profile suggestions.</p></div>
     {:else}
-      <div class="job-list">
-        {#each data.resumes as resume (resume.id)}
+      {#if filteredResumes.length}
+      <div class="resume-card-grid">
+        {#each filteredResumes as resume (resume.id)}
           <article class="job-card">
             <div class="job-main">
               <h3>{resume.filename}</h3>
@@ -281,6 +288,7 @@
               <p class="fine-print">Uploaded {new Date(resume.createdAt).toLocaleString()} · SHA-256 {resume.sha256.slice(0, 12)}…</p>
             </div>
             <div class="job-actions">
+              <button class="secondary" type="button" onclick={() => { selectedResume = resume; resumeDialogOpen = true; }}>View / manage</button>
               <a href={'/api/resumes/' + resume.id}>Download</a>
               <button class="secondary" type="button" onclick={() => extractResume(resume.id, resume.filename)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
               <button class="danger-button" type="button" onclick={() => removeResume(resume.id)} disabled={busy}>Delete</button>
@@ -288,6 +296,24 @@
           </article>
         {/each}
       </div>
+      {:else}
+        <div class="empty-state"><h3>No resumes match</h3><p>Try a different file name.</p></div>
+      {/if}
     {/if}
   </section>
+  <Dialog bind:open={resumeDialogOpen} title={selectedResume?.filename ?? 'Resume details'} description="Original resume files are stored locally. Review extracted information before using it.">
+    {#if selectedResume}
+      <div class="resume-dialog-details">
+        <p><strong>Format:</strong> {selectedResume.contentType === 'application/pdf' ? 'PDF' : 'DOCX'}</p>
+        <p><strong>Size:</strong> {formatSize(selectedResume.sizeBytes)}</p>
+        <p><strong>Uploaded:</strong> {new Date(selectedResume.createdAt).toLocaleString()}</p>
+        <p class="fine-print">SHA-256 {selectedResume.sha256}</p>
+        <div class="account-form-actions">
+          <a class="secondary" href={'/api/resumes/' + selectedResume.id}>Download original</a>
+          <button class="primary" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void extractResume(item.id, item.filename); }} disabled={busy}>Extract details</button>
+          <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void removeResume(item.id); }} disabled={busy}>Delete file</button>
+        </div>
+      </div>
+    {/if}
+  </Dialog>
 </main>
