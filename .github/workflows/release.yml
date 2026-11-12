@@ -58,8 +58,8 @@ jobs:
       - name: Build production application
         run: npm run build
 
-      - name: Remove development-only dependencies
-        run: npm prune --omit=dev --no-audit --no-fund
+      - name: Bundle the production scheduler worker
+        run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs
 
       - name: Install the platform-matched Chromium runtime
         shell: bash
@@ -77,9 +77,11 @@ jobs:
           cp "$(command -v node)" "$APP/runtime/${{ matrix.node_file }}"
           cp -R build node_modules src/lib package.json "$APP/"
           cp -R .playwright-browsers "$APP/runtime/browsers"
-          cp scripts/start.mjs "$APP/scripts/start.mjs"
+          cp scripts/start.mjs scripts/desktop.mjs "$APP/scripts/"
+          cp worker.mjs "$APP/worker.mjs"
           cp drizzle/*.sql "$APP/drizzle/"
           cp release/README.txt "$APP/README.txt"
+          npm prune --omit=dev --no-audit --no-fund
           if [ "${{ matrix.platform }}" = "windows-x64" ]; then
             cp release/Start-Maxer.cmd "$APP/Start-Maxer.cmd"
           else
