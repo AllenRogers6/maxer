@@ -8,6 +8,7 @@ import {
   listCustomFeeds,
   parseCustomFeedContent,
   removeCustomFeed,
+  recordCustomFeedCheck,
   updateCustomFeed
 } from './custom-feeds.js';
 
@@ -120,6 +121,8 @@ describe('custom feed configuration', () => {
     expect(feed.enabled).toBe(false);
     expect(feed.accessConfirmed).toBe(true);
     expect(listCustomFeeds()).toHaveLength(1);
+    expect(() => updateCustomFeed(feed.id, { enabled: true })).toThrow(/test and preview/i);
+    recordCustomFeedCheck(feed.id, { checkedAt: new Date().toISOString(), jobCount: 3, error: null });
     expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
     expect(listCustomFeeds()[0]?.enabled).toBe(true);
     expect(removeCustomFeed(feed.id)).toBe(true);
