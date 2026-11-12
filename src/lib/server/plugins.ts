@@ -1,0 +1,95 @@
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { applyPluginCategories } from './categories.js';
+
+const now=()=>new Date().toISOString();
+export interface PluginRules {
+  matchTerms:string[];
+  excludeTerms:string[];
+  scoreAdjustment:number;
+  badge:string;
+  categorySlugs:string[];
+}
+export interface UserPlugin {
+  id:string;name:string;version:string;description:string;enabled:boolean;rules:PluginRules;createdAt:string;updatedAt:string;
+}
+export interface PluginEffect { scoreAdjustment:number;badges:string[];matchedPlugins:string[];categorySlugs:string[]; }
+const EMPTY_RULES:PluginRules={matchTerms:[],excludeTerms:[],scoreAdjustment:0,badge:'',categorySlugs:[]};
+
+function cleanTerms(value:unknown):string[] {
+  if(!Array.isArray(value)) return [];
+  return [...new Set(value.filter((entry):entry is string=>typeof entry==='string').map(entry=>entry.trim().toLowerCase()).filter(entry=>entry.length>=2&&entry.length<=60))].slice(0,20);
+}
+function parseRules(value:string):PluginRules {
+  try {
+    const parsed=JSON.parse(value) as Record<string,unknown>;
+    return {
+      matchTerms:cleanTerms(parsed.matchTerms),
+      excludeTerms:cleanTerms(parsed.excludeTerms),
+      scoreAdjustment:typeof parsed.scoreAdjustment==='number'&&Number.isFinite(parsed.scoreAdjustment)?Math.max(-20,Math.min(20,Math.round(parsed.scoreAdjustment))):0,
+      badge:typeof parsed.badge==='string'?parsed.badge.trim().slice(0,32):'',
+      categorySlugs:cleanTerms(parsed.categorySlugs).map(value=>value.replace(/[^a-z0-9-]/g,'')).filter(Boolean).slice(0,5)
+    };
+  } catch { return {...EMPTY_RULES}; }
+}
+function mapPlugin(row:Record<string,unknown>):UserPlugin {
+  return {
+    id:String(row.id),name:String(row.name),version:String(row.version),description:String(row.description??''),
+    enabled:Boolean(row.enabled),rules:parseRules(String(row.rulesJson??'{}')),
+    createdAt:String(row.createdAt),updatedAt:String(row.updatedAt)
+  };
+}
+
+export function listUserPlugins():UserPlugin[] {
+  const rows=getDatabase().sqlite.prepare(`SELECT id,name,version,description,enabled,rules_json AS rulesJson,created_at AS createdAt,updated_at AS updatedAt
+    FROM user_plugins ORDER BY created_at DESC`).all() as Array<Record<string,unknown>>;
+  return rows.map(mapPlugin);
+}
+export function createUserPlugin(input:{name:string;version:string;description:string;rules:PluginRules}):{id:string} {
+  const name=input.name.trim(),version=input.version.trim(),description=input.description.trim();
+  if(name.length<1||name.length>80)throw new Error('Plugin name must be 1–80 characters.');
+  if(!/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/.test(version))throw new Error('Use a simple version such as 1.0.0.');
+  if(description.length>500)throw new Error('Plugin description is too long.');
+  const rules=parseRules(JSON.stringify(input.rules));
+  const id=randomUUID(),time=now();
+  getDatabase().sqlite.prepare('INSERT INTO user_plugins(id,name,version,description,enabled,rules_json,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)')
+    .run(id,name,version,description,JSON.stringify(rules),time,time);
+  return {id};
+}
+export function updateUserPlugin(id:string,input:{name:string;version:string;description:string;rules:PluginRules;enabled?:boolean}):boolean {
+  const name=input.name.trim(),version=input.version.trim(),description=input.description.trim();
+  if(name.length<1||name.length>80)throw new Error('Plugin name must be 1–80 characters.');
+  if(!/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/.test(version))throw new Error('Use a simple version such as 1.0.0.');
+  if(description.length>500)throw new Error('Plugin description is too long.');
+  const rules=parseRules(JSON.stringify(input.rules)),time=now();
+  const result=getDatabase().sqlite.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
+    .run(name,version,description,JSON.stringify(rules),input.enabled===undefined?null:input.enabled?1:0,time,id);
+  return result.changes>0;
+}
+export function setUserPluginEnabled(id:string,enabled:boolean):boolean {
+  const result=getDatabase().sqlite.prepare('UPDATE user_plugins SET enabled=?,updated_at=? WHERE id=?').run(enabled?1:0,now(),id);
+  return result.changes>0;
+}
+export function deleteUserPlugin(id:string):boolean {
+  const result=getDatabase().sqlite.prepare('DELETE FROM user_plugins WHERE id=?').run(id);
+  return result.changes>0;
+}
+
+export function evaluateJobPlugins(job:{id?:string;title:string;employerName:string;descriptionText?:string|null}):PluginEffect {
+  const rows=getDatabase().sqlite.prepare(`SELECT id,name,rules_json AS rulesJson FROM user_plugins WHERE enabled=1 ORDER BY created_at,id`).all() as Array<{id:string;name:string;rulesJson:string}>;
+  const text=(job.title+' '+job.employerName+' '+(job.descriptionText??'')).toLowerCase();
+  const effect:PluginEffect={scoreAdjustment:0,badges:[],matchedPlugins:[],categorySlugs:[]};
+  for(const row of rows){
+    const rules=parseRules(row.rulesJson);
+    if(rules.matchTerms.length&&!rules.matchTerms.every(term=>text.includes(term)))continue;
+    if(rules.excludeTerms.some(term=>text.includes(term)))continue;
+    effect.scoreAdjustment=Math.max(-30,Math.min(30,effect.scoreAdjustment+rules.scoreAdjustment));
+    if(rules.badge&&!effect.badges.includes(rules.badge))effect.badges.push(rules.badge);
+    effect.matchedPlugins.push(row.name);
+    for(const slug of rules.categorySlugs)if(!effect.categorySlugs.includes(slug))effect.categorySlugs.push(slug);
+  }
+  if(job.id&&effect.categorySlugs.length)applyPluginCategories(job.id,effect.categorySlugs);
+  return effect;
+}
+
+export function pluginRulesTemplate():PluginRules{return {...EMPTY_RULES,matchTerms:[],excludeTerms:[],categorySlugs:[]};}
