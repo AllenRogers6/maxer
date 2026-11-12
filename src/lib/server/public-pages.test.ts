@@ -47,6 +47,23 @@ describe('JobPosting structured data extraction', () => {
     expect(jobs[0]?.postedAt).toBe(new Date('2026-11-10').toISOString());
   });
 
+  it('preserves long formatted JobPosting descriptions', () => {
+    const description = '<p>Role overview</p><ul><li>Support customers</li><li>Document resolutions</li></ul>' + 'Detailed responsibilities. '.repeat(1400);
+    const html = '<script type="application/ld+json">' + JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Support Specialist',
+      hiringOrganization: { name: 'Example Employer' },
+      description
+    }) + '</script>';
+
+    const jobs = extractJobPostingStructuredData(html, pageUrl, 'Fallback Employer');
+    const extracted = jobs[0]?.descriptionText ?? '';
+    expect(extracted.length).toBeGreaterThan(30000);
+    expect(extracted).toContain('Role overview');
+    expect(extracted).toContain('• Support customers');
+    expect(extracted).toContain('• Document resolutions');
+  });
+
   it('ignores expired jobs and non-job JSON-LD entities', () => {
     const html = `<script type="application/ld+json">
       [
