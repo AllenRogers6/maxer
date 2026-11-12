@@ -365,6 +365,10 @@ export function isRobotsAllowed(value: URL, robots: RobotsPolicy): boolean {
   return winner?.allow !== false;
 }
 
+export function isAccessChallengePage(body: string): boolean {
+  return /(?:\/cdn-cgi\/challenge-platform\/|cf-chl-|<title[^>]*>\s*(?:just a moment|attention required|access denied)|checking your browser|verify (?:that )?you are human|automated requests? (?:are|were) blocked|request has been blocked|unusual traffic detected|captcha-delivery|bot detection)/i.test(body.slice(0, 300000));
+}
+
 function sitemapLocations(body: string): string[] {
   if (/<!DOCTYPE|<!ENTITY/i.test(body)) throw new Error('Sitemaps with document type or entity declarations are not supported.');
   return [...body.matchAll(/<(?:[\w.-]+:)?loc\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?loc\s*>/gi)]
@@ -466,7 +470,8 @@ export async function collectPublicPageJobs(
   const origin = new URL(initial).origin;
   const robotsResponse = await getPage(origin + '/robots.txt', 'jobs.discover');
   if (robotsResponse) {
-    if (!/text\/plain|text\//.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
+    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
+    if (isAccessChallengePage(robotsResponse.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
     robots = parseRobots(robotsResponse.body);
     sitemapQueue.push(...robots.sitemaps);
   }
@@ -477,6 +482,7 @@ export async function collectPublicPageJobs(
     const landing = await getPage(initial, 'jobs.fetch_details');
     if (landing) {
       if (!/text\/html|application\/xhtml\+xml/.test(landing.contentType)) throw new Error('Career page returned an unsupported content type.');
+      if (isAccessChallengePage(landing.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
       for (const job of extractJobPostingStructuredData(landing.body, initial, config.displayName)) {
         jobs.set(job.sourceUrl ?? job.sourceJobId, job);
       }
@@ -527,6 +533,7 @@ export async function collectPublicPageJobs(
     const response = await getPage(pageUrl, 'jobs.fetch_details');
     if (!response) continue;
     if (!/text\/html|application\/xhtml\+xml/.test(response.contentType)) continue;
+    if (isAccessChallengePage(response.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
     for (const job of extractJobPostingStructuredData(response.body, pageUrl, config.displayName)) {
       jobs.set(job.sourceUrl ?? job.sourceJobId, job);
     }
