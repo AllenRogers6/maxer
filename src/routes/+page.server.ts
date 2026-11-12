@@ -1,4 +1,5 @@
 import { ownerExists } from '#lib/server/auth.js';
+import { listCategories } from '#lib/server/categories.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import { listSearchPresets } from '#lib/server/search-presets.js';
 import {
@@ -64,6 +65,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sources,
     searchSources,
     preferences: authenticated ? getSearchPreferences() : null,
+    categories: authenticated ? listCategories() : [],
     presets: authenticated ? listSearchPresets() : [],
     suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [] },
     jobs: searchResults.jobs,
