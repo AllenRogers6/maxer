@@ -199,6 +199,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       };
       page.on('close', () => { void close(); });
       browser.on('disconnected', () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(checkpointTimer);
         if (this.activeSessionId === sessionId) {
           this.activeSessionId = null;
           this.browser = null;
@@ -589,10 +592,16 @@ class NodriverBrowserDriver implements BrowserDriver {
       isConnected: async () => {
         if (closed) return false;
         try {
-          const result = await supervisor.request<{ active: boolean }>('status', { sessionId }, 2000);
-          if (!result.active && this.activeSessionId === sessionId) this.activeSessionId = null;
+          const result = await supervisor.request<{ active: boolean }>('status', { sessionId }, 2000, profileAccountId);
+          if (!result.active) {
+            closed = true;
+            clearInterval(checkpointTimer);
+            if (this.activeSessionId === sessionId) this.activeSessionId = null;
+          }
           return result.active;
         } catch {
+          closed = true;
+          clearInterval(checkpointTimer);
           if (this.activeSessionId === sessionId) this.activeSessionId = null;
           return false;
         }
