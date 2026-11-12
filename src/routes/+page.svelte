@@ -438,10 +438,10 @@
         </div>
         <form method="GET" action="/" class="search-toolbar-form">
           <div class="search-basic-grid">
-            <label for="search-query">Keywords or job title
+            <label for="search-query">Search keywords
               <input id="search-query" name="q" bind:value={filterQuery} maxlength="120" placeholder="Customer service, IT support, warehouse…" />
             </label>
-            <label for="search-location">Location
+            <label for="search-location">Search area
               <input id="search-location" name="location" bind:value={filterLocation} maxlength="100" placeholder={data.preferences?.locationLabel ?? 'City, state or ZIP'} />
             </label>
             <label for="search-type">Job type
@@ -595,7 +595,7 @@
                 {#each data.jobs as job (job.id)}
                   {@const reasons = matchReasons(job.reasonsJson)}
                   {@const skills = qualificationChips(reasons)}
-                  <article class="job-select-card" class:selected={selectedJob?.id === job.id}>
+                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id}>
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div><h3>{job.title}</h3><p>{job.employerName}</p></div>
@@ -612,6 +612,9 @@
                     </button>
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
+                      <button type="button" class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
+                      <a href={'/tailor/' + job.id}>Tailor resume</a>
+                      <a href={'/cover-letters/' + job.id}>Cover letter</a>
                       {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer">Apply</a>{/if}
                     </div>
                   </article>
