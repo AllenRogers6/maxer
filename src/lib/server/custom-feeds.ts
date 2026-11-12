@@ -107,14 +107,15 @@ function xmlLink(block: string): string | null {
 
 function plainText(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
-  return decodeEntities(value.replace(/<(script|style|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
-    .replace(/<br\\s*\\/?\\s*>/gi, '\\n')
-    .replace(/<li\\b[^>]*>/gi, '\\n• ')
-    .replace(/<\\/li\\s*>/gi, '\\n')
-    .replace(/<\\/(?:p|div|section|article|h[1-6]|tr)\\s*>/gi, '\\n\\n')
+  const text = decodeEntities(value.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n• ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(/<\/(?:p|div|section|article|h[1-6]|tr)\s*>/gi, '\n\n')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n')
-    .trim()).slice(0, 100000) || null;
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
+    .trim()).slice(0, 100000);
+  return text || null;
 }
 
 function normalizeEmployment(value: string | null, pattern: RegExp, mappings: Array<[RegExp, string]>): string | null {
