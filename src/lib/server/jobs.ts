@@ -972,6 +972,8 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       preferredKeywords: pref.preferredKeywords,
       employmentTypes: pref.employmentTypes
     }), uniqueJobKeys.size, completedAt);
+  client.prepare('DELETE FROM search_activity WHERE created_at < ? OR id NOT IN (SELECT id FROM search_activity ORDER BY created_at DESC LIMIT 5000)')
+    .run(new Date(Date.now() - 180 * 86400000).toISOString());
   if (newlyMatchedJobs.length) {
     const preview = newlyMatchedJobs.slice(0, 4).join('\n');
     createUserNotification({
