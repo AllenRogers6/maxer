@@ -61,6 +61,13 @@ jobs:
       - name: Remove development-only dependencies
         run: npm prune --omit=dev --no-audit --no-fund
 
+      - name: Install the platform-matched Chromium runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.playwright-browsers"
+          npx playwright install chromium
+
       - name: Assemble portable application bundle
         shell: bash
         run: |
@@ -69,6 +76,7 @@ jobs:
           mkdir -p "$APP/runtime" "$APP/scripts" "$APP/drizzle"
           cp "$(command -v node)" "$APP/runtime/${{ matrix.node_file }}"
           cp -R build node_modules src/lib package.json "$APP/"
+          cp -R .playwright-browsers "$APP/runtime/browsers"
           cp scripts/start.mjs "$APP/scripts/start.mjs"
           cp drizzle/*.sql "$APP/drizzle/"
           cp release/README.txt "$APP/README.txt"
