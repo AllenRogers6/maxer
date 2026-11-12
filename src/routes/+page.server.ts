@@ -3,6 +3,7 @@ import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import {
   getJobMatchSummary,
   getSearchPreferences,
+  getSearchSuggestions,
   listApplications,
   listHiddenJobs,
   listSources,
@@ -58,6 +59,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sources,
     searchSources,
     preferences: authenticated ? getSearchPreferences() : null,
+    suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [] },
     jobs: searchResults.jobs,
     searchResults: {
       total: searchResults.total,
