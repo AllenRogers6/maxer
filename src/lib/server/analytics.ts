@@ -9,8 +9,12 @@ export type AnalyticsEventType='job_view'|'job_saved'|'job_application_created'|
 export function trackAnalyticsEvent(type:AnalyticsEventType,jobPostingId:string|null,metadata:Record<string,unknown>={}):void {
   const safeMetadata=JSON.stringify(Object.fromEntries(Object.entries(metadata).filter(([key,value])=>
     ['source','origin','action'].includes(key)&&typeof value==='string').map(([key,value])=>[key,String(value).slice(0,80)])));
-  getDatabase().sqlite.prepare('INSERT INTO analytics_events(id,event_type,job_posting_id,metadata_json,created_at) VALUES(?,?,?,?,?)')
-    .run(randomUUID(),type,jobPostingId,safeMetadata,new Date().toISOString());
+  const client=getDatabase().sqlite;
+  const createdAt=new Date().toISOString();
+  client.prepare('INSERT INTO analytics_events(id,event_type,job_posting_id,metadata_json,created_at) VALUES(?,?,?,?,?)')
+    .run(randomUUID(),type,jobPostingId,safeMetadata,createdAt);
+  client.prepare('DELETE FROM analytics_events WHERE created_at<? OR id NOT IN (SELECT id FROM analytics_events ORDER BY created_at DESC LIMIT 25000)')
+    .run(iso(Date.now()-365*DAY));
 }
 
 export interface AnalyticsDay {
