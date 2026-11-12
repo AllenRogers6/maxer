@@ -464,20 +464,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 5
+        scoringVersion: 6
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 5 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 6 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 5 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 6 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 5 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 6 });
       expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -544,12 +544,12 @@ describe('geographic radius filtering', () => {
       expect(readExclusion('Geo Filter Outside Radius')).toEqual({
         excluded: 1,
         exclusionReason: 'Outside your search radius',
-        scoringVersion: 5
+        scoringVersion: 6
       });
       expect(readExclusion('Geo Filter Unknown Location')).toEqual({
         excluded: 1,
         exclusionReason: 'Location could not be verified within your search radius',
-        scoringVersion: 5
+        scoringVersion: 6
       });
 
       updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
