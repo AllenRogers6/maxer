@@ -1,4 +1,3 @@
-PRAGMA foreign_keys = OFF;
 CREATE TABLE source_configurations_new (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN ('greenhouse','lever','jobicy','remoteok','adzuna','usajobs','public_page')),
@@ -21,5 +20,3 @@ SELECT id, kind, display_name, identifier, enabled, created_at,
 FROM source_configurations;
 DROP TABLE source_configurations;
 ALTER TABLE source_configurations_new RENAME TO source_configurations;
-CREATE INDEX source_request_events_window_idx ON source_request_events(source_configuration_id, requested_at);
-PRAGMA foreign_keys = ON;
