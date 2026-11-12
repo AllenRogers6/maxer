@@ -110,22 +110,43 @@ export async function approveAndSubmitApplication(input: {
   }
   const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId);
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
-  if (!preview.canSubmit || !preview.permission) throw new Error(preview.reasons.join(' '));
-  const client = getDatabase().sqlite;
+  if (!preview.canSubmit || !preview.permission || !preview.review || preview.review.submitControlIndex === null) {
+    throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
+  }
+  const permission = preview.permission;
+  const approvedReview = preview.review;
   const item = getApplicationSessionItem(input.itemId);
-  if (!item || item.sessionId !== input.sessionId || !item.adapter || item.adapter.host !== preview.permission.host || item.adapter.platformId !== preview.permission.platformId) {
+  const approvedAdapter = item?.adapter;
+  if (!item || item.sessionId !== input.sessionId || !approvedAdapter ||
+      approvedAdapter.host !== permission.host || approvedAdapter.platformId !== permission.platformId) {
     throw new Error('The approved destination no longer matches this queue item.');
   }
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   client.transaction(() => {
+    const currentPermission = requireApplicationCapability(preview.applicationId, 'submit');
+    if (currentPermission.id !== approvedAdapter.id || currentPermission.host !== permission.host) {
+      throw new Error('The employer permission changed after approval.');
+    }
     const duplicate = client.prepare("SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1").get(preview.applicationId);
     if (duplicate) throw new Error('A submission already exists for this application. Verify its employer-side result first.');
+    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(approvedAdapter.id) as { count: number };
+    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(approvedAdapter.id) as { count: number };
+    const sessionInfo = client.prepare('SELECT max_concurrency, daily_quota FROM application_sessions WHERE id = ?').get(input.sessionId) as { max_concurrency: number; daily_quota: number } | undefined;
+    if (!sessionInfo) throw new Error('Application session was not found.');
+    const sessionActive = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status = 'submitting'").get(input.sessionId) as { count: number };
+    const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(input.sessionId) as { count: number };
+    if (platformDaily.count >= currentPermission.maxDailySubmissions || platformActive.count >= currentPermission.maxConcurrency) {
+      throw new Error('The employer platform rate or concurrency limit was reached before approval could be reserved.');
+    }
+    if (sessionDaily.count >= sessionInfo.daily_quota || sessionActive.count >= sessionInfo.max_concurrency) {
+      throw new Error('The application session quota or concurrency limit was reached before approval could be reserved.');
+    }
     const changed = client.prepare("UPDATE application_session_items SET status = 'submitting', last_error = NULL, updated_at = ? WHERE id = ? AND session_id = ? AND status = 'awaiting_approval'")
       .run(timestamp, input.itemId, input.sessionId).changes;
     if (!changed) throw new Error('The queue item is no longer awaiting your approval.');
     client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, preview.applicationId, input.sessionId, input.itemId, preview.permission.platformId ? item.adapter.id : null, preview.reviewHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
+      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, preview.reviewHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 
@@ -133,9 +154,9 @@ export async function approveAndSubmitApplication(input: {
   try {
     result = await submitReviewedBrowserApplication(
       preview.applicationId,
-      preview.permission.host,
-      preview.review!.pageUrl,
-      preview.review!.submitControlIndex ?? -1
+      permission.host,
+      approvedReview.pageUrl,
+      approvedReview.submitControlIndex
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The browser submission outcome could not be verified.';
