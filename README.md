@@ -161,3 +161,4 @@ See [SECURITY.md](SECURITY.md), [spec.md](spec.md), [AGENTS.md](AGENTS.md), [doc
 Existing feeds include Greenhouse and Lever employer boards, Jobicy, and Remote OK. Adzuna and USAJOBS are optional and require the user's own API credentials. This is partial coverage, not a complete index of the job market. Restricted platform listings are not mislabeled as native results when sourced through another provider.
 
 Custom career-board bookmarks are supported today; automatic crawling of arbitrary custom URLs is not. Public-page collection and broader custom-source ingestion are planned and must pass source-specific permission and SSRF reviews before being enabled.
+
