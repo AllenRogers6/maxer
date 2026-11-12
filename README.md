@@ -127,7 +127,7 @@ These popularity metrics are private to this local workspace. They are not globa
 
 ### Career outlook source
 
-The national outlook panels use the U.S. Bureau of Labor Statistics' 2025–2035 occupational projections, released August 27, 2026. The app separates fastest percentage growth from occupations with the largest projected numeric job gains and shows 2025 median annual wages. The BLS data is national, not a local hiring guarantee or personal suitability assessment. The app's short-term category trends are calculated separately from postings captured by the user's enabled sources.
+The national outlook panels use the U.S. Bureau of Labor Statistics' 2025–2035 occupational projections, released August 27, 2026. The app separates fastest percentage growth from occupations with the largest projected numeric job gains and shows 2025 median annual wages. The BLS data is national, not a local hiring guarantee or personal suitability assessment. The app's short-term category trends are calculated separately from postings captured by the user's enabled sources. The BLS describes projections as inputs to career decisions, not the sole basis for choosing a career.
 
 Sources: [BLS fastest-growing occupations](https://www.bls.gov/emp/tables/fastest-growing-occupations.htm), [BLS occupations with the most job growth](https://www.bls.gov/emp/tables/occupations-most-job-growth.htm), and [BLS projection methodology and definitions](https://www.bls.gov/emp/documentation/data-overview.htm).
 
