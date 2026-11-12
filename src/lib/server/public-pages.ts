@@ -6,13 +6,14 @@ import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPo
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
 
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
+const MAX_COLLECTION_MS = 60_000;
 const MAX_DISCOVERY_URLS = 500;
 const CAREER_PATH = /career|jobs?|opportunit|position|opening|vacanc|role|requisition/i;
 const JOB_PATH = /(?:^|\/)(?:jobs?|positions?|openings?|vacancies|roles?|requisitions?)(?:\/|$)/i;
 
 type Address = { address: string; family: number };
 type PageResponse = { status: number; contentType: string; body: string };
-type CollectionState = { pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean };
+type CollectionState = { pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean; timeLimitReached: boolean };
 
 function decodeEntities(value: string): string {
   return value.replace(/&nbsp;|&#160;/gi, ' ')
@@ -280,7 +281,7 @@ type RobotsPolicy = {
   rules: Array<{ allow: boolean; path: string }>;
 };
 
-function parseRobots(body: string): RobotsPolicy {
+export function parseRobots(body: string): RobotsPolicy {
   const groups: Array<{ agents: string[]; rules: Array<{ allow: boolean; path: string }> }> = [];
   const sitemaps: string[] = [];
   let current: { agents: string[]; rules: Array<{ allow: boolean; path: string }> } | null = null;
@@ -314,7 +315,7 @@ function parseRobots(body: string): RobotsPolicy {
   };
 }
 
-function isRobotsAllowed(value: URL, robots: RobotsPolicy): boolean {
+export function isRobotsAllowed(value: URL, robots: RobotsPolicy): boolean {
   const path = value.pathname + value.search;
   let winner: { allow: boolean; length: number } | null = null;
   for (const rule of robots.rules) {
@@ -383,7 +384,8 @@ export async function collectPublicPageJobs(
   assertSourceCapabilities(config.id, ['jobs.discover', 'jobs.fetch_details']);
   const maxPages = Math.max(1, Math.min(100, policy.maxPages));
   const requestsPerMinute = Math.max(1, Math.min(120, policy.requestsPerMinute));
-  const state: CollectionState = { pagesFetched: 0, requestLimitReached: false, pageLimitReached: false };
+  const startedAt = Date.now();
+  const state: CollectionState = { pagesFetched: 0, requestLimitReached: false, pageLimitReached: false, timeLimitReached: false };
   const jobs = new Map<string, RemoteJob>();
   const jobPages = new Set<string>();
   const careerPages = new Set<string>([initial]);
@@ -394,6 +396,10 @@ export async function collectPublicPageJobs(
   const getPage = async (value: string, capability: 'jobs.discover' | 'jobs.fetch_details'): Promise<PageResponse | null> => {
     if (state.pagesFetched >= maxPages) {
       state.pageLimitReached = true;
+      return null;
+    }
+    if (Date.now() - startedAt >= MAX_COLLECTION_MS) {
+      state.timeLimitReached = true;
       return null;
     }
     assertSourceCapabilities(config.id, [capability]);
@@ -410,6 +416,9 @@ export async function collectPublicPageJobs(
         throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.');
       }
       throw error;
+    }
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.');
     }
     if ([401, 403, 429].includes(response.status)) {
       throw new Error('Collection stopped after HTTP ' + response.status + '. Access denials, rate limits, and bot challenges are never bypassed.');
@@ -472,9 +481,12 @@ export async function collectPublicPageJobs(
     }
   }
 
-  const pageQueue = [...careerPages, ...jobPages].filter((value) => value !== initial);
-  for (const pageUrl of pageQueue.slice(0, MAX_DISCOVERY_URLS)) {
-    if (state.requestLimitReached || state.pagesFetched >= maxPages) break;
+  const pageQueue = [...new Set([...careerPages, ...jobPages])].filter((value) => value !== initial);
+  const queuedPages = new Set(pageQueue);
+  for (let index = 0; index < pageQueue.length && index < MAX_DISCOVERY_URLS; index++) {
+    if (state.requestLimitReached || state.pagesFetched >= maxPages || state.timeLimitReached) break;
+    const pageUrl = pageQueue[index];
+    if (!pageUrl) continue;
     const url = new URL(pageUrl);
     if (!isRobotsAllowed(url, robots)) continue;
     const response = await getPage(pageUrl, 'jobs.fetch_details');
@@ -486,7 +498,11 @@ export async function collectPublicPageJobs(
     if (careerPages.has(pageUrl)) {
       for (const link of careerLinks(response.body, pageUrl, sourceHost)) {
         const safe = safeCandidate(link, url, sourceHost);
-        if (safe && !careerPages.has(safe) && pageQueue.length < MAX_DISCOVERY_URLS) careerPages.add(safe);
+        if (safe && !careerPages.has(safe) && !queuedPages.has(safe) && pageQueue.length < MAX_DISCOVERY_URLS) {
+          careerPages.add(safe);
+          queuedPages.add(safe);
+          pageQueue.push(safe);
+        }
       }
     }
   }
@@ -495,7 +511,8 @@ export async function collectPublicPageJobs(
     jobs: [...jobs.values()].slice(0, 500),
     pagesFetched: state.pagesFetched,
     requestLimitReached: state.requestLimitReached,
-    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages
+    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages,
+    timeLimitReached: state.timeLimitReached
   };
 }
 
