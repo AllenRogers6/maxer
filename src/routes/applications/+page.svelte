@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
 
   let errorMessage = '';
+  let pendingCancelApplication: PageData['applications'][number] | null = null;
+  let cancelDialogOpen = false;
   let applicationSearch = '';
   let applicationStatusFilter = 'all';
   $: filteredApplications = data.applications.filter((application) => {
@@ -103,8 +106,7 @@
     materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, attachmentIds } };
   }
 
-  async function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
-    if (action === 'cancel' && !window.confirm('Cancel this application and remove it from active preparation queues?')) return;
+  async function performReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
     errorMessage = '';
     savingPreparationId = id;
     try {
@@ -119,6 +121,23 @@
     } finally {
       savingPreparationId = '';
     }
+  }
+
+  function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
+    if (action === 'cancel') {
+      pendingCancelApplication = data.applications.find((application) => application.id === id) ?? null;
+      cancelDialogOpen = pendingCancelApplication !== null;
+      return;
+    }
+    void performReviewAction(id, action);
+  }
+
+  async function confirmCancelApplication() {
+    const application = pendingCancelApplication;
+    if (!application) return;
+    cancelDialogOpen = false;
+    pendingCancelApplication = null;
+    await performReviewAction(application.id, 'cancel');
   }
 
   function completedPreparationCount(checklist: PreparationChecklist): number {
@@ -840,4 +859,10 @@
   {:else}
     <div class="empty-state"><h2>{data.applications.length ? 'No applications match' : 'No applications tracked'}</h2><p>{data.applications.length ? 'Try a different search term or status.' : 'Use the Track action on a job to create an application record.'}</p><a class="text-link" href="/">Find jobs</a></div>
   {/if}
+  <Dialog bind:open={cancelDialogOpen} title="Cancel application preparation?" description="This cancels the Maxer application tracker. It does not withdraw or change an application on the employer's website.">
+    {#if pendingCancelApplication}
+      <p>Cancel preparation for <strong>{pendingCancelApplication.title}</strong> at {pendingCancelApplication.employerName}?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmCancelApplication} disabled={savingPreparationId === pendingCancelApplication.id}>Cancel tracker</button><button class="secondary" type="button" onclick={() => { cancelDialogOpen=false; pendingCancelApplication=null; }}>Keep application</button></div>
+    {/if}
+  </Dialog>
 </main>
