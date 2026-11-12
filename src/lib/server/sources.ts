@@ -68,30 +68,29 @@ function decodeHtmlEntities(value: string): string {
   return value.replace(/&nbsp;|&#160;/gi, ' ')
     .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
-    .replace(/&#(\\d+);/g, (_, digits: string) => {
+    .replace(/&#(\d+);/g, (_, digits: string) => {
       const code = Number(digits);
       return Number.isInteger(code) && code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '';
     })
-    .replace(/&#x([\\da-f]+);/gi, (_, digits: string) => {
+    .replace(/&#x([\da-f]+);/gi, (_, digits: string) => {
       const code = Number.parseInt(digits, 16);
       return Number.isInteger(code) && code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '';
     });
 }
 
-
 function plainText(value: string | null | undefined): string | null {
   if (!value) return null;
-  const decoded = decodeHtmlEntities(value.replace(/\\(?=<\\/?[a-z!/])/gi, ''));
-  const text = decoded.replace(/<!--[\\s\\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')
-    .replace(/<br\\s*\\/?\\s*>/gi, '\\n')
-    .replace(/<li\\b[^>]*>/gi, '\\n• ')
-    .replace(/<\\/li\\s*>/gi, '\\n')
-    .replace(/<h[1-6]\\b[^>]*>/gi, '\\n\\n')
-    .replace(/<\\/(?:p|div|section|article|h[1-6]|tr|ul|ol|table)\\s*>/gi, '\\n\\n')
+  const decoded = decodeHtmlEntities(value.replace(/\\(?=<\/?[a-z!/])/gi, ''));
+  const text = decoded.replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n• ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(/<h[1-6]\b[^>]*>/gi, '\n\n')
+    .replace(/<\/(?:p|div|section|article|h[1-6]|tr|ul|ol|table)\s*>/gi, '\n\n')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/\\[([^\\]]+)\\]\\((?:https?:\\/\\/)[^)]+\\)/g, '$1')
-    .replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]+\)/g, '$1')
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
     .trim();
   return text || null;
 }
