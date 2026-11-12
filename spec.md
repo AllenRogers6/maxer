@@ -16,15 +16,9 @@ The initial matching objective remains stable, direct-hire, entry-level full-tim
 
 ### Current implementation status
 
-The branch already contains foundational job search and application tracking, Greenhouse and Lever employer-board feeds, Jobicy and Remote OK public feeds, optional Adzuna and USAJOBS API integrations, candidate matching and filters, local resume parsing, document tailoring/versioning/export, and an initial visible Playwright browser-assistance workflow for supported Greenhouse and Lever pages.
+The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, and a visible Greenhouse/Lever browser workflow. It now also contains account-scoped encrypted persistent browser profiles, employer-level adapter/permission records, application queues, resume attachments, encrypted user-authored screening-answer drafts, and explicit prepare/review and authorized automatic-submission paths.
 
-The following are **planned expansions, not claims about current functionality**:
-
-- Broader job-source ingestion, including reviewed public-page collection where permitted, custom source adapters, and more comprehensive in-app search.
-- A platform-independent application automation engine and queued application sessions.
-- Two submission modes: authorized automatic submission and prepare/review with explicit user approval.
-- An initial encrypted local credential vault with master-password unlock, inactivity auto-lock, encrypted username/password records, masked reveal/copy, recovery, and encrypted backup/restore (implemented). Verified sign-in/session state, persistent per-site browser profiles, and password-manager integrations remain planned.
-- A typed browser-driver abstraction with Playwright as the default and an opt-in supervised nodriver/Chrome worker using authenticated local IPC (implemented; live headed-Chrome compatibility, packaging, licensing, and independent security acceptance remain open).
+Remaining work is explicitly separated from the implemented baseline: broader job-source ingestion; live headed-Nodriver/Chrome compatibility and lifecycle acceptance; independent security and AGPL licensing review; production packaging across supported operating systems; and broader platform/employer adapter coverage. Playwright remains the default.
 
 ## 2. Product principles
 
@@ -245,13 +239,13 @@ The nodriver worker is experimental and disabled by default. Each run uses a 070
 
 Nodriver's current release is marked Alpha and licensed AGPL-3.0; the upstream project also advertises anti-detection behavior. Maxer does not call its challenge-solving, stealth, fingerprint-altering, cookie-replay, or certificate-warning bypass APIs. Keep nodriver disabled unless explicitly enabled for local compatibility testing. Do not make it the production default until license obligations, upstream behavior, live headed-Chrome compatibility, security boundaries, and packaging are reviewed. Playwright remains the supported default.
 
-The initial worker spike does not implement persistent browser profiles, file attachment, cross-platform Windows IPC, or general-purpose browser control. Before production acceptance, test headed Linux lifecycle, form interaction, file attachments, session persistence, cancellation, browser/worker crash cleanup, WebSocket and popup restrictions, and application packaging.
+Persistent profiles and PDF/DOCX file attachment are implemented for the current driver contracts. Nodriver remains experimental: it requires live headed-Linux Chrome lifecycle testing, profile persistence/cancellation/crash-cleanup tests, IPC/network restriction acceptance, cross-platform packaging, and legal/security review. The Nodriver worker currently requires Unix-domain sockets and the local tar utility; Playwright remains the default. General-purpose browser control is intentionally unsupported.
 
 ### 10.2 Visible and persistent sessions
 
 Run Chrome headed. On a local desktop, show the actual browser window. On a remote Linux host, Xvfb may provide a headed display, but it is not itself a user-visible interface; provide a secure interactive viewer/control path whenever the user must inspect, authenticate, answer, or approve something.
 
-Allow a separate persistent browser profile for each user and destination account, with explicit consent. Profiles may preserve legitimate sign-in state for convenience. Treat them as highly sensitive secrets: restrict filesystem permissions, isolate profiles, protect stored data at rest, do not share profiles across users/accounts, and provide disconnect, lock, and secure deletion controls. The user must see which account/profile a session is using.
+Each connected destination account may have one separate persistent browser profile. Playwright storage state and Nodriver Chrome profile archives are encrypted using the local vault key and account-specific authenticated data; the vault must be unlocked before opening a profile. The application stops the active browser and re-encrypts its profile before vault lock. Disconnect saves the encrypted profile; delete requires recent vault authentication. Profiles are exported only in the encrypted vault backup, capped at 50 MiB, and are never shared across accounts. The user selects and sees the account used for each browser session.
 
 ### 10.3 Network and browser configuration
 
@@ -437,14 +431,14 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Persistent, isolated browser profiles tied to an account, protected at rest.
 
 ### Next Phase C — application automation engine
-- Platform-independent adapter contract and employer-level capability/permission registry.
-- Complete live nodriver/Chrome compatibility, worker crash/lifecycle, licensing, and security acceptance tests; the experimental worker and versioned local IPC are implemented.
-- Job-specific autofill, document attachment, user-owned screening answers, validation, and complete final review.
-- Multi-job application-session queue with pause/resume, quotas, duplicate protection, and audit history.
-- Authorized automatic submission and prepare/review/approval modes.
-- Manual handoff whenever the destination requires human submission or blocks automation.
+- Platform-independent browser/app adapter contract and employer-specific permission/capability registry (implemented for Greenhouse and Lever).
+- Account-scoped encrypted browser profiles, with vault-lock flush, disconnect, deletion and encrypted backup/restore (implemented; independent review required).
+- Confirmed profile autofill, PDF/DOCX attachment, user-authored encrypted answer drafts, required-field checks, and final review workflow (implemented for supported pages).
+- Durable multi-application sessions with queue claim, pause/resume/stop, single-browser concurrency, quotas, duplicate prevention, and audit history (implemented).
+- Prepare/review/manual submission mode, plus authorized automatic submission when the employer-specific record grants submit permission and the user confirms the specific action (implemented; destination-specific live acceptance remains required).
+- Complete headed Nodriver/Chrome compatibility, crash/lifecycle, packaging, licensing, and security acceptance before production use.
 
-Implement incrementally. Do not block discovery improvements on the vault or browser-driver spike, and do not describe planned capabilities as implemented.
+Do not describe permission declarations as independent legal verification or automatically enable capabilities not explicitly recorded for the exact employer.
 
 ## 18. Definition of done for the expanded product
 

@@ -30,14 +30,14 @@ beforeAll(() => {
   getDatabase();
 });
 
-afterEach(() => {
-  lockVault();
+afterEach(async () => {
+  await lockVault();
   const client = getDatabase().sqlite;
   client.exec('DELETE FROM vault_credentials; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts; DELETE FROM connected_accounts; DELETE FROM audit_events;');
 });
 
-afterAll(() => {
-  lockVault();
+afterAll(async () => {
+  await lockVault();
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
@@ -56,7 +56,7 @@ describe('local credential vault', () => {
     expect(stored.ciphertext).not.toContain('Never-store-this-password');
     expect(getVaultStatus()).toMatchObject({ configured: true, unlocked: true, credentials: [{ id: credential.id }] });
 
-    lockVault();
+    await lockVault();
     expect(getVaultStatus().unlocked).toBe(false);
     expect(() => revealVaultCredential(credential.id)).toThrow('Vault is locked.');
     expect(await unlockVault('incorrect master password')).toBe(false);
@@ -86,7 +86,7 @@ describe('local credential vault', () => {
     const account = addConnectedAccount({ platformId: 'indeed', displayName: 'Protected account' });
     await createVault(masterPassword);
     saveVaultCredential(account.id, 'Protected-account-password');
-    lockVault();
+    await lockVault();
 
     expect(() => removeConnectedAccount(account.id)).toThrow('Vault is locked.');
     expect(await unlockVault(masterPassword)).toBe(true);
@@ -104,7 +104,7 @@ describe('local credential vault', () => {
     expect(JSON.stringify(backup)).not.toContain(secret);
     expect(JSON.stringify(backup)).not.toContain(recoveryKey);
     expect(JSON.stringify(backup)).not.toContain('backup-user@example.com');
-    lockVault();
+    await lockVault();
     getDatabase().sqlite.exec('DELETE FROM vault_credentials; DELETE FROM vault_config;');
 
     restoreVaultBackup(backup, recoveryKey);
@@ -112,7 +112,7 @@ describe('local credential vault', () => {
     expect(revealVaultCredential(credential.id)).toBe(secret);
     expect(revealVaultCredentialDetails(credential.id)).toEqual({ username: 'backup-user@example.com', password: secret });
 
-    lockVault();
+    await lockVault();
     expect(unlockVaultWithRecovery(recoveryKey)).toBe(true);
     expect(revealVaultCredential(credential.id)).toBe(secret);
   });
@@ -120,7 +120,7 @@ describe('local credential vault', () => {
   it('rejects a tampered backup and does not initialize a vault', async () => {
     const recoveryKey = await createVault('yet another strong master password');
     const backup = await exportVaultBackup(recoveryKey);
-    lockVault();
+    await lockVault();
     getDatabase().sqlite.exec('DELETE FROM vault_config;');
     const tampered = { ...backup, encrypted: String(backup.encrypted) + 'x' };
 

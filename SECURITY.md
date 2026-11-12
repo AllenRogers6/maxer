@@ -36,7 +36,7 @@ Do not collect protected-characteristic data for job ranking. Request sensitive 
 
 ### 4.1 Local browser and network threats
 
-Potential threats include malicious sites attempting to reach the local service, DNS rebinding, CSRF, hostile browser extensions, local port exposure, and other processes reading private files.
+Potential threats include malicious sites attempting to reach the local service, DNS rebinding, CSRF, hostile browser extensions, local port exposure, and other processes reading private files. The browser-profile archive and local IPC worker are security-sensitive and remain subject to independent review.
 
 - Bind the web server to 127.0.0.1 by default.
 - Validate Host and Origin on every request.
@@ -129,6 +129,7 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Provider session variables are passed only to the matching CLI process when needed; Maxer never persists provider tokens or master passwords. Provider item links store references and supported HTTPS origins only. Unlinking removes the local reference without signing the user out of the provider.
 - Provider disconnect removes Maxer's item references; provider sessions remain managed by the official provider client. Clear temporary credential variables and do not return passwords from handoff APIs. Handoff fills one empty username field and one unique empty password field, does not overwrite populated controls, and never submits the application.
 - Do not store password-manager master passwords in Maxer.
+- Browser-session profiles are stored separately per destination account. They contain website authentication state and are equivalent to credentials; never export them in plaintext or include them in ordinary workspace exports as raw profile files.
 - Do not transmit vault content, website passwords, cookies, or recovery codes to AI providers.
 
 ### 4.9 AI provider threats
@@ -162,6 +163,9 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Keep secrets in the OS secret store or encrypted vault, never source files, test fixtures, screenshots, committed environment files, or ordinary config JSON.
 - Example environment files contain placeholders only.
 - Do not log environment variables or full configuration objects.
+- Encrypt Playwright storage state and Nodriver profile archives with the unlocked vault key and account-specific authenticated data; never store browser state unencrypted in SQLite.
+- Require the vault to be unlocked before opening a persistent profile; flush the active profile before explicit/inactivity vault lock; disconnect stops the session and re-encrypts the current profile; deletion requires recent vault authentication.
+- Keep profile snapshots account-scoped, capped at 50 MiB, encrypted in vault backups, and securely deleted through the workspace deletion path.
 - Keep source board IDs separate from secret API credentials.
 - Keep password-manager tokens, browser cookies, and vault recovery data out of ordinary diagnostics.
 
@@ -214,6 +218,10 @@ Before application submission:
 
 ## 7. Security review history and known limitations
 
+- Account-scoped Playwright storage snapshots and Nodriver profile archives are encrypted with the local vault key, included in the encrypted vault backup, and flushed before vault lock. This implementation has not received an independent security audit. Profile archives are capped at 50 MiB and use the local `tar` utility for Nodriver profile packaging.
+- The application adapter permission registry records evidence URL, notes, allowed capabilities, and the user's explicit permission confirmation. Maxer does not independently verify the employer's legal interpretation; automatic submission remains disabled unless the user records the exact employer permission and explicitly authorizes the queue.
+- The Nodriver worker and IPC are protocol-tested but live headed-browser lifecycle, packaging and AGPL obligations remain unaccepted. Playwright remains the default.
+
 The existing code-level review covered local network exposure, request-origin enforcement, authentication/session handling, API authorization, database location and permissions, source handling, rendering, deletion, dependency auditing, resume validation, backup/restore, and worker recovery. It is not an independent penetration test or formal certification.
 
 Known current limitations:
@@ -231,7 +239,7 @@ Perform a focused threat-model review before:
 - Adding multiple users, hosted storage, or cloud sync.
 - Adding public-page crawling or arbitrary URL import.
 - Changing the native credential vault cryptography or adding password-manager integrations.
-- Persisting browser profiles or supporting remote browser displays.
+- Changing encrypted browser-profile storage, restore, lock hooks, or supporting remote browser displays.
 - Adding browser automation, autofill, or submission for a new platform.
 - Adding a source or adapter that uses credentials or submits applications.
 

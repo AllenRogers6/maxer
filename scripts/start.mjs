@@ -1,4 +1,4 @@
-process.env.BODY_SIZE_LIMIT ??= '11M';
+process.env.BODY_SIZE_LIMIT ??= '110M';
 
 const localHosts = new Set(['127.0.0.1', 'localhost', '::1']);
 const host = (process.env.HOST ?? '127.0.0.1').trim();

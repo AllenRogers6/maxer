@@ -61,14 +61,14 @@ class ParentWatchdogTests(unittest.IsolatedAsyncioTestCase):
 
 
 class BrowserWorkerTests(unittest.TestCase):
-    def test_stopping_worker_removes_its_private_profile(self):
+    def test_stopping_browser_preserves_profile_for_encrypted_parent_snapshot(self):
         worker = BrowserWorker()
         with tempfile.TemporaryDirectory() as root:
             profile = Path(root) / "profile"
             profile.mkdir(mode=0o700)
             worker.profile_dir = str(profile)
             asyncio.run(worker._stop())
-            self.assertFalse(profile.exists())
+            self.assertTrue(profile.exists())
 
     def test_health_does_not_import_or_launch_nodriver(self):
         result = asyncio.run(BrowserWorker().handle({"op": "health"}))

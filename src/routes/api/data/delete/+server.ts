@@ -26,7 +26,7 @@ export const POST: RequestHandler = async ({ locals, request, cookies }) => {
   if (!authenticated) return json({ error: 'The current password is incorrect.' }, { status: 401 });
 
   try {
-    const result = deleteWorkspaceData();
+    const result = await deleteWorkspaceData();
     cookies.delete(sessionCookieName(), { ...sessionCookieOptions(), maxAge: 0 });
     return json({ ok: true, storageCompacted: result.storageCompacted });
   } catch {

@@ -10,6 +10,11 @@ const EXPORT_TABLES = [
   'custom_boards',
   'connected_accounts',
   'credential_provider_links',
+  'browser_profiles',
+  'application_adapters',
+  'application_sessions',
+  'application_session_items',
+  'application_answer_drafts',
   'custom_feeds',
   'job_postings',
   'job_source_records',
@@ -33,6 +38,11 @@ const EXPORT_TABLES = [
 ] as const;
 
 const DELETE_TABLES = [
+  'application_session_items',
+  'application_sessions',
+  'application_answer_drafts',
+  'application_adapters',
+  'browser_profiles',
   'source_access_capabilities',
   'source_access_policies',
   'credential_provider_links',
@@ -70,7 +80,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 11;
+  version: 12;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -87,7 +97,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 11,
+    version: 12,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,
@@ -95,8 +105,8 @@ export function exportWorkspaceData(): MaxerDataExport {
   };
 }
 
-export function deleteWorkspaceData(): { deletedCounts: Record<string, number>; storageCompacted: boolean } {
-  lockVault();
+export async function deleteWorkspaceData(): { deletedCounts: Record<string, number>; storageCompacted: boolean } {
+  await lockVault();
   const { sqlite } = getDatabase();
   removeAllResumeFiles();
   sqlite.pragma('secure_delete = ON');

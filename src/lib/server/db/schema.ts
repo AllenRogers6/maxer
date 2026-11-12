@@ -417,4 +417,84 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+
+export const browserProfiles = sqliteTable('browser_profiles', {
+  accountId: text('account_id').primaryKey().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  driver: text('driver').notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  snapshotBytes: integer('snapshot_bytes').notNull().default(0),
+  lastUsedAt: text('last_used_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('browser_profile_driver_check', sql`${table.driver} in ('playwright','nodriver')`),
+  check('browser_profile_size_check', sql`${table.snapshotBytes} between 0 and 52428800`)
+]);
+
+export const applicationAdapters = sqliteTable('application_adapters', {
+  id: text('id').primaryKey(),
+  platformId: text('platform_id').notNull().references(() => applicationPlatforms.id, { onDelete: 'restrict' }),
+  employerName: text('employer_name').notNull(),
+  host: text('host').notNull(),
+  permissionStatus: text('permission_status').notNull().default('unreviewed'),
+  evidenceUrl: text('evidence_url'),
+  permissionNotes: text('permission_notes'),
+  allowedCapabilitiesJson: text('allowed_capabilities_json').notNull().default('[]'),
+  maxDailySubmissions: integer('max_daily_submissions').notNull().default(3),
+  maxConcurrency: integer('max_concurrency').notNull().default(1),
+  reviewedAt: text('reviewed_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('application_adapter_permission_check', sql`${table.permissionStatus} in ('unreviewed','declared','approved','blocked')`),
+  uniqueIndex('application_adapter_tenant_unique').on(table.platformId, table.host, table.employerName)
+]);
+
+export const applicationSessions = sqliteTable('application_sessions', {
+  id: text('id').primaryKey(),
+  mode: text('mode').notNull(),
+  status: text('status').notNull().default('queued'),
+  maxConcurrency: integer('max_concurrency').notNull().default(1),
+  dailyQuota: integer('daily_quota').notNull().default(3),
+  pauseReason: text('pause_reason'),
+  automaticConsentAt: text('automatic_consent_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  completedAt: text('completed_at')
+}, (table) => [
+  check('application_session_mode_check', sql`${table.mode} in ('prepare','automatic')`),
+  check('application_session_status_check', sql`${table.status} in ('queued','running','paused','stopped','completed','failed')`),
+  check('application_session_concurrency_check', sql`${table.maxConcurrency} between 1 and 2`),
+  check('application_session_quota_check', sql`${table.dailyQuota} between 1 and 25`)
+]);
+
+export const applicationSessionItems = sqliteTable('application_session_items', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => applicationSessions.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  adapterId: text('adapter_id').references(() => applicationAdapters.id, { onDelete: 'set null' }),
+  accountId: text('account_id').references(() => connectedAccounts.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  reviewJson: text('review_json'),
+  submissionResult: text('submission_result'),
+  submittedAt: text('submitted_at'),
+  lastError: text('last_error'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  uniqueIndex('application_session_item_unique').on(table.sessionId, table.applicationId),
+  index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt)
+]);
+
+export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  questionKey: text('question_key').notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  reviewedAt: text('reviewed_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [uniqueIndex('application_answer_draft_unique').on(table.applicationId, table.questionKey)]);
+
+export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, applicationAdapters, applicationSessions, applicationSessionItems, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

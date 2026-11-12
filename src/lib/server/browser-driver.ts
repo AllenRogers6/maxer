@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { getDataDirectory } from './db/index.js';
+import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 
 export type BrowserDriverName = 'playwright' | 'nodriver';
 export type BrowserProvider = 'greenhouse' | 'lever';
@@ -23,10 +24,18 @@ export interface BrowserLocator {
   fill(value: string, options?: { timeout?: number }): Promise<void>;
 }
 
+export interface BrowserUploadFile {
+  name: string;
+  contentType: string;
+  bytes: Buffer;
+}
+
 export interface BrowserPage {
   url(): Promise<string>;
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
+  setInputFiles(selector: string, files: BrowserUploadFile[], index?: number): Promise<void>;
+  clickSubmit(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -38,7 +47,7 @@ export interface BrowserDriverSession {
 
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession>;
 }
 
 const PROVIDER_HOSTS: Record<BrowserProvider, Set<string>> = {
@@ -95,6 +104,19 @@ class PlaywrightPage implements BrowserPage {
   async url(): Promise<string> { return this.page.url(); }
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
   locator(selector: string): BrowserLocator { return new PlaywrightLocator(this.page.locator(selector)); }
+  async setInputFiles(selector: string, files: BrowserUploadFile[], index = 0): Promise<void> {
+    if (!files.length || files.length > 5 || !Number.isInteger(index) || index < 0 || index > 20) throw new Error('Invalid attachment selection.');
+    const target = this.page.locator(selector).nth(index);
+    if (await target.count() !== 1 || !(await target.isVisible()) || !(await target.isEnabled())) throw new Error('The selected attachment field is unavailable.');
+    const isFileInput = await target.evaluate((element) => element instanceof HTMLInputElement && element.type === 'file');
+    if (!isFileInput) throw new Error('The selected control is not a file input.');
+    await target.setInputFiles(files.map((file) => ({ name: file.name, mimeType: file.contentType, buffer: file.bytes })));
+  }
+  async clickSubmit(): Promise<void> {
+    const submit = this.page.locator('button[type="submit"]:visible, input[type="submit"]:visible');
+    if (await submit.count() !== 1 || !(await submit.isEnabled())) throw new Error('Automatic submission requires exactly one enabled submit control.');
+    await submit.click({ timeout: 5000 });
+  }
   async close(): Promise<void> { await this.page.close(); }
 }
 
@@ -103,13 +125,21 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider);
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
     try {
       browser = await chromium.launch({ headless: false });
-      const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block' });
+      const snapshot = profileAccountId ? loadBrowserProfileSnapshot(profileAccountId, 'playwright') : null;
+      let storageState: unknown;
+      try { storageState = snapshot ? JSON.parse(snapshot.toString('utf8')) as unknown : undefined; }
+      finally { snapshot?.fill(0); }
+      const context = await browser.newContext({
+        ...(storageState ? { storageState: storageState as never } : {}),
+        acceptDownloads: false,
+        serviceWorkers: 'block'
+      });
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
@@ -134,6 +164,14 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         if (this.activeSessionId === sessionId) {
           this.activeSessionId = null;
           this.browser = null;
+        }
+        if (profileAccountId) {
+          try {
+            const state = await context.storageState({ indexedDB: true });
+            const bytes = Buffer.from(JSON.stringify(state), 'utf8');
+            try { saveBrowserProfileSnapshot(profileAccountId, 'playwright', bytes); }
+            finally { bytes.fill(0); }
+          } catch { /* Browser shutdown remains mandatory if profile persistence fails. */ }
         }
         if (browser?.isConnected()) await browser.close().catch(() => undefined);
       };
@@ -184,6 +222,25 @@ class NodriverWorkerSupervisor {
   private starting: Promise<void> | null = null;
   private restartCount = 0;
   private restartWindowStartedAt = 0;
+  private profileAccountId: string | null = null;
+
+  stageAttachment(file: BrowserUploadFile): string {
+    const filename = file.name.toLowerCase();
+    const extension = filename.endsWith('.pdf') ? '.pdf' : filename.endsWith('.docx') ? '.docx' : '';
+    if (!this.privateDirectory || !extension || !Buffer.isBuffer(file.bytes) || file.bytes.length < 1 || file.bytes.length > 10 * 1024 * 1024) {
+      throw new Error('Only PDF and DOCX attachments up to 10 MiB are supported.');
+    }
+    if ((extension === '.pdf' && !file.bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) ||
+        (extension === '.docx' && !(file.bytes[0] === 0x50 && file.bytes[1] === 0x4b && file.bytes[2] === 0x03 && file.bytes[3] === 0x04))) {
+      throw new Error('Attachment content does not match its file type.');
+    }
+    const directory = join(this.privateDirectory, 'attachments');
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    try { chmodSync(directory, 0o700); } catch { /* POSIX modes are unavailable on some systems. */ }
+    const path = join(directory, randomUUID() + extension);
+    writeFileSync(path, file.bytes, { flag: 'wx', mode: 0o600 });
+    return path;
+  }
 
   private signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
     if (process.platform !== 'win32' && child.pid) {
@@ -200,7 +257,7 @@ class NodriverWorkerSupervisor {
     if (directory) rmSync(directory, { recursive: true, force: true });
   }
 
-  private async startWorker(): Promise<void> {
+  private async startWorker(profileAccountId?: string): Promise<void> {
     if (process.platform === 'win32') {
       throw new Error('The optional nodriver worker currently requires Unix-domain socket support.');
     }
@@ -208,6 +265,11 @@ class NodriverWorkerSupervisor {
     this.privateDirectory = mkdtempSync(join(getDataDirectory(), 'browser-worker-'));
     try { chmodSync(this.privateDirectory, 0o700); } catch { /* POSIX modes are unavailable on some systems. */ }
     this.socketPath = join(this.privateDirectory, 'worker.sock');
+    this.profileAccountId = profileAccountId ?? null;
+    if (profileAccountId) {
+      try { await restoreNodriverBrowserProfile(profileAccountId, this.privateDirectory); }
+      catch (error) { this.cleanPrivateDirectory(); throw error; }
+    }
     if (Buffer.byteLength(this.socketPath) >= 100) {
       this.cleanPrivateDirectory();
       throw new Error('The private browser IPC socket path is too long. Move Maxer data to a shorter path.');
@@ -265,7 +327,7 @@ class NodriverWorkerSupervisor {
     throw new Error('The nodriver worker did not open its private IPC socket.');
   }
 
-  private async ensureReady(): Promise<void> {
+  private async ensureReady(profileAccountId?: string): Promise<void> {
     if (this.child && this.child.exitCode === null) return;
     if (this.starting) return this.starting;
 
@@ -282,7 +344,7 @@ class NodriverWorkerSupervisor {
       for (let attempt = 0; attempt < MAX_WORKER_RESTARTS; attempt += 1) {
         this.restartCount += 1;
         try {
-          await this.startWorker();
+          await this.startWorker(profileAccountId);
           return;
         } catch (error) {
           lastError = error;
@@ -350,14 +412,20 @@ class NodriverWorkerSupervisor {
     });
   }
 
-  async request<T>(op: string, payload: Record<string, unknown> = {}, timeoutMs = WORKER_REQUEST_TIMEOUT_MS): Promise<T> {
-    await this.ensureReady();
+  async request<T>(op: string, payload: Record<string, unknown> = {}, timeoutMs = WORKER_REQUEST_TIMEOUT_MS, profileAccountId?: string): Promise<T> {
+    await this.ensureReady(profileAccountId);
     try {
       return await this.callSocket<T>(op, payload, timeoutMs);
     } catch (error) {
       if (error instanceof BrowserIpcTransportError) this.terminateWorker();
       throw error;
     }
+  }
+
+  async persistProfile(accountId: string): Promise<void> {
+    if (this.profileAccountId !== accountId || !this.privateDirectory) return;
+    await saveNodriverBrowserProfile(accountId, this.privateDirectory);
+    this.terminateWorker();
   }
 
   shutdown(): void {
@@ -453,6 +521,14 @@ class NodriverPage implements BrowserPage {
     if (!selector || selector.length > 512) throw new Error('Invalid browser selector.');
     return new NodriverLocator(this.sessionId, selector);
   }
+  async setInputFiles(selector: string, files: BrowserUploadFile[], index = 0): Promise<void> {
+    if (!selector || selector.length > 512 || !files.length || files.length > 5 || !Number.isInteger(index) || index < 0 || index > 20) throw new Error('Invalid attachment selection.');
+    const paths = files.map((file) => supervisor.stageAttachment(file));
+    await supervisor.request('upload', { sessionId: this.sessionId, selector, index, files: paths });
+  }
+  async clickSubmit(): Promise<void> {
+    await supervisor.request('submit', { sessionId: this.sessionId }, 10_000);
+  }
   async close(): Promise<void> {
     await supervisor.request('stop', { sessionId: this.sessionId }, 10_000);
   }
@@ -462,7 +538,7 @@ class NodriverBrowserDriver implements BrowserDriver {
   readonly name = 'nodriver' as const;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider);
     if (this.activeSessionId) {
       const previous = this.activeSessionId;
@@ -471,14 +547,24 @@ class NodriverBrowserDriver implements BrowserDriver {
       if (status.active) throw new Error('A nodriver browser session is already active.');
       this.activeSessionId = null;
     }
-    await supervisor.request('start', { sessionId, url: url.toString(), provider }, 30_000);
+    try {
+      await supervisor.request('start', { sessionId, url: url.toString(), provider }, 30_000, profileAccountId);
+    } catch (error) {
+      supervisor.shutdown();
+      throw error;
+    }
     this.activeSessionId = sessionId;
     let closed = false;
     const close = async (): Promise<void> => {
       if (closed) return;
       closed = true;
-      try { await supervisor.request('stop', { sessionId }, 10_000); }
-      finally { if (this.activeSessionId === sessionId) this.activeSessionId = null; }
+      try {
+        await supervisor.request('stop', { sessionId }, 10_000);
+        if (profileAccountId) await supervisor.persistProfile(profileAccountId);
+      } finally {
+        supervisor.shutdown();
+        if (this.activeSessionId === sessionId) this.activeSessionId = null;
+      }
     };
     return {
       page: new NodriverPage(sessionId),

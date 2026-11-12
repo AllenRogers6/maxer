@@ -4,7 +4,7 @@
 
 ## 1. Current browser prototype
 
-The current branch contains a limited, user-triggered Playwright workflow for supported Greenhouse and Lever application URLs. It is not the planned nodriver production worker, does not use persistent account profiles, and does not provide automated submission.
+The branch contains a limited user-triggered Greenhouse/Lever workflow, account-scoped encrypted browser profiles, a Playwright default driver, an experimental Nodriver worker, and durable application sessions. Resume attachment, encrypted answer drafts, final review, and explicit employer-permission gates exist. This is not a claim of production acceptance: headed Nodriver Chrome, profile persistence, and destination-specific submission still require live testing and independent review.
 
 Run the existing local headed-browser smoke test from a graphical desktop session:
 
@@ -39,22 +39,22 @@ For a destination whose terms permit the limited existing prototype:
 5. Confirm answer drafts are user-authored/reviewed and manually pasted by the user.
 6. Verify final review shows employer, role, visible field labels, standard-field population status, and selected attachment metadata.
 7. Confirm Maxer does not activate the submit control in this prototype.
-8. Stop the session and verify browser state is closed and the temporary context is removed.
+8. Stop/disconnect the session and verify browser state is closed, the active profile is re-encrypted, and the temporary browser directory is removed.
 
 ## 4. Future nodriver worker acceptance
 
-Do not mark the proposed worker accepted until all are tested:
+Do not mark the experimental worker production-accepted until all are tested:
 - Headed Chrome launches on the local desktop and remains visible and controllable.
 - The isolated worker exposes only documented, authenticated local IPC operations.
 - Start, attach/view, pause, resume, stop, crash recovery, timeout, and clean shutdown work.
-- Persistent profiles are isolated by account/destination and protected at rest.
+- Persistent profiles are isolated by connected account/destination, encrypted with the vault key, included in encrypted vault backup, and removed from the temporary profile directory after flush.
 - Session lock and disconnect revoke or remove access as designed.
 - The worker does not use stealth, fingerprint concealment, proxy-based identity disguise, cookie replay, TLS impersonation, or challenge solvers.
 - CAPTCHA/MFA/bot-detection/access-denied states pause automation with a clear handoff.
 - Profile autofill uses only confirmed facts and preserves existing values.
 - Attachments are selected intentionally and visible in final review.
-- Screening/legal answers are user-provided or explicitly selected, reviewed, and displayed before submission.
-- Session queues enforce per-platform concurrency, quotas, duplicate protection, and durable recovery.
+- Screening/legal answers are user-authored or explicitly selected, encrypted as local drafts, reviewed, and never inferred or submitted without user review.
+- Session queues enforce single visible-browser concurrency, quotas, duplicate protection (including unresolved submission state), pause/resume, and durable recovery.
 
 ## 5. Submission-mode acceptance
 
@@ -74,9 +74,9 @@ User approval is necessary but does not override destination restrictions. A dis
 
 | Platform / employer | Permission evidence | Allowed operations | Browser test | Submission mode | Date |
 |---|---|---|---|---|---|
-| Existing local Playwright smoke test | Local static page only | Local browser launch | NOT RUN | No submission | |
+| Existing local Playwright smoke test | Local static page only | Local browser launch | CI E2E PASS; desktop headed acceptance NOT RUN | No submission | |
 | Greenhouse employer | | | NOT REVIEWED | NOT REVIEWED | |
 | Lever employer | | | NOT REVIEWED | NOT REVIEWED | |
-| Nodriver worker | Not implemented | Not accepted | NOT RUN | NOT AVAILABLE | |
+| Nodriver worker | User-recorded per-employer permission required | Experimental; live headed acceptance NOT RUN | Protocol tests PASS; headed acceptance NOT RUN | Automatic only through approved adapter and explicit per-action confirmation | |
 
 Use PASS only for tested, permitted operations. Use BLOCKED when permission or an access control prevents automation. Use NOT REVIEWED when evidence is missing. Do not promote an adapter based solely on its platform name or public job-feed access.

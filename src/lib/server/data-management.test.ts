@@ -22,7 +22,7 @@ beforeAll(() => {
   getDatabase();
 });
 
-afterEach(() => deleteWorkspaceData());
+afterEach(async () => await deleteWorkspaceData());
 
 afterAll(() => {
   getDatabase().sqlite.close();
@@ -97,7 +97,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 11 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 12 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
@@ -135,7 +135,7 @@ describe('workspace data management', () => {
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
     const migrationsBefore = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
-    const result = deleteWorkspaceData();
+    const result = await deleteWorkspaceData();
 
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);

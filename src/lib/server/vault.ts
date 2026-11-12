@@ -48,7 +48,16 @@ const backupPayloadSchema = z.object({
     ciphertext: z.string().min(1).max(100000),
     created_at: z.string().max(64),
     updated_at: z.string().max(64)
-  }).strict()).max(1000)
+  }).strict()).max(1000),
+  browserProfiles: z.array(z.object({
+    account_id: z.string().min(1).max(64),
+    driver: z.enum(['playwright', 'nodriver']),
+    ciphertext: z.string().min(1).max(75 * 1024 * 1024),
+    snapshot_bytes: z.number().int().min(0).max(50 * 1024 * 1024),
+    last_used_at: z.string().max(64).nullable(),
+    created_at: z.string().max(64),
+    updated_at: z.string().max(64)
+  }).strict()).max(1000).optional()
 }).strict();
 
 type CipherEnvelope = { v: 1; n: string; t: string; c: string };
@@ -67,6 +76,7 @@ let dataKey: Buffer | null = null;
 let lastActivity = 0;
 let recentAuthUntil = 0;
 let autoLockTimer: NodeJS.Timeout | undefined;
+const vaultLockHandlers = new Set<() => Promise<void> | void>();
 
 function deriveScrypt(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -111,7 +121,7 @@ function unseal(value: string, key: Buffer, aad: Buffer): Buffer {
   const nonce = Buffer.from(parsed.n, 'base64url');
   const tag = Buffer.from(parsed.t, 'base64url');
   const ciphertext = Buffer.from(parsed.c, 'base64url');
-  if (nonce.length !== 12 || tag.length !== 16 || ciphertext.length > 5 * 1024 * 1024) {
+  if (nonce.length !== 12 || tag.length !== 16 || ciphertext.length > 100 * 1024 * 1024) {
     throw new Error('Invalid encrypted vault data.');
   }
   const decipher = createDecipheriv('aes-256-gcm', key, nonce);
@@ -131,12 +141,21 @@ function audit(eventType: string, entityId?: string): void {
 
 function armAutoLock(): void {
   if (autoLockTimer) clearTimeout(autoLockTimer);
-  autoLockTimer = setTimeout(() => lockVault(), IDLE_TIMEOUT_MS);
+  autoLockTimer = setTimeout(() => { void lockVault(); }, IDLE_TIMEOUT_MS);
   autoLockTimer.unref?.();
 }
 
+function clearUnlockedKey(): void {
+  if (autoLockTimer) clearTimeout(autoLockTimer);
+  autoLockTimer = undefined;
+  dataKey?.fill(0);
+  dataKey = null;
+  lastActivity = 0;
+  recentAuthUntil = 0;
+}
+
 function setUnlockedKey(key: Buffer): void {
-  lockVault();
+  clearUnlockedKey();
   dataKey = Buffer.from(key);
   lastActivity = Date.now();
   recentAuthUntil = Date.now() + REAUTH_TIMEOUT_MS;
@@ -146,7 +165,8 @@ function setUnlockedKey(key: Buffer): void {
 function activeKey(): Buffer {
   if (!dataKey) throw new Error('Vault is locked.');
   if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
-    lockVault();
+    lastActivity = Date.now();
+    void lockVault();
     throw new Error('Vault is locked.');
   }
   lastActivity = Date.now();
@@ -410,14 +430,20 @@ export function deleteVaultCredential(id: string): boolean {
   return changes > 0;
 }
 
-export function lockVault(): void {
+export function registerVaultLockHandler(handler: () => Promise<void> | void): () => void {
+  vaultLockHandlers.add(handler);
+  return () => vaultLockHandlers.delete(handler);
+}
+
+export async function lockVault(): Promise<void> {
   const wasUnlocked = Boolean(dataKey);
   if (autoLockTimer) clearTimeout(autoLockTimer);
   autoLockTimer = undefined;
-  dataKey?.fill(0);
-  dataKey = null;
-  lastActivity = 0;
-  recentAuthUntil = 0;
+  if (wasUnlocked && vaultLockHandlers.size) {
+    lastActivity = Date.now();
+    await Promise.allSettled([...vaultLockHandlers].map(async (handler) => handler()));
+  }
+  clearUnlockedKey();
   if (wasUnlocked) audit('vault_locked');
 }
 
@@ -444,9 +470,12 @@ export async function exportVaultBackup(recoveryKey: string): Promise<Record<str
   recoveredKey.fill(0);
   const credentials = client.prepare('SELECT id, account_id, ciphertext, created_at, updated_at FROM vault_credentials ORDER BY created_at').all();
   const accounts = client.prepare(
-    'SELECT ca.id, ca.platform_id, ca.display_name, ca.login_identifier, ca.status, ca.notes, ca.created_at, ca.updated_at FROM connected_accounts ca JOIN vault_credentials vc ON vc.account_id = ca.id ORDER BY ca.id'
+    'SELECT ca.id, ca.platform_id, ca.display_name, ca.login_identifier, ca.status, ca.notes, ca.created_at, ca.updated_at FROM connected_accounts ca WHERE EXISTS (SELECT 1 FROM vault_credentials vc WHERE vc.account_id = ca.id) OR EXISTS (SELECT 1 FROM browser_profiles bp WHERE bp.account_id = ca.id) ORDER BY ca.id'
   ).all();
-  const payload = { format: 'maxer-vault-backup-payload', version: 1, config, credentials, accounts };
+  const browserProfiles = client.prepare(
+    'SELECT account_id, driver, ciphertext, snapshot_bytes, last_used_at, created_at, updated_at FROM browser_profiles ORDER BY created_at'
+  ).all();
+  const payload = { format: 'maxer-vault-backup-payload', version: 1, config, credentials, accounts, browserProfiles };
   const salt = randomBytes(16);
   const backupKey = deriveBackupKey(recoveryKey, salt);
   try {
@@ -468,7 +497,7 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
   }
   if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('Invalid vault backup.');
   const outer = backup as Record<string, unknown>;
-  if (outer.format !== 'maxer-encrypted-vault-backup' || outer.version !== 1 || outer.kdf !== 'HKDF-SHA256' || typeof outer.salt !== 'string' || typeof outer.encrypted !== 'string' || outer.encrypted.length > 8 * 1024 * 1024) {
+  if (outer.format !== 'maxer-encrypted-vault-backup' || outer.version !== 1 || outer.kdf !== 'HKDF-SHA256' || typeof outer.salt !== 'string' || typeof outer.encrypted !== 'string' || outer.encrypted.length > 100 * 1024 * 1024) {
     throw new Error('Invalid vault backup.');
   }
   const salt = Buffer.from(outer.salt, 'base64url');
@@ -514,6 +543,30 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
     }
     accountIds.add(account.id);
   }
+  const browserProfileIds = new Set<string>();
+  for (const profile of payload.browserProfiles ?? []) {
+    if (!profile || !accountIds.has(profile.account_id) || browserProfileIds.has(profile.account_id) ||
+        !['playwright', 'nodriver'].includes(profile.driver) || profile.snapshot_bytes < 0 ||
+        profile.snapshot_bytes > 50 * 1024 * 1024 || typeof profile.ciphertext !== 'string') {
+      restoredDataKey.fill(0);
+      throw new Error('Invalid browser profile data in backup.');
+    }
+    browserProfileIds.add(profile.account_id);
+    let snapshot: Buffer | undefined;
+    try {
+      snapshot = unseal(
+        profile.ciphertext,
+        restoredDataKey,
+        Buffer.from('maxer-vault-artifact-v1:browser-profile-v1:' + profile.account_id)
+      );
+      if (snapshot.length !== profile.snapshot_bytes) throw new Error('Invalid browser profile snapshot.');
+    } catch {
+      restoredDataKey.fill(0);
+      throw new Error('Backup contains an invalid encrypted browser profile.');
+    } finally {
+      snapshot?.fill(0);
+    }
+  }
   const credentialIds = new Set<string>();
   for (const credential of payload.credentials) {
     if (!credential || typeof credential.id !== 'string' || credential.id.length > 64 || typeof credential.account_id !== 'string' || typeof credential.ciphertext !== 'string' || credential.ciphertext.length > 100000 || !accountIds.has(credential.account_id) || credentialIds.has(credential.id)) {
@@ -554,6 +607,10 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
         client.prepare('INSERT INTO vault_credentials (id, account_id, ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
           .run(credential.id, credential.account_id, credential.ciphertext, credential.created_at ?? now, credential.updated_at ?? now);
       }
+      for (const profile of payload.browserProfiles ?? []) {
+        client.prepare('INSERT INTO browser_profiles (account_id, driver, ciphertext, snapshot_bytes, last_used_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET driver = excluded.driver, ciphertext = excluded.ciphertext, snapshot_bytes = excluded.snapshot_bytes, last_used_at = excluded.last_used_at, updated_at = excluded.updated_at')
+          .run(profile.account_id, profile.driver, profile.ciphertext, profile.snapshot_bytes, profile.last_used_at, profile.created_at, profile.updated_at);
+      }
     })();
   } catch (error) {
     restoredDataKey.fill(0);
@@ -566,4 +623,22 @@ export function restoreVaultBackup(backup: unknown, recoveryKey: string): void {
 
 export async function rotateVaultMasterPassword(masterPassword: string): Promise<void> {
   await changeVaultMasterPassword(masterPassword);
+}
+
+export function encryptVaultArtifact(aad: string, bytes: Buffer): string {
+  if (!/^[A-Za-z0-9:_-]{1,256}$/.test(aad) || !Buffer.isBuffer(bytes) || bytes.length > 50 * 1024 * 1024) {
+    throw new Error('Invalid encrypted vault artifact.');
+  }
+  return seal(activeKey(), bytes, Buffer.from('maxer-vault-artifact-v1:' + aad));
+}
+
+export function decryptVaultArtifact(aad: string, ciphertext: string): Buffer {
+  if (!/^[A-Za-z0-9:_-]{1,256}$/.test(aad) || typeof ciphertext !== 'string' || ciphertext.length > 75 * 1024 * 1024) {
+    throw new Error('Invalid encrypted vault artifact.');
+  }
+  return unseal(ciphertext, activeKey(), Buffer.from('maxer-vault-artifact-v1:' + aad));
+}
+
+export function requireRecentVaultAuthentication(): void {
+  recentKey();
 }

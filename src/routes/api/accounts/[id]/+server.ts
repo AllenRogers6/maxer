@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { removeConnectedAccount, updateConnectedAccount } from '#lib/server/connected-accounts.js';
+import { stopBrowserProfileSession } from '#lib/server/browser-assistance.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -26,9 +27,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   }
 };
 
-export const DELETE: RequestHandler = ({ locals, params }) => {
+export const DELETE: RequestHandler = async ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   try {
+    await stopBrowserProfileSession(params.id);
     if (!removeConnectedAccount(params.id)) return json({ error: 'Account was not found.' }, { status: 404 });
     return json({ ok: true });
   } catch (error) {

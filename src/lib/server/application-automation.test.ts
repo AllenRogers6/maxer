@@ -1,0 +1,61 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
+import { listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-adapters-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterEach(() => {
+  getDatabase().sqlite.exec('DELETE FROM application_adapters; DELETE FROM audit_events;');
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('employer application permission registry', () => {
+  it('keeps unreviewed capabilities non-approved by default', () => {
+    const adapter = saveApplicationAdapter({
+      platformId: 'greenhouse',
+      employerName: 'Example Employer',
+      host: 'boards.greenhouse.io',
+      capabilities: ['open', 'autofill'],
+      permissionConfirmed: false
+    });
+    expect(adapter.permissionStatus).toBe('declared');
+    expect(adapter.allowedCapabilities).toEqual(['open', 'autofill']);
+    expect(listApplicationAdapters()).toHaveLength(1);
+  });
+
+  it('rejects a host outside the selected platform', () => {
+    expect(() => saveApplicationAdapter({
+      platformId: 'greenhouse',
+      employerName: 'Example Employer',
+      host: 'jobs.lever.co',
+      capabilities: ['open'],
+      permissionConfirmed: false
+    })).toThrow('host does not match');
+  });
+
+  it('requires explicit evidence and permission confirmation before allowing submission', () => {
+    expect(() => saveApplicationAdapter({
+      platformId: 'greenhouse',
+      employerName: 'Example Employer',
+      host: 'boards.greenhouse.io',
+      capabilities: ['submit'],
+      permissionConfirmed: false
+    })).toThrow('Automated submission requires explicit destination permission');
+  });
+});

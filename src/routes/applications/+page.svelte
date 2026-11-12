@@ -13,6 +13,13 @@
     data.applications.map((application) => [application.id, application.browserApplicationUrl ?? ''])
   );
   let activeBrowserAssistanceId = data.applications.find((application) => application.browserAssistanceActive)?.id ?? '';
+  let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
+    application.id,
+    data.accounts.find((account) => account.platformId === application.browserProvider)?.id ?? ''
+  ]));
+  let resumeAttachmentInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
+    application.id, data.resumes[0]?.id ?? ''
+  ]));
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role' },
@@ -133,7 +140,12 @@
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
     try {
-      const response = await fetch('/api/applications/' + id + '/browser-assistance', { method: 'POST' });
+      const accountId = browserAccountInputs[id];
+      if (!accountId) throw new Error('Add a destination account before opening its persistent browser profile.');
+      const response = await fetch('/api/applications/' + id + '/browser-assistance', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ accountId })
+      });
       const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string } };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to open the assisted browser.');
       activeBrowserAssistanceId = id;
@@ -210,12 +222,24 @@
       const result = await response.json() as { error?: string; questions?: BrowserQuestion[] };
       if (!response.ok || !result.questions) throw new Error(result.error ?? 'Unable to read application questions.');
       browserQuestions = { ...browserQuestions, [id]: result.questions };
+      let savedDrafts: Array<{ questionKey: string; answer: string; reviewedAt: string | null }> = [];
+      if (data.vaultUnlocked) {
+        const savedResponse = await fetch('/api/applications/' + id + '/answers');
+        if (savedResponse.ok) {
+          const savedResult = await savedResponse.json() as { drafts?: typeof savedDrafts };
+          savedDrafts = savedResult.drafts ?? [];
+        }
+      }
+      const savedByKey = new Map(savedDrafts.map((draft) => [draft.questionKey, draft]));
       questionDrafts = {
         ...questionDrafts,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, { answer: '', reviewed: false }]))
+        [id]: Object.fromEntries(result.questions.map((question) => {
+          const saved = savedByKey.get(question.id);
+          return [question.id, { answer: saved?.answer ?? '', reviewed: Boolean(saved?.reviewedAt) }];
+        }))
       };
       questionNotice = result.questions.length
-        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Drafts stay in this tab and are never sent to the employer.'
+        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Answers remain private drafts and are never sent to the employer.'
         : 'No visible screening or custom question fields were found on the current page.';
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Unable to read application questions.';
@@ -235,6 +259,42 @@
         [questionId]: { ...draft, reviewed: false }
       }
     };
+  }
+
+  async function saveScreeningAnswer(applicationId: string, questionId: string) {
+    const draft = questionDrafts[applicationId]?.[questionId];
+    if (!draft?.reviewed || !draft.answer.trim()) return;
+    questionNotice = '';
+    try {
+      const response = await fetch('/api/applications/' + applicationId + '/answers', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ questionKey: questionId, answer: draft.answer, reviewed: true })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
+      questionNotice = 'Reviewed answer saved in the encrypted local vault. It is not filled or submitted.';
+    } catch (error) {
+      questionNotice = error instanceof Error ? error.message : 'Encrypted answer draft could not be saved.';
+    }
+  }
+
+  async function attachResume(applicationId: string, attachmentIndex: number) {
+    questionNotice = '';
+    browserAssistanceBusyId = applicationId;
+    try {
+      const resumeId = resumeAttachmentInputs[applicationId];
+      if (!resumeId) throw new Error('Choose a saved resume.');
+      const response = await fetch('/api/applications/' + applicationId + '/browser-assistance/attachments', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resumeId, attachmentIndex })
+      });
+      const result = await response.json() as { error?: string; filename?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Resume attachment was blocked.');
+      questionNotice = 'Attached ' + (result.filename ?? 'resume') + '. Refresh the final review to verify the selected file.';
+      await loadFinalApplicationReview(applicationId);
+    } catch (error) {
+      questionNotice = error instanceof Error ? error.message : 'Resume attachment was blocked.';
+    } finally { browserAssistanceBusyId = ''; }
   }
 
   async function copyReviewedAnswer(applicationId: string, questionId: string) {
@@ -326,7 +386,8 @@
   <a class="back-link" href="/">← Dashboard</a>
   <p class="eyebrow">APPLICATION TRACKER</p>
   <h1>Applications</h1>
-  <p class="muted">Track applications across major job boards, employer career sites, and ATS platforms. Maxer never submits applications or contacts employers; you perform every final submission directly on the employer's site.</p>
+  <p class="muted">Track applications, prepare documents, review answers, and run permission-aware application sessions. Final submission stays manual unless an employer-specific adapter has reviewed permission and you explicitly authorize automatic submission.</p>
+  <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
@@ -431,7 +492,18 @@
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
-                <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open assisted browser'}</button>
+                {#if data.accounts.some((account) => account.platformId === application.browserProvider)}
+                  <label class="compact-form">Persistent browser account
+                    <select bind:value={browserAccountInputs[application.id]}>
+                      {#each data.accounts.filter((account) => account.platformId === application.browserProvider) as account}
+                        <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <button class="secondary" type="button" disabled={!data.vaultUnlocked || !browserAccountInputs[application.id] || Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open assisted browser'}</button>
+                {:else if !data.accounts.some((account) => account.platformId === application.browserProvider)}
+                  <p class="fine-print">Add a {application.applicationPlatform} account before creating its isolated persistent browser profile. <a href="/accounts">Open account manager</a>.</p>
+                {/if}
               {/if}
             </div>
           {/if}
@@ -469,7 +541,7 @@
               <h5>Attachments</h5>
               {#if finalApplicationReviews[application.id]!.attachments.length}
                 <ul class="preparation-list">
-                  {#each finalApplicationReviews[application.id]!.attachments as attachment}
+                  {#each finalApplicationReviews[application.id]!.attachments as attachment, attachmentIndex}
                     <li>
                       <strong>{attachment.label}</strong>{#if attachment.required} <span class="fine-print">· Required</span>{/if}
                       {#if attachment.files.length}
@@ -481,9 +553,20 @@
                       {:else}
                         <span class="fine-print"> · No file selected</span>
                       {/if}
+                      {#if activeBrowserAssistanceId === application.id && data.resumes.length}
+                        <label>Resume to attach
+                          <select bind:value={resumeAttachmentInputs[application.id]}>
+                            {#each data.resumes as resume}<option value={resume.id}>{resume.filename} · {formatFileSize(resume.sizeBytes)}</option>{/each}
+                          </select>
+                        </label>
+                        <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => attachResume(application.id, attachmentIndex)}>Attach selected resume</button>
+                      {/if}
                     </li>
                   {/each}
                 </ul>
+                {#if activeBrowserAssistanceId === application.id && !data.resumes.length}
+                  <p class="fine-print">Upload a PDF/DOCX resume first. <a href="/resumes">Manage resumes</a>.</p>
+                {/if}
               {:else}
                 <p class="fine-print">No file attachment fields were detected. Check the employer page for any other upload requirements.</p>
               {/if}
@@ -495,7 +578,7 @@
                 <p class="fine-print" role="status">Review acknowledged in this tab. Maxer has not submitted or changed the employer application.</p>
               {/if}
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
-              <p class="fine-print">Maxer never triggers the employer's form. When you are ready, use the employer page's own final submission control yourself. That action is outside Maxer and requires your direct interaction.</p>
+              <p class="fine-print">Maxer does not submit in prepare mode. Automatic submission is available only through an approved employer adapter with explicit permission, completed review, and a separate confirmation.</p>
             </section>
           {/if}
           {#if browserQuestions[application.id]}
@@ -524,12 +607,20 @@
                         <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
                         <span>I wrote this answer and verified it is accurate.</span>
                       </label>
-                      <button
-                        class="secondary"
-                        type="button"
-                        disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
-                        onclick={() => copyReviewedAnswer(application.id, question.id)}
-                      >Copy reviewed answer</button>
+                      <div class="account-card-actions">
+                        <button
+                          class="secondary"
+                          type="button"
+                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
+                          onclick={() => copyReviewedAnswer(application.id, question.id)}
+                        >Copy reviewed answer</button>
+                        <button
+                          class="quiet-button"
+                          type="button"
+                          disabled={!data.vaultUnlocked || !questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
+                          onclick={() => saveScreeningAnswer(application.id, question.id)}
+                        >Save encrypted answer</button>
+                      </div>
                     </article>
                   {/each}
                 </div>
