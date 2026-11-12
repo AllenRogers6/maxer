@@ -832,7 +832,8 @@ export async function submitReviewedBrowserApplication(
   applicationId: string,
   expectedHost: string,
   expectedPageUrl: string,
-  expectedControlIndex: number
+  expectedControlIndex: number,
+  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel'>
 ): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -848,8 +849,12 @@ export async function submitReviewedBrowserApplication(
     throw new BrowserAssistanceError('The employer application page changed after approval. Review it again before submitting.', 409);
   }
   const review = await getBrowserFinalApplicationReview(applicationId);
-  if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex) {
-    throw new BrowserAssistanceError('The employer submit control changed after approval. Review the current page again.', 409);
+  if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex ||
+      JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields) ||
+      JSON.stringify(review.attachments) !== JSON.stringify(expectedReview.attachments) ||
+      review.additionalFieldCount !== expectedReview.additionalFieldCount ||
+      review.submitControlLabel !== expectedReview.submitControlLabel) {
+    throw new BrowserAssistanceError('The employer form or selected attachments changed after approval. Review the current page again.', 409);
   }
   const selector = 'form button[type="submit"], form input[type="submit"]';
   const control = session.page.locator(selector).nth(expectedControlIndex);
