@@ -147,6 +147,8 @@ export function createApplicationSession(input: {
       const account = client.prepare('SELECT platform_id FROM connected_accounts WHERE id = ?').get(accountId) as { platform_id: string } | undefined;
       if (!account || (target.platformId && account.platform_id !== target.platformId)) throw new Error('Choose a connected account matching the application platform.');
     }
+    const active = client.prepare("SELECT 1 FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') LIMIT 1").get(applicationId);
+    if (active) throw new Error('This application is already present in an active or paused queue.');
     return { applicationId, target, adapter, accountId };
   });
   const id = randomUUID();
@@ -232,7 +234,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
   }
   if (action === 'stop') {
     client.prepare("UPDATE application_sessions SET status = 'stopped', pause_reason = 'Stopped by user', updated_at = ?, completed_at = ? WHERE id = ?").run(now(), now(), id);
-    client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), id);
+    client.prepare("UPDATE application_session_items SET status = 'blocked', last_error = 'Cancelled when the session was stopped by the user', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','paused')").run(now(), id);
   }
   audit('application_session_' + action, 'application_session', id);
   const result = getApplicationSession(id);
@@ -350,6 +352,22 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
     client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), row.session_id);
   }
   audit('application_session_item_' + status, 'application_session_item', id);
+}
+
+export function retryApplicationSessionItem(id: string): void {
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const row = client.prepare('SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status, i.attempts, s.status AS sessionStatus, a.status AS applicationStatus FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ?').get(id) as { sessionId: string; applicationId: string; status: string; attempts: number; sessionStatus: string; applicationStatus: string } | undefined;
+    if (!row || row.status !== 'failed') throw new Error('Only a known failed preparation can be retried.');
+    if (row.attempts >= 10) throw new Error('The retry limit has been reached.');
+    if (['applied','withdrawn','closed'].includes(row.applicationStatus)) throw new Error('This application is no longer eligible for retry.');
+    const duplicate = client.prepare("SELECT 1 FROM application_session_items WHERE application_id = ? AND id <> ? AND status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') LIMIT 1").get(row.applicationId, id);
+    if (duplicate) throw new Error('Another queue already contains this application.');
+    if (row.sessionStatus === 'stopped') throw new Error('A stopped session cannot be retried. Create a new session instead.');
+    client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE id = ? AND status = 'failed'").run(now(), id);
+    if (['completed','failed'].includes(row.sessionStatus)) client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?").run(now(), row.sessionId);
+  }).immediate();
+  audit('application_session_item_retried', 'application_session_item', id);
 }
 
 export function getApplicationSessionItem(id: string): {
