@@ -79,7 +79,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('link', { name: '← Dashboard' }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
   await page.getByRole('link', { name: 'Preferences' }).click();
-  await expect(page.getByRole('heading', { name: 'Search preferences' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
 
   await page.goto('/resumes');
   await page.getByLabel('Resume file').setInputFiles({
