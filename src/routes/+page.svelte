@@ -70,6 +70,12 @@
     } finally { categorySaving = false; }
   }
 
+  function pluginBadges(reasons: string[]): string[] {
+    const matched = reasons.find((reason) => reason.startsWith('Plugin labels: '));
+    if (!matched) return [];
+    return matched.slice('Plugin labels: '.length).split(',').map((item) => item.trim()).filter(Boolean).slice(0, 5);
+  }
+
   function qualificationChips(reasons: string[]): string[] {
     const matched = reasons.find((reason) => reason.startsWith('Resume skills match: '));
     if (!matched) return [];
@@ -637,6 +643,11 @@
                           {#each skills as skill}<span>✓ {skill}</span>{/each}
                         </div>
                       {/if}
+                      {#if pluginBadges(reasons).length}
+                        <div class="plugin-result-badges" aria-label="Plugin labels">
+                          {#each pluginBadges(reasons) as pluginBadge}<span>{pluginBadge}</span>{/each}
+                        </div>
+                      {/if}
                     </button>
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
@@ -712,6 +723,11 @@
                   <h3>Your match</h3>
                   {#if qualificationChips(selectedReasons).length}
                     <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span>✓ {skill}</span>{/each}</div>
+                  {/if}
+                  {#if pluginBadges(selectedReasons).length}
+                    <div class="plugin-result-badges" aria-label="Plugin labels">
+                      {#each pluginBadges(selectedReasons) as pluginBadge}<span>{pluginBadge}</span>{/each}
+                    </div>
                   {/if}
                   {#if selectedReasons.length}
                     <ul class="match-reasons">{#each selectedReasons as reason}<li>{reason}</li>{/each}</ul>
