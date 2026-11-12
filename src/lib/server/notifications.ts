@@ -177,7 +177,7 @@ export async function sendPendingEmailNotifications(): Promise<{ sent: number; c
   const client = getDatabase().sqlite;
   const timestamp = now();
   const rows = client.prepare(
-    "SELECT id, kind, title, body, href FROM notifications WHERE email_sent_at IS NULL AND email_attempts < 3 AND created_at >= datetime('now','-7 days') AND (email_attempted_at IS NULL OR email_attempted_at <= datetime('now','-2 minutes')) ORDER BY created_at LIMIT 20"
+    "SELECT id, kind, title, body, href FROM notifications WHERE email_sent_at IS NULL AND email_attempts < 3 AND julianday(created_at) >= julianday('now','-7 days') AND (email_attempted_at IS NULL OR julianday(email_attempted_at) <= julianday('now','-2 minutes')) ORDER BY created_at LIMIT 20"
   ).all() as Array<{ id: string; kind: string; title: string; body: string; href: string | null }>;
   if (!rows.length) return { sent: 0, configured: true };
   const ids = rows.map((row) => row.id);
