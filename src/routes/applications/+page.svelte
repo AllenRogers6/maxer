@@ -63,6 +63,7 @@
     errorMessage = '';
     try {
       const value = materialInputs[id];
+      if (!value) throw new Error('Application document selections are unavailable.');
       const response = await fetch('/api/applications/' + id + '/preparation', {
         method: 'PATCH', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
