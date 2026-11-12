@@ -43,8 +43,10 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   createdAt: text('created_at').notNull(),
   lastSuccessAt: text('last_success_at'),
   lastErrorAt: text('last_error_at'),
-  lastErrorCode: text('last_error_code')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','jobicy','remoteok','adzuna','usajobs')`)]);
+  lastErrorCode: text('last_error_code'),
+  lastTestedAt: text('last_tested_at'),
+  lastTestError: text('last_test_error')
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','jobicy','remoteok','adzuna','usajobs','public_page')`)]);
 
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
@@ -177,6 +179,12 @@ export const searchRuns = sqliteTable('search_runs', {
   resultCount: integer('result_count').notNull().default(0),
   errorCount: integer('error_count').notNull().default(0)
 });
+
+export const sourceRequestEvents = sqliteTable('source_request_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sourceConfigurationId: text('source_configuration_id').notNull().references(() => sourceConfigurations.id, { onDelete: 'cascade' }),
+  requestedAt: text('requested_at').notNull()
+}, (table) => [index('source_request_events_window_idx').on(table.sourceConfigurationId, table.requestedAt)]);
 
 export const sourceHealthEvents = sqliteTable('source_health_events', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -339,4 +347,4 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
