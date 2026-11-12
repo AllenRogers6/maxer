@@ -21,6 +21,8 @@
   let error='';
   let notice='';
   let importing=false;
+  let pendingPlugin: Plugin | null = null;
+  let deleteDialogOpen = false;
   const lines=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean).slice(0,20);
   function openPlugin(plugin:Plugin){
     selected={...plugin,rules:{...plugin.rules}};
@@ -46,10 +48,17 @@
     if(response.ok)plugins=plugins.map(item=>item.id===plugin.id?{...item,enabled:!item.enabled}:item);
     else error='Plugin state could not be updated.';
   }
-  async function remove(plugin:Plugin){
-    if(!window.confirm('Delete plugin "'+plugin.name+'"? Its rules will no longer affect job scoring.'))return;
+  function remove(plugin:Plugin){
+    pendingPlugin = plugin;
+    deleteDialogOpen = true;
+  }
+  async function confirmRemove(){
+    if(!pendingPlugin)return;
+    const plugin = pendingPlugin;
+    deleteDialogOpen = false;
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
     if(response.ok)plugins=plugins.filter(item=>item.id!==plugin.id);else error='Plugin could not be deleted.';
+    pendingPlugin = null;
   }
   async function importPluginFile(event:Event){
     const input=event.currentTarget as HTMLInputElement;
@@ -110,5 +119,11 @@
       </fieldset>
       <div class="job-actions"><button class="primary" type="submit" disabled={busy}>{busy?'Saving…':selected?'Save plugin':'Create plugin'}</button><button class="quiet-button" type="button" onclick={()=>dialogOpen=false}>Cancel</button></div>
     </form>
+  </Dialog>
+  <Dialog bind:open={deleteDialogOpen} title="Delete plugin?" description="This plugin's rules and scoring adjustments will no longer apply to matching jobs.">
+    {#if pendingPlugin}
+      <p>Delete <strong>{pendingPlugin.name}</strong>?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmRemove}>Delete plugin</button><button class="secondary" type="button" onclick={() => { deleteDialogOpen=false; pendingPlugin=null; }}>Cancel</button></div>
+    {/if}
   </Dialog>
 </main>
