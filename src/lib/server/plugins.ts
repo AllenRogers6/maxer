@@ -15,6 +15,14 @@ export interface UserPlugin {
 }
 export interface PluginEffect { scoreAdjustment:number;badges:string[];matchedPlugins:string[];categorySlugs:string[]; }
 const EMPTY_RULES:PluginRules={matchTerms:[],excludeTerms:[],scoreAdjustment:0,badge:'',categorySlugs:[]};
+let enabledPluginCache:Array<{id:string;name:string;rules:PluginRules}>|null=null;
+function enabledPlugins(){
+  if(enabledPluginCache)return enabledPluginCache;
+  const rows=getDatabase().sqlite.prepare("SELECT id,name,rules_json AS rulesJson FROM user_plugins WHERE enabled=1 ORDER BY created_at,id").all() as Array<{id:string;name:string;rulesJson:string}>;
+  enabledPluginCache=rows.map(row=>({id:row.id,name:row.name,rules:parseRules(row.rulesJson)}));
+  return enabledPluginCache;
+}
+function invalidatePluginCache(){enabledPluginCache=null;}
 
 function cleanTerms(value:unknown):string[] {
   if(!Array.isArray(value)) return [];
@@ -54,6 +62,7 @@ export function createUserPlugin(input:{name:string;version:string;description:s
   const id=randomUUID(),time=now();
   getDatabase().sqlite.prepare('INSERT INTO user_plugins(id,name,version,description,enabled,rules_json,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)')
     .run(id,name,version,description,JSON.stringify(rules),time,time);
+  invalidatePluginCache();
   return {id};
 }
 export function updateUserPlugin(id:string,input:{name:string;version:string;description:string;rules:PluginRules;enabled?:boolean}):boolean {
@@ -64,23 +73,26 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
   const result=getDatabase().sqlite.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
     .run(name,version,description,JSON.stringify(rules),input.enabled===undefined?null:input.enabled?1:0,time,id);
+  if(result.changes>0)invalidatePluginCache();
   return result.changes>0;
 }
 export function setUserPluginEnabled(id:string,enabled:boolean):boolean {
   const result=getDatabase().sqlite.prepare('UPDATE user_plugins SET enabled=?,updated_at=? WHERE id=?').run(enabled?1:0,now(),id);
+  if(result.changes>0)invalidatePluginCache();
   return result.changes>0;
 }
 export function deleteUserPlugin(id:string):boolean {
   const result=getDatabase().sqlite.prepare('DELETE FROM user_plugins WHERE id=?').run(id);
+  if(result.changes>0)invalidatePluginCache();
   return result.changes>0;
 }
 
 export function evaluateJobPlugins(job:{id?:string;title:string;employerName:string;descriptionText?:string|null}):PluginEffect {
-  const rows=getDatabase().sqlite.prepare(`SELECT id,name,rules_json AS rulesJson FROM user_plugins WHERE enabled=1 ORDER BY created_at,id`).all() as Array<{id:string;name:string;rulesJson:string}>;
+  const rows=enabledPlugins();
   const text=(job.title+' '+job.employerName+' '+(job.descriptionText??'')).toLowerCase();
   const effect:PluginEffect={scoreAdjustment:0,badges:[],matchedPlugins:[],categorySlugs:[]};
   for(const row of rows){
-    const rules=parseRules(row.rulesJson);
+    const rules=row.rules;
     if(rules.matchTerms.length&&!rules.matchTerms.every(term=>text.includes(term)))continue;
     if(rules.excludeTerms.some(term=>text.includes(term)))continue;
     effect.scoreAdjustment=Math.max(-30,Math.min(30,effect.scoreAdjustment+rules.scoreAdjustment));
@@ -90,6 +102,13 @@ export function evaluateJobPlugins(job:{id?:string;title:string;employerName:str
   }
   if(job.id&&effect.categorySlugs.length)applyPluginCategories(job.id,effect.categorySlugs);
   return effect;
+
+}
+
+export function applyPluginsToStoredJobs(limit=20000):void {
+  const rows=getDatabase().sqlite.prepare('SELECT id,title,employer_name AS employerName,description_text AS descriptionText FROM job_postings ORDER BY first_seen_at DESC LIMIT ?')
+    .all(Math.max(1,Math.min(limit,20000))) as Array<{id:string;title:string;employerName:string;descriptionText:string|null}>;
+  for(const job of rows)evaluateJobPlugins(job);
 }
 
 export function pluginRulesTemplate():PluginRules{return {...EMPTY_RULES,matchTerms:[],excludeTerms:[],categorySlugs:[]};}
