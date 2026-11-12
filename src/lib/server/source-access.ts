@@ -90,15 +90,18 @@ const nowIso = () => new Date().toISOString();
 export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: SourceKind): string {
   const client = getDatabase().sqlite;
   const adapter = getSourceAdapter(kind);
-  const source = client.prepare('SELECT 1 FROM source_configurations WHERE id = ?').get(sourceConfigurationId);
+  const source = client.prepare('SELECT kind, identifier FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind; identifier: string } | undefined;
   if (!source) throw new Error('Source configuration was not found.');
+  const host = source.kind === 'public_page'
+    ? new URL(source.identifier).hostname
+    : adapter.endpointHost;
   client.prepare(`
     INSERT OR IGNORE INTO source_access_policies (
       id, source_configuration_id, access_type, host, status, evidence_url,
       requests_per_minute, max_pages, created_at, updated_at
     ) VALUES (?, ?, ?, ?, 'unreviewed', ?, ?, ?, ?, ?)
   `).run(
-    randomUUID(), sourceConfigurationId, adapter.accessType, adapter.endpointHost,
+    randomUUID(), sourceConfigurationId, source.kind === 'public_page' ? 'public_page' : adapter.accessType, host,
     adapter.documentationUrl, adapter.defaultRequestsPerMinute, adapter.maxPages, nowIso(), nowIso()
   );
   const policy = client.prepare('SELECT id FROM source_access_policies WHERE source_configuration_id = ?')
@@ -245,9 +248,29 @@ export function saveSourceAccessPolicy(
     client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(randomUUID(), 'source_access_policy.updated', 'source_access_policy', policy.id, time);
   })();
+  if (source.kind === 'public_page') {
+    client.prepare('UPDATE source_configurations SET last_tested_at = NULL, last_test_error = NULL WHERE id = ?')
+      .run(sourceConfigurationId);
+  }
   const saved = getSourceAccessPolicy(sourceConfigurationId);
   if (!saved) throw new Error('Source access policy could not be saved.');
   return saved;
+}
+
+export function consumeSourceRequestBudget(sourceConfigurationId: string, requestsPerMinute: number, now = Date.now()): boolean {
+  const client = getDatabase().sqlite;
+  const cutoff = new Date(now - 60_000).toISOString();
+  const requestedAt = new Date(now).toISOString();
+  const limit = Math.max(1, Math.min(120, Math.floor(requestsPerMinute)));
+  return client.transaction(() => {
+    client.prepare('DELETE FROM source_request_events WHERE requested_at <= ?').run(cutoff);
+    const row = client.prepare('SELECT COUNT(*) AS count FROM source_request_events WHERE source_configuration_id = ? AND requested_at > ?')
+      .get(sourceConfigurationId, cutoff) as { count: number };
+    if (row.count >= limit) return false;
+    client.prepare('INSERT INTO source_request_events (source_configuration_id, requested_at) VALUES (?, ?)')
+      .run(sourceConfigurationId, requestedAt);
+    return true;
+  })();
 }
 
 export function isSourceCapabilityAllowed(sourceConfigurationId: string, capability: SourceCapability): boolean {
