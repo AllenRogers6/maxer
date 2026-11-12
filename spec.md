@@ -23,7 +23,7 @@ The following are **planned expansions, not claims about current functionality**
 - Broader job-source ingestion, including reviewed public-page collection where permitted, custom source adapters, and more comprehensive in-app search.
 - A platform-independent application automation engine and queued application sessions.
 - Two submission modes: authorized automatic submission and prepare/review with explicit user approval.
-- A connected-account manager, encrypted local credential vault, persistent per-site browser profiles, and password-manager integrations.
+- An encrypted local credential vault, verified sign-in/session state, persistent per-site browser profiles, and password-manager integrations. Metadata-only connected-account management is implemented.
 - A nodriver-based headed Chrome worker, subject to an implementation spike and security review.
 
 ## 2. Product principles
@@ -217,7 +217,7 @@ Track the job/employer, platform, application URL, documents and versions, appli
 
 ### 9.1 Connected account manager
 
-Provide a central account manager for job boards and ATS sites. Each account can display platform, login email, username, connection status, authentication method, associated browser profile, last successful sign-in, and supported capabilities. Users can add, edit, reveal/copy where appropriate, reconnect, disconnect, and delete accounts.
+Provide a central account manager for job boards and ATS sites. The metadata-only account manager is implemented: users can add, edit, and delete account records and manage status for supported platforms. Each record stores its platform, display name, optional login email/username, notes, and user-managed connection status. A Connected status is not a verified sign-in. No passwords, tokens, cookies, or browser profiles are stored by this feature. Verified sign-in state, authentication method, browser-profile association, credential reveal/copy, reconnect, and disconnect actions require the future vault and session integrations.
 
 Users may choose to store a site's login email/username and password in Maxer's native vault. Passwords are masked by default and require explicit reveal/copy plus recent reauthentication. Do not silently capture credentials from page fields or browser traffic. Prefer the user's chosen password manager as the source of truth when connected.
 

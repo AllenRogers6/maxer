@@ -1,0 +1,174 @@
+<script lang="ts">
+  import type { PageData } from './$types.js';
+  export let data: PageData;
+  type Account = PageData['accounts'][number];
+  type AccountStatus = Account['status'];
+
+  let accounts: Account[] = data.accounts;
+  let platformId = data.platforms[0]?.id ?? '';
+  let displayName = '';
+  let loginIdentifier = '';
+  let status: AccountStatus = 'not_connected';
+  let notes = '';
+  let editingId: string | null = null;
+  let saving = false;
+  let deletingId = '';
+  let notice = '';
+  let errorMessage = '';
+
+  function resetForm() {
+    editingId = null;
+    platformId = data.platforms[0]?.id ?? '';
+    displayName = '';
+    loginIdentifier = '';
+    status = 'not_connected';
+    notes = '';
+  }
+
+  function editAccount(account: Account) {
+    editingId = account.id;
+    platformId = account.platformId;
+    displayName = account.displayName;
+    loginIdentifier = account.loginIdentifier ?? '';
+    status = account.status;
+    notes = account.notes ?? '';
+    notice = '';
+    errorMessage = '';
+  }
+
+  function statusLabel(value: AccountStatus): string {
+    return value === 'connected' ? 'Connected · unverified'
+      : value === 'needs_attention' ? 'Needs attention'
+      : value === 'disabled' ? 'Disabled'
+      : 'Not connected';
+  }
+
+  async function saveAccount(event: SubmitEvent) {
+    event.preventDefault();
+    notice = '';
+    errorMessage = '';
+    saving = true;
+    try {
+      const response = await fetch(editingId ? '/api/accounts/' + editingId : '/api/accounts', {
+        method: editingId ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          platformId,
+          displayName,
+          loginIdentifier: loginIdentifier.trim() || null,
+          status,
+          notes: notes.trim() || null
+        })
+      });
+      const result = await response.json() as { account?: Account; error?: string };
+      if (!response.ok || !result.account) throw new Error(result.error ?? 'Account could not be saved.');
+      if (editingId) {
+        accounts = accounts.map((account) => account.id === editingId ? result.account! : account);
+        notice = 'Account updated.';
+      } else {
+        accounts = [...accounts, result.account].sort((a, b) => a.platformName.localeCompare(b.platformName) || a.displayName.localeCompare(b.displayName));
+        notice = 'Account saved.';
+      }
+      resetForm();
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Account could not be saved.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function deleteAccount(account: Account) {
+    if (!window.confirm('Delete the saved ' + account.platformName + ' account record?')) return;
+    deletingId = account.id;
+    notice = '';
+    errorMessage = '';
+    try {
+      const response = await fetch('/api/accounts/' + account.id, { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Account could not be deleted.');
+      accounts = accounts.filter((item) => item.id !== account.id);
+      if (editingId === account.id) resetForm();
+      notice = 'Account deleted.';
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Account could not be deleted.';
+    } finally {
+      deletingId = '';
+    }
+  }
+</script>
+
+<svelte:head><title>Accounts · Maxer</title></svelte:head>
+<main class="content standalone">
+  <a class="back-link" href="/">← Dashboard</a>
+  <p class="eyebrow">DESTINATION ACCOUNTS</p>
+  <h1>Account manager</h1>
+  <p class="muted">Keep track of the job boards and hiring platforms where you have candidate accounts.</p>
+  <div class="notice account-explainer" role="note">This manager stores account metadata only. It does not sign in or store passwords, tokens, cookies, or browser profiles. Connection status is manually managed and is not verified by Maxer.</div>
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  <div class="account-layout">
+    <section class="panel account-panel">
+      <h2>{editingId ? 'Edit account' : 'Add an account'}</h2>
+      <p class="muted">Associate each saved account with a supported ATS, job board, or career portal.</p>
+      <form class="account-form" onsubmit={saveAccount}>
+        <label for="account-platform">Platform
+          <select id="account-platform" bind:value={platformId} required>
+            {#each data.platforms as platform}
+              <option value={platform.id}>{platform.displayName} · {platform.category}</option>
+            {/each}
+          </select>
+        </label>
+        <label for="account-name">Account name
+          <input id="account-name" bind:value={displayName} maxlength="120" required placeholder="Personal account" />
+        </label>
+        <label for="account-identifier">Login email or username (optional)
+          <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="name@example.com" />
+        </label>
+        <label for="account-status">Status
+          <select id="account-status" bind:value={status}>
+            <option value="not_connected">Not connected</option>
+            <option value="connected">Connected · unverified</option>
+            <option value="needs_attention">Needs attention</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </label>
+        <label for="account-notes">Notes (optional)
+          <textarea id="account-notes" bind:value={notes} maxlength="1000" rows="3" placeholder="Optional reminder; do not put passwords or recovery codes here."></textarea>
+        </label>
+        <div class="account-form-actions">
+          <button class="primary" type="submit" disabled={saving || !platformId || !displayName.trim()}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add account'}</button>
+          {#if editingId}<button class="quiet-button" type="button" disabled={saving} onclick={resetForm}>Cancel</button>{/if}
+        </div>
+      </form>
+    </section>
+    <section class="panel account-panel">
+      <div class="section-heading">
+        <div><h2>Saved accounts</h2><p class="fine-print">{accounts.length} account {accounts.length === 1 ? 'record' : 'records'}</p></div>
+      </div>
+      {#if accounts.length}
+        <div class="account-list">
+          {#each accounts as account (account.id)}
+            <article class="account-card">
+              <div class="account-card-heading">
+                <div>
+                  <h3>{account.displayName}</h3>
+                  <p>{account.platformName} · {account.platformCategory}</p>
+                  {#if account.loginIdentifier}<p>{account.loginIdentifier}</p>{/if}
+                </div>
+                <span class="account-status" class:account-status-connected={account.status === 'connected'} class:account-status-needs_attention={account.status === 'needs_attention'} class:account-status-disabled={account.status === 'disabled'}>{statusLabel(account.status)}</span>
+              </div>
+              {#if account.notes}<p>{account.notes}</p>{/if}
+              <p class="fine-print">Updated {new Date(account.updatedAt).toLocaleString()}</p>
+              <div class="account-card-actions">
+                <button class="secondary" type="button" onclick={() => editAccount(account)}>Edit</button>
+                <button class="quiet-button" type="button" disabled={deletingId === account.id} onclick={() => deleteAccount(account)}>{deletingId === account.id ? 'Deleting…' : 'Delete'}</button>
+              </div>
+            </article>
+          {/each}
+        </div>
+      {:else}
+        <div class="empty-state"><h3>No accounts saved</h3><p>Add an account to keep its platform and login identifier organized. Maxer will not request or store its password in this step.</p></div>
+      {/if}
+    </section>
+  </div>
+</main>

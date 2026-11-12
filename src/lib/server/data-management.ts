@@ -7,6 +7,7 @@ const EXPORT_TABLES = [
   'source_access_policies',
   'source_access_capabilities',
   'custom_boards',
+  'connected_accounts',
   'custom_feeds',
   'job_postings',
   'job_source_records',
@@ -44,6 +45,7 @@ const DELETE_TABLES = [
   'custom_feed_job_records',
   'custom_feeds',
   'source_configurations',
+  'connected_accounts',
   'custom_boards',
   'cover_letter_revisions',
   'resume_tailoring_revisions',
@@ -62,7 +64,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 8;
+  version: 9;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;

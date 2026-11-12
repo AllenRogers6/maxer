@@ -9,6 +9,7 @@ import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
 import { saveResumeDocument } from './resumes.js';
 import { addCustomBoard } from './custom-boards.js';
 import { addCustomFeed } from './custom-feeds.js';
+import { addConnectedAccount } from './connected-accounts.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -35,6 +36,7 @@ function seedWorkspace(): void {
   client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   const source = addSource({ kind: 'greenhouse', displayName: 'Export Test Board', identifier: 'export-test-board' });
   addCustomBoard({ displayName: 'Custom export board', url: 'https://careers.custom-export.com/jobs' });
+  addConnectedAccount({ platformId: 'indeed', displayName: 'Primary Indeed', loginIdentifier: 'candidate@example.com', status: 'connected' });
   const feed = addCustomFeed({
     displayName: 'Custom export feed',
     feedUrl: 'https://feeds.custom-export.com/jobs.json',
@@ -83,10 +85,11 @@ describe('workspace data management', () => {
     seedWorkspace();
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 8 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 9 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.custom_boards).toHaveLength(1);
+    expect(result.data.connected_accounts).toHaveLength(1);
     expect(result.data.custom_feeds).toHaveLength(1);
     expect(result.data.custom_feed_job_records).toHaveLength(1);
     expect(result.data.source_configurations).toHaveLength(3);
@@ -117,6 +120,7 @@ describe('workspace data management', () => {
 
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
+    expect(result.deletedCounts.connected_accounts).toBe(1);
     expect(result.deletedCounts.custom_feeds).toBe(1);
     expect(result.deletedCounts.custom_feed_job_records).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
@@ -129,7 +133,7 @@ describe('workspace data management', () => {
 
     const client = getDatabase().sqlite;
     for (const table of [
-      'owners', 'sessions', 'preferences', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'

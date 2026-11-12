@@ -1,7 +1,7 @@
 # Security Policy — Maxer
 
 **Security posture:** Local-first, single-user application with external job-source and employer integrations.  
-**Status:** Baseline controls are implemented for the existing application. The credential vault, password-manager integrations, persistent browser profiles, expanded crawler, and full application automation engine require additional threat-model review before release.
+**Status:** Baseline controls and metadata-only connected-account management are implemented. The credential vault, password-manager integrations, persistent browser profiles, expanded crawler, and full application automation engine require additional threat-model review before release.
 
 ## 1. Scope
 
@@ -82,6 +82,7 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 ### 4.5 Local data, vault, and filesystem threats
 
 - Store database, resumes, vault data, and browser profiles under a dedicated private user-data directory outside the repository and web root.
+- The account manager stores only platform and ordinary account metadata (display name, optional login identifier, notes, and user-managed status). It does not store passwords, access tokens, cookies, or browser-profile data; a Connected label is not verified authentication.
 - Use owner-only directory/file permissions (typically 0700/0600) and restrictive process umask.
 - Validate file signatures and enforce file size/page limits.
 - Protect SQLite database, WAL, and shared-memory files with the same directory permissions.

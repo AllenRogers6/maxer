@@ -3,6 +3,7 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
 import { schema } from './schema.js';
 
 export type MaxerDatabase = BetterSQLite3Database<typeof schema>;
@@ -17,7 +18,7 @@ export function getDataDirectory(): string {
 
 function runMigrations(client: Database.Database): void {
   client.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql', '0009_cover_letters.sql', '0010_document_revisions.sql', '0011_ai_consent.sql', '0012_application_preparation.sql', '0013_application_browser_url.sql', '0014_custom_boards.sql', '0015_expand_source_kinds.sql', '0016_enhanced_search_preferences.sql', '0017_source_access_policies.sql', '0018_custom_feeds.sql', '0019_public_page_sources.sql', '0020_source_request_budgets.sql'];
+  const migrations = ['0001_initial.sql', '0002_manual_job_url.sql', '0003_match_exclusions.sql', '0004_scheduled_worker.sql', '0005_source_health_history.sql', '0006_resume_documents.sql', '0007_resume_profile.sql', '0008_resume_tailorings.sql', '0009_cover_letters.sql', '0010_document_revisions.sql', '0011_ai_consent.sql', '0012_application_preparation.sql', '0013_application_browser_url.sql', '0014_custom_boards.sql', '0015_expand_source_kinds.sql', '0016_enhanced_search_preferences.sql', '0017_source_access_policies.sql', '0018_custom_feeds.sql', '0019_public_page_sources.sql', '0020_source_request_budgets.sql', '0021_connected_accounts.sql'];
   for (const name of migrations) {
     const applied = client.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(name);
     if (applied) continue;
@@ -48,6 +49,17 @@ function runMigrations(client: Database.Database): void {
   }
 }
 
+function seedApplicationPlatforms(client: Database.Database): void {
+  const upsert = client.prepare(
+    'INSERT INTO application_platforms (id, display_name, category, platform_group) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name, category = excluded.category, platform_group = excluded.platform_group'
+  );
+  client.transaction(() => {
+    for (const platform of APPLICATION_PLATFORM_CATALOG) {
+      upsert.run(platform.id, platform.label, platform.category, platform.group);
+    }
+  })();
+}
+
 export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase } {
   if (sqlite && orm) return { sqlite, orm };
   process.umask(0o077);
@@ -62,6 +74,7 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
   sqlite.pragma('busy_timeout = 5000');
   sqlite.pragma('synchronous = NORMAL');
   runMigrations(sqlite);
+  seedApplicationPlatforms(sqlite);
   orm = drizzle(sqlite, { schema });
   return { sqlite, orm };
 }

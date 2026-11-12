@@ -6,7 +6,7 @@ Maxer is being built as a central hub to find jobs, search across integrated sou
 
 The product supports two distinct submission modes: **authorized automatic submission** where the destination permits it and the user has enabled it; and **prepare, review, and approve**, where Maxer completes permitted preparation and waits for explicit user approval. If the destination requires a human to submit, the user performs that final action.
 
-> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. Broader public-page collection, the local credential vault, password-manager integrations, nodriver sessions, and the two-mode application engine are planned—not yet implemented.
+> **Current status:** Foundational discovery, matching, application tracking, resume/document workflows, supported-platform account metadata management, an initial Playwright browser-assistance slice, and user-configured RSS/Atom/JSON feeds are implemented on this branch. Credential storage, verified sign-in sessions, persistent browser profiles, password-manager integrations, nodriver sessions, and the two-mode application engine are planned—not yet implemented.
 
 ## Core product direction
 
@@ -27,13 +27,13 @@ The product supports two distinct submission modes: **authorized automatic submi
 - Read-only Greenhouse and Lever employer-board feeds, Jobicy and Remote OK public feeds, and optional Adzuna and USAJOBS documented API integrations.
 - A shared typed adapter registry for six built-in providers, plus configurable RSS/Atom/JSON feeds with connection tests, previews, HTTPS/DNS checks, terms and permission confirmation, server-verified tests before activation, disabled-by-default controls, persistent provenance and posting links, and inclusion in unified search. Built-in source policies use per-operation grants; custom feeds require explicit access confirmation.
 - Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
-- Multi-platform ATS/job-board recognition and custom public career-board bookmarks.
+- Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Account passwords, tokens, cookies, and browser sessions are not stored.
 - Initial user-triggered visible Playwright assistance for supported Greenhouse/Lever pages, with limited blank-field autofill and user-controlled screening/legal answers and final submission.
 
 ## Planned implementation sequence
 
 1. **Unified discovery expansion:** wider documented feeds/APIs, permission-reviewed custom feeds, permitted public-page collection, richer in-app search, and separately reviewed application-destination capabilities.
-2. **Account manager and vault:** account records, encrypted local credential storage, reveal/copy/auto-lock/recovery, and KeePassXC, Bitwarden, 1Password, and Proton Pass integrations.
+2. **Credential and session layer:** opt-in encrypted local credential storage, reveal/copy/auto-lock/recovery, verified sign-in state, isolated browser profiles, and KeePassXC, Bitwarden, 1Password, and Proton Pass integrations.
 3. **Application automation engine:** platform adapters, nodriver/Chrome worker, persistent isolated browser profiles, queued application sessions, final review, and two submission modes.
 4. **Platform coverage:** expand adapters based on actual usage, documented capability, employer-level permission, and acceptance testing.
 

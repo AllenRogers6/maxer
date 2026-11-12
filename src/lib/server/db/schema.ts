@@ -34,6 +34,34 @@ export const preferences = sqliteTable('preferences', {
   updatedAt: text('updated_at').notNull()
 });
 
+export const applicationPlatforms = sqliteTable('application_platforms', {
+  id: text('id').primaryKey(),
+  displayName: text('display_name').notNull(),
+  category: text('category').notNull(),
+  platformGroup: text('platform_group').notNull()
+}, (table) => [
+  check('application_platform_category_check', sql`${table.category} in ('ATS','Job board','Career portal','Other')`),
+  check('application_platform_group_check', sql`${table.platformGroup} in ('common','additional')`)
+]);
+
+export const connectedAccounts = sqliteTable('connected_accounts', {
+  id: text('id').primaryKey(),
+  platformId: text('platform_id').notNull().references(() => applicationPlatforms.id, { onDelete: 'restrict' }),
+  displayName: text('display_name').notNull(),
+  loginIdentifier: text('login_identifier'),
+  status: text('status').notNull().default('not_connected'),
+  notes: text('notes'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('connected_account_name_check', sql`length(${table.displayName}) between 1 and 120`),
+  check('connected_account_status_check', sql`${table.status} in ('not_connected','connected','needs_attention','disabled')`),
+  check('connected_account_identifier_check', sql`${table.loginIdentifier} is null or length(${table.loginIdentifier}) <= 320`),
+  check('connected_account_notes_check', sql`${table.notes} is null or length(${table.notes}) <= 1000`),
+  index('connected_account_platform_idx').on(table.platformId, table.status),
+  index('connected_account_updated_idx').on(table.updatedAt)
+]);
+
 export const sourceConfigurations = sqliteTable('source_configurations', {
   id: text('id').primaryKey(),
   kind: text('kind').notNull(),
@@ -347,4 +375,4 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, applicationPlatforms, connectedAccounts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
