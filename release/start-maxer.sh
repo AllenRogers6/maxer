@@ -21,4 +21,4 @@ export ORIGIN=http://127.0.0.1:4173
 echo "Starting Maxer at $ORIGIN"
 echo "Your data is stored in $DATA_DIR"
 echo "Keep this terminal window open while you use Maxer. Press Ctrl+C to stop."
-exec "$APP_DIR/runtime/node" "$APP_DIR/scripts/start.mjs"
+exec "$APP_DIR/runtime/node" "$APP_DIR/scripts/desktop.mjs"
