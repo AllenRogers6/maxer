@@ -3,12 +3,14 @@ import { ownerExists } from './auth.js';
 import { runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { claimDueTask, completeTask, failTask, heartbeatWorker } from './scheduler.js';
+import { sendPendingEmailNotifications } from './notifications.js';
 
 const workerId = randomUUID();
 const startedAt = new Date().toISOString();
 const POLL_INTERVAL_MS = 5000;
 let stopping = false;
 let busy = false;
+let lastNotificationEmailCheck = 0;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -17,6 +19,10 @@ function wait(milliseconds: number): Promise<void> {
 async function poll(): Promise<void> {
   if (!ownerExists()) return;
   heartbeatWorker(workerId, startedAt);
+  if (Date.now() - lastNotificationEmailCheck >= 60000) {
+    lastNotificationEmailCheck = Date.now();
+    await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
+  }
   if (busy) return;
   const task = claimDueTask(workerId);
   if (!task) return;
