@@ -18,6 +18,7 @@
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
+    requiresManualReview: boolean; manualReviewFields: string[];
     review: { pageUrl: string; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
@@ -310,6 +311,10 @@
                             </ul>
                           {/if}
                           <p class="fine-print">Selected documents: Resume {submissionPreviews[item.id]!.selectedDocuments.resume?.filename ?? 'Missing'} · Tailored resume {submissionPreviews[item.id]!.selectedDocuments.tailoring ? 'v' + submissionPreviews[item.id]!.selectedDocuments.tailoring!.version + ' (' + submissionPreviews[item.id]!.selectedDocuments.tailoring!.status + ')' : 'None'} · Cover letter {submissionPreviews[item.id]!.selectedDocuments.coverLetter ? 'v' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.version + ' (' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.status + ')' : 'None'} · Attachments {submissionPreviews[item.id]!.selectedDocuments.attachments.length}</p>
+                          {#if submissionPreviews[item.id]!.requiresManualReview}
+                            <p class="fine-print">Complete these required fields yourself on the employer page, then confirm below that you reviewed every screening, eligibility, and legal response. Maxer will not read or change these values:</p>
+                            <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>
+                          {/if}
                           {#if submissionPreviews[item.id]!.reasons.length}
                             <p class="fine-print">Automatic submission unavailable:</p>
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.reasons as reason}<li class="error">{reason}</li>{/each}</ul>
