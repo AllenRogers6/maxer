@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
-export type SourceKind = 'greenhouse' | 'lever' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs';
+export type SourceKind = 'greenhouse' | 'lever' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'public_page';
 
 export interface SourceConfig {
   id: string;
