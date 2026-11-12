@@ -114,9 +114,11 @@ export async function approveAndSubmitApplication(input: {
   }
   const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId);
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
-  if (!preview.canSubmit || !preview.permission || !preview.review || preview.review.submitControlIndex === null) {
+  if (!preview.canSubmit || !preview.permission || !preview.review) {
     throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
   }
+  const approvedControlIndex = preview.review.submitControlIndex;
+  if (approvedControlIndex === null) throw new Error('The employer submit control is no longer available. Refresh the review.');
   const permission = preview.permission;
   const approvedReview = preview.review;
   const item = getApplicationSessionItem(input.itemId);
@@ -166,7 +168,7 @@ export async function approveAndSubmitApplication(input: {
       preview.applicationId,
       permission.host,
       approvedReview.pageUrl,
-      approvedReview.submitControlIndex,
+      approvedControlIndex,
       approvedReview
     );
   } catch (error) {
