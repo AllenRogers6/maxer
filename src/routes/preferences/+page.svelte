@@ -87,6 +87,89 @@
     }
   }
 
+  let presetName = '';
+  let presetNotice = '';
+  let presetError = '';
+  let presets = data.presets;
+  let selectedPresetId = presets[0]?.id ?? '';
+  let notificationSettings = { ...data.notificationSettings };
+  let notificationNotice = '';
+  let notificationError = '';
+  let notificationSaving = false;
+
+  async function savePreset() {
+    presetNotice = ''; presetError = '';
+    if (!presetName.trim()) { presetError = 'Enter a preset name.'; return; }
+    try {
+      const response = await fetch('/api/search-presets', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: presetName })
+      });
+      const result = await response.json() as { preset?: PageData['presets'][number]; error?: string };
+      if (!response.ok || !result.preset) throw new Error(result.error ?? 'Preset could not be saved.');
+      presets = [...presets, result.preset].sort((a, b) => a.name.localeCompare(b.name));
+      selectedPresetId = result.preset.id;
+      presetName = '';
+      presetNotice = 'Current job preferences saved as a preset.';
+    } catch (error) { presetError = error instanceof Error ? error.message : 'Preset could not be saved.'; }
+  }
+
+  async function loadPreset() {
+    if (!selectedPresetId) return;
+    presetError = '';
+    try {
+      const response = await fetch('/api/search-presets/' + selectedPresetId + '/load', { method: 'POST' });
+      const result = await response.json() as { filters?: Record<string, unknown>; error?: string };
+      if (!response.ok || !result.filters) throw new Error(result.error ?? 'Preset could not be loaded.');
+      const filters = result.filters;
+      const params = new URLSearchParams();
+      if (typeof filters.query === 'string' && filters.query) params.set('q', filters.query);
+      if (typeof filters.location === 'string' && filters.location) params.set('location', filters.location);
+      if (typeof filters.employmentType === 'string' && filters.employmentType) params.set('type', filters.employmentType);
+      if (typeof filters.workArrangement === 'string' && filters.workArrangement) params.set('work', filters.workArrangement);
+      if (typeof filters.sourceId === 'string' && filters.sourceId) params.set('source', filters.sourceId);
+      if (typeof filters.postedWithinDays === 'number') params.set('posted', String(filters.postedWithinDays));
+      if (typeof filters.sort === 'string' && filters.sort !== 'relevance') params.set('sort', filters.sort);
+      if (typeof filters.pageSize === 'number') params.set('pageSize', String(filters.pageSize));
+      location.assign(params.size ? '/?' + params.toString() : '/');
+    } catch (error) { presetError = error instanceof Error ? error.message : 'Preset could not be loaded.'; }
+  }
+
+  async function deletePreset(id: string) {
+    presetError = '';
+    try {
+      const response = await fetch('/api/search-presets/' + id, { method: 'DELETE' });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Preset could not be deleted.');
+      presets = presets.filter((preset) => preset.id !== id);
+      if (selectedPresetId === id) selectedPresetId = presets[0]?.id ?? '';
+    } catch (error) { presetError = error instanceof Error ? error.message : 'Preset could not be deleted.'; }
+  }
+
+  async function saveNotificationSettings() {
+    notificationSaving = true; notificationNotice = ''; notificationError = '';
+    try {
+      const response = await fetch('/api/notification-settings', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(notificationSettings)
+      });
+      const result = await response.json() as { settings?: typeof notificationSettings; error?: string };
+      if (!response.ok || !result.settings) throw new Error(result.error ?? 'Notification settings could not be saved.');
+      notificationSettings = result.settings;
+      notificationNotice = 'Notification settings saved.';
+    } catch (error) { notificationError = error instanceof Error ? error.message : 'Notification settings could not be saved.'; }
+    finally { notificationSaving = false; }
+  }
+
+  async function enableBrowserNotifications() {
+    notificationError = ''; notificationNotice = '';
+    if (!('Notification' in window)) { notificationError = 'This browser does not support desktop notifications.'; return; }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') { notificationError = 'Browser notification permission was not granted.'; return; }
+    notificationSettings = { ...notificationSettings, browserEnabled: true };
+    await saveNotificationSettings();
+  }
+
   let accountNotice = '';
   let accountError = '';
   let deleting = false;
@@ -221,6 +304,44 @@
     </section>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
+  <section class="panel">
+    <h2>Saved search presets</h2>
+    <p class="muted">Presets capture your saved job wants and can also include the current dashboard filters. Use the dashboard's Save preset control to capture both together.</p>
+    <div class="compact-form">
+      <label>Preset name<input bind:value={presetName} maxlength="80" placeholder="Entry-level operations, local roles, remote support…" /></label>
+      <button class="secondary" type="button" onclick={savePreset} disabled={!presetName.trim()}>Save current preferences</button>
+      {#if presets.length}
+        <label>Load preset<select bind:value={selectedPresetId}>{#each presets as preset}<option value={preset.id}>{preset.name}</option>{/each}</select></label>
+        <button class="primary" type="button" onclick={loadPreset} disabled={!selectedPresetId}>Load preset</button>
+        <div class="preparation-list">
+          {#each presets as preset}
+            <div class="job-actions"><span>{preset.name} · Updated {new Date(preset.updatedAt).toLocaleDateString()}</span><button class="quiet-button" type="button" onclick={() => deletePreset(preset.id)}>Delete</button></div>
+          {/each}
+        </div>
+      {:else}
+        <p class="fine-print">No saved presets yet.</p>
+      {/if}
+      {#if presetNotice}<p class="notice" role="status">{presetNotice}</p>{/if}
+      {#if presetError}<p class="error" role="alert">{presetError}</p>{/if}
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Notifications</h2>
+    <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
+    <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.notifyNewJobs} /> Notify me when new matching jobs are found</label>
+    <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.notifyActionRequired} /> Notify me when an application needs my attention</label>
+    <div class="job-actions">
+      <button class="secondary" type="button" onclick={enableBrowserNotifications}>Enable browser / computer notifications</button>
+      <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.browserEnabled} /> Browser notifications enabled</label>
+    </div>
+    <h3>Email alerts</h3>
+    <p class="fine-print">{data.emailDeliveryConfigured ? 'SMTP delivery is configured.' : 'Email delivery is not configured yet. Set MAXER_SMTP_HOST, MAXER_SMTP_PORT=465, MAXER_SMTP_USER, MAXER_SMTP_PASSWORD, and MAXER_SMTP_FROM in your local .env file.'}</p>
+    <label>Email address for alerts<input type="email" bind:value={notificationSettings.emailAddress} maxlength="320" placeholder="you@example.com" /></label>
+    <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.emailEnabled} disabled={!data.emailDeliveryConfigured} /> Email me a digest of new jobs and action-required items</label>
+    {#if notificationNotice}<p class="notice" role="status">{notificationNotice}</p>{/if}
+    {#if notificationError}<p class="error" role="alert">{notificationError}</p>{/if}
+    <button class="secondary" type="button" onclick={saveNotificationSettings} disabled={notificationSaving}>{notificationSaving ? 'Saving…' : 'Save notification settings'}</button>
+  </section>
   <section class="panel data-management">
     <h2>Export or delete data</h2>
     <p class="muted">Export your jobs, applications, notes, source settings, preferences, search history, and uploaded resume files as a JSON file. Resume contents are included in Base64; password hashes and session tokens are never included.</p>
