@@ -600,6 +600,7 @@
   {#if filteredSources.length}
     <div class="source-card-grid">
       {#each filteredSources as source}
+        {@const draft = policyDrafts[source.id]}
         <article class="job-card source-card">
           <div class="source-card-heading">
             <div>
@@ -635,7 +636,6 @@
               </div>
             {/if}
           {/if}
-          {@const draft = policyDrafts[source.id]}
           <Dialog open={policyDialogSourceId === source.id} title={'Manage ' + source.displayName} description="Review source health and configure its documented access permissions." onclose={() => policyDialogSourceId = ''}>
             {#if source.accessPolicy && draft}
               <div class="source-policy-dialog">
