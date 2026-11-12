@@ -10,7 +10,7 @@ export interface SearchPreset {
 }
 export interface SearchPresetFilters {
   query?: string; location?: string; employmentType?: string; workArrangement?: string;
-  sourceId?: string; postedWithinDays?: number | null; minScore?: number; hasDescription?: boolean; sort?: 'relevance' | 'newest' | 'oldest' | 'company' | 'recently_seen'; pageSize?: number;
+  sourceId?: string; postedWithinDays?: number | null; minScore?: number; hasDescription?: boolean; categoryIds?: string[]; sort?: 'relevance' | 'newest' | 'oldest' | 'company' | 'recently_seen'; pageSize?: number;
 }
 export interface SearchPresetSnapshot { preferences: StoredPreferences; filters: SearchPresetFilters; }
 export function listSearchPresets(): SearchPreset[] {
