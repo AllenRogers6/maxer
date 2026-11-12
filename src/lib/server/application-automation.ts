@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
+import { createUserNotification } from './notifications.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 
 export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
@@ -355,6 +356,23 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
   if (status === 'needs_user') {
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An application outcome needs manual verification', updated_at = ? WHERE id = ?").run(now(), row.session_id);
     client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), row.session_id);
+  }
+  if (status === 'awaiting_approval') {
+    createUserNotification({
+      kind: 'action_required',
+      title: 'Application ready for your review',
+      body: 'A prepared application is waiting for your final review and approval before submission.',
+      href: '/application-sessions',
+      dedupeKey: 'application-review:' + id
+    });
+  } else if (status === 'needs_user') {
+    createUserNotification({
+      kind: 'action_required',
+      title: 'Application needs your attention',
+      body: message?.trim() || 'A queued application has paused and needs you to review the employer page.',
+      href: '/application-sessions',
+      dedupeKey: 'application-action:' + id + ':' + now()
+    });
   }
   audit('application_session_item_' + status, 'application_session_item', id);
 }
