@@ -720,3 +720,8 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 @media(max-width:900px){.settings-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.settings-overview{grid-template-columns:1fr 1fr;gap:7px}.settings-overview a{min-height:100px;padding:12px}.settings-anchor-nav{position:static}.search-category-filter .job-category-options{grid-template-columns:1fr}}
 @media(max-width:360px){.settings-overview{grid-template-columns:1fr}}
+
+.external-search-links{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:10px}
+.external-search-links .fine-print{margin:0 4px 0 0}
+.external-search-links a{display:inline-flex;align-items:center;min-height:30px;padding:6px 10px;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface);color:var(--mx-accent);font-size:10px;font-weight:750}
+.external-search-links a:hover{border-color:var(--mx-accent);background:var(--mx-accent-soft)}
