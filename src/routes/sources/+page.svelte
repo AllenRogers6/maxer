@@ -635,10 +635,9 @@
               </div>
             {/if}
           {/if}
-          {#if source.accessPolicy}
-            {@const draft = policyDrafts[source.id]}
-            {#if draft}
-            <Dialog open={policyDialogSourceId === source.id} title={'Manage ' + source.displayName} description="Review source health and configure its documented access permissions." onclose={() => policyDialogSourceId = ''}>
+          {@const draft = policyDrafts[source.id]}
+          <Dialog open={policyDialogSourceId === source.id} title={'Manage ' + source.displayName} description="Review source health and configure its documented access permissions." onclose={() => policyDialogSourceId = ''}>
+            {#if source.accessPolicy && draft}
               <div class="source-policy-dialog">
                 <h3>Access policy · {source.accessPolicy.status}</h3>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
@@ -685,6 +684,9 @@
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
               </div>
+            {:else}
+              <p class="fine-print">This source uses a trusted API or feed configuration and does not have a manual access-policy editor.</p>
+            {/if}
               <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>
             {#if getHistory(source.id).events.length}
@@ -708,9 +710,7 @@
               <button class="secondary history-more" disabled={getHistory(source.id).loading} onclick={() => loadMoreHistory(source.id)}>{getHistory(source.id).loading ? 'Loading…' : 'Load older attempts'}</button>
             {/if}
               </section>
-            </Dialog>
-            {/if}
-          {/if}
+          </Dialog>
         </article>
       {/each}
     </div>
