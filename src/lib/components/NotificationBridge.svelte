@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { LayoutData } from '../routes/$types.js';
-
-  export let data: LayoutData;
+  export let data: { authenticated: boolean; browserNotificationsEnabled: boolean };
 
   onMount(() => {
     if (!data.authenticated || !data.browserNotificationsEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
