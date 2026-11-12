@@ -11,6 +11,10 @@ export const PATCH: RequestHandler = async ({ locals, params, request }) => {
   try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'A valid enabled state is required.' }, { status: 400 });
-  if (!updateSourceEnabled(params.id, parsed.data.enabled)) return json({ error: 'Source was not found.' }, { status: 404 });
-  return json({ ok: true });
+  try {
+    if (!updateSourceEnabled(params.id, parsed.data.enabled)) return json({ error: 'Source was not found.' }, { status: 404 });
+    return json({ ok: true });
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : 'Source update failed.' }, { status: 400 });
+  }
 };
