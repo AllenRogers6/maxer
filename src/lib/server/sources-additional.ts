@@ -28,7 +28,7 @@ function textValue(value: unknown): string | null {
     .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
-    .trim().slice(0, 100000);
+    .trim();
   return text || null;
 }
 function employmentType(value: string | null): string | null {
