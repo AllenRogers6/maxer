@@ -304,3 +304,10 @@ input, select, textarea { border-radius: 10px; }
 .job-result-actions { min-width: 150px; }
 @media (min-width: 1100px) { .job-result-card { gap: 30px; } .job-result-card .job-main { max-width: 900px; } }
 @media (max-width: 760px) { .content { width: calc(100% - 28px); padding-top: 24px; } .page-heading { padding: 18px; } .job-card { padding: 16px; } .topbar { position: relative; } }
+
+.advanced-search-options { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e8efed; }
+.advanced-search-options summary { color: #087e78; cursor: pointer; font-size: 13px; font-weight: 750; }
+.advanced-search-options[open] summary { margin-bottom: 12px; }
+.preferences-form { gap: 18px; }
+.form-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+.job-result-actions { align-items: flex-start; }
