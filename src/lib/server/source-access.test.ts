@@ -187,6 +187,21 @@ describe('public career page source access', () => {
     getDatabase().sqlite.prepare('UPDATE source_configurations SET last_tested_at = ?, last_test_error = NULL WHERE id = ?')
       .run(new Date().toISOString(), source.id);
     expect(updateSourceEnabled(source.id, true)).toBe(true);
+    saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl: saved.evidenceUrl,
+      termsUrl: saved.termsUrl,
+      attributionText: saved.attributionText,
+      retentionDays: saved.retentionDays,
+      requestsPerMinute: saved.requestsPerMinute,
+      maxPages: saved.maxPages,
+      reviewNotes: 'Re-reviewed the permission record.',
+      capabilities: saved.capabilities
+    });
+    const afterPolicyChange = getDatabase().sqlite.prepare('SELECT enabled, last_tested_at AS lastTestedAt FROM source_configurations WHERE id = ?')
+      .get(source.id) as { enabled: number; lastTestedAt: string | null };
+    expect(afterPolicyChange.enabled).toBe(0);
+    expect(afterPolicyChange.lastTestedAt).toBeNull();
   });
 
   it('enforces each source request window independently and resets after one minute', () => {
