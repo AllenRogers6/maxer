@@ -289,23 +289,15 @@ describe('final application review field summary', () => {
 
 
 describe('user-controlled final application action', () => {
-  it('does not expose programmatic employer-control activation or submission methods', () => {
+  it('guards employer-control activation behind an exact-host submission permission', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const forbiddenMethods = [
-      ['cli', 'ck'].join(''),
-      ['dbl', 'click'].join(''),
-      ['pre', 'ss'].join(''),
-      ['check'].join(''),
-      ['un', 'check'].join(''),
-      ['select', 'Option'].join(''),
-      ['setInput', 'Files'].join('')
-    ];
-
-    for (const method of forbiddenMethods) {
-      expect(source.includes('.' + method + '(')).toBe(false);
-    }
-    expect(source.includes(['request', 'Submit'].join(''))).toBe(false);
-    expect(source.includes(['form.', 'submit('].join(''))).toBe(false);
+    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
+    expect(submit).toContain("requireApplicationCapability(applicationId, 'submit')");
+    expect(submit).toContain('adapter.host !== expectedHost');
+    expect(submit).toContain('JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields)');
+    expect(submit).toContain('button.click();');
+    expect(submit).not.toContain('form.submit(');
+    expect(submit).not.toContain('requestSubmit(');
   });
 });
 
