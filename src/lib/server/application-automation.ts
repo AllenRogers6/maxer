@@ -331,7 +331,7 @@ export function claimNextApplicationSessionItem(id: string): ApplicationSessionI
     return {
       id: row.id, applicationId: row.applicationId, title: target.title, employerName: target.employerName,
       host: target.host, adapterId: row.adapterId, accountId: row.accountId, status: 'preparing', attempts: row.attempts + 1,
-      submissionResult: null, submittedAt: null, lastError: null
+      submissionResult: null, submittedAt: null, lastError: null, submissionHistory: []
     };
   }).immediate();
 }
