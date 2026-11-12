@@ -564,7 +564,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
     return {
       ...job,
       sourceDetails,
-      sourceNames: job.sourceNames ?? sourceDetails.map((source) => source.name).join(', ') || null,
+      sourceNames: job.sourceNames ?? (sourceDetails.map((source) => source.name).join(', ') || null),
       distanceMiles: distanceFromSearchOrigin(job.locationText, preferences.postalCode, preferences.locationLabel)
     };
   });
@@ -626,9 +626,18 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const pageSize = [10, 20, 50].includes(filters.pageSize) ? filters.pageSize : 20;
   const requestedPage = Number.isSafeInteger(filters.page) ? Math.max(1, Math.min(filters.page, 10000)) : 1;
 
+  const searchTerms = query.split(/\s+/).filter(Boolean).slice(0, 8);
+  const relevanceParameters: string[] = query
+    ? [query, ...searchTerms.flatMap((term) => [term, term, term])]
+    : [];
+  const relevanceExpression = query
+    ? `(CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 12 ELSE 0 END + ${searchTerms.map(() =>
+        "(CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 6 WHEN instr(lower(j.employer_name), lower(?)) > 0 THEN 3 WHEN instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0 THEN 1 ELSE 0 END)"
+      ).join(' + ')})`
+    : '0';
   const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
   const values: Array<string | number> = [];
-  for (const term of query.split(/\s+/).filter(Boolean).slice(0, 8)) {
+  for (const term of searchTerms) {
     conditions.push("(instr(lower(j.title), lower(?)) > 0 OR instr(lower(j.employer_name), lower(?)) > 0 OR instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0)");
     values.push(term, term, term);
   }
