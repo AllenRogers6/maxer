@@ -129,6 +129,7 @@ export async function approveAndSubmitApplication(input: {
     throw new Error('The approved destination no longer matches this queue item.');
   }
   const id = randomUUID();
+  const approvalHash = createHash('sha256').update(id + ':' + preview.reviewHash).digest('hex');
   const timestamp = new Date().toISOString();
   const client = getDatabase().sqlite;
   client.transaction(() => {
@@ -159,7 +160,7 @@ export async function approveAndSubmitApplication(input: {
       .run(timestamp, input.itemId, input.sessionId).changes;
     if (!changed) throw new Error('The queue item is no longer awaiting your approval.');
     client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, preview.reviewHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
+      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 
