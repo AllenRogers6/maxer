@@ -39,7 +39,7 @@ function plainText(value: unknown): string | null {
     .replace(/<\/(?:p|div|section|article|h[1-6]|tr)\s*>/gi, '\n\n')
     .replace(/<[^>]*>/g, ' ')
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
-    .trim()).slice(0, 100000);
+    .trim());
   return text || null;
 }
 
