@@ -75,6 +75,7 @@ describe('personal job-search analytics',()=>{
   it('reports jobs, searches, viewed roles, and applications submitted in the last 30 days',()=>{
     trackAnalyticsEvent('job_view',jobId,{origin:'test'});
     trackAnalyticsEvent('job_saved',jobId,{origin:'test'});
+    trackAnalyticsEvent('job_apply_opened',jobId,{origin:'test'});
     const client=getDatabase().sqlite;
     client.prepare('INSERT INTO search_activity(id,search_query,location_label,filters_json,result_count,created_at) VALUES(?,?,?,?,?,?)')
       .run(randomUUID(),'junior IT support','Minneapolis, MN','{}',1,timestamp);
@@ -87,10 +88,13 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.totalJobs).toBe(1);
     expect(report.metrics.totalSearches).toBe(1);
     expect(report.metrics.views30).toBe(1);
+    expect(report.metrics.applyOpens30).toBe(1);
+    expect(report.metrics.saved30).toBe(1);
+    expect(report.metrics.applicationsCreated30).toBe(1);
     expect(report.metrics.applied30).toBe(1);
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
     expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
-    expect(report.popularJobs[0]).toMatchObject({id:jobId,count:2});
+    expect(report.popularJobs[0]).toMatchObject({id:jobId,count:3});
   });
 });
 
