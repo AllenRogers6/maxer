@@ -408,27 +408,33 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
   if (confirmed !== true) throw new Error('Explicit confirmation of manual employer submission is required.');
   const client = getDatabase().sqlite;
   const row = client.prepare(
-    "SELECT i.session_id AS sessionId, i.application_id AS applicationId FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status = 'awaiting_approval' AND s.mode = 'prepare' AND a.final_reviewed_at IS NOT NULL"
-  ).get(itemId) as { sessionId: string; applicationId: string } | undefined;
+    "SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status AS itemStatus, i.adapter_id AS adapterId, a.status AS applicationStatus FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status IN ('awaiting_approval','needs_user') AND s.mode = 'prepare' AND a.final_reviewed_at IS NOT NULL"
+  ).get(itemId) as { sessionId: string; applicationId: string; itemStatus: string; adapterId: string | null; applicationStatus: string } | undefined;
   if (!row) throw new Error('Complete the final review before recording a user-confirmed manual submission.');
   const timestamp = now();
   client.transaction(() => {
     const changed = client.prepare(
-      "UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_approval'"
-    ).run('User confirmed manual submission on employer site.', timestamp, timestamp, itemId).changes;
-    if (!changed) throw new Error('This application was already recorded or is no longer awaiting your confirmation.');
-    client.prepare("UPDATE applications SET status = 'applied', applied_at = ?, updated_at = ? WHERE id = ?")
+      "UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND status IN ('awaiting_approval','needs_user')"
+    ).run(row.itemStatus === 'needs_user' ? 'User verified the employer submission after an uncertain automated result.' : 'User confirmed manual submission on employer site.', timestamp, timestamp, itemId).changes;
+    if (!changed) throw new Error('This application was already recorded or is no longer awaiting confirmation.');
+    const prior = client.prepare('SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1').get(row.applicationId) as { id: string; status: string } | undefined;
+    if (prior?.status === 'submitted') throw new Error('A submission is already recorded for this application.');
+    if (prior?.status === 'uncertain') {
+      client.prepare("UPDATE application_submission_runs SET status = 'submitted', error = NULL, result_json = ?, completed_at = ?, updated_at = ? WHERE id = ?")
+        .run(JSON.stringify({ method: 'manual_verification', result: 'User verified the employer submission.' }), timestamp, timestamp, prior.id);
+    } else {
+      client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), row.applicationId, row.sessionId, itemId, row.adapterId, createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'), 'submitted', timestamp, timestamp, timestamp, JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }), timestamp, timestamp);
+    }
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?")
       .run(timestamp, timestamp, row.applicationId);
-    client.prepare(
-      "INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, NULL, 'applied', ?, 'User confirmed manual submission on employer site')"
-    ).run(randomUUID(), row.applicationId, timestamp);
+    if (row.applicationStatus !== 'applied') client.prepare(
+      "INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'User confirmed submission on employer site')"
+    ).run(randomUUID(), row.applicationId, row.applicationStatus, timestamp);
     client.prepare(
       "UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))"
     ).run(timestamp, timestamp, row.sessionId, row.sessionId);
   }).immediate();
-  const adapter = getApplicationSessionItem(itemId)?.adapter ?? null;
-  client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(randomUUID(), row.applicationId, row.sessionId, itemId, adapter?.id ?? null, createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'), 'submitted', timestamp, timestamp, timestamp, JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }), timestamp, timestamp);
   audit('application_manual_submission_confirmed', 'application_session_item', itemId);
 }
 
