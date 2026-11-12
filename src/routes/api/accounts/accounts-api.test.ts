@@ -92,6 +92,7 @@ describe('connected account API', () => {
     expect((await updated.json()).account.status).toBe('disabled');
     expect((await DELETE(request('DELETE', 1, undefined, row.id))).status).toBe(200);
     expect((await DELETE(request('DELETE', 1, undefined, row.id))).status).toBe(404);
-    expect((await GET(request('GET', 1)).then((response) => response.json())).accounts).toHaveLength(0);
+    const listed = await GET(request('GET', 1));
+    expect((await listed.json()).accounts).toHaveLength(0);
   });
 });

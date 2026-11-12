@@ -27,9 +27,9 @@ export interface ConnectedAccount {
 export interface ConnectedAccountInput {
   platformId: string;
   displayName: string;
-  loginIdentifier?: string | null;
-  status?: ConnectedAccountStatus;
-  notes?: string | null;
+  loginIdentifier?: string | null | undefined;
+  status?: ConnectedAccountStatus | undefined;
+  notes?: string | null | undefined;
 }
 
 interface StoredAccount extends Omit<ConnectedAccount, 'status'> {
@@ -96,7 +96,7 @@ export function addConnectedAccount(input: ConnectedAccountInput): ConnectedAcco
   return account;
 }
 
-export function updateConnectedAccount(id: string, input: Partial<ConnectedAccountInput>): ConnectedAccount | null {
+export function updateConnectedAccount(id: string, input: { platformId?: string | undefined; displayName?: string | undefined; loginIdentifier?: string | null | undefined; status?: ConnectedAccountStatus | undefined; notes?: string | null | undefined }): ConnectedAccount | null {
   const client = getDatabase().sqlite;
   const current = client.prepare(
     'SELECT platform_id AS platformId, display_name AS displayName, login_identifier AS loginIdentifier, status, notes FROM connected_accounts WHERE id = ?'
