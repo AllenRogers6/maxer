@@ -162,6 +162,21 @@
     } finally { submissionBusyId = ''; }
   }
 
+  async function recordNotSubmitted(sessionId: string, itemId: string, employer: string, title: string) {
+    if (!window.confirm('Have you verified directly with ' + employer + ' that ' + title + ' was not submitted? Only confirm after checking the employer account.')) return;
+    busy = true; errorMessage = '';
+    try {
+      const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'record_not_submitted', confirmed: true })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'The submission outcome could not be resolved.');
+      location.reload();
+    } catch (error) { errorMessage = error instanceof Error ? error.message : 'The submission outcome could not be resolved.'; }
+    finally { busy = false; }
+  }
+
   async function claimNext(id: string) {
     busy = true; notice = ''; errorMessage = '';
     try {
@@ -308,7 +323,7 @@
                     {#if item.status === 'needs_user'}
                       <span class="fine-print">Manual verification required. Maxer will not retry this submission automatically.</span>
                       <button class="primary" type="button" disabled={busy} onclick={() => recordManualSubmission(session.id,item.id,item.employerName,item.title)}>I verified this was submitted</button>
-                      <button class="quiet-button" type="button" disabled={busy} onclick={() => updateItem(session.id,item.id,'blocked')}>Verified not submitted; resolve manually</button>
+                      <button class="quiet-button" type="button" disabled={busy} onclick={() => recordNotSubmitted(session.id,item.id,item.employerName,item.title)}>I verified it was not submitted</button>
                     {/if}
                     {#if item.status === 'failed'}
                       <button class="secondary" type="button" disabled={busy || item.attempts >= 10} onclick={() => updateItem(session.id,item.id,'retry')}>Retry preparation</button>
