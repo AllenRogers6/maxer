@@ -3,6 +3,7 @@ import { getDatabase } from './db/index.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
 import { getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
+import { createUserNotification } from './notifications.js';
 
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -214,6 +215,13 @@ function markUncertainSubmission(id: string, itemId: string, sessionId: string, 
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
   }).immediate();
+  createUserNotification({
+    kind: 'action_required',
+    title: 'Verify an application submission',
+    body: 'Maxer could not confirm whether the employer received this application. Check your employer account before resolving the queue item.',
+    href: '/application-sessions',
+    dedupeKey: 'submission-uncertain:' + id
+  });
   return { status: 'uncertain', confirmed: false, error: 'Submission result is uncertain. Verify directly with the employer; Maxer will not retry automatically.' };
 }
 
