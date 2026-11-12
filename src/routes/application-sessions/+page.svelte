@@ -19,7 +19,7 @@
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
-    review: { pageUrl: string; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
