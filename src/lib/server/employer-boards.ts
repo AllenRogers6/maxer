@@ -20,7 +20,7 @@ export function listEmployerBoardDirectory(): EmployerBoardState[] {
       configured: Boolean(source),
       enabled: source?.enabled === 1,
       sourceId: source?.id ?? null,
-      permissionStatus: source?.permissionStatus ?? null
+      permissionStatus: null
     };
   });
 }
