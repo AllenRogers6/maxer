@@ -8,6 +8,7 @@ import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js'
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
 const MAX_COLLECTION_MS = 60_000;
 const MAX_DISCOVERY_URLS = 500;
+const RESTRICTED_AUTOMATED_HOSTS = ['indeed.com', 'linkedin.com', 'ziprecruiter.com'];
 const CAREER_PATH = /career|jobs?|opportunit|position|opening|vacanc|role|requisition/i;
 const JOB_PATH = /(?:^|\/)(?:jobs?|positions?|openings?|vacancies|roles?|requisitions?)(?:\/|$)/i;
 
@@ -105,6 +106,11 @@ export function isPublicAddress(address: string): boolean {
   return !BLOCKED_IPV6_CIDRS.some(([base, prefix]) => cidrMatch(value, base, prefix, 128));
 }
 
+export function isAutomatedScrapingRestrictedHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return RESTRICTED_AUTOMATED_HOSTS.some((root) => host === root || host.endsWith('.' + root));
+}
+
 function hostIsInScope(hostname: string, sourceHost: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   const root = sourceHost.toLowerCase().replace(/\.$/, '');
@@ -115,6 +121,7 @@ async function validatePageUrl(value: string, sourceHost: string): Promise<{ url
   const normalized = normalizePublicHttpsUrl(value);
   if (!normalized) throw new Error('Public-page URLs must use HTTPS and cannot contain credentials or private destinations.');
   const url = new URL(normalized);
+  if (isAutomatedScrapingRestrictedHost(url.hostname)) throw new Error('Automated collection is disabled for this job board because its published terms prohibit unauthorized scraping. Use its public search page or an explicitly authorized API instead.');
   if (url.port && url.port !== '443') throw new Error('Public-page collection only supports the standard HTTPS port.');
   if (!hostIsInScope(url.hostname, sourceHost)) throw new Error('The page is outside the configured source host scope.');
   let addresses: Address[];
