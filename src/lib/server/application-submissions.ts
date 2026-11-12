@@ -4,11 +4,14 @@ import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
 import { getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 
+let submissionRecoveryChecked = false;
+
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
 export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
+  if (!submissionRecoveryChecked) { submissionRecoveryChecked = true; recoverInterruptedApplicationSubmissions(); }
   const item = getApplicationSessionItem(itemId);
   if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
   const client = getDatabase().sqlite;
@@ -89,7 +92,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     } : null,
     review: review ? {
       pageUrl: review.pageUrl, fields: review.fields, attachments: review.attachments,
-      submitControlCount: review.submitControlCount, submitControlLabel: review.submitControlLabel
+      submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
     } : null,
     selectedDocuments: preparation.selectedDocuments,
     canSubmit: reasons.length === 0,
@@ -110,14 +113,12 @@ export async function approveAndSubmitApplication(input: {
   if (!preview.canSubmit || !preview.permission) throw new Error(preview.reasons.join(' '));
   const client = getDatabase().sqlite;
   const item = getApplicationSessionItem(input.itemId);
-  if (!item || item.sessionId !== input.sessionId || !item.adapter || item.adapter.id !== preview.permission.platformId && item.adapter.host !== preview.permission.host) {
+  if (!item || item.sessionId !== input.sessionId || !item.adapter || item.adapter.host !== preview.permission.host || item.adapter.platformId !== preview.permission.platformId) {
     throw new Error('The approved destination no longer matches this queue item.');
   }
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   client.transaction(() => {
-    const latest = getApplicationSubmissionPreview;
-    void latest;
     const duplicate = client.prepare("SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1").get(preview.applicationId);
     if (duplicate) throw new Error('A submission already exists for this application. Verify its employer-side result first.');
     const changed = client.prepare("UPDATE application_session_items SET status = 'submitting', last_error = NULL, updated_at = ? WHERE id = ? AND session_id = ? AND status = 'awaiting_approval'")
@@ -134,7 +135,7 @@ export async function approveAndSubmitApplication(input: {
       preview.applicationId,
       preview.permission.host,
       preview.review!.pageUrl,
-      preview.review!.submitControlCount === 1 ? (await getApplicationFinalSubmitControlIndex(input.sessionId, input.itemId, input.reviewHash)) : -1
+      preview.review!.submitControlIndex ?? -1
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The browser submission outcome could not be verified.';
@@ -145,20 +146,6 @@ export async function approveAndSubmitApplication(input: {
     return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
   }
   return markUncertainSubmission(id, input.itemId, input.sessionId, 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
-}
-
-async function getApplicationFinalSubmitControlIndex(sessionId: string, itemId: string, expectedHash: string): Promise<number> {
-  const preview = await getApplicationSubmissionPreview(sessionId, itemId);
-  if (!preview.canSubmit || preview.reviewHash !== expectedHash || !preview.review || preview.review.submitControlCount !== 1) {
-    throw new Error('The employer form changed after approval. No submission was made.');
-  }
-  const current = await import('./browser-assistance.js');
-  const live = await current.getBrowserFinalApplicationReview(preview.applicationId);
-  const original = preview.review;
-  if (live.pageUrl !== original.pageUrl || live.submitControlCount !== 1 || live.submitControlIndex === null) {
-    throw new Error('The employer form changed after approval. No submission was made.');
-  }
-  return live.submitControlIndex;
 }
 
 function recordSubmissionResult(
