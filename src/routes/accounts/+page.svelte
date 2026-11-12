@@ -20,6 +20,8 @@
   let accountStatusFilter = 'all';
   let selectedAccount: Account | null = null;
   let accountDialogOpen = false;
+  let pendingDeleteAccount: Account | null = null;
+  let deleteDialogOpen = false;
   $: filteredAccounts = accounts.filter((account) => {
     const query = accountSearch.trim().toLowerCase();
     const matchesQuery = !query || [account.displayName, account.platformName, account.platformCategory, account.loginIdentifier ?? ''].join(' ').toLowerCase().includes(query);
@@ -87,8 +89,15 @@
     }
   }
 
-  async function deleteAccount(account: Account) {
-    if (!window.confirm('Delete the saved ' + account.platformName + ' account record?')) return;
+  function deleteAccount(account: Account) {
+    pendingDeleteAccount = account;
+    deleteDialogOpen = true;
+  }
+
+  async function confirmDeleteAccount() {
+    const account = pendingDeleteAccount;
+    if (!account) return;
+    deleteDialogOpen = false;
     deletingId = account.id;
     notice = '';
     errorMessage = '';
@@ -98,11 +107,13 @@
       if (!response.ok) throw new Error(result.error ?? 'Account could not be deleted.');
       accounts = accounts.filter((item) => item.id !== account.id);
       if (editingId === account.id) resetForm();
+      if (selectedAccount?.id === account.id) { selectedAccount = null; accountDialogOpen = false; }
       notice = 'Account deleted.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Account could not be deleted.';
     } finally {
       deletingId = '';
+      pendingDeleteAccount = null;
     }
   }
 </script>
@@ -202,9 +213,15 @@
         <p class="fine-print">Updated {new Date(selectedAccount.updatedAt).toLocaleString()}</p>
         <div class="account-form-actions">
           <button class="primary" type="button" onclick={() => { editAccount(selectedAccount!); accountDialogOpen = false; }}>Edit account</button>
-          <button class="quiet-button" type="button" onclick={() => { const item = selectedAccount!; accountDialogOpen = false; void deleteAccount(item); }}>Delete account</button>
+          <button class="quiet-button" type="button" onclick={() => { accountDialogOpen = false; deleteAccount(selectedAccount!); }}>Delete account</button>
         </div>
       </div>
+    {/if}
+  </Dialog>
+  <Dialog bind:open={deleteDialogOpen} title="Delete account record?" description="This removes the saved account metadata from Maxer. It does not close or delete the account on the external platform.">
+    {#if pendingDeleteAccount}
+      <p>Delete <strong>{pendingDeleteAccount.displayName}</strong> on {pendingDeleteAccount.platformName}?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmDeleteAccount} disabled={deletingId === pendingDeleteAccount.id}>Delete account</button><button class="secondary" type="button" onclick={() => { deleteDialogOpen=false; pendingDeleteAccount=null; }}>Cancel</button></div>
     {/if}
   </Dialog>
 </main>
