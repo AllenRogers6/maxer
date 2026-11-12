@@ -20,6 +20,7 @@
   let busy=false;
   let error='';
   let notice='';
+  let importing=false;
   const lines=(value:string)=>value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean).slice(0,20);
   function openPlugin(plugin:Plugin){
     selected={...plugin,rules:{...plugin.rules}};
@@ -50,12 +51,28 @@
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
     if(response.ok)plugins=plugins.filter(item=>item.id!==plugin.id);else error='Plugin could not be deleted.';
   }
-  function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];dialogOpen=true}
+  async function importPluginFile(event:Event){
+    const input=event.currentTarget as HTMLInputElement;
+    const file=input.files?.[0];
+    input.value='';
+    if(!file)return;
+    if(file.size>65536){error='Plugin files must be 64 KB or smaller.';return}
+    importing=true;error='';
+    try{
+      const manifest=JSON.parse(await file.text()) as unknown;
+      const response=await fetch('/api/plugins',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(manifest)});
+      const result=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(result.error??'Plugin import was rejected.');
+      location.reload();
+    }catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
+    finally{importing=false}
+  }
+    function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];dialogOpen=true}
 </script>
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
   <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Create reusable rule packs that customize job scoring, labels, and automatic categories without giving plugin rules access to secrets or system commands.">
-    <svelte:fragment slot="actions"><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
+    <svelte:fragment slot="actions"><div class="plugin-header-actions"><label class="secondary import-plugin-control">{importing?'Importing…':'Import plugin'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></div></svelte:fragment>
   </PageHeader>
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Restricted plugin capabilities</h2><p>Plugins use validated JSON rules, not executable scripts.</p></div><Badge tone="success">Sandboxed rules</Badge></div>
@@ -69,7 +86,7 @@
         <Card padding="md" className="plugin-card">
           <div class="plugin-card-heading"><div><strong>{plugin.name}</strong><small>v{plugin.version} · {plugin.description||'No description'}</small></div><Badge tone={plugin.enabled?'success':'neutral'}>{plugin.enabled?'Enabled':'Disabled'}</Badge></div>
           <div class="chip-list">{#if plugin.rules.matchTerms.length}<Badge>{plugin.rules.matchTerms.length} match terms</Badge>{/if}{#if plugin.rules.excludeTerms.length}<Badge>{plugin.rules.excludeTerms.length} exclusions</Badge>{/if}{#if plugin.rules.scoreAdjustment!==0}<Badge tone="info">{plugin.rules.scoreAdjustment>0?'+':''}{plugin.rules.scoreAdjustment} score</Badge>{/if}{#if plugin.rules.badge}<Badge>{plugin.rules.badge}</Badge>{/if}</div>
-          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
+          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download="maxer-plugin.json">Export JSON</a><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
         </Card>
       {/each}
     </section>
