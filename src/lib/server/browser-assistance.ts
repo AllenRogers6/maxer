@@ -645,6 +645,7 @@ export interface BrowserReviewField {
   type: string;
   required: boolean;
   status: BrowserReviewFieldStatus;
+  value?: string;
 }
 
 export interface BrowserReviewAttachmentField {
@@ -682,7 +683,8 @@ function browserReviewFieldLabel(control: BrowserReviewControl): string {
 
 export function buildBrowserReviewFields(
   controls: readonly BrowserReviewControl[],
-  populatedStandardFields: ReadonlySet<number>
+  populatedStandardFields: ReadonlySet<number>,
+  standardFieldValues: ReadonlyMap<number, string> = new Map()
 ): BrowserReviewField[] {
   const fields = new Map<string, BrowserReviewField>();
   for (const [index, control] of controls.entries()) {
@@ -700,7 +702,8 @@ export function buildBrowserReviewFields(
       required: control.required,
       status: standardField
         ? populatedStandardFields.has(index) ? 'populated' : 'empty'
-        : 'manual-review'
+        : 'manual-review',
+      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
     };
     const groupKey = (type === 'radio' || type === 'checkbox') && control.name
       ? `${type}:${control.name}:${label}`
@@ -751,12 +754,16 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   );
 
   const populatedStandardFields = new Set<number>();
+  const standardFieldValues = new Map<number, string>();
   for (const [index, control] of controls.entries()) {
     if (!control.visible || control.disabled || control.readOnly) continue;
     if (!classifyConfirmedProfileField(control)) continue;
     try {
       const value = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
-      if (value.trim()) populatedStandardFields.add(index);
+      if (value.trim()) {
+        populatedStandardFields.add(index);
+        standardFieldValues.set(index, value.trim().slice(0, 500));
+      }
     } catch {
       continue;
     }
@@ -788,7 +795,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     role: session.details.title,
     pageUrl: `${url.origin}${url.pathname}`,
     reviewedAt: new Date().toISOString(),
-    fields: buildBrowserReviewFields(controls, populatedStandardFields),
+    fields: buildBrowserReviewFields(controls, populatedStandardFields, standardFieldValues),
     additionalFieldCount: Math.max(0, controls.filter((control) =>
       control.visible && !control.disabled && !control.readOnly &&
       ['input', 'textarea', 'select'].includes(control.tagName) &&
