@@ -18,8 +18,10 @@
   <div class="insight-metric-grid">
     <Card padding="md"><span class="metric-label">Jobs collected · all time</span><strong class="metric-number">{analytics.metrics.totalJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.jobsAdded30.toLocaleString()} added in 30 days</span></Card>
     <Card padding="md"><span class="metric-label">Applications applied · last 30 days</span><strong class="metric-number">{analytics.metrics.applied30.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.appliedAllTime.toLocaleString()} applied all time</span></Card>
-    <Card padding="md"><span class="metric-label">Applications tracked</span><strong class="metric-number">{analytics.metrics.applicationsTotal.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.savedJobs.toLocaleString()} saved jobs</span></Card>
+    <Card padding="md"><span class="metric-label">Applications tracked</span><strong class="metric-number">{analytics.metrics.applicationsTotal.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.applicationsCreated30.toLocaleString()} new in 30 days</span></Card>
     <Card padding="md"><span class="metric-label">Searches · retained history</span><strong class="metric-number">{analytics.metrics.totalSearches.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.views30.toLocaleString()} job views in 30 days</span></Card>
+    <Card padding="md"><span class="metric-label">Apply link opens · 30 days</span><strong class="metric-number">{analytics.metrics.applyOpens30.toLocaleString()}</strong><span class="fine-print">Opens of original employer apply links</span></Card>
+    <Card padding="md"><span class="metric-label">Jobs saved · all time</span><strong class="metric-number">{analytics.metrics.savedJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.saved30.toLocaleString()} save events in 30 days</span></Card>
   </div>
 
   <section class="insight-chart-grid">
