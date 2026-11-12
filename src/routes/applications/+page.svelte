@@ -440,7 +440,7 @@
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features remain limited to direct Greenhouse and Lever application pages; platform-specific terms and controls always take priority.</p>
+  <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features support verified Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages when employer-specific permission is recorded; platform-specific terms and controls always take priority.</p>
   {#if data.applications.length}
     <div class="job-list">
       {#each data.applications as application (application.id)}
@@ -511,7 +511,7 @@
               <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
             {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Only supported direct Greenhouse and Lever application pages can use the optional isolated assisted browser.</p>
+              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Supported direct Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages can use the optional isolated assisted browser when the exact employer host has an approved permission record.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>

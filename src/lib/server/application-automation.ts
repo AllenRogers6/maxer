@@ -1,33 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 
-export const APPLICATION_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
+export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
 export type ApplicationCapability = typeof APPLICATION_CAPABILITIES[number];
 export type ApplicationSessionMode = 'prepare';
-
-export interface ApplicationPlatformAdapter {
-  id: 'greenhouse' | 'lever';
-  displayName: string;
-  allowedHosts: ReadonlySet<string>;
-  capabilities: readonly ApplicationCapability[];
-}
-
-export const APPLICATION_PLATFORM_ADAPTERS: Readonly<Record<'greenhouse' | 'lever', ApplicationPlatformAdapter>> = {
-  greenhouse: {
-    id: 'greenhouse',
-    displayName: 'Greenhouse',
-    allowedHosts: new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io']),
-    capabilities: ['open', 'autofill', 'screening']
-  },
-  lever: {
-    id: 'lever',
-    displayName: 'Lever',
-    allowedHosts: new Set(['jobs.lever.co']),
-    capabilities: ['open', 'autofill', 'screening']
-  }
-};
+export type ApplicationPlatformAdapter = ApplicationAdapterDefinition;
+export const APPLICATION_PLATFORM_ADAPTERS = APPLICATION_ADAPTER_REGISTRY;
 
 
 
@@ -99,10 +80,9 @@ export function saveApplicationAdapter(input: {
   permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
   maxDailySubmissions?: number; maxConcurrency?: number;
 }): ApplicationAdapter {
-  if (!(input.platformId in APPLICATION_PLATFORM_ADAPTERS)) throw new Error('Only the currently supported Greenhouse and Lever adapters can be configured.');
-  const platform = APPLICATION_PLATFORM_ADAPTERS[input.platformId as keyof typeof APPLICATION_PLATFORM_ADAPTERS];
+  if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
   const host = normalizedHost(input.host);
-  if (!platform.allowedHosts.has(host)) throw new Error('The host does not match the selected application platform.');
+  if (!isApplicationAdapterHost(host, input.platformId)) throw new Error('The host does not match the selected application platform.');
   const employerName = input.employerName.trim();
   if (!employerName || employerName.length > 160) throw new Error('Enter an employer name between 1 and 160 characters.');
   const capabilities = [...new Set(input.capabilities)];
@@ -135,9 +115,9 @@ function resolveApplication(applicationId: string): { host: string | null; platf
   if (!row.url) return { host: null, platformId: null, employerName: row.employerName, title: row.title };
   let url: URL;
   try { url = new URL(row.url); } catch { return { host: null, platformId: null, employerName: row.employerName, title: row.title }; }
-  const host = url.hostname.toLowerCase();
-  const platformId = (Object.values(APPLICATION_PLATFORM_ADAPTERS).find((adapter) => adapter.allowedHosts.has(host))?.id ?? null);
-  return { host: platformId ? host : null, platformId, employerName: row.employerName, title: row.title };
+  const resolved = resolveApplicationAdapterUrl(url.toString());
+  const platformId = resolved?.adapter.id ?? null;
+  return { host: platformId ? url.hostname.toLowerCase() : null, platformId, employerName: row.employerName, title: row.title };
 }
 
 function adapterForApplication(applicationId: string): ApplicationAdapter | null {

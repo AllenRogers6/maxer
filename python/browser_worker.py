@@ -19,8 +19,12 @@ MAX_SELECTOR_BYTES = 512
 MAX_EVALUATION_BYTES = 24 * 1024
 MAX_FIELD_BYTES = 8192
 PROVIDER_HOSTS = {
-    "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io"},
-    "lever": {"jobs.lever.co"},
+    "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io"},
+    "lever": {"jobs.lever.co", "jobs.eu.lever.co"},
+    "ashby": {"jobs.ashbyhq.com"},
+    "workday": {"myworkdayjobs.com", "myworkdaysite.com"},
+    "icims": {"icims.com"},
+    "smartrecruiters": {"jobs.smartrecruiters.com", "careers.smartrecruiters.com"},
 }
 AUXILIARY_HOSTS = {
     "www.google.com",
@@ -35,15 +39,20 @@ SELECTOR_REJECT_RE = re.compile(r"[\x00-\x1f]")
 CALLBACK_RE = re.compile(r"^(?:async\s*)?(?:function\b|\(?[\w\s,]*\)?\s*=>)", re.S)
 
 
+def host_matches_provider(host: str, provider: str) -> bool:
+    normalized = host.lower()
+    return any(normalized == domain or normalized.endswith("." + domain) for domain in PROVIDER_HOSTS.get(provider, set()))
+
 def permitted_url(value: str, provider: str) -> bool:
     if provider not in PROVIDER_HOSTS or not isinstance(value, str) or len(value) > 2048:
         return False
     try:
         parsed = urlsplit(value)
+        host = parsed.hostname.lower() if parsed.hostname else ""
         return (
             parsed.scheme == "https"
-            and parsed.hostname is not None
-            and parsed.hostname.lower() in PROVIDER_HOSTS[provider] | AUXILIARY_HOSTS
+            and bool(host)
+            and (host_matches_provider(host, provider) or host in AUXILIARY_HOSTS)
             and parsed.username is None
             and parsed.password is None
             and parsed.port is None
@@ -153,7 +162,7 @@ class BrowserWorker:
                 try:
                     response = event.response
                     host = urlsplit(response.url).hostname
-                    if host in PROVIDER_HOSTS[provider]:
+                    if host and host_matches_provider(host, provider):
                         status = int(response.status)
                         self.last_http_status = status if status in {401, 403, 429} else None
                 except Exception:

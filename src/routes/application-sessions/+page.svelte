@@ -143,7 +143,7 @@
 
   <section class="panel account-panel">
     <h2>Employer adapter permissions</h2>
-    <p class="fine-print">Record permission separately for each exact employer host. A saved record does not grant blanket permission. Record only the exact opening, autofill, and screening operations the employer permits. Maxer never activates the final Submit control.</p>
+    <p class="fine-print">Record permission separately for each exact employer host, including the employer-specific Workday tenant or iCIMS subdomain. A saved record does not grant blanket permission. Record only the exact opening, autofill, and screening operations the employer permits. Maxer never activates the final Submit control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} onchange={() => host = adapterPlatform === 'greenhouse' ? 'boards.greenhouse.io' : 'jobs.lever.co'}>
@@ -151,7 +151,7 @@
         </select>
       </label>
       <label>Employer name<input bind:value={employerName} maxlength="160" required /></label>
-      <label>Exact application host<input bind:value={host} maxlength="253" required /></label>
+      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterPlatform === 'workday' ? 'tenant.wd5.myworkdayjobs.com' : adapterPlatform === 'icims' ? 'careers-company.icims.com' : ''} /></label>
       <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Record the employer's documented permission and scope."></textarea></label>
       <fieldset>

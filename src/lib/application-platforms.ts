@@ -4,12 +4,12 @@ export interface ApplicationPlatform { id: string; label: string; category: Appl
 
 export const APPLICATION_PLATFORM_CATALOG: ApplicationPlatform[] = [
   { id: 'greenhouse', label: 'Greenhouse', category: 'ATS', group: 'common', domains: ['boards.greenhouse.io', 'job-boards.greenhouse.io'] },
-  { id: 'lever', label: 'Lever', category: 'ATS', group: 'common', domains: ['jobs.lever.co'] },
+  { id: 'lever', label: 'Lever', category: 'ATS', group: 'common', domains: ['jobs.lever.co', 'jobs.eu.lever.co'] },
   { id: 'workday', label: 'Workday Recruiting', category: 'ATS', group: 'common', domains: ['myworkdayjobs.com', 'myworkdaysite.com'] },
   { id: 'icims', label: 'iCIMS', category: 'ATS', group: 'common', domains: ['icims.com'] },
   { id: 'oracle-taleo', label: 'Oracle Taleo / Recruiting', category: 'ATS', group: 'common', domains: ['taleo.net', 'oraclecloud.com'] },
   { id: 'successfactors', label: 'SAP SuccessFactors', category: 'ATS', group: 'common', domains: ['successfactors.com'] },
-  { id: 'smartrecruiters', label: 'SmartRecruiters', category: 'ATS', group: 'common', domains: ['smartrecruiters.com'] },
+  { id: 'smartrecruiters', label: 'SmartRecruiters', category: 'ATS', group: 'common', domains: ['smartrecruiters.com', 'careers.smartrecruiters.com'] },
   { id: 'ashby', label: 'Ashby', category: 'ATS', group: 'common', domains: ['ashbyhq.com'] },
   { id: 'workable', label: 'Workable', category: 'ATS', group: 'common', domains: ['workable.com'] },
   { id: 'bamboohr', label: 'BambooHR', category: 'ATS', group: 'common', domains: ['bamboohr.com'] },

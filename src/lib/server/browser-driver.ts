@@ -7,9 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
+import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 
 export type BrowserDriverName = 'playwright' | 'nodriver';
-export type BrowserProvider = 'greenhouse' | 'lever';
+export type BrowserProvider = ApplicationAdapterId;
 
 export interface BrowserPageInspection {
   url: string;
@@ -53,10 +54,6 @@ export interface BrowserDriver {
   start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession>;
 }
 
-const PROVIDER_HOSTS: Record<BrowserProvider, Set<string>> = {
-  greenhouse: new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io']),
-  lever: new Set(['jobs.lever.co'])
-};
 const AUXILIARY_HOSTS = new Set([
   'www.google.com', 'www.gstatic.com', 'www.recaptcha.net', 'recaptcha.net',
   'www.hcaptcha.com', 'hcaptcha.com'
@@ -73,7 +70,7 @@ export function getBrowserDriverName(): BrowserDriverName {
 function validateTarget(urlValue: string, provider: BrowserProvider): URL {
   const url = new URL(urlValue);
   if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !PROVIDER_HOSTS[provider].has(url.hostname.toLowerCase())) {
+      !isApplicationAdapterHost(url.hostname.toLowerCase(), provider)) {
     throw new Error('The browser destination is not permitted.');
   }
   return url;
@@ -149,7 +146,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port &&
-          (PROVIDER_HOSTS[provider].has(requestUrl.hostname.toLowerCase()) ||
+          (isApplicationAdapterHost(requestUrl.hostname.toLowerCase(), provider) ||
             AUXILIARY_HOSTS.has(requestUrl.hostname.toLowerCase()));
         if (allowed) await route.continue();
         else await route.abort('blockedbyclient');
@@ -163,7 +160,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       page.on('response', (response) => {
         try {
           const responseUrl = new URL(response.url());
-          if (response.request().resourceType() === 'document' && PROVIDER_HOSTS[provider].has(responseUrl.hostname.toLowerCase())) {
+          if (response.request().resourceType() === 'document' && isApplicationAdapterHost(responseUrl.hostname.toLowerCase(), provider)) {
             lastHttpStatus = [401, 403, 429].includes(response.status()) ? response.status() : null;
           }
         } catch { /* Ignore malformed response URLs. */ }

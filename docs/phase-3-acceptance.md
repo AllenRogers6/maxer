@@ -4,7 +4,7 @@
 
 ## 1. Current browser prototype
 
-The branch contains a limited user-triggered Greenhouse/Lever workflow, account-scoped encrypted browser profiles, a Playwright default driver, an experimental Nodriver worker, and durable application sessions. Encrypted answer drafts, final review, and explicit employer-permission gates exist. Users select attachments through the employer's own file chooser. This is not a claim of production acceptance: headed Nodriver Chrome, profile persistence, and destination-specific submission still require live testing and independent review.
+The branch contains user-triggered workflows for Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters, account-scoped encrypted browser profiles, a Playwright default driver, an experimental Nodriver worker, and durable application sessions. Encrypted answer drafts, final review, and explicit employer-permission gates exist. Users select attachments through the employer's own file chooser. This is not a claim of production acceptance: headed Nodriver Chrome, profile persistence, and destination-specific submission still require live testing and independent review.
 
 Run the existing local headed-browser smoke test from a graphical desktop session:
 
@@ -20,7 +20,7 @@ The test window displays a local static page only. Confirm it is visible in the 
 
 Greenhouse and Lever public job-posting APIs cover posting retrieval only. They do not establish permission to automate a candidate application. Permission must be checked for the exact employer/tenant, application URL, and intended action.
 
-Before testing each destination:
+The shared adapter registry validates the provider host, adds platform-specific form-container selectors with generic field fallbacks, and applies the same exact-host/employer permission gate to every platform. Workday and iCIMS require the employer-specific tenant/subdomain in the permission record. Automated submission remains disabled.\n\nBefore testing each destination:
 1. Review applicable employer/provider terms, candidate instructions, privacy notice, and automation requirements.
 2. Record which preparation operations are allowed: opening, visible browser navigation, blank-field autofill, and screening-prompt review. The final Submit action remains user-controlled in all cases.
 3. If terms are unclear, request confirmation from the employer/provider.
@@ -29,9 +29,9 @@ Before testing each destination:
 
 Do not use a real production application unless the user is prepared to complete it manually. Use a test posting or stop before committing an unintended application.
 
-## 3. Existing Greenhouse/Lever prototype check
+## 3. ATS browser adapter check (Greenhouse, Lever, Ashby, Workday, iCIMS, SmartRecruiters)
 
-For a destination whose terms permit the limited existing prototype:
+For each destination whose terms permit the limited preparation workflow:
 1. Sign in to Maxer and open the selected application.
 2. Start the assisted browser explicitly and verify employer, role, and URL.
 3. Confirm only eligible blank standard contact/location fields are filled from the confirmed profile; existing values remain unchanged.

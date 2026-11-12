@@ -443,7 +443,7 @@ export const browserAssistanceSessions = sqliteTable('browser_assistance_session
   interruptedAt: text('interrupted_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
-  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever')`),
+  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters')`),
   check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
   index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt)
 ]);

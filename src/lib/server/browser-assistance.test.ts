@@ -1,8 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
+  it('resolves six ATS platforms and rejects host lookalikes', () => {
+    const urls = [
+      ['https://boards.greenhouse.io/acme/jobs/123', 'greenhouse'],
+      ['https://jobs.lever.co/acme/123', 'lever'],
+      ['https://jobs.ashbyhq.com/acme/123', 'ashby'],
+      ['https://nvidia.wd5.myworkdayjobs.com/en-US/Careers/job/123', 'workday'],
+      ['https://careers-acme.icims.com/jobs/123', 'icims'],
+      ['https://jobs.smartrecruiters.com/Acme/123', 'smartrecruiters']
+    ] as const;
+    for (const [url, provider] of urls) {
+      expect(resolveSupportedApplicationUrl(url, provider)?.provider).toBe(provider);
+    }
+    expect(resolveSupportedApplicationUrl('https://jobs.ashbyhq.com.attacker.example/acme/123')).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://nvidia.wd5.myworkdayjobs.com:444/en-US/Careers')).toBeNull();
+  });
+
+  it('uses ATS-specific field containers with a common field fallback', () => {
+    expect(getApplicationAdapterFieldSelector('workday')).toContain('[data-automation-id="formField"]');
+    expect(getApplicationAdapterFieldSelector('icims')).toContain('#jobapp');
+    expect(getApplicationAdapterFieldSelector('smartrecruiters')).toContain('[data-test*="form"]');
+    expect(getApplicationAdapterFieldSelector('ashby')).toContain('[data-testid*="application"]');
+    expect(getApplicationAdapterFieldSelector('greenhouse')).toContain('input, textarea, select');
+  });
   it('accepts direct Greenhouse application pages', () => {
     expect(resolveSupportedApplicationUrl('https://boards.greenhouse.io/acme/jobs/12345?gh_src=source#apply', 'greenhouse')).toEqual({
       provider: 'greenhouse',
@@ -39,6 +63,12 @@ describe('supported browser-assistance URLs', () => {
     expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io/acme/jobs/12345', 'greenhouse')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://www.google.com/recaptcha/api.js', 'greenhouse')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://jobs.lever.co/acme/role', 'lever')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://jobs.ashbyhq.com/acme/role', 'ashby')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://tenant.wd5.myworkdayjobs.com/Careers', 'workday')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://careers-acme.icims.com/jobs/1', 'icims')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://jobs.smartrecruiters.com/Acme/1', 'smartrecruiters')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://other.wd5.myworkdayjobs.com/en-US/Careers', 'workday', 'acme.wd5.myworkdayjobs.com')).toBe(false);
+    expect(isPermittedBrowserRequestUrl('https://nvidia.wd5.myworkdayjobs.com/en-US/Careers', 'workday', 'nvidia.wd5.myworkdayjobs.com')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://example.com/script.js', 'lever')).toBe(false);
     expect(isPermittedBrowserRequestUrl('http://127.0.0.1:4173/api', 'greenhouse')).toBe(false);
     expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io:8443/acme/jobs/12345', 'greenhouse')).toBe(false);

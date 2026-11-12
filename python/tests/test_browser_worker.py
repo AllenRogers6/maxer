@@ -17,6 +17,11 @@ class BrowserPolicyTests(unittest.TestCase):
     def test_exact_provider_hosts_are_allowed(self):
         self.assertTrue(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "greenhouse"))
         self.assertTrue(permitted_url("https://jobs.lever.co/acme/role", "lever"))
+        self.assertTrue(permitted_url("https://jobs.eu.lever.co/acme/role", "lever"))
+        self.assertTrue(permitted_url("https://jobs.ashbyhq.com/acme/role", "ashby"))
+        self.assertTrue(permitted_url("https://nvidia.wd5.myworkdayjobs.com/en-US/Careers", "workday"))
+        self.assertTrue(permitted_url("https://careers-example.icims.com/jobs/123", "icims"))
+        self.assertTrue(permitted_url("https://jobs.smartrecruiters.com/Acme/123", "smartrecruiters"))
         self.assertTrue(permitted_url("https://www.google.com/recaptcha/api.js", "greenhouse"))
 
     def test_untrusted_hosts_and_url_forms_are_rejected(self):
@@ -32,6 +37,8 @@ class BrowserPolicyTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(permitted_url(value, "greenhouse"))
         self.assertFalse(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "lever"))
+        self.assertFalse(permitted_url("https://jobs.ashbyhq.com.attacker.example/acme/job", "ashby"))
+        self.assertFalse(permitted_url("https://nvidia.wd5.myworkdayjobs.com:8443/en-US/Careers", "workday"))
 
     def test_unwraps_falsy_cdp_values(self):
         self.assertIs(unpack_evaluation_result(False), False)

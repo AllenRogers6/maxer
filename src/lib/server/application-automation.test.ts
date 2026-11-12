@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
+import { APPLICATION_ADAPTER_IDS } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -37,6 +38,24 @@ describe('employer application permission registry', () => {
     expect(adapter.permissionStatus).toBe('declared');
     expect(adapter.allowedCapabilities).toEqual(['open', 'autofill']);
     expect(listApplicationAdapters()).toHaveLength(1);
+  });
+
+  it('accepts employer-specific hosts across all six ATS adapters', () => {
+    const hosts = [
+      ['greenhouse', 'job-boards.eu.greenhouse.io'],
+      ['lever', 'jobs.eu.lever.co'],
+      ['ashby', 'jobs.ashbyhq.com'],
+      ['workday', 'nvidia.wd5.myworkdayjobs.com'],
+      ['icims', 'careers-example.icims.com'],
+      ['smartrecruiters', 'jobs.smartrecruiters.com']
+    ] as const;
+    expect(APPLICATION_ADAPTER_IDS).toHaveLength(6);
+    for (const [platformId, host] of hosts) {
+      expect(saveApplicationAdapter({
+        platformId, employerName: 'Example Employer', host,
+        capabilities: ['open'], permissionConfirmed: false
+      }).platformId).toBe(platformId);
+    }
   });
 
   it('rejects a host outside the selected platform', () => {

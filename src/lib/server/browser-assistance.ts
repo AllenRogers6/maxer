@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
@@ -53,11 +54,6 @@ export class BrowserAssistanceError extends Error {
     this.name = 'BrowserAssistanceError';
   }
 }
-
-const PROVIDER_HOSTS: Record<BrowserProvider, Set<string>> = {
-  greenhouse: new Set(['boards.greenhouse.io', 'job-boards.greenhouse.io']),
-  lever: new Set(['jobs.lever.co'])
-};
 
 const AUXILIARY_HOSTS = new Set([
   'www.google.com',
@@ -284,46 +280,20 @@ export function resolveSupportedApplicationUrl(
   value: string | null | undefined,
   sourceKind: string | null = null
 ): { provider: BrowserProvider; url: string; host: string } | null {
-  if (!value || value.length > 2048) return null;
-
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname.endsWith('.')) return null;
-
-  const provider = (Object.entries(PROVIDER_HOSTS) as Array<[BrowserProvider, Set<string>]>)
-    .find(([, hosts]) => hosts.has(url.hostname.toLowerCase()))?.[0];
-
-  if (!provider || (sourceKind !== null && sourceKind !== provider)) return null;
-
-  const segments = url.pathname.split('/').filter(Boolean);
-  if (provider === 'greenhouse') {
-    const jobsIndex = segments.indexOf('jobs');
-    if (jobsIndex < 1 || !segments[jobsIndex + 1]) return null;
-  } else if (segments.length < 2) {
-    return null;
-  }
-
-  url.hash = '';
-  return { provider, url: url.toString(), host: url.hostname.toLowerCase() };
+  const resolved = resolveApplicationAdapterUrl(value);
+  if (!resolved || (sourceKind !== null && sourceKind !== resolved.adapter.id)) return null;
+  return { provider: resolved.adapter.id, url: resolved.url, host: resolved.host };
 }
 
-export function isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider): boolean {
+export function isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost?: string): boolean {
   let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-
+  try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   const hostname = url.hostname.toLowerCase();
-  return PROVIDER_HOSTS[provider].has(hostname) || AUXILIARY_HOSTS.has(hostname);
+  if (expectedHost && hostname !== expectedHost.toLowerCase()) return false;
+  return isApplicationAdapterHost(hostname, provider) || AUXILIARY_HOSTS.has(hostname);
 }
+
 
 function getBrowserTarget(applicationId: string): BrowserTarget | null {
   const row = getDatabase().sqlite.prepare(
@@ -389,7 +359,7 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
 export async function startApplicationBrowserAssistance(applicationId: string, accountId: string): Promise<BrowserAssistanceSession> {
   initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
-  if (!target) throw new BrowserAssistanceError('Browser assistance currently supports verified Greenhouse and Lever application pages only.', 422);
+  if (!target) throw new BrowserAssistanceError('Browser assistance requires a supported ATS page and a matching employer-specific permission record.', 422);
   const account = getConnectedAccount(accountId);
   if (!account || account.platformId !== target.provider) throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
   if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
@@ -617,11 +587,11 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
   try { requireApplicationCapability(applicationId, 'screening'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
   await requireRunningBrowserSession(session);
-  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
 
-  const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.flatMap((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -747,11 +717,11 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing it.', 409);
   }
   await requireRunningBrowserSession(session);
-  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
   }
 
-  const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -785,7 +755,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     if (!control.visible || control.disabled || control.readOnly) continue;
     if (!classifyConfirmedProfileField(control)) continue;
     try {
-      const value = await session.page.locator('input, textarea, select').nth(index).inputValue({ timeout: 1500 });
+      const value = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
       if (value.trim()) populatedStandardFields.add(index);
     } catch {
       continue;
@@ -841,7 +811,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   try { requireApplicationCapability(applicationId, 'autofill'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
   await requireRunningBrowserSession(session);
-  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
   }
 
@@ -850,7 +820,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     throw new BrowserAssistanceError('Confirm your resume profile before using autofill.', 409);
   }
 
-  const controls = await session.page.locator('input, textarea').evaluateAll((elements) =>
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement;
       return {
@@ -878,7 +848,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const value = confirmedProfileFieldValue(field, profile);
     if (!value) continue;
 
-    const locator = session.page.locator('input, textarea').nth(index);
+    const locator = session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index);
     try {
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
       if ((await locator.inputValue()).trim()) continue;
@@ -907,7 +877,7 @@ export async function handoffExternalCredentialToActiveBrowser(
   try { currentUrl = new URL(await session.page.url()); } catch { throw new BrowserAssistanceError('The active browser page is not a valid destination.', 409); }
   if (!target || target.host !== expectedHost || session.details.host !== expectedHost ||
       currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
-      !isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
+      !isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('Credential handoff was blocked because the active page does not exactly match the linked password-manager URL.', 403);
   }
   if (!credential.password || credential.password.length > 2048) {

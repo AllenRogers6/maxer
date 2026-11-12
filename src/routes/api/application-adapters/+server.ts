@@ -1,10 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from '#lib/server/application-automation.js';
+import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
-  platformId: z.enum(['greenhouse', 'lever']),
+  platformId: z.enum(APPLICATION_ADAPTER_IDS),
   employerName: z.string().trim().min(1).max(160),
   host: z.string().trim().min(1).max(253),
   evidenceUrl: z.string().url().max(2048).nullable().optional(),

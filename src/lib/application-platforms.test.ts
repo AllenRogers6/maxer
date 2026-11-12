@@ -5,7 +5,11 @@ describe('multi-platform application URL support', () => {
   it('recognizes common ATS and job boards', () => {
     expect(detectApplicationPlatform('https://boards.greenhouse.io/acme/jobs/123').id).toBe('greenhouse');
     expect(detectApplicationPlatform('https://jobs.lever.co/acme/abc').id).toBe('lever');
+    expect(detectApplicationPlatform('https://jobs.eu.lever.co/acme/abc').id).toBe('lever');
+    expect(detectApplicationPlatform('https://jobs.ashbyhq.com/acme/abc').id).toBe('ashby');
     expect(detectApplicationPlatform('https://acme.wd5.myworkdayjobs.com/jobs').id).toBe('workday');
+    expect(detectApplicationPlatform('https://careers-acme.icims.com/jobs/123').id).toBe('icims');
+    expect(detectApplicationPlatform('https://jobs.smartrecruiters.com/Acme/123').id).toBe('smartrecruiters');
     expect(detectApplicationPlatform('https://jobs.smartrecruiters.com/Acme/123').id).toBe('smartrecruiters');
     expect(detectApplicationPlatform('https://www.indeed.com/viewjob?jk=123').id).toBe('indeed');
     expect(detectApplicationPlatform('https://www.linkedin.com/jobs/view/123').id).toBe('linkedin');
