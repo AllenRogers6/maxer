@@ -2,7 +2,7 @@ MAXER — DESKTOP-STYLE LOCAL RELEASE
 
 START
 Windows: double-click Start-Maxer.cmd.
-Linux/macOS: open the extracted folder and run start-maxer.sh. On Linux, you may need to right-click the file, open Properties, and allow it to run as a program.
+macOS: double-click Start-Maxer.command.\nLinux: open a terminal in the extracted folder and run ./start-maxer.sh. On some desktops you may need to right-click the file, open Properties, and allow it to run as a program.
 
 Maxer opens in your browser at:
 http://127.0.0.1:4173
