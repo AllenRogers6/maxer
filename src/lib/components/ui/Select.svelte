@@ -1,0 +1,52 @@
+<script lang="ts">
+  export interface SelectOption{value:string;label:string;disabled?:boolean}
+  export let id='ui-select';
+  export let label='';
+  export let value='';
+  export let options:SelectOption[]=[];
+  export let placeholder='Select an option';
+  export let disabled=false;
+  export let onchange:((value:string)=>void)|undefined=undefined;
+  let open=false,activeIndex=-1;
+  $: selected=options.find(option=>option.value===value);
+  function optionId(index:number){return id+'-option-'+index}
+  function choose(option:SelectOption){if(option.disabled)return;value=option.value;open=false;onchange?.(value)}
+  function moveActive(direction:number){
+    const enabled=options.map((option,index)=>option.disabled?-1:index).filter(index=>index>=0);
+    if(!enabled.length)return;
+    const current=enabled.indexOf(activeIndex);
+    activeIndex=enabled[(current+direction+enabled.length)%enabled.length]!;
+  }
+  function handleKeydown(event:KeyboardEvent){
+    if(disabled)return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      if(!open){open=true;activeIndex=Math.max(0,options.findIndex(option=>option.value===value))}
+      else moveActive(event.key==='ArrowDown'?1:-1);
+    }else if((event.key==='Enter'||event.key===' ')&&open){event.preventDefault();const option=options[activeIndex];if(option)choose(option)}
+    else if(event.key==='Escape'&&open){event.preventDefault();open=false}
+    else if(event.key==='Home'&&open){event.preventDefault();activeIndex=options.findIndex(option=>!option.disabled)}
+    else if(event.key==='End'&&open){event.preventDefault();const enabled=options.map((option,index)=>option.disabled?-1:index).filter(index=>index>=0);activeIndex=enabled.at(-1)??-1}
+  }
+</script>
+<div class="ui-select">
+  {#if label}<span class="ui-select-label" id={id+'-label'}>{label}</span>{/if}
+  <button type="button" class="ui-select-trigger" {disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={id+'-listbox'} aria-labelledby={label?id+'-label':undefined} aria-activedescendant={open&&activeIndex>=0?optionId(activeIndex):undefined} onclick={()=>{open=!open;if(open)activeIndex=Math.max(0,options.findIndex(option=>option.value===value))}} onkeydown={handleKeydown}>
+    <span>{selected?.label??placeholder}</span><span class:rotated={open} class="ui-select-chevron" aria-hidden="true"></span>
+  </button>
+  {#if open}
+    <ul class="ui-select-menu" id={id+'-listbox'} role="listbox" aria-labelledby={id+'-label'}>
+      {#each options as option,index (option.value)}
+        <li id={optionId(index)} role="option" aria-selected={option.value===value} aria-disabled={option.disabled?'true':undefined} class:active={index===activeIndex} class:selected={option.value===value} onclick={()=>choose(option)} onmouseenter={()=>activeIndex=index}>{option.label}</li>
+      {/each}
+    </ul>
+  {/if}
+</div>
+<style>
+.ui-select{position:relative;display:grid;gap:7px;min-width:0}.ui-select-label{color:var(--mx-text);font-size:13px;font-weight:650}
+.ui-select-trigger{display:flex;width:100%;min-height:42px;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--mx-border);border-radius:var(--mx-radius-control);background:var(--mx-surface);color:var(--mx-text);text-align:left}
+.ui-select-trigger:focus-visible{outline:3px solid color-mix(in srgb,var(--mx-focus) 32%,transparent);outline-offset:2px}.ui-select-chevron{width:8px;height:8px;flex:0 0 8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .16s ease}.ui-select-chevron.rotated{transform:rotate(225deg) translate(-1px,-1px)}
+.ui-select-menu{position:absolute;z-index:80;top:calc(100% + 6px);right:0;left:0;max-height:260px;overflow:auto;margin:0;padding:5px;border:1px solid var(--mx-border);border-radius:12px;background:var(--mx-surface);color:var(--mx-text);box-shadow:var(--mx-shadow);list-style:none;animation:ui-menu-in .14s ease-out}
+.ui-select-menu li{padding:9px 10px;border-radius:7px;cursor:pointer;font-size:13px}.ui-select-menu li.active,.ui-select-menu li:hover{background:var(--mx-accent-soft)}.ui-select-menu li.selected{color:var(--mx-accent);font-weight:750}.ui-select-menu li[aria-disabled=true]{cursor:not-allowed;opacity:.5}
+@keyframes ui-menu-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+</style>
