@@ -129,7 +129,17 @@ function getJob(id: string): TailoringJob {
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const skills = splitSkills(profile.skills);
-  const matchedSkills = skills.filter((skill) => containsPhrase(jobText, skill));
+  const jobTokens = new Set(normalizeSearchText(jobText).split(' ').filter((token) => token.length > 2));
+  const skillScore = (skill: string): number => {
+    const normalized = normalizeSearchText(skill);
+    if (!normalized) return 0;
+    if (containsPhrase(jobText, skill)) return 1;
+    const tokens = normalized.split(' ').filter((token) => token.length > 2);
+    if (!tokens.length) return 0;
+    return tokens.filter((token) => jobTokens.has(token)).length / tokens.length;
+  };
+  const matchedSkills = skills.filter((skill) => skillScore(skill) >= 0.6)
+    .sort((left, right) => skillScore(right) - skillScore(left));
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
   const profileText = [
     profile.summary, profile.skills, profile.experience,
