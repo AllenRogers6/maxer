@@ -142,6 +142,22 @@
   }
 
 
+  async function loadSubmissionPreview(sessionId: string, itemId: string) {
+    submissionBusyId = itemId;
+    errorMessage = '';
+    try {
+      const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission');
+      const result = await response.json() as { preview?: SubmissionPreview; error?: string };
+      if (!response.ok || !result.preview) throw new Error(result.error ?? 'Submission review could not be loaded.');
+      submissionPreviews = { ...submissionPreviews, [itemId]: result.preview };
+      submissionAttested = { ...submissionAttested, [itemId]: false };
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Submission review could not be loaded.';
+    } finally {
+      submissionBusyId = '';
+    }
+  }
+
   async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
     const preview = submissionPreviews[itemId];
     if (!preview?.canSubmit || !submissionAttested[itemId]) return;
