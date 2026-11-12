@@ -505,7 +505,9 @@ export const applicationSessionItems = sqliteTable('application_session_items', 
   updatedAt: text('updated_at').notNull()
 }, (table) => [
   uniqueIndex('application_session_item_unique').on(table.sessionId, table.applicationId),
-  index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt)
+  index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt),
+  uniqueIndex('application_session_active_application_idx').on(table.applicationId)
+    .where(sql`${table.status} in ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused')`)
 ]);
 
 export const applicationSubmissionRuns = sqliteTable('application_submission_runs', {
