@@ -54,6 +54,9 @@
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
       <a class:active={page.url.pathname==='/'} aria-current={page.url.pathname==='/'?'page':undefined} href="/" onclick={()=>menuOpen=false}>Jobs</a>
       <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources')?'page':undefined} href="/sources" onclick={()=>menuOpen=false}>Sources</a>
+      <a class:active={page.url.pathname.startsWith('/insights')} aria-current={page.url.pathname.startsWith('/insights')?'page':undefined} href="/insights" onclick={()=>menuOpen=false}>Insights</a>
+      <a class:active={page.url.pathname.startsWith('/categories')} aria-current={page.url.pathname.startsWith('/categories')?'page':undefined} href="/categories" onclick={()=>menuOpen=false}>Categories</a>
+      <a class:active={page.url.pathname.startsWith('/plugins')} aria-current={page.url.pathname.startsWith('/plugins')?'page':undefined} href="/plugins" onclick={()=>menuOpen=false}>Plugins</a>
       <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications')?'page':undefined} href="/applications" onclick={()=>menuOpen=false}>Applications</a>
       <a class:active={page.url.pathname.startsWith('/accounts')} aria-current={page.url.pathname.startsWith('/accounts')?'page':undefined} href="/accounts" onclick={()=>menuOpen=false}>Accounts</a>
       <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles')?'page':undefined} href="/browser-profiles" onclick={()=>menuOpen=false}>Profiles</a>
