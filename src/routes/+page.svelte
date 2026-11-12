@@ -394,6 +394,8 @@
         {:else}
           <div class="job-list">
             {#each data.jobs as job (job.id)}
+              {@const reasons = matchReasons(job.reasonsJson)}
+              {@const factors = matchFactors(job.breakdownJson)}
               <article class="job-card job-result-card">
                 <div class="job-main">
                   <div class="job-card-heading">
@@ -439,8 +441,6 @@
                   {/if}
                   <details class="match-details">
                     <summary>Why this match · {job.score ?? 0}/100</summary>
-                    {@const reasons = matchReasons(job.reasonsJson)}
-                    {@const factors = matchFactors(job.breakdownJson)}
                     {#if reasons.length}
                       <ul class="match-reasons">
                         {#each reasons as reason}
