@@ -250,12 +250,12 @@
   }
 </script>
 
-<svelte:head><title>Preferences · Maxer</title></svelte:head>
+<svelte:head><title>Settings · Maxer</title></svelte:head>
 <main class="content standalone">
   <a class="back-link" href="/">← Dashboard</a>
-  <p class="eyebrow">SEARCH CONFIGURATION</p>
-  <h1>Search preferences</h1>
-  <p class="muted">These settings affect future searches and recalculate scores for saved postings. They do not change source coverage.</p>
+  <p class="eyebrow">WORKSPACE CONFIGURATION</p>
+  <h1>Settings</h1>
+  <p class="muted">Manage how Maxer finds jobs, organizes results, displays information, and protects your local workspace.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <section class="settings-overview" aria-label="Settings shortcuts">
@@ -313,8 +313,8 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
-  <section class="panel" id="search-settings">
-    <h2>Automatic search</h2>
+  <section class="panel" id="scheduled-search">
+    <h2>Scheduled search</h2>
       <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
       <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
       {#if data.schedule.lastCompletedAt}<p class="fine-print">Last scheduled run: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
@@ -336,7 +336,7 @@
         <button class="secondary" type="submit" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save schedule'}</button>
     </form>
   </section>
-  <form class="preferences-form" onsubmit={save}>
+  <form class="preferences-form" id="search-settings" onsubmit={save}>
     <section class="panel">
       <h2>Search intent and relevance</h2>
       <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
