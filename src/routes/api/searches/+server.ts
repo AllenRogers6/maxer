@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { runSearch } from '#lib/server/jobs.js';
+import { sendPendingEmailNotifications } from '#lib/server/notifications.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
@@ -23,10 +24,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (!parsed.success) return json({ error: 'Search query or location is invalid.' }, { status: 400 });
 
   try {
-    return json(await runSearch({
+    const result = await runSearch({
       ...(parsed.data.searchQuery !== undefined ? { searchQuery: parsed.data.searchQuery } : {}),
       ...(parsed.data.locationLabel !== undefined ? { locationLabel: parsed.data.locationLabel } : {})
-    }));
+    });
+    void sendPendingEmailNotifications();
+    return json(result);
   } catch {
     return json({ error: 'Search could not be completed.' }, { status: 500 });
   }
