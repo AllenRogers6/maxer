@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
@@ -396,7 +397,18 @@ export function updateSearchPreferences(input: StoredPreferences): void {
 }
 
 export function updateSourceEnabled(id: string, enabled: boolean): boolean {
-  const result = getDatabase().sqlite.prepare('UPDATE source_configurations SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id);
+  const client = getDatabase().sqlite;
+  const source = client.prepare('SELECT kind, last_tested_at AS lastTestedAt, last_test_error AS lastTestError FROM source_configurations WHERE id = ?')
+    .get(id) as { kind: SourceConfig['kind']; lastTestedAt: string | null; lastTestError: string | null } | undefined;
+  if (!source) return false;
+  if (enabled && source.kind === 'public_page') {
+    const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
+    if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
+      throw new Error('Test and preview this public career page successfully within the last 7 days before enabling it.');
+    }
+    assertSourceCapabilities(id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
+  }
+  const result = client.prepare('UPDATE source_configurations SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id);
   return result.changes > 0;
 }
 
@@ -430,16 +442,25 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
   return { events: rows.slice(0, safeLimit), hasMore: rows.length > safeLimit };
 }
 
-export function addSource(input: { kind: 'greenhouse' | 'lever'; displayName: string; identifier: string }) {
+export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string }) {
   const id = randomUUID();
+  const displayName = input.displayName.trim();
+  const identifier = input.kind === 'public_page'
+    ? normalizePublicHttpsUrl(input.identifier)
+    : input.identifier.trim();
+  if (!displayName || displayName.length > 100) throw new Error('Enter a source name between 1 and 100 characters.');
+  if (!identifier || input.kind !== 'public_page' && !/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(identifier)) {
+    throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');
+  }
+  const enabled = input.kind === 'public_page' ? 0 : 1;
   const result = getDatabase().sqlite.prepare(`
     INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
-    SELECT ?, ?, ?, ?, 1, ?
+    SELECT ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (
       SELECT 1 FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)
     )
-  `).run(id, input.kind, input.displayName, input.identifier, nowIso(), input.kind, input.identifier);
-  if (result.changes !== 1) throw new Error('This employer board is already configured.');
+  `).run(id, input.kind, displayName, identifier, enabled, nowIso(), input.kind, identifier);
+  if (result.changes !== 1) throw new Error('This source is already configured.');
   ensureSourceAccessPolicy(id, input.kind);
   return { id };
 }
