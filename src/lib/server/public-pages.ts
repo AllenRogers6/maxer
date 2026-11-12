@@ -137,8 +137,8 @@ function requestPinnedHttps(url: URL, addresses: Address[]): Promise<PageRespons
 }
 
 function parseEmploymentType(value: unknown): string | null {
-  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase();
-  if (/full[ -]?time/.test(text)) return 'fulltime';
+  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase().replace(/[_-]+/g, ' ');
+  if (/full\s*time/.test(text)) return 'fulltime';
   if (/part[ -]?time/.test(text)) return 'parttime';
   if (/intern/.test(text)) return 'internship';
   if (/contract|freelance/.test(text)) return 'contract';
@@ -147,7 +147,7 @@ function parseEmploymentType(value: unknown): string | null {
 }
 
 function parseRelationship(value: unknown): string | null {
-  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase();
+  const text = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').toLowerCase().replace(/[_-]+/g, ' ');
   if (/contract|freelance/.test(text)) return 'contract';
   if (/temporary|seasonal|casual/.test(text)) return 'temporary';
   if (/permanent|regular/.test(text)) return 'permanent';
