@@ -839,6 +839,10 @@ export async function submitReviewedBrowserApplication(
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the visible employer browser before submitting.', 409);
   }
+  const adapter = requireApplicationCapability(applicationId, 'submit');
+  if (adapter.host !== expectedHost || adapter.platformId !== session.details.provider) {
+    throw new BrowserAssistanceError('The exact employer host no longer has approved submit permission.', 403);
+  }
   await requireRunningBrowserSession(session);
   const currentUrl = new URL(await session.page.url());
   if (currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
