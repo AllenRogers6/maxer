@@ -12,6 +12,7 @@ import {
   isVaultUnlocked,
   lockVault,
   revealVaultCredential,
+  revealVaultCredentialDetails,
   restoreVaultBackup,
   reauthenticateVault,
   saveVaultCredential,
