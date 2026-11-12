@@ -131,6 +131,37 @@
     return format.format(job.payMinCents / 100) + '–' + format.format(job.payMaxCents / 100) + ' per hour';
   }
 
+
+  function descriptionSections(value: string): Array<{ heading: string; paragraphs: string[]; bullets: string[] }> {
+    const headingPattern = /^(overview|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|how to apply|application process)\s*:?[\s]*$/i;
+    const lines = value.replace(/\r/g, '').split('\n').map((line) => line.trim()).filter(Boolean);
+    const sections: Array<{ heading: string; paragraphs: string[]; bullets: string[] }> = [];
+    let current = { heading: 'Overview', paragraphs: [] as string[], bullets: [] as string[] };
+    let recognized = false;
+    const push = () => { if (current.paragraphs.length || current.bullets.length) sections.push(current); };
+    for (const line of lines) {
+      const heading = line.replace(/^#+\s*/, '').replace(/:$/, '').trim();
+      if (headingPattern.test(heading)) {
+        push();
+        current = { heading: heading.replace(/\b\w/g, (letter) => letter.toUpperCase()), paragraphs: [], bullets: [] };
+        recognized = true;
+      } else if (/^(?:[-*•▪‣]|\d+[.)])\s+/.test(line)) {
+        current.bullets.push(line.replace(/^(?:[-*•▪‣]|\d+[.)])\s+/, ''));
+      } else {
+        current.paragraphs.push(line.replace(/^#+\s*/, ''));
+      }
+    }
+    push();
+    return recognized ? sections : [{ heading: 'Job description', paragraphs: lines, bullets: [] }];
+  }
+
+  function paginationPages(): number[] {
+    const total = data.searchResults.pageCount;
+    const current = data.searchResults.page;
+    return Array.from({ length: total }, (_, index) => index + 1)
+      .filter((page) => page === 1 || page === total || Math.abs(page - current) <= 1);
+  }
+
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -546,7 +577,15 @@
                     <p class="description description-preview">{job.descriptionText.slice(0, 280)}{job.descriptionText.length > 280 ? '…' : ''}</p>
                     <details class="job-details">
                       <summary>Read complete job description</summary>
-                      <div class="job-description-full">{job.descriptionText}</div>
+                      <div class="job-description-full">
+                        {#each descriptionSections(job.descriptionText) as section}
+                          <section class="description-section">
+                            <h4>{section.heading}</h4>
+                            {#each section.paragraphs as paragraph}<p>{paragraph}</p>{/each}
+                            {#if section.bullets.length}<ul>{#each section.bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}
+                          </section>
+                        {/each}
+                      </div>
                     </details>
                   {:else}
                     <p class="description description-missing">The source did not provide a job description.</p>
@@ -603,20 +642,18 @@
           </div>
         {/if}
         {#if data.searchResults.total > 0}
-          <div class="section-heading">
-            <p class="fine-print">
-              Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)}
-              of {data.searchResults.total.toLocaleString()} jobs · Page {data.searchResults.page} of {data.searchResults.pageCount}
-            </p>
-            <div class="job-actions">
-              {#if data.searchResults.page > 1}
-                <a class="secondary" href={paginationHref(data.searchResults.page - 1)}>Previous</a>
-              {/if}
-              {#if data.searchResults.page < data.searchResults.pageCount}
-                <a class="secondary" href={paginationHref(data.searchResults.page + 1)}>Next</a>
-              {/if}
+          <nav class="pagination-bar" aria-label="Job result pages">
+            <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()} jobs</p>
+            <div class="pagination-controls">
+              <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Previous</a>
+              {#each paginationPages() as pageNumber}
+                {#if pageNumber === 1 && data.searchResults.page > 3}<span class="pagination-gap">…</span>{/if}
+                <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
+                {#if pageNumber === data.searchResults.pageCount && data.searchResults.page < data.searchResults.pageCount - 2}<span class="pagination-gap">…</span>{/if}
+              {/each}
+              <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
             </div>
-          </div>
+          </nav>
         {/if}
       </section>
       {#if data.hiddenJobs.length > 0}
