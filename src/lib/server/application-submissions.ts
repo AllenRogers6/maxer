@@ -41,7 +41,6 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     const emptyRequired = review.fields.filter((field) => field.required && field.status === 'empty');
     if (emptyRequired.length) reasons.push('Complete required profile fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
     const manualRequired = review.fields.filter((field) => field.required && field.status === 'manual-review');
-    if (manualRequired.length) reasons.push('Required screening, eligibility, or declaration fields must be checked on the employer page. Maxer will not answer or change them.');
     const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
     if (missingAttachments.length) reasons.push('Select the required employer attachments manually: ' + missingAttachments.map((field) => field.label).join(', ') + '.');
     if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
@@ -99,6 +98,8 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
       submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
     } : null,
     selectedDocuments: preparation.selectedDocuments,
+    requiresManualReview: Boolean(review?.fields.some((field) => field.required && field.status === 'manual-review')),
+    manualReviewFields: review?.fields.filter((field) => field.required && field.status === 'manual-review').map((field) => field.label) ?? [],
     canSubmit: reasons.length === 0,
     reasons: [...new Set(reasons)],
     reviewHash: snapshotHash(hashPayload)
