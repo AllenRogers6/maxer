@@ -1,5 +1,4 @@
 import { json } from '@sveltejs/kit';
-import { z } from 'zod';
 import { deleteSearchPreset, loadSearchPreset } from '#lib/server/search-presets.js';
 import type { RequestHandler } from './$types.js';
 
