@@ -7,6 +7,7 @@ import { getDatabase } from './db/index.js';
 import { classifyStoredJobs, createCategory, getJobCategoryIds, listCategories, setUserJobCategories } from './categories.js';
 import { applyPluginsToStoredJobs, createUserPlugin, evaluateJobPlugins, updateUserPlugin } from './plugins.js';
 import { getAnalyticsSnapshot, trackAnalyticsEvent } from './analytics.js';
+import { getFastestGrowingOccupations, getLargestProjectedGains } from './occupational-projections.js';
 
 const originalDirectory=process.env.MAXER_DATA_DIR;
 let directory:string|undefined;
@@ -88,6 +89,14 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applied30).toBe(1);
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
+    expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
     expect(report.popularJobs[0]).toMatchObject({id:jobId,count:2});
+  });
+});
+
+describe('national occupational outlook',()=>{
+  it('exposes the current BLS high-growth and largest-job-gains rankings',()=>{
+    expect(getFastestGrowingOccupations(1)[0]).toMatchObject({title:'Nurse practitioners',growthPercent:41.0});
+    expect(getLargestProjectedGains(1)[0]).toMatchObject({title:'Home health and personal care aides',employmentChangeThousands:847.3});
   });
 });
