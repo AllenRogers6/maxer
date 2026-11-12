@@ -63,6 +63,60 @@
     return format.format(job.payMinCents / 100) + '–' + format.format(job.payMaxCents / 100) + ' per hour';
   }
 
+  const MATCH_FACTORS = [
+    { key: 'entryLevel', label: 'Experience level', max: 14 },
+    { key: 'stability', label: 'Employment stability', max: 10 },
+    { key: 'location', label: 'Location fit', max: 10 },
+    { key: 'education', label: 'Education requirements', max: 8 },
+    { key: 'employmentType', label: 'Employment type', max: 8 },
+    { key: 'pay', label: 'Pay fit', max: 10 },
+    { key: 'freshness', label: 'Posting freshness', max: 6 },
+    { key: 'targetRole', label: 'Target role', max: 14 },
+    { key: 'resumeSkills', label: 'Resume skill alignment', max: 14 },
+    { key: 'preferredKeywords', label: 'Preferred keywords', max: 6 }
+  ] as const;
+
+  function matchReasons(value: string | null): string[] {
+    try {
+      const parsed: unknown = JSON.parse(value ?? '[]');
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 20) : [];
+    } catch { return []; }
+  }
+
+  function matchFactors(value: string | null): Array<{ label: string; score: number; max: number }> {
+    try {
+      const parsed: unknown = JSON.parse(value ?? '{}');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+      const scores = parsed as Record<string, unknown>;
+      return MATCH_FACTORS.flatMap((factor) => {
+        const score = scores[factor.key];
+        return typeof score === 'number' && Number.isFinite(score)
+          ? [{ label: factor.label, score: Math.max(0, Math.min(factor.max, score)), max: factor.max }]
+          : [];
+      });
+    } catch { return []; }
+  }
+
+  function formatDateTime(value: string | null): string {
+    if (!value) return 'Not provided';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+  }
+
+  function freshnessLabel(value: string | null): string {
+    if (!value) return 'Not verified yet';
+    const time = Date.parse(value);
+    if (!Number.isFinite(time)) return 'Unknown';
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return minutes + ' min ago';
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return hours + ' hr ago';
+    const days = Math.floor(hours / 24);
+    if (days < 30) return days + ' days ago';
+    return new Date(time).toLocaleDateString();
+  }
+
   async function submitAuth(event: SubmitEvent) {
     event.preventDefault();
     authError = '';
@@ -340,15 +394,75 @@
         {:else}
           <div class="job-list">
             {#each data.jobs as job (job.id)}
-              <article class="job-card">
+              <article class="job-card job-result-card">
                 <div class="job-main">
-                  <div class="job-card-heading"><div><h3>{job.title}</h3><p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>{#if job.sourceNames}<p class="fine-print">Source: {job.sourceNames}</p>{/if}</div><span class="score">{job.score ?? 0}<small>/100</small></span></div>
-                  <div class="job-meta"><span>{job.employmentType ?? 'Employment type unknown'}</span><span>{job.workArrangement ?? 'Work arrangement unknown'}</span><span>{job.status}</span>{#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}{#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}</div>
-                  {#if job.descriptionText}<p class="description">{job.descriptionText.slice(0, 260)}{job.descriptionText.length > 260 ? '…' : ''}</p>{/if}
-                  <p class="fine-print">Last checked {new Date(job.lastSeenAt).toLocaleString()}</p>
+                  <div class="job-card-heading">
+                    <div>
+                      <h3>{job.title}</h3>
+                      <p>{job.employerName} · {job.locationText ?? 'Location not disclosed'}</p>
+                    </div>
+                    <span class="score">{job.score ?? 0}<small>/100 match</small></span>
+                  </div>
+                  <div class="job-meta">
+                    <span>{job.employmentType ?? 'Employment type unknown'}</span>
+                    <span>{job.workArrangement ?? 'Work arrangement unknown'}</span>
+                    <span class={'job-status status-' + job.status}>{job.status}</span>
+                    {#if job.distanceMiles !== null}<span>~{Math.round(job.distanceMiles)} mi straight-line</span>{/if}
+                    {#if formatHourlyPay(job)}<span>{formatHourlyPay(job)}</span>{/if}
+                    {#if data.searchFilters.query && job.searchRelevance > 0}<span>Keyword relevance {job.searchRelevance}</span>{/if}
+                  </div>
+                  {#if job.descriptionText}
+                    <p class="description description-preview">{job.descriptionText.slice(0, 280)}{job.descriptionText.length > 280 ? '…' : ''}</p>
+                    <details class="job-details">
+                      <summary>Read complete job description</summary>
+                      <div class="job-description-full">{job.descriptionText}</div>
+                    </details>
+                  {:else}
+                    <p class="description description-missing">The source did not provide a job description.</p>
+                  {/if}
+                  <div class="job-freshness">
+                    {#if job.postedAt}<span>Posted {formatDateTime(job.postedAt)}</span>{/if}
+                    <span>Last verified {freshnessLabel(job.lastVerifiedAt ?? job.lastSeenAt)}</span>
+                    <span>First seen {formatDateTime(job.firstSeenAt)}</span>
+                  </div>
+                  {#if job.sourceDetails.length}
+                    <div class="job-source-attribution">
+                      <strong>Source attribution</strong>
+                      {#each job.sourceDetails as source}
+                        <div class="job-source-detail">
+                          <strong>{source.name}</strong>
+                          {#if source.url}<a href={source.url} target="_blank" rel="noopener noreferrer">Original listing</a>{/if}
+                          <small>Retrieved {freshnessLabel(source.retrievedAt)}</small>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                  <details class="match-details">
+                    <summary>Why this match · {job.score ?? 0}/100</summary>
+                    {@const reasons = matchReasons(job.reasonsJson)}
+                    {@const factors = matchFactors(job.breakdownJson)}
+                    {#if reasons.length}
+                      <ul class="match-reasons">
+                        {#each reasons as reason}
+                          <li>{reason}</li>
+                        {/each}
+                      </ul>
+                    {:else}
+                      <p class="fine-print">No specific positive match signals were recorded for this listing.</p>
+                    {/if}
+                    {#if factors.length}
+                      <div class="match-factors">
+                        {#each factors as factor}
+                          <div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>
+                        {/each}
+                      </div>
+                    {/if}
+                    <p class="fine-print">The score is a ranking aid based on your saved preferences and confirmed resume skills. Verify requirements and details with the employer.</p>
+                  </details>
                 </div>
-                <div class="job-actions">
+                <div class="job-actions job-result-actions">
                   {#if job.sourceUrl}<a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">Open posting</a>{/if}
+                  {#if job.applyUrl && job.applyUrl !== job.sourceUrl}<a href={job.applyUrl} target="_blank" rel="noopener noreferrer">Apply with employer</a>{/if}
                   <a class="text-link" href={'/tailor/' + job.id}>Tailor resume</a>
                   <a class="text-link" href={'/cover-letters/' + job.id}>Cover letter</a>
                   <button class="secondary" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
