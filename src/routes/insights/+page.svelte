@@ -116,7 +116,7 @@
           {#each data.occupationalOutlook.fastestGrowing as occupation,index}
             <article class="projection-row">
               <span class="projection-rank">{index+1}</span>
-              <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · $ {occupation.medianAnnualWage.toLocaleString()} median annual wage (2025)</small></div>
+              <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · ${occupation.medianAnnualWage.toLocaleString()} median annual wage (2025)</small></div>
               <div class="projection-stat"><strong>+{occupation.growthPercent.toFixed(1)}%</strong><small>{occupation.employmentChangeThousands.toFixed(1)}k jobs</small></div>
             </article>
           {/each}
@@ -137,7 +137,7 @@
     </div>
     <Card padding="lg" className="outlook-disclaimer">
       <h3>How to interpret this forecast</h3>
-      <p>These are national employment projections, not guarantees that a specific employer will hire or that a role is accessible without the required training. Wage figures are 2025 U.S. median annual wages. They exclude some worker groups such as self-employed workers.</p>
+      <p>These are national employment projections, not guarantees that a specific employer will hire or that a role is accessible without the required training. Wage figures are 2025 U.S. median annual wages, not entry-level pay estimates.</p>
       <p class="fine-print">The BLS projection is national, while Maxer’s posting trends are drawn from your enabled sources and selected region. Use both together rather than treating either as a personal prediction.</p>
       <a href={data.occupationalOutlook.methodologyUrl} target="_blank" rel="noopener noreferrer">BLS methodology and data overview</a>
     </Card>
