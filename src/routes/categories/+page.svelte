@@ -3,6 +3,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data:PageData;
   let categories=[...data.categories];
   let name='';
@@ -10,6 +11,8 @@
   let busy=false;
   let notice='';
   let error='';
+  let pendingCategory: (typeof categories)[number] | null = null;
+  let deleteDialogOpen = false;
   async function create(event:SubmitEvent){
     event.preventDefault();busy=true;notice='';error='';
     try{
@@ -29,11 +32,20 @@
       notice='Category updated.';
     }catch(reason){error=reason instanceof Error?reason.message:'Category could not be saved.'}
   }
-  async function remove(category:(typeof categories)[number]){
-    if(!window.confirm('Delete the custom category "'+category.name+'"? Jobs assigned to it will keep any other categories.'))return;
-    const response=await fetch('/api/categories/'+category.id,{method:'DELETE'});
-    if(response.ok)categories=categories.filter(item=>item.id!==category.id);
-    else error='This category could not be deleted.';
+  function remove(category:(typeof categories)[number]) {
+    pendingCategory = category;
+    deleteDialogOpen = true;
+  }
+  async function confirmRemove() {
+    if (!pendingCategory) return;
+    const category = pendingCategory;
+    deleteDialogOpen = false;
+    const response = await fetch('/api/categories/'+category.id,{method:'DELETE'});
+    if(response.ok) {
+      categories=categories.filter(item=>item.id!==category.id);
+      notice='Category deleted.';
+    } else error='This category could not be deleted.';
+    pendingCategory = null;
   }
 </script>
 <svelte:head><title>Job categories · Maxer</title></svelte:head>
@@ -67,4 +79,10 @@
       </Card>
     {/each}
   </section>
+  <Dialog bind:open={deleteDialogOpen} title="Delete category?" description="Jobs assigned to this custom category will retain their other categories.">
+    {#if pendingCategory}
+      <p>Delete <strong>{pendingCategory.name}</strong>?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmRemove}>Delete category</button><button class="secondary" type="button" onclick={() => { deleteDialogOpen=false; pendingCategory=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
 </main>
