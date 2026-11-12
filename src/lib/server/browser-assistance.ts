@@ -435,12 +435,12 @@ export function buildBrowserApplicationQuestions(
 }
 
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
-  try { requireApplicationCapability(applicationId, 'screening'); }
-  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
   }
+  try { requireApplicationCapability(applicationId, 'screening'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
@@ -657,12 +657,12 @@ export interface BrowserAutofillResult {
 }
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
-  try { requireApplicationCapability(applicationId, 'autofill'); }
-  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
   }
+  try { requireApplicationCapability(applicationId, 'autofill'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
   }
