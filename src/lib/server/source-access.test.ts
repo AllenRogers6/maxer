@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addSource } from './jobs.js';
+import { addSource, updateSourceEnabled } from './jobs.js';
 import { SOURCE_ADAPTERS, listSourceAdapters } from './source-adapters.js';
 import {
   assertSourceCapabilities,
   getSourceAccessPolicy,
   isSourceCapabilityAllowed,
+  consumeSourceRequestBudget,
   saveSourceAccessPolicy
 } from './source-access.js';
 
@@ -146,5 +147,63 @@ describe('source access policy registry', () => {
         evidenceUrl: 'https://permissions.example.test/greenhouse'
       }]
     })).toThrow(/does not support/i);
+  });
+});
+
+
+describe('public career page source access', () => {
+  it('starts disabled, requires all job permissions, and requires a recent successful preview', () => {
+    const source = addSource({
+      kind: 'public_page',
+      displayName: 'Example Careers',
+      identifier: 'https://careers.example.test/jobs'
+    });
+    const config = getDatabase().sqlite.prepare('SELECT enabled FROM source_configurations WHERE id = ?').get(source.id) as { enabled: number };
+    expect(config.enabled).toBe(0);
+    const initial = getSourceAccessPolicy(source.id);
+    expect(initial?.accessType).toBe('public_page');
+    expect(initial?.host).toBe('careers.example.test');
+    expect(initial?.capabilities.every((item) => !item.allowed)).toBe(true);
+    expect(() => updateSourceEnabled(source.id, true)).toThrow(/test and preview/i);
+
+    const saved = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl: 'https://careers.example.test/terms',
+      termsUrl: 'https://careers.example.test/terms',
+      attributionText: null,
+      retentionDays: 90,
+      requestsPerMinute: 4,
+      maxPages: 8,
+      reviewNotes: 'Public job pages explicitly reviewed.',
+      capabilities: initial!.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: true,
+        permissionBasis: 'terms_of_service',
+        evidenceUrl: 'https://careers.example.test/terms'
+      }))
+    });
+    expect(saved.capabilities.every((item) => item.allowed)).toBe(true);
+    expect(() => updateSourceEnabled(source.id, true)).toThrow(/test and preview/i);
+    getDatabase().sqlite.prepare('UPDATE source_configurations SET last_tested_at = ?, last_test_error = NULL WHERE id = ?')
+      .run(new Date().toISOString(), source.id);
+    expect(updateSourceEnabled(source.id, true)).toBe(true);
+  });
+
+  it('enforces each source request window independently and resets after one minute', () => {
+    const first = addSource({
+      kind: 'public_page',
+      displayName: 'Budget Source One',
+      identifier: 'https://one.example.test/careers'
+    });
+    const second = addSource({
+      kind: 'public_page',
+      displayName: 'Budget Source Two',
+      identifier: 'https://two.example.test/careers'
+    });
+    const now = Date.now();
+    expect(consumeSourceRequestBudget(first.id, 1, now)).toBe(true);
+    expect(consumeSourceRequestBudget(first.id, 1, now + 1000)).toBe(false);
+    expect(consumeSourceRequestBudget(second.id, 1, now + 1000)).toBe(true);
+    expect(consumeSourceRequestBudget(first.id, 1, now + 61_000)).toBe(true);
   });
 });
