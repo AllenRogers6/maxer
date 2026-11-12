@@ -19,6 +19,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
   const requestedPageSize = Number(url.searchParams.get('pageSize') ?? '20');
   const requestedPage = Number(url.searchParams.get('page') ?? '1');
   const sortValue = url.searchParams.get('sort') ?? 'relevance';
+  const requestedMinScore = Number(url.searchParams.get('score') ?? '0');
+  const hasDescriptionValue = url.searchParams.get('description') === '1';
   const searchFilters: JobSearchFilters = {
     query: (url.searchParams.get('q') ?? '').trim().slice(0, 120),
     location: (url.searchParams.get('location') ?? '').trim().slice(0, 100),
@@ -29,7 +31,9 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sort: ['relevance', 'newest', 'oldest', 'company', 'recently_seen'].includes(sortValue)
       ? sortValue as JobSearchFilters['sort'] : 'relevance',
     page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
-    pageSize: [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 20
+    pageSize: [10, 20, 50].includes(requestedPageSize) ? requestedPageSize : 20,
+    minScore: [0, 40, 60, 75, 90].includes(requestedMinScore) ? requestedMinScore : 0,
+    hasDescription: hasDescriptionValue
   };
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
