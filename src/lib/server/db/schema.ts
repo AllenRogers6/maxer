@@ -513,7 +513,7 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
   sessionId: text('session_id').notNull().references(() => applicationSessions.id, { onDelete: 'cascade' }),
   sessionItemId: text('session_item_id').notNull().references(() => applicationSessionItems.id, { onDelete: 'cascade' }),
-  adapterId: text('adapter_id').notNull().references(() => applicationAdapters.id, { onDelete: 'restrict' }),
+  adapterId: text('adapter_id').references(() => applicationAdapters.id, { onDelete: 'set null' }),
   approvalHash: text('approval_hash').notNull(),
   status: text('status').notNull(),
   manualReviewConfirmedAt: text('manual_review_confirmed_at').notNull(),
