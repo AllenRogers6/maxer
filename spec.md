@@ -16,7 +16,7 @@ The initial matching objective remains stable, direct-hire, entry-level full-tim
 
 ### Current implementation status
 
-The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, and a visible Greenhouse/Lever browser workflow. It now also contains account-scoped encrypted persistent browser profiles, employer-level adapter/permission records, preparation queues, encrypted user-authored screening-answer drafts, final review, and user-confirmed manual submission tracking. The user chooses attachments and activates the employer's final Submit control.
+The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, six ATS browser adapters, employer-level permission records, durable preparation queues, encrypted user-authored screening-answer drafts, final review, explicit per-application submit approval, permission-gated browser submission, manual fallback, and durable submission history. Users choose required attachments and personally review screening/legal answers.
 
 Remaining work is explicitly separated from the implemented baseline: broader job-source ingestion; live headed-Nodriver/Chrome compatibility and lifecycle acceptance; independent security and AGPL licensing review; production packaging across supported operating systems; and broader platform/employer adapter coverage. Playwright remains the default.
 
@@ -25,7 +25,7 @@ Remaining work is explicitly separated from the implemented baseline: broader jo
 1. **One job-search hub.** Discovery, inspection, matching, preparation, and application tracking should be available inside Maxer wherever the source permits it.
 2. **Coverage with provenance.** Show source, retrieval time, freshness, attribution, and original destination. Never imply complete market coverage.
 3. **Permission-aware automation.** Support APIs, feeds, public-page collection, and browser workflows only within the destination's documented permissions and access rules.
-4. **User-controlled final submission.** Maxer prepares and reviews the application; the user always selects attachments and activates the employer's final Submit control.
+4. **Explicitly approved submission.** Maxer may activate an employer's final Submit control only when the exact employer host has documented, reviewed submit permission and the user separately approves the current application review. Otherwise, hand off to manual submission.
 5. **Human control over truth-sensitive answers.** Never invent profile facts, screening responses, work authorization, eligibility, demographic answers, or legal declarations.
 6. **Local-first privacy.** Keep profile, documents, credentials, and browser state local by default. Obtain explicit consent before sending personal data externally.
 7. **Secure by design.** Minimize secret exposure, encrypt the credential vault and sensitive session data at rest, isolate browser profiles, and never log secrets.
@@ -44,7 +44,7 @@ Remaining work is explicitly separated from the implemented baseline: broader jo
 - Integrate with established password managers through their official interfaces.
 - Run persistent, visible browser sessions for supported platform adapters.
 - Process user-selected application queues with pause, resume, retry, and per-platform limits.
-- Never programmatically activate an employer's final Submit control; keep the final submission action entirely with the user.
+- Never activate an employer's final Submit control without exact-host documented permission, a current review snapshot, and explicit per-application approval. Never submit autonomously or retry an uncertain outcome.
 - Support a full review-and-approval workflow, with manual submission when automation is not permitted.
 - Keep an accurate, privacy-conscious application and session history.
 
@@ -176,11 +176,13 @@ Users can select one or more jobs and start a visible application session. Maxer
 
 A session queue supports pause, resume, stop, safe transient retries, per-platform concurrency/request limits, maximum applications per session, duplicate checks, and detailed outcomes. Never submit the same application twice because a timeout obscured the prior result. When a challenge, access denial, or unsupported step occurs, pause and show what requires attention.
 
-### 8.3 User-controlled final submission
+### 8.3 Explicitly approved submission and manual handoff
 
-Maxer never activates the employer's final Submit control or makes a submission request on the user's behalf. It may open a visible employer page, autofill permitted blank fields from confirmed profile facts, keep encrypted drafts of user-authored screening answers, and display a final review. The user must inspect the complete application, choose files through the employer's own file chooser, and click the final Submit control directly.
+Maxer may activate a final Submit control only after all of the following checks pass: the exact employer host and platform adapter match; the employer permission record is approved with HTTPS evidence and includes the distinct `submit` capability; the application preparation checklist and final review are complete; selected documents are confirmed and required attachments are already selected in the employer page; a live review snapshot matches the current page and identifies exactly one visible, enabled Submit Application control; no required fields are empty or require manual review; the platform and session rate/concurrency limits allow the operation; and the user explicitly approves that exact review snapshot for that application.
 
-After the user has submitted on the employer's website, Maxer can record the user's explicit confirmation in the application ledger. This is user-reported status, not independently verified evidence of employer receipt. Maxer never retries an uncertain submission.
+The user must personally review and answer all screening, work-eligibility, demographic, and legal declaration fields. Maxer does not read, generate, autofill, or change those answers. Required file selection remains manual in the employer's file chooser. If the destination has no documented submit permission, the live form is ambiguous, a required field needs manual review, or an attachment is missing, the workflow hands control to the user for manual submission.
+
+After an explicitly approved click, Maxer records a success only when the employer page displays a supported confirmation signal. If the browser crashes, times out, or no reliable confirmation appears, the attempt becomes `uncertain`, the queue pauses, and the user must verify the result directly with the employer. Uncertain outcomes are never retried automatically. The user can record a manually verified result in the durable application history.
 
 ### 8.4 Preparation, review, and confirmation
 
