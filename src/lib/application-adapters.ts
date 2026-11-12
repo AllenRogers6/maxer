@@ -87,6 +87,8 @@ export function resolveApplicationAdapterUrl(value: string | null | undefined): 
   if (adapter.id === 'greenhouse') {
     const jobsIndex = segments.indexOf('jobs');
     if (jobsIndex < 1 || !segments[jobsIndex + 1]) return null;
+  } else if (['lever', 'ashby', 'smartrecruiters'].includes(adapter.id)) {
+    if (segments.length < 2) return null;
   } else if (segments.length < 1) {
     return null;
   }
