@@ -55,8 +55,10 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     applied30:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL AND applied_at>=?',startIso),
     appliedAllTime:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL'),
     savedJobs:scalar(`SELECT COUNT(*) AS count FROM job_dispositions WHERE state='saved'`),
+    saved30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_saved' AND created_at>=?`,startIso),
     totalSearches:scalar('SELECT COUNT(*) AS count FROM search_activity'),
-    views30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_view' AND created_at>=?`,startIso)
+    views30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_view' AND created_at>=?`,startIso),
+    applyOpens30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_apply_opened' AND created_at>=?`,startIso)
   };
   const daily:AnalyticsDay[]=[];
   const jobsByDay=client.prepare('SELECT substr(first_seen_at,1,10) AS date,COUNT(*) AS count FROM job_postings WHERE first_seen_at>=? GROUP BY substr(first_seen_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
@@ -90,7 +92,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     COALESCE(m.score,0) AS score,COUNT(e.id) AS count
     FROM analytics_events e JOIN job_postings j ON j.id=e.job_posting_id
     LEFT JOIN job_matches m ON m.job_posting_id=j.id
-    WHERE e.created_at>=? AND e.event_type IN ('job_view','job_saved','job_application_created')
+    WHERE e.created_at>=? AND e.event_type IN ('job_view','job_saved','job_application_created','job_apply_opened')
     GROUP BY j.id ORDER BY count DESC,score DESC,j.last_seen_at DESC LIMIT 8`).all(startIso) as AnalyticsJob[];
 
   const risingRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,
