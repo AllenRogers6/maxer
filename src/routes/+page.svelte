@@ -215,7 +215,7 @@
 
 
   function descriptionSections(value: string): Array<{ heading: string; paragraphs: string[]; bullets: string[] }> {
-    const headingPattern = /^(overview|who we are|see yourself at .+|hiring and how we work|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|required|desired|preferred|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|location|travel|compensation|salary|pay|equal opportunity(?: employer)?|stay alert to recruitment fraud|how to apply|application process|application deadline)\\s*:?\\s*$/i;
+    const headingPattern = /^(overview|who we are|see yourself at .+|hiring and how we work|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|required|desired|preferred|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|location|travel|compensation|salary|pay|equal opportunity(?: employer)?|stay alert to recruitment fraud|how to apply|application process|application deadline)\s*:?\s*$/i;
     const lines = value.replace(/\r/g, '').split('\n').map((line) => line.trim()).filter(Boolean);
     const sections: Array<{ heading: string; paragraphs: string[]; bullets: string[] }> = [];
     let current = { heading: 'Overview', paragraphs: [] as string[], bullets: [] as string[] };
@@ -543,6 +543,12 @@
             <button class="primary" type="submit">Apply filters</button>
             <a class="text-link" href="/">Clear all</a>
             <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
+          </div>
+          <div class="external-search-links" aria-label="Search job boards in a new tab">
+            <span class="fine-print">Search these boards directly</span>
+            <a href={externalJobSearch('indeed')} target="_blank" rel="noopener noreferrer">Indeed</a>
+            <a href={externalJobSearch('linkedin')} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">ZipRecruiter</a>
           </div>
         </form>
         <div class="job-actions">
