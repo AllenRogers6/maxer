@@ -157,6 +157,7 @@
       if (!response.ok || !result.settings) throw new Error(result.error ?? 'Notification settings could not be saved.');
       notificationSettings = result.settings;
       notificationNotice = 'Notification settings saved.';
+      location.reload();
     } catch (error) { notificationError = error instanceof Error ? error.message : 'Notification settings could not be saved.'; }
     finally { notificationSaving = false; }
   }
