@@ -529,6 +529,8 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
 }, (table) => [
   check('application_submission_status_check', sql.raw("status in ('approved','submitting','submitted','failed','uncertain','manual_required','cancelled')")),
   uniqueIndex('application_submission_hash_unique').on(table.applicationId, table.approvalHash),
+  uniqueIndex('application_submission_active_unique').on(table.applicationId)
+    .where(sql`${table.status} in ('approved','submitting','submitted','uncertain')`),
   index('application_submission_history_idx').on(table.applicationId, table.createdAt)
 ]);
 
