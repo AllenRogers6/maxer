@@ -81,7 +81,7 @@
       <label>Plugin name<input bind:value={name} maxlength="80" required/></label>
       <label>Version<input bind:value={version} maxlength="32" required/></label>
       <label>Description<textarea bind:value={description} rows="2" maxlength="500"></textarea></label>
-      <label>Match terms · every term must appear<input bind:value={matchTermsText} placeholder="junior\nentry level\ntraining provided" /></label>
+      <label>Match terms · every term must appear<textarea bind:value={matchTermsText} rows="4" placeholder="junior\nentry level\ntraining provided"></textarea></label>
       <p class="fine-print">Enter one term per line. Leave blank to match every job. Exclusion terms always take priority.</p>
       <label>Exclude terms · any match blocks plugin effects<textarea bind:value={excludeTermsText} rows="3" placeholder="senior\nprincipal\n10+ years"></textarea></label>
       <label>Score adjustment · −20 to +20<input type="number" min="-20" max="20" bind:value={scoreAdjustment}/></label>
