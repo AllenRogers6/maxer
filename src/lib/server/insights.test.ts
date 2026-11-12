@@ -82,7 +82,7 @@ describe('personal job-search analytics',()=>{
     client.prepare('INSERT INTO applications(id,job_posting_id,status,applied_at,created_at,updated_at) VALUES(?,?,?,?,?,?)')
       .run(applicationId,jobId,'interview_scheduled',timestamp,timestamp,timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
-      .run(randomUUID(),applicationId,'saved','applied',timestamp);
+      .run(randomUUID(),applicationId,'applied','interview_scheduled',timestamp);
     const report=getAnalyticsSnapshot();
     expect(report.metrics.totalJobs).toBe(1);
     expect(report.metrics.totalSearches).toBe(1);
