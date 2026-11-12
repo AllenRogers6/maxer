@@ -33,6 +33,7 @@
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
   let selectedCategoryIds: string[] = data.jobs[0]?.categoryIds ?? [];
+  let categoryOverrides: Record<string, string[]> = {};
   let categorySaving = false;
   $: selectedJob = data.jobs.find((job) => job.id === selectedJobId) ?? data.jobs[0] ?? null;
 
@@ -46,7 +47,7 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
-    selectedCategoryIds = job?.categoryIds ?? [];
+    selectedCategoryIds = categoryOverrides[id] ?? job?.categoryIds ?? [];
     mobileDetailOpen = true;
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
   }
@@ -62,6 +63,7 @@
       const result = await response.json() as { error?: string; categoryIds?: string[] };
       if (!response.ok) throw new Error(result.error ?? 'Categories could not be saved.');
       selectedCategoryIds = result.categoryIds ?? selectedCategoryIds;
+      categoryOverrides[selectedJob.id] = [...selectedCategoryIds];
       notice = 'Job categories saved.';
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Categories could not be saved.';
