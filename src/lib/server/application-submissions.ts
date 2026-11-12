@@ -4,14 +4,12 @@ import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
 import { getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 
-let submissionRecoveryChecked = false;
-
 function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
 export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
-  if (!submissionRecoveryChecked) { submissionRecoveryChecked = true; recoverInterruptedApplicationSubmissions(); }
+  recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
   if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
   const client = getDatabase().sqlite;
@@ -123,6 +121,7 @@ export async function approveAndSubmitApplication(input: {
   }
   const id = randomUUID();
   const timestamp = new Date().toISOString();
+  const client = getDatabase().sqlite;
   client.transaction(() => {
     const currentPermission = requireApplicationCapability(preview.applicationId, 'submit');
     if (currentPermission.id !== approvedAdapter.id || currentPermission.host !== permission.host) {
@@ -202,7 +201,11 @@ function markUncertainSubmission(id: string, itemId: string, sessionId: string, 
   return { status: 'uncertain', confirmed: false, error: 'Submission result is uncertain. Verify directly with the employer; Maxer will not retry automatically.' };
 }
 
+let interruptedSubmissionRecoveryDone = false;
+
 export function recoverInterruptedApplicationSubmissions(): void {
+  if (interruptedSubmissionRecoveryDone) return;
+  interruptedSubmissionRecoveryDone = true;
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   client.transaction(() => {
