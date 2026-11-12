@@ -32,6 +32,8 @@
   let suggestionsDismissed = false;
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
+  let selectedCategoryIds: string[] = data.jobs[0]?.categoryIds ?? [];
+  let categorySaving = false;
   $: selectedJob = data.jobs.find((job) => job.id === selectedJobId) ?? data.jobs[0] ?? null;
 
   onMount(() => {
@@ -43,7 +45,27 @@
 
   function selectJob(id: string) {
     selectedJobId = id;
+    const job = data.jobs.find((item) => item.id === id);
+    selectedCategoryIds = job?.categoryIds ?? [];
     mobileDetailOpen = true;
+    void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
+  }
+
+  async function saveSelectedJobCategories() {
+    if (!selectedJob) return;
+    categorySaving = true;
+    try {
+      const response = await fetch('/api/jobs/' + selectedJob.id + '/categories', {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ categoryIds: selectedCategoryIds })
+      });
+      const result = await response.json() as { error?: string; categoryIds?: string[] };
+      if (!response.ok) throw new Error(result.error ?? 'Categories could not be saved.');
+      selectedCategoryIds = result.categoryIds ?? selectedCategoryIds;
+      notice = 'Job categories saved.';
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Categories could not be saved.';
+    } finally { categorySaving = false; }
   }
 
   function qualificationChips(reasons: string[]): string[] {
@@ -701,6 +723,19 @@
                     {#each selectedJob.sourceDetails as source}
                       <p><strong>{source.name}</strong>{#if source.url} · <a href={source.url} target="_blank" rel="noopener noreferrer">Original listing</a>{/if}</p>
                     {/each}
+                  {/if}
+                </section>
+                <section class="job-category-editor">
+                  <div><h3>Your categories</h3><p class="fine-print">Built-in categories are suggested automatically. Choose custom labels for your own organization.</p></div>
+                  {#if data.categories.length}
+                    <div class="job-category-options">
+                      {#each data.categories as category (category.id)}
+                        <label class="job-category-option"><input type="checkbox" checked={selectedCategoryIds.includes(category.id)} onchange={(event) => selectedCategoryIds = event.currentTarget.checked ? [...selectedCategoryIds, category.id] : selectedCategoryIds.filter((id) => id !== category.id)} /><span class="category-color" style={'--category-color:'+category.color}></span>{category.name}</label>
+                      {/each}
+                    </div>
+                    <button type="button" class="secondary" onclick={saveSelectedJobCategories} disabled={categorySaving}>{categorySaving ? 'Saving…' : 'Save categories'}</button>
+                  {:else}
+                    <a class="text-link" href="/categories">Create categories</a>
                   {/if}
                 </section>
                 <div class="job-detail-secondary-actions">
