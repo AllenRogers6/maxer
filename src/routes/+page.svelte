@@ -244,7 +244,7 @@
             <label for="search-query">Search keywords or role
               <input id="search-query" name="q" bind:value={filterQuery} maxlength="120" placeholder="Customer service, IT support, warehouse…" />
             </label>
-            <label for="search-location">Search location
+            <label for="search-location">Search area
               <input id="search-location" name="location" bind:value={filterLocation} maxlength="100" placeholder={data.preferences?.locationLabel ?? 'City, state or ZIP'} />
             </label>
             <label for="search-type">Employment type
