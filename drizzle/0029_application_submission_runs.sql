@@ -3,7 +3,7 @@ CREATE TABLE application_submission_runs (
   application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
   session_id TEXT NOT NULL REFERENCES application_sessions(id) ON DELETE CASCADE,
   session_item_id TEXT NOT NULL REFERENCES application_session_items(id) ON DELETE CASCADE,
-  adapter_id TEXT NOT NULL REFERENCES application_adapters(id) ON DELETE RESTRICT,
+  adapter_id TEXT REFERENCES application_adapters(id) ON DELETE SET NULL,
   approval_hash TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('approved','submitting','submitted','failed','uncertain','manual_required','cancelled')),
   manual_review_confirmed_at TEXT NOT NULL,
@@ -18,6 +18,9 @@ CREATE TABLE application_submission_runs (
 );
 CREATE UNIQUE INDEX application_submission_active_unique ON application_submission_runs(application_id)
   WHERE status IN ('approved','submitting','submitted','uncertain');
+DROP INDEX application_session_active_application_idx;
+CREATE UNIQUE INDEX application_session_active_application_idx ON application_session_items(application_id)
+  WHERE status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused');
 CREATE INDEX application_submission_history_idx ON application_submission_runs(application_id, created_at);
 CREATE INDEX application_submission_platform_rate_idx ON application_submission_runs(adapter_id, created_at, status);
 
