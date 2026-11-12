@@ -689,3 +689,13 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 .plugin-result-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .plugin-result-badges span{display:inline-flex;align-items:center;min-height:21px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--mx-accent) 35%,var(--mx-border));border-radius:999px;background:color-mix(in srgb,var(--mx-accent) 9%,var(--mx-surface));color:var(--mx-accent);font-size:9px;font-weight:750;line-height:1.2}
 .job-detail-body .plugin-result-badges{margin:8px 0 12px}
+
+
+@media(min-width:901px) and (max-width:1440px){
+  .global-nav{min-height:auto;flex-wrap:wrap;gap:8px 16px;padding:12px 20px}
+  .global-nav .brand{margin-right:auto}
+  .global-nav nav{order:2;display:flex;flex:1 0 100%;min-width:0;flex-wrap:wrap;gap:3px}
+  .global-nav nav a{padding:8px 9px;font-size:12px}
+  .global-nav .nav-tools{order:3;display:flex;flex:1 0 100%;justify-content:flex-end;margin-left:0}
+  .mobile-menu-toggle{display:none}
+}
