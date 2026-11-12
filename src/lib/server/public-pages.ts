@@ -274,7 +274,13 @@ export function extractJobPostingStructuredData(html: string, pageUrl: string, e
   return jobs;
 }
 
-function parseRobots(body: string): { agents: string[][]; sitemaps: string[] } {
+type RobotsPolicy = {
+  agents: string[];
+  sitemaps: string[];
+  rules: Array<{ allow: boolean; path: string }>;
+};
+
+function parseRobots(body: string): RobotsPolicy {
   const groups: Array<{ agents: string[]; rules: Array<{ allow: boolean; path: string }> }> = [];
   const sitemaps: string[] = [];
   let current: { agents: string[]; rules: Array<{ allow: boolean; path: string }> } | null = null;
@@ -300,32 +306,28 @@ function parseRobots(body: string): { agents: string[][]; sitemaps: string[] } {
     }
   }
   const preferred = groups.filter((group) => group.agents.some((agent) => agent.includes('maxer')));
-  const fallback = groups.filter((group) => group.agents.includes('*'));
-  const selected = preferred.length ? preferred : fallback;
-  return { agents: selected.flatMap((group) => group.agents), sitemaps: [...new Set(sitemaps)].slice(0, 10) };
+  const selected = preferred.length ? preferred : groups.filter((group) => group.agents.includes('*'));
+  return {
+    agents: selected.flatMap((group) => group.agents),
+    sitemaps: [...new Set(sitemaps)].slice(0, 10),
+    rules: selected.flatMap((group) => group.rules)
+  };
 }
 
-function isRobotsAllowed(value: URL, robots: ReturnType<typeof parseRobots>): boolean {
+function isRobotsAllowed(value: URL, robots: RobotsPolicy): boolean {
   const path = value.pathname + value.search;
-  const rules: Array<{ allow: boolean; path: string }> = [];
-  const lines = robots as unknown as { rules?: Array<{ allow: boolean; path: string }> };
-  void lines;
-  return !robotsDisallows(path, robots);
-}
-
-function robotsDisallows(path: string, robots: ReturnType<typeof parseRobots>): boolean {
-  const groups = robots as ReturnType<typeof parseRobots> & { rules?: Array<{ allow: boolean; path: string }> };
-  const rules = groups.rules ?? [];
   let winner: { allow: boolean; length: number } | null = null;
-  for (const rule of rules) {
-    const expression = '^' + rule.path.split('*').map((part) => part.replace(/[.*+?^{}()|[\]\\]/g, '\\$&')).join('.*').replace(/\\\$$/, '$');
+  for (const rule of robots.rules) {
+    const anchored = rule.path.endsWith('$');
+    const raw = anchored ? rule.path.slice(0, -1) : rule.path;
+    const expression = '^' + raw.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + (anchored ? '$' : '');
     let matches = false;
     try { matches = new RegExp(expression).test(path); } catch { continue; }
-    if (matches && (!winner || rule.path.length > winner.length || rule.path.length === winner.length && rule.allow)) {
-      winner = { allow: rule.allow, length: rule.path.length };
+    if (matches && (!winner || raw.length > winner.length || raw.length === winner.length && rule.allow)) {
+      winner = { allow: rule.allow, length: raw.length };
     }
   }
-  return winner?.allow === false;
+  return winner?.allow !== false;
 }
 
 function sitemapLocations(body: string): string[] {
@@ -387,7 +389,7 @@ export async function collectPublicPageJobs(
   const careerPages = new Set<string>([initial]);
   const sitemapQueue: string[] = [];
   const visitedSitemaps = new Set<string>();
-  let robots: ReturnType<typeof parseRobots> = { agents: [], sitemaps: [], rules: [] } as ReturnType<typeof parseRobots>;
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
 
   const getPage = async (value: string, capability: 'jobs.discover' | 'jobs.fetch_details'): Promise<PageResponse | null> => {
     if (state.pagesFetched >= maxPages) {
@@ -421,7 +423,7 @@ export async function collectPublicPageJobs(
   const robotsResponse = await getPage(origin + '/robots.txt', 'jobs.discover');
   if (robotsResponse) {
     if (!/text\/plain|text\//.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
-    robots = parseRobots(robotsResponse.body) as ReturnType<typeof parseRobots> & { rules: Array<{ allow: boolean; path: string }> };
+    robots = parseRobots(robotsResponse.body);
     sitemapQueue.push(...robots.sitemaps);
   }
   sitemapQueue.push(origin + '/sitemap.xml');
