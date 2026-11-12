@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import type { PageData } from './$types.js';
 
   export let data: PageData;
@@ -55,6 +56,12 @@
   let providerAccountId = data.accounts[0]?.id ?? '';
   let providerItemUrl = '';
   let providerBusy = false;
+  let pendingProviderUnlink: ProviderLink | null = null;
+  let providerUnlinkDialogOpen = false;
+  let pendingProviderHandoff: ProviderLink | null = null;
+  let providerHandoffDialogOpen = false;
+  let pendingCredentialDelete: Credential | null = null;
+  let credentialDeleteDialogOpen = false;
 
   async function api(path: string, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
     const response = await fetch(path, {
@@ -154,23 +161,38 @@
     }
   }
 
-  async function unlinkProviderItem(accountId: string) {
-    if (!window.confirm('Unlink this password-manager item from the Maxer account?')) return;
+  function unlinkProviderItem(accountId: string) {
+    pendingProviderUnlink = providerLinks.find((link) => link.accountId === accountId) ?? null;
+    providerUnlinkDialogOpen = pendingProviderUnlink !== null;
+  }
+
+  async function confirmUnlinkProviderItem() {
+    const link = pendingProviderUnlink;
+    if (!link) return;
+    providerUnlinkDialogOpen = false;
+    providerBusy = true;
+    errorMessage = '';
     try {
-      await api('/api/credential-providers/links/' + accountId, 'DELETE');
+      await api('/api/credential-providers/links/' + link.accountId, 'DELETE');
       await refreshProviders();
       notice = 'Password-manager link removed.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Password-manager link could not be removed.';
+    } finally {
+      providerBusy = false;
+      pendingProviderUnlink = null;
     }
   }
 
-  async function handoffProviderCredential(link: ProviderLink) {
-    const confirmed = window.confirm(
-      'Fill the selected ' + link.provider + ' login into the active visible browser page on ' +
-      new URL(link.itemUrl).hostname + '? Maxer will not submit the application.'
-    );
-    if (!confirmed) return;
+  function handoffProviderCredential(link: ProviderLink) {
+    pendingProviderHandoff = link;
+    providerHandoffDialogOpen = true;
+  }
+
+  async function confirmProviderHandoff() {
+    const link = pendingProviderHandoff;
+    if (!link) return;
+    providerHandoffDialogOpen = false;
     providerBusy = true;
     errorMessage = '';
     try {
@@ -186,6 +208,7 @@
       errorMessage = error instanceof Error ? error.message : 'Credential handoff failed.';
     } finally {
       providerBusy = false;
+      pendingProviderHandoff = null;
     }
   }
 
@@ -369,8 +392,16 @@
     }
   }
 
-  async function removeCredential(credential: Credential) {
-    if (!window.confirm('Permanently delete the encrypted password for ' + credential.accountName + '?')) return;
+  function removeCredential(credential: Credential) {
+    pendingCredentialDelete = credential;
+    credentialDeleteDialogOpen = true;
+  }
+
+  async function confirmRemoveCredential() {
+    const credential = pendingCredentialDelete;
+    if (!credential) return;
+    credentialDeleteDialogOpen = false;
+    errorMessage = '';
     try {
       await api('/api/vault/credentials/' + credential.id, 'DELETE');
       const next = { ...revealedPasswords };
@@ -383,6 +414,8 @@
       await refresh();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Credential could not be deleted.';
+    } finally {
+      pendingCredentialDelete = null;
     }
   }
 
@@ -678,4 +711,23 @@
   {/if}
 
   <p class="fine-print vault-security-note">The vault auto-locks after inactivity and when you log out. Clipboard clearing is best-effort because browser permissions vary. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace.</p>
+  <Dialog bind:open={providerUnlinkDialogOpen} title="Unlink password-manager login?" description="This removes the local reference between the saved Maxer account and the external password-manager item. It does not delete the item from that password manager.">
+    {#if pendingProviderUnlink}
+      <p>Unlink <strong>{pendingProviderUnlink.itemTitle}</strong> from {pendingProviderUnlink.accountName}?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmUnlinkProviderItem} disabled={providerBusy}>Unlink login</button><button class="secondary" type="button" onclick={() => { providerUnlinkDialogOpen=false; pendingProviderUnlink=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
+  <Dialog bind:open={providerHandoffDialogOpen} title="Fill login into the active browser?" description="This sends the selected username and password to the currently visible external website page. Maxer will not submit the form.">
+    {#if pendingProviderHandoff}
+      <p>Fill the <strong>{pendingProviderHandoff.provider}</strong> login for {pendingProviderHandoff.accountName} into the active page on <strong>{new URL(pendingProviderHandoff.itemUrl).hostname}</strong>?</p>
+      <p class="fine-print">Only continue when this is the correct official sign-in page and the browser window is visible. Review the page yourself after filling.</p>
+      <div class="job-actions"><button class="primary" type="button" onclick={confirmProviderHandoff} disabled={providerBusy}>Fill credentials</button><button class="secondary" type="button" onclick={() => { providerHandoffDialogOpen=false; pendingProviderHandoff=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
+  <Dialog bind:open={credentialDeleteDialogOpen} title="Delete encrypted credential?" description="This permanently removes the locally encrypted login from the Maxer vault. It does not delete the external account.">
+    {#if pendingCredentialDelete}
+      <p>Delete the encrypted password for <strong>{pendingCredentialDelete.accountName}</strong>?</p>
+      <div class="job-actions"><button class="danger-button" type="button" onclick={confirmRemoveCredential} disabled={!recentAuth}>Delete credential</button><button class="secondary" type="button" onclick={() => { credentialDeleteDialogOpen=false; pendingCredentialDelete=null; }}>Cancel</button></div>
+    {/if}
+  </Dialog>
 </main>
