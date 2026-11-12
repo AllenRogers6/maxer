@@ -15,6 +15,11 @@
   let configured = false;
   let unlocked = false;
   let credentials: Credential[] = [];
+  let credentialSearch = '';
+  $: filteredCredentials = credentials.filter((credential) => {
+    const query = credentialSearch.trim().toLowerCase();
+    return !query || [credential.accountName, credential.platformName].join(' ').toLowerCase().includes(query);
+  });
   let idleTimeoutSeconds = 300;
   let masterPassword = '';
   let confirmMasterPassword = '';
@@ -626,9 +631,10 @@
         {#if data.accounts.length === 0}<p class="fine-print">Add a platform account before saving a password.</p>{/if}
       </form>
 
-      {#if credentials.length}
+      <label class="credential-search" for="credential-search">Find a saved credential<input id="credential-search" bind:value={credentialSearch} placeholder="Search account or platform…" /></label>
+      {#if filteredCredentials.length}
         <div class="vault-credential-list">
-          {#each credentials as credential (credential.id)}
+          {#each filteredCredentials as credential (credential.id)}
             <article class="vault-credential">
               <div>
                 <strong>{credential.accountName}</strong>
@@ -645,7 +651,7 @@
           {/each}
         </div>
       {:else}
-        <div class="empty-state"><h3>No credentials saved</h3><p>Choose a saved account above to encrypt its password.</p></div>
+        <div class="empty-state"><h3>{credentials.length ? 'No credentials match' : 'No credentials saved'}</h3><p>{credentials.length ? 'Try a different account name or platform.' : 'Choose a saved account above to encrypt its password.'}</p></div>
       {/if}
     </section>
 
