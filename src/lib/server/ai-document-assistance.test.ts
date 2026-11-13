@@ -8,13 +8,13 @@ describe('AI resume rewrite integrity', () => {
       '2023 - Present',
       '• Assisted customers and processed transactions.',
       '• Updated inventory and restocked merchandise.'
-    ].join('\\n');
+    ].join('\n');
     const revised = [
       'Retail Associate - Northstar Market',
       '2023 - Present',
       '• Restocked merchandise and updated inventory records.',
       '• Processed customer transactions while assisting shoppers.'
-    ].join('\\n');
+    ].join('\n');
     expect(validateResumeExperienceRewrite(original, revised)).toBe(true);
   });
 
@@ -23,17 +23,17 @@ describe('AI resume rewrite integrity', () => {
       'Support Specialist - Example Co',
       '2022 - 2024',
       '• Resolved 40 customer tickets per shift.'
-    ].join('\\n');
+    ].join('\n');
     expect(validateResumeExperienceRewrite(original, [
       'Support Specialist - Example Co',
       '2022 - 2024',
       '• Resolved 60 customer tickets per shift.'
-    ].join('\\n'))).toBe(false);
+    ].join('\n'))).toBe(false);
     expect(validateResumeExperienceRewrite(original, [
       'Support Specialist - Example Co',
       '2022 - 2024',
       '• Led global engineering teams and launched cloud platforms.'
-    ].join('\\n'))).toBe(false);
+    ].join('\n'))).toBe(false);
   });
 
   it('rejects moving achievement bullets between employers or changing role dates', () => {
@@ -44,7 +44,7 @@ describe('AI resume rewrite integrity', () => {
       'Warehouse Associate - Example Logistics',
       '2021 - 2023',
       '• Restocked merchandise and updated inventory.'
-    ].join('\\n');
+    ].join('\n');
     const moved = [
       'Retail Associate - Northstar Market',
       '2023 - Present',
@@ -52,7 +52,7 @@ describe('AI resume rewrite integrity', () => {
       'Warehouse Associate - Example Logistics',
       '2021 - 2023',
       '• Assisted customers and processed transactions.'
-    ].join('\\n');
+    ].join('\n');
     const changedDates = original.replace('2023 - Present', '2022 - Present');
     expect(validateResumeExperienceRewrite(original, moved)).toBe(false);
     expect(validateResumeExperienceRewrite(original, changedDates)).toBe(false);

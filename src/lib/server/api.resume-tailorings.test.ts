@@ -60,7 +60,7 @@ const profile = {
     '• Assisted customers and processed transactions.',
     '• Updated inventory and restocked merchandise.',
     '• Answered customer questions at the service desk.'
-  ].join('\\n'),
+  ].join('\n'),
   education: 'High School Diploma - Northstar High School',
   certifications: 'CPR and First Aid'
 };
@@ -136,7 +136,7 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.requirements.responsibilities).toEqual(['Resolve customer questions']);
     expect(generatedBody.tailoring.content.skills.split('\n').slice(0, 3)).toEqual(['Customer service', 'Microsoft Excel', 'Scheduling']);
     const experience = generatedBody.tailoring.content.experience;
-    expect(experience).toContain('Retail Associate - Northstar Market\\n2023 - Present');
+    expect(experience).toContain('Retail Associate - Northstar Market\n2023 - Present');
     expect(experience.indexOf('Answered customer questions at the service desk.'))
       .toBeLessThan(experience.indexOf('Assisted customers and processed transactions.'));
     expect(experience.indexOf('Assisted customers and processed transactions.'))
