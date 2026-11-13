@@ -556,6 +556,23 @@
           </div>
         </form>
 
+        <DisclosureSection id="jobs-suggested-searches" title="More options" summary={data.suggestions.searches.length ? data.suggestions.searches.length + ' search ideas based on your activity and preferences' : 'Personalized search ideas appear as you save target titles and search for jobs'} tier="more">
+          {#if suggestionsEnabled && data.suggestions.searches.length}
+            <div class="suggested-search-list" aria-label="Suggested job searches">
+              {#each data.suggestions.searches as suggestion}
+                <button class="suggested-search" type="button" onclick={() => { filterQuery = suggestion.query; void runSearch(); }} disabled={working}>
+                  <span>{suggestion.query}</span>
+                  <small>{suggestion.reason}</small>
+                </button>
+              {/each}
+            </div>
+          {:else if suggestionsEnabled}
+            <p class="fine-print">Search for a role or save target titles in Settings. Maxer will suggest related searches here.</p>
+          {:else}
+            <p class="fine-print">Suggested searches are turned off in Settings.</p>
+          {/if}
+        </DisclosureSection>
+
         <DisclosureSection id="jobs-saved-presets" title="More options" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save common search settings to reuse them'} tier="more">
           <summary>Saved filter presets</summary>
           <div class="form-grid">
