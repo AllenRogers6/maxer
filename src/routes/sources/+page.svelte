@@ -150,6 +150,12 @@
     } finally { savingId = ''; }
   }
 
+  function invalidatePolicyConfirmation(id: string, event: Event) {
+    const target = event.target;
+    if (target instanceof Element && target.closest('[data-policy-confirmation]')) return;
+    confirmedPolicySourceIds = confirmedPolicySourceIds.filter((sourceId) => sourceId !== id);
+  }
+
   async function saveAccessPolicy(id: string, event: SubmitEvent) {
     event.preventDefault();
     if (!confirmedPolicySourceIds.includes(id)) {
@@ -755,7 +761,7 @@
                 <h3>Access policy · {source.accessPolicy.status}</h3>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
               <DisclosureSection id={'source-access-policy-' + source.id} title="Advanced access policy" summary="Review evidence, request limits, and permitted operations" tier="advanced" description="Changes determine what Maxer may collect or automate. Every operation starts denied and requires documented permission.">
-                            <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)}>
+                            <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)} oninput={(event) => invalidatePolicyConfirmation(source.id, event)} onchange={(event) => invalidatePolicyConfirmation(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
                 <select id={'policy-status-' + source.id} bind:value={draft.status}>
                   <option value="unreviewed">Unreviewed</option>
@@ -794,7 +800,7 @@
                 {/each}
                 <label for={'policy-notes-' + source.id}>Review notes</label>
                 <textarea id={'policy-notes-' + source.id} rows="3" bind:value={draft.reviewNotes} maxlength="4000"></textarea>
-                <label class="check-option"><input type="checkbox" bind:group={confirmedPolicySourceIds} value={source.id} /> I reviewed the source evidence and confirm the selected operations are authorized.</label>
+                <label class="check-option" data-policy-confirmation><input type="checkbox" bind:group={confirmedPolicySourceIds} value={source.id} /> I reviewed the source evidence and confirm the selected operations are authorized.</label>
                 <button class="secondary" type="submit" disabled={policySavingId === source.id || !confirmedPolicySourceIds.includes(source.id)}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
