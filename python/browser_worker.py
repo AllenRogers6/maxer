@@ -265,7 +265,7 @@ class BrowserWorker:
                 "text": str(payload.get("text", ""))[:8000],
                 "httpStatus": self.last_http_status,
             }
-        if op in {"count", "evaluate", "fill", "select_option"} and self.paused:
+        if op in {"count", "evaluate", "fill", "select_option", "set_files"} and self.paused:
             raise ValueError("Browser assistance is paused for manual attention.")
         if op == "count":
             tab = self._require_session(request)
