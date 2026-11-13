@@ -40,6 +40,12 @@
   --mx-dialog-max-height: 900px;
   --mx-dialog-backdrop: var(--mx-overlay);
   --mx-dialog-shadow: var(--mx-shadow-popover);
+  --mx-dialog-border-width: var(--mx-border-width);
+  --mx-dialog-heading-size: clamp(1.1rem, 2vw, 1.3rem);
+  --mx-dialog-description-size: var(--mx-font-size-sm);
+  --mx-dialog-close-glyph-size: 1.4rem;
+  --mx-dialog-entry-offset: 8px;
+  --mx-dialog-entry-scale: .99;
   --mx-mode-radio-size: 20px;
   --mx-mode-choice-height: 54px;
   --mx-border-width: 1px;
