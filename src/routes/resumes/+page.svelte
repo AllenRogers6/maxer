@@ -384,7 +384,9 @@
               <button class="secondary" type="button" onclick={() => { selectedResume = resume; resumeDialogOpen = true; }}>View / manage</button>
               <a href={'/api/resumes/' + resume.id}>Download</a>
               <button class="secondary" type="button" onclick={() => extractResume(resume.id, resume.filename)} disabled={busy}>{busy ? 'Working…' : 'Extract details'}</button>
-              <button class="danger-button" type="button" onclick={() => requestRemoveResume(resume.id)} disabled={busy}>Delete</button>
+              <DisclosureSection id={'resume-delete-' + resume.id} title="Advanced" summary="Delete this uploaded resume" tier="advanced" description="This permanently removes the original uploaded file from local storage. The confirmed profile is managed separately.">
+                <button class="danger-button" type="button" onclick={() => requestRemoveResume(resume.id)} disabled={busy}>Delete</button>
+              </DisclosureSection>
             </div>
           </article>
         {/each}
