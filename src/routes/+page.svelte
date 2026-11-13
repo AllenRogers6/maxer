@@ -249,6 +249,20 @@
     return [...pages].sort((a, b) => a - b);
   }
 
+  function paginationGapIndex(): number {
+    const pages = paginationPages();
+    let gapIndex = -1;
+    let largestGap = 1;
+    for (let index = 1; index < pages.length; index += 1) {
+      const gap = pages[index] - pages[index - 1];
+      if (gap > largestGap) {
+        largestGap = gap;
+        gapIndex = index - 1;
+      }
+    }
+    return gapIndex;
+  }
+
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -740,7 +754,7 @@
                   <div class="pagination-controls">
                     <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Prev</a>
                     {#each paginationPages() as pageNumber, index}
-                      {#if index > 0 && pageNumber > paginationPages()[index - 1] + 1}
+                      {#if index > 0 && index - 1 === paginationGapIndex()}
                         <input class="pagination-gap-input" type="number" min="1" max={data.searchResults.pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
                       {/if}
                       <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
