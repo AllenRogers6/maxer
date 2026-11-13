@@ -153,7 +153,7 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastErrorCode: text('last_error_code'),
   lastTestedAt: text('last_tested_at'),
   lastTestError: text('last_test_error')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','jobicy','remoteok','adzuna','usajobs','public_page')`)]);
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','smartrecruiters','jobicy','remoteok','adzuna','usajobs','public_page')`)]);
 
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
