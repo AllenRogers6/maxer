@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -153,6 +153,15 @@ let localPort: number | null = null;
 let localApiKey: string | null = null;
 let localModelPath: string | null = null;
 let localStartPromise: Promise<string> | null = null;
+let localIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+const LOCAL_AI_IDLE_TIMEOUT_MS = 120_000;
+
+function refreshLocalAiIdleTimer(): void {
+  if (localIdleTimer) clearTimeout(localIdleTimer);
+  localIdleTimer = setTimeout(() => stopLocalAiServer(), LOCAL_AI_IDLE_TIMEOUT_MS);
+  localIdleTimer.unref?.();
+}
 
 function ensureSettingsRow(): LocalAiSettingsRow {
   const client = getDatabase().sqlite;
@@ -195,10 +204,17 @@ export function getLocalAiModels(): LocalAiModel[] {
 }
 
 export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
+  const availableRam = hardware.availableMemoryBytes || hardware.totalMemoryBytes;
   const bestGpuMemory = Math.max(0, ...hardware.gpu.map((gpu) => gpu.memoryBytes ?? 0));
-  if (hardware.totalMemoryBytes >= 28 * GIB && bestGpuMemory >= 8 * GIB) return MODELS.find((model) => model.id === 'qwen35-general-9b')!;
-  if (hardware.totalMemoryBytes >= 12 * GIB || bestGpuMemory >= 4 * GIB) return MODELS.find((model) => model.id === 'qwen35-writing-4b')!;
-  if (hardware.totalMemoryBytes >= 6 * GIB || bestGpuMemory >= 2 * GIB) return MODELS.find((model) => model.id === 'qwen35-general-2b')!;
+  if (hardware.totalMemoryBytes >= 28 * GIB && availableRam >= 8 * GIB && bestGpuMemory >= 8 * GIB) {
+    return MODELS.find((model) => model.id === 'qwen35-general-9b')!;
+  }
+  if (hardware.totalMemoryBytes >= 12 * GIB && availableRam >= 6 * GIB) {
+    return MODELS.find((model) => model.id === 'qwen35-writing-4b')!;
+  }
+  if (hardware.totalMemoryBytes >= 8 * GIB && availableRam >= 3 * GIB) {
+    return MODELS.find((model) => model.id === 'qwen35-general-2b')!;
+  }
   return MODELS.find((model) => model.id === 'qwen35-general-0.8b')!;
 }
 
@@ -226,13 +242,30 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
   const cpuModel = cpuList[0]?.model?.trim() || 'Unknown CPU';
   const totalMemoryBytes = totalmem();
   let availableMemoryBytes = freemem();
+  let detectedTotalMemory = totalMemoryBytes;
+  let detectedCpuThreads = cpuList.length;
   if (platform() === 'linux') {
     try {
       const fs = await import('node:fs/promises');
-      const memory = await fs.readFile('/proc/meminfo', 'utf8');
+      const [memory, memoryLimit, memoryCurrent, cpuQuota] = await Promise.all([
+        fs.readFile('/proc/meminfo', 'utf8'),
+        fs.readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
+        fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
+        fs.readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => '')
+      ]);
       const available = /^MemAvailable:\s+(\d+)\s+kB/m.exec(memory);
       if (available) availableMemoryBytes = Number(available[1]) * 1024;
-    } catch { /* Fall back to the operating-system free-memory estimate. */ }
+      const limit = Number(memoryLimit.trim());
+      const current = Number(memoryCurrent.trim());
+      if (Number.isSafeInteger(limit) && limit > 0 && limit < detectedTotalMemory && Number.isSafeInteger(current) && current >= 0) {
+        detectedTotalMemory = limit;
+        availableMemoryBytes = Math.min(availableMemoryBytes, Math.max(0, limit - current));
+      }
+      const [quota, period] = cpuQuota.trim().split(/\s+/).map(Number);
+      if (Number.isFinite(quota) && quota > 0 && Number.isFinite(period) && period > 0) {
+        detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, Math.ceil(quota / period)));
+      }
+    } catch { /* Fall back to the host operating-system estimates. */ }
   }
 
   const gpu: LocalAiHardware['gpu'] = [];
@@ -278,8 +311,16 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         }
       } catch { /* GPU detection is optional. */ }
     }
-    const rocm = gpu.length === 0 ? await commandOutput('rocm-smi', ['--showproductname', '--showmeminfo', 'vram'], 2200) : '';
-    if (rocm) gpu.push({ name: rocm.slice(0, 160), vendor: 'amd', memoryBytes: null, backend: 'rocm' });
+    if (gpu.some((device) => device.vendor === 'amd')) {
+      const rocm = await commandOutput('rocm-smi', ['--showproductname', '--showmeminfo', 'vram'], 2200);
+      if (rocm) {
+        const memoryMatch = /(?:Total Memory|VRAM Total)\s*[:=]\s*(\d+)/i.exec(rocm);
+        for (const device of gpu.filter((item) => item.vendor === 'amd')) {
+          device.backend = 'rocm';
+          device.memoryBytes = memoryMatch ? Number(memoryMatch[1]) : null;
+        }
+      }
+    }
     if (gpu.length && gpu.every((device) => device.backend === 'cpu')) {
       const vulkan = await commandOutput(platform() === 'win32' ? 'vulkaninfo.exe' : 'vulkaninfo', ['--summary'], 2200);
       if (vulkan) {
@@ -293,8 +334,9 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     architecture: arch(),
     cpuModel,
     cpuThreads: Math.max(1, cpuList.length),
-    totalMemoryBytes,
+    totalMemoryBytes: detectedTotalMemory,
     availableMemoryBytes,
+    cpuThreads: Math.max(1, detectedCpuThreads),
     gpu
   };
   hardwareCache = { value, expiresAt: Date.now() + 60_000 };
@@ -456,9 +498,9 @@ function setInstallState(patch: Partial<InstallState>): void {
 }
 
 function safeArchivePath(value: string): boolean {
-  const normalized = value.replace(/\\/g, '/').replace(/^\.\//, '');
+  const normalized = value.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
   if (!normalized || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return false;
-  return normalized.split('/').every((part) => part !== '..' && part !== '');
+  return normalized.split('/').every((part) => part !== '..' && part !== '.' && part !== '');
 }
 
 async function runTar(args: string[], archive: string, output?: string): Promise<string> {
@@ -638,7 +680,6 @@ async function installModel(modelId: string): Promise<void> {
   const directory = privateDirectory('models', model.id);
   const destination = join(directory, resolved.filename);
   const temporary = join(directory, randomUUID() + '.download');
-  if (existsSync(destination)) rmSync(destination, { force: true });
   setInstallState({
     phase: 'model',
     message: 'Downloading ' + model.name + ' (' + (resolved.size / GIB).toFixed(2) + ' GiB)…',
@@ -655,14 +696,15 @@ async function installModel(modelId: string): Promise<void> {
       await header.read(magic, 0, 4, 0);
       if (magic.toString('ascii') !== 'GGUF') throw new Error('The downloaded model is not a valid GGUF file.');
     } finally { await header.close(); }
+    if (existsSync(destination)) rmSync(destination, { force: true });
     renameSync(temporary, destination);
     setInstallState({ message: model.name + ' installed and checksum-verified.' });
   } finally { rmSync(temporary, { force: true }); }
 }
 
-export function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): InstallState {
+export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
   if (installState?.status === 'running') throw new Error('A local AI installation is already running.');
-  const chosen = modelId ?? recommendLocalAiModelForCurrentHardware().id;
+  const chosen = modelId ?? (await recommendLocalAiModelForCurrentHardware()).id;
   if (kind !== 'runtime' && !MODELS.some((model) => model.id === chosen)) throw new Error('Choose a supported recommended model.');
   installState = {
     id: randomUUID(), kind, status: 'running', phase: 'starting', message: 'Preparing local AI installation…',
@@ -715,6 +757,7 @@ function getRuntimeArguments(modelPath: string, port: number, apiKey: string, se
     '--batch-size', String(batch),
     '--ubatch-size', String(Math.min(128, batch)),
     '--parallel', '1',
+    '--no-webui',
     '--n-gpu-layers', String(gpuLayers),
     '--cache-type-k', 'q8_0',
     '--cache-type-v', 'q8_0',
@@ -739,6 +782,8 @@ async function freePort(): Promise<number> {
 }
 
 export function stopLocalAiServer(): void {
+  if (localIdleTimer) clearTimeout(localIdleTimer);
+  localIdleTimer = null;
   const child = localChild;
   localChild = null;
   localPort = null;
@@ -824,6 +869,7 @@ export async function completeLocalAi(messages: Array<{ role: 'system' | 'user';
   const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
   const content = payload.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) throw new Error('The local model returned no document. Your draft has not been changed.');
+  refreshLocalAiIdleTimer();
   return content;
 }
 

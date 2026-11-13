@@ -638,4 +638,31 @@ export const userPlugins = sqliteTable('user_plugins', {
   index('user_plugins_enabled_idx').on(table.enabled, table.updatedAt)
 ]);
 
-export const schema = { owners, sessions, preferences, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const localAiSettings = sqliteTable('local_ai_settings', {
+  id: integer('id').primaryKey(),
+  provider: text('provider').notNull().default('local'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  modelId: text('model_id').notNull().default('qwen35-writing-4b'),
+  customModelPath: text('custom_model_path'),
+  customModelName: text('custom_model_name'),
+  runtimePath: text('runtime_path'),
+  performanceMode: text('performance_mode').notNull().default('balanced'),
+  contextTokens: integer('context_tokens').notNull().default(4096),
+  threads: integer('threads'),
+  gpuLayers: integer('gpu_layers').notNull().default(-1),
+  maxMemoryPercent: integer('max_memory_percent').notNull().default(65),
+  searchEnabled: integer('search_enabled', { mode: 'boolean' }).notNull().default(false),
+  searchEndpoint: text('search_endpoint').notNull().default('http://127.0.0.1:8080'),
+  setupCompletedAt: text('setup_completed_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('local_ai_settings_singleton', sql`${table.id} = 1`),
+  check('local_ai_provider_check', sql`${table.provider} in ('local','openai')`),
+  check('local_ai_performance_check', sql`${table.performanceMode} in ('low-memory','balanced','full-power')`),
+  check('local_ai_context_check', sql`${table.contextTokens} in (2048,4096,8192,16384,32768)`),
+  check('local_ai_gpu_layers_check', sql`${table.gpuLayers} between -1 and 999`),
+  check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
+]);
+
+export const schema = { owners, sessions, preferences, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
