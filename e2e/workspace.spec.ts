@@ -232,7 +232,9 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/preferences');
-  await page.locator('#settings-workspace-security > summary').click();
+  const workspaceSecuritySummary = page.locator('#settings-workspace-security > summary');
+  if (!(await page.getByLabel('Current password').isVisible())) await workspaceSecuritySummary.click();
+  await expect(page.getByLabel('Current password')).toBeVisible();
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
