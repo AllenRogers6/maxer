@@ -101,7 +101,7 @@ describe('job-specific resume tailoring', () => {
       '• Salesforce',
       'Responsibilities:',
       '• Resolve customer questions'
-    ].join('\\n'), now, now);
+    ].join('\n'), now, now);
     getDatabase().sqlite.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
     ).run(JSON.stringify(profile), now);
