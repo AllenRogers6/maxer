@@ -707,10 +707,14 @@
                     </button>
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/>Save</button>
-                      <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
-                      <a href={'/tailor/' + job.id} data-sveltekit-preload-data="off">Tailor resume</a>
-                      <a href={'/cover-letters/' + job.id} data-sveltekit-preload-data="off">Cover letter</a>
-                      {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(job.id)}>Apply</a>{/if}
+                      <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Track application</button>
+                      <DisclosureSection id={'job-actions-more-' + job.id} title="More options" summary="Tailor documents or open the employer posting" tier="more">
+                        <div class="job-actions job-more-actions">
+                          <a href={'/tailor/' + job.id} data-sveltekit-preload-data="off">Tailor resume</a>
+                          <a href={'/cover-letters/' + job.id} data-sveltekit-preload-data="off">Create cover letter</a>
+                          {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(job.id)}>Open employer application</a>{/if}
+                        </div>
+                      </DisclosureSection>
                     </div>
                   </article>
                 {/each}
