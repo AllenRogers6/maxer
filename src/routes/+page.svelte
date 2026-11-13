@@ -503,7 +503,6 @@
             </div>
           </DisclosureSection>
           <DisclosureSection id="jobs-advanced-filters" title="Advanced filters" summary={advancedFilterCount ? advancedFilterCount + ' filters active' : 'Source, score, description, categories, sorting, and page size'} tier="advanced">
-            <summary>Advanced filters</summary>
             <div class="search-advanced-grid">
               <label for="search-source">Source
                 <select id="search-source" name="source" bind:value={filterSourceId}>
@@ -574,7 +573,6 @@
         </DisclosureSection>
 
         <DisclosureSection id="jobs-saved-presets" title="More options" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save common search settings to reuse them'} tier="more">
-          <summary>Saved filter presets</summary>
           <div class="form-grid">
             <label>Save current filters as a preset
               <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
