@@ -121,6 +121,7 @@
       <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" />Applications</a>
       <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Documents</a>
       <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" />Preferences</a>
       <details class="nav-more">
         <summary aria-label="More destinations">More</summary>
         <div class="nav-more-menu">
@@ -131,7 +132,7 @@
           <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
           <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
           <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
-          <a class:active={page.url.pathname.startsWith('/preferences')} href="/preferences">Settings</a>
+
         </div>
       </details>
     </nav>nav>
