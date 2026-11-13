@@ -728,7 +728,11 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 
 
 /* Material Design 3 symbols and user-selectable iconography. */
-.material-symbols-rounded,.mx-icon { font-family:'Material Symbols Rounded'; font-weight:normal; font-style:normal; font-size:20px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-flex; white-space:nowrap; direction:ltr; -webkit-font-feature-settings:'liga'; -webkit-font-smoothing:antialiased; font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24; vertical-align:middle; }
+.material-symbols-rounded,.material-symbols-outlined,.material-symbols-sharp,.mx-icon { font-weight:normal; font-style:normal; font-size:20px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-flex; white-space:nowrap; direction:ltr; -webkit-font-feature-settings:'liga'; -webkit-font-smoothing:antialiased; font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24; vertical-align:middle; }
+.material-symbols-rounded,.mx-icon { font-family:'Material Symbols Rounded'; }
+.material-symbols-outlined { font-family:'Material Symbols Outlined'; }
+.material-symbols-sharp { font-family:'Material Symbols Sharp'; }
+.icon-style-setting { max-width:320px; margin-bottom:16px; }
 .global-nav nav a { display:inline-flex; align-items:center; gap:7px; }
 .mx-icon { flex:0 0 auto; }
 .auto-apply-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; }

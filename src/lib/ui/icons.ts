@@ -4,7 +4,14 @@ export const ICON_KEYS = [
 ] as const;
 
 export type IconKey = (typeof ICON_KEYS)[number];
-export type IconPreferences = Record<IconKey, string>;
+export type IconStyle = 'rounded' | 'outlined' | 'sharp';
+export type IconPreferences = Record<IconKey, string> & { style: IconStyle };
+
+export const ICON_STYLES: Array<{ value: IconStyle; label: string }> = [
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'outlined', label: 'Outlined' },
+  { value: 'sharp', label: 'Sharp' }
+];
 
 export const ICON_LABELS: Record<IconKey, string> = {
   jobs: 'Jobs navigation',
@@ -51,7 +58,8 @@ export const DEFAULT_ICONS: IconPreferences = {
   edit: 'edit',
   delete: 'delete_outline',
   upload: 'upload_file',
-  requirements: 'fact_check'
+  requirements: 'fact_check',
+  style: 'rounded'
 };
 
 export const ICON_STORAGE_KEY = 'maxer-material-icons-v1';
@@ -61,12 +69,14 @@ export function loadIconPreferences(storage?: Pick<Storage, 'getItem'>): IconPre
     const parsed: unknown = JSON.parse(storage?.getItem(ICON_STORAGE_KEY) ?? 'null');
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...DEFAULT_ICONS };
     const value = parsed as Record<string, unknown>;
-    return Object.fromEntries(ICON_KEYS.map((key) => [
+    const symbols = Object.fromEntries(ICON_KEYS.map((key) => [
       key,
       typeof value[key] === 'string' && /^[a-z0-9_]{2,48}$/.test(value[key] as string)
         ? value[key] as string
         : DEFAULT_ICONS[key]
-    ])) as IconPreferences;
+    ])) as Record<IconKey, string>;
+    const style = value.style === 'outlined' || value.style === 'sharp' ? value.style : 'rounded';
+    return { ...symbols, style };
   } catch {
     return { ...DEFAULT_ICONS };
   }

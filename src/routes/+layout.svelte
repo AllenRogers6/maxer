@@ -46,7 +46,11 @@
   }
   async function lockWorkspace(){await fetch('/api/auth/logout',{method:'POST'});location.assign('/')}
 </script>
-<svelte:head><title>Maxer — Job search, organized</title><meta name="description" content="A private, local-first job discovery and application tracker."/></svelte:head>
+<svelte:head>
+  <title>Maxer — Job search, organized</title>
+  <meta name="description" content="A private, local-first job discovery and application tracker."/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=block"/>
+</svelte:head>
 {#if data.authenticated}
   <NotificationBridge data={data}/>
   <header class="global-nav">

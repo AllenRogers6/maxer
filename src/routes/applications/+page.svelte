@@ -73,7 +73,7 @@
     }])
   );
 
-  async function saveApplicationMaterials(id: string) {
+  async function saveApplicationMaterials(id: string): Promise<boolean> {
     savingPreparationId = id;
     errorMessage = '';
     try {
@@ -90,9 +90,11 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save selected documents.');
-      location.reload();
+      await invalidateAll();
+      return true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Unable to save selected documents.';
+      return false;
     } finally {
       savingPreparationId = '';
     }
@@ -163,6 +165,12 @@
   }
 
   async function approveAndPrepareApplication(id: string) {
+    if (!preparationComplete(preparationInputs[id] ?? {})) {
+      browserAssistanceNotice = 'Complete and save every preparation checklist item before approving this application.';
+      return;
+    }
+    if (!(await saveApplicationMaterials(id))) return;
+    if (!(await savePreparation(id))) return;
     const updated = await performReviewAction(id, 'approve');
     if (!updated) return;
     const application = data.applications.find((item) => item.id === id);
@@ -237,7 +245,7 @@
     }
   }
 
-  async function savePreparation(id: string) {
+  async function savePreparation(id: string): Promise<boolean> {
     errorMessage = '';
     savingPreparationId = id;
     try {
@@ -249,8 +257,10 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to save the preparation checklist.');
       await invalidateAll();
+      return true;
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Unable to save the preparation checklist.';
+      return false;
     } finally {
       savingPreparationId = '';
     }

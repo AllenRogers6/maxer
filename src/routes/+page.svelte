@@ -426,11 +426,9 @@
     const response = await fetch('/api/applications', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId: id })
     });
-    if (response.ok) location.href = '/applications';
-    else {
-      const result = await response.json();
-      notice = result.error ?? 'Could not create application tracker.';
-    }
+    const result = await response.json() as { id?: string; error?: string };
+    if (response.ok && result.id) location.href = '/applications#application-materials-' + encodeURIComponent(result.id);
+    else notice = result.error ?? 'Could not create application tracker.';
   }
 
   async function logout() {
@@ -609,7 +607,7 @@
                     <h3>Searches to revisit</h3>
                     <div class="suggestion-links">
                       {#each data.suggestions.searches as suggestion}
-                        <a href={suggestionHref(suggestion.query)}>{suggestion.query}<small>{suggestion.searches} recent search{suggestion.searches === 1 ? '' : 'es'}</small></a>
+                        <a href={suggestionHref(suggestion.query)}>{suggestion.query}<small>{suggestion.reason}</small></a>
                       {/each}
                     </div>
                   {/if}

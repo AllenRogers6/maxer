@@ -1051,11 +1051,22 @@ export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: Su
     ORDER BY savedCount DESC, MAX(d.updated_at) DESC
     LIMIT 8
   `).all() as Array<{ title: string; savedCount: number }>;
+  const preferences = getSearchPreferences();
   const searchSuggestions: SearchSuggestion[] = searches.map((item) => ({
     query: item.query,
     searches: item.searches,
     reason: item.searches > 1 ? 'You searched for this ' + item.searches + ' times recently.' : 'From your recent search history.'
   }));
+  const suggestionLabels = new Set(searchSuggestions.map((item) => item.query.toLowerCase()));
+  for (const title of preferences.targetTitles.slice(0, 6)) {
+    if (!suggestionLabels.has(title.toLowerCase())) {
+      searchSuggestions.push({ query: title, searches: 0, reason: 'Based on your saved target job titles.' });
+      suggestionLabels.add(title.toLowerCase());
+    }
+  }
+  if (preferences.searchQuery.trim() && !suggestionLabels.has(preferences.searchQuery.trim().toLowerCase())) {
+    searchSuggestions.push({ query: preferences.searchQuery.trim(), searches: 0, reason: 'Based on your saved search preferences.' });
+  }
   const interests = new Map<string, string>();
   const stopWords = new Set(['and','the','for','with','from','into','this','that','full','time','part','entry','level','associate','specialist','representative','role']);
   for (const saved of savedTitles) {
@@ -1066,6 +1077,14 @@ export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: Su
     for (const token of search.query.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
       if (!interests.has(token)) interests.set(token, 'Based on your recent searches for: ' + search.query);
     }
+  }
+  for (const title of preferences.targetTitles.slice(0, 6)) {
+    for (const token of title.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
+      if (!interests.has(token)) interests.set(token, 'Based on your saved target job title: ' + title);
+    }
+  }
+  for (const token of preferences.searchQuery.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
+    if (!interests.has(token)) interests.set(token, 'Based on your saved search preferences.');
   }
   const candidates = new Map<string, SuggestedJob>();
   for (const [term, reason] of [...interests.entries()].slice(0, 12)) {
@@ -1082,7 +1101,7 @@ export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: Su
   const recommendedJobs = [...candidates.values()]
     .sort((a, b) => (b.job.score ?? 0) - (a.job.score ?? 0) || Date.parse(b.job.lastSeenAt) - Date.parse(a.job.lastSeenAt))
     .slice(0, 6);
-  return { searches: searchSuggestions.slice(0, 5), jobs: recommendedJobs };
+  return { searches: searchSuggestions.slice(0, 8), jobs: recommendedJobs };
 }
 
 export function listApplications(): ApplicationListItem[] {

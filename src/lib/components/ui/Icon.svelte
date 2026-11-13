@@ -1,16 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { loadIconPreferences, type IconKey } from '#lib/ui/icons.js';
+  import { loadIconPreferences, type IconKey, type IconStyle } from '#lib/ui/icons.js';
   export let name = 'circle';
   export let iconKey: IconKey | undefined = undefined;
   export let size = 20;
   let currentName = name;
+  let currentStyle: IconStyle = 'rounded';
 
   $: if (!iconKey) currentName = name;
 
   onMount(() => {
     const update = () => {
-      currentName = iconKey ? loadIconPreferences(window.localStorage)[iconKey] : name;
+      const preferences = loadIconPreferences(window.localStorage);
+      currentName = iconKey ? preferences[iconKey] : name;
+      currentStyle = preferences.style;
     };
     update();
     window.addEventListener('maxer-icons-change', update);
@@ -18,4 +21,4 @@
   });
 </script>
 
-<span class="mx-icon material-symbols-rounded" style={'font-size:' + size + 'px'} aria-hidden="true">{currentName}</span>
+<span class={'mx-icon material-symbols-' + currentStyle} style={'font-size:' + size + 'px'} aria-hidden="true">{currentName}</span>

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
-  import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
+  import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
@@ -280,6 +280,11 @@
   </section>
   <section class="panel icon-settings" id="icons">
     <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
+    <label class="icon-style-setting">Material Symbols style
+      <select bind:value={iconPreferences.style} onchange={persistIcons}>
+        {#each ICON_STYLES as style}<option value={style.value}>{style.label}</option>{/each}
+      </select>
+    </label>
     <div class="icon-settings-grid">
       {#each ICON_KEYS as key}
         <label>{ICON_LABELS[key]}
