@@ -37,7 +37,7 @@
       <h2>{title}</h2>
       {#if description}<p>{description}</p>{/if}
     </div>
-    <button type="button" class="ui-dialog-close" aria-label="Close dialog" autofocus onclick={close}>×</button>
+    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}>×</button>
   </header>
   <div class="ui-dialog-content"><slot /></div>
   <slot name="footer" />
@@ -87,11 +87,11 @@
   }
   .ui-dialog-close {
     display: grid;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-    flex: 0 0 44px;
+    width: var(--mx-target-size);
+    min-width: var(--mx-target-size);
+    height: var(--mx-target-size);
+    min-height: var(--mx-target-size);
+    flex: 0 0 var(--mx-target-size);
     place-items: center;
     border: 1px solid var(--mx-border);
     border-radius: var(--mx-radius-control);
