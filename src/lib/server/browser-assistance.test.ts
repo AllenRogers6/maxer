@@ -118,6 +118,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
   });
 
   it('never selects screening, legal, demographic, salary, emergency, or file fields', () => {
@@ -134,7 +137,9 @@ describe('confirmed-profile autofill field selection', () => {
       'Employer name',
       'Are you eligible to work in the United States?',
       'Current employer',
-      'Upload resume'
+      'Upload resume',
+      'Country of citizenship',
+      'Nationality'
     ]) {
       expect(classifyConfirmedProfileField(field({ label, type: 'text' }))).toBeNull();
     }
@@ -151,6 +156,11 @@ describe('confirmed-profile autofill field selection', () => {
       email: 'morgan.lee@example.com',
       phone: '(612) 555-0133',
       location: 'Minneapolis, MN 55401',
+      city: 'St. Paul',
+      state: 'MN',
+      postalCode: '55101',
+      country: 'United States',
+      applicationSource: 'LinkedIn',
       summary: '',
       skills: '',
       experience: '',
@@ -161,7 +171,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('lastName', profile)).toBe('Lee');
     expect(confirmedProfileFieldValue('city', profile)).toBe('Minneapolis');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
-    expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55401');
+    expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
+    expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
+    expect(confirmedProfileFieldValue('applicationSource', profile)).toBe('LinkedIn');
   });
 });
 

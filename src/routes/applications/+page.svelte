@@ -11,6 +11,20 @@
   let cancelDialogOpen = false;
   let applicationSearch = '';
   let applicationStatusFilter = 'all';
+  let applicationSort = 'recent_activity';
+  function latestActivityAt(application: PageData['applications'][number]): string {
+    const timestamps = [application.updatedAt, ...application.history.map((event) => event.occurredAt)]
+      .map((value) => Date.parse(value))
+      .filter(Number.isFinite);
+    return new Date(Math.max(0, ...timestamps)).toISOString();
+  }
+  function latestActivityLabel(application: PageData['applications'][number]): string {
+    const latestEvent = application.history.at(-1);
+    if (!latestEvent) return 'Added to tracker';
+    return Date.parse(latestEvent.occurredAt) >= Date.parse(application.updatedAt)
+      ? (latestEvent.fromStatus ? latestEvent.fromStatus.replace(/_/g, ' ') : 'Created') + ' → ' + latestEvent.toStatus.replace(/_/g, ' ')
+      : 'Application details updated';
+  }
   $: filteredApplications = data.applications.filter((application) => {
     const query = applicationSearch.trim().toLowerCase();
     const matchesQuery = !query || [application.title, application.employerName, application.locationText ?? ''].join(' ').toLowerCase().includes(query);
@@ -18,6 +32,16 @@
       || (applicationStatusFilter === 'active' && !['rejected', 'withdrawn', 'closed'].includes(application.status))
       || application.status === applicationStatusFilter;
     return matchesQuery && matchesStatus;
+  }).sort((left, right) => {
+    if (applicationSort === 'oldest_activity') return Date.parse(latestActivityAt(left)) - Date.parse(latestActivityAt(right));
+    if (applicationSort === 'company_az') return left.employerName.localeCompare(right.employerName) || left.title.localeCompare(right.title);
+    if (applicationSort === 'follow_up') {
+      const leftTime = left.followUpAt ? Date.parse(left.followUpAt) : Number.POSITIVE_INFINITY;
+      const rightTime = right.followUpAt ? Date.parse(right.followUpAt) : Number.POSITIVE_INFINITY;
+      return leftTime - rightTime || Date.parse(latestActivityAt(right)) - Date.parse(latestActivityAt(left));
+    }
+    if (applicationSort === 'applied_newest') return Date.parse(right.appliedAt ?? '') - Date.parse(left.appliedAt ?? '');
+    return Date.parse(latestActivityAt(right)) - Date.parse(latestActivityAt(left));
   });
   let savingId = '';
   let savingPreparationId = '';
@@ -632,6 +656,15 @@
         <option value="all">Any stage</option><option value="active">Active</option><option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready">Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
       </select>
     </label>
+    <label for="application-sort">Sort applications
+      <select id="application-sort" bind:value={applicationSort}>
+        <option value="recent_activity">Most recent activity</option>
+        <option value="oldest_activity">Oldest activity</option>
+        <option value="follow_up">Upcoming follow-up</option>
+        <option value="applied_newest">Recently applied</option>
+        <option value="company_az">Employer A–Z</option>
+      </select>
+    </label>
     <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
   </section>
   <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
@@ -654,11 +687,20 @@
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
-        <article class="job-card">
+        <article class="job-card application-card">
           <div class="job-main">
-            <h3>{application.title}</h3>
-            <p>{application.employerName} · {application.locationText ?? 'Location not disclosed'}</p>
-            <p class="fine-print">Updated {new Date(application.updatedAt).toLocaleString()}{application.followUpAt ? ' · Follow up ' + new Date(application.followUpAt).toLocaleString() : ''}</p>
+            <div class="application-card-heading">
+              <div>
+                <h3>{application.title}</h3>
+                <p>{application.employerName} · {application.locationText ?? 'Location not disclosed'}</p>
+              </div>
+              <span class="application-stage">{application.status.replace(/_/g, ' ')}</span>
+            </div>
+            <div class="application-activity">
+              <span><strong>Last activity</strong> <time datetime={latestActivityAt(application)}>{new Date(latestActivityAt(application)).toLocaleString()}</time></span>
+              <span>{latestActivityLabel(application)}</span>
+              {#if application.followUpAt}<span><strong>Follow-up</strong> <time datetime={application.followUpAt}>{new Date(application.followUpAt).toLocaleString()}</time></span>{/if}
+            </div>
             <details class="application-details">
               <summary>Notes, follow-up and status history</summary>
               <div class="compact-form">
@@ -1026,3 +1068,68 @@
     {/if}
   </Dialog>
 </main>
+
+<style>
+  .application-filters {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.5fr) repeat(2, minmax(170px, 1fr)) auto;
+    align-items: end;
+    gap: 0.9rem;
+  }
+
+  .application-list {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .application-card {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .application-card-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .application-card-heading h3 {
+    margin: 0;
+  }
+
+  .application-stage {
+    flex: 0 0 auto;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.76rem;
+    line-height: 1.3;
+    text-transform: capitalize;
+  }
+
+  .application-activity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 1rem;
+    font-size: 0.84rem;
+    opacity: 0.84;
+  }
+
+  .application-activity span {
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 760px) {
+    .application-filters {
+      grid-template-columns: 1fr;
+    }
+
+    .application-card-heading {
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+  }
+</style>

@@ -262,7 +262,7 @@ class BrowserWorker:
                 "text": str(payload.get("text", ""))[:8000],
                 "httpStatus": self.last_http_status,
             }
-        if op in {"count", "evaluate", "fill"} and self.paused:
+        if op in {"count", "evaluate", "fill", "select_option"} and self.paused:
             raise ValueError("Browser assistance is paused for manual attention.")
         if op == "count":
             tab = self._require_session(request)
@@ -340,6 +340,43 @@ class BrowserWorker:
             if unpack_evaluation_result(result) is not True:
                 raise ValueError("The selected browser field is missing, populated, disabled, or read-only.")
             return {"filled": True}
+
+        if op == "select_option":
+            tab = self._require_session(request)
+            selector = request.get("selector")
+            value = request.get("value")
+            index = request.get("index", 0)
+            if (
+                not valid_selector(selector)
+                or not isinstance(value, str)
+                or len(value.encode("utf-8")) > MAX_FIELD_BYTES
+                or not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index > 1000
+            ):
+                raise ValueError("Invalid browser select update.")
+            selector_json, visible_only = selector_source(selector)
+            filter_expression = (
+                "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
+                if visible_only else "all"
+            )
+            script = (
+                "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
+                "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
+                "if (!(el instanceof HTMLSelectElement) || el.disabled || String(el.value).trim()) return false; "
+                "const option = Array.from(el.options).find(item => item.value === " + json.dumps(value) + "); "
+                "if (!option || option.disabled) return false; "
+                "const proto = Object.getPrototypeOf(el); const desc = Object.getOwnPropertyDescriptor(proto, 'value'); "
+                "if (!desc || typeof desc.set !== 'function') return false; "
+                "desc.set.call(el, " + json.dumps(value) + "); "
+                "el.dispatchEvent(new Event('input', {bubbles:true})); "
+                "el.dispatchEvent(new Event('change', {bubbles:true})); return true; })()"
+            )
+            result = await tab.evaluate(script, return_by_value=True)
+            if unpack_evaluation_result(result) is not True:
+                raise ValueError("The selected browser option is missing, populated, or disabled.")
+            return {"selected": True}
 
         raise ValueError("Unsupported browser IPC operation.")
 

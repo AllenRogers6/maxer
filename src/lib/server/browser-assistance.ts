@@ -74,7 +74,9 @@ export type ConfirmedProfileField =
   | 'location'
   | 'city'
   | 'state'
-  | 'postalCode';
+  | 'postalCode'
+  | 'country'
+  | 'applicationSource';
 
 export interface BrowserFormField {
   tagName: string;
@@ -103,8 +105,8 @@ function fieldSignal(field: BrowserFormField): string {
 export function classifyConfirmedProfileField(field: BrowserFormField): ConfirmedProfileField | null {
   const tagName = field.tagName.toLowerCase();
   const type = field.type.toLowerCase();
-  if (!['input', 'textarea'].includes(tagName)) return null;
-  if (tagName === 'input' && !['text', 'email', 'tel'].includes(type)) return null;
+  if (!['input', 'textarea', 'select'].includes(tagName)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel', 'url'].includes(type)) return null;
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
@@ -121,6 +123,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
+  if (autocomplete.includes('country-name') || /^country$/.test(signal)) return 'country';
+  if (/(where|how) did you hear (about|of)|application referral source|source of application/.test(signal)) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
 }
@@ -128,9 +132,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 function profileLocationParts(profile: ExtractedResumeProfile): { city: string; state: string; postalCode: string } {
   const match = /^(.+?),\s*([A-Z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(profile.location.trim());
   return {
-    city: match?.[1]?.trim() ?? '',
-    state: match?.[2] ?? '',
-    postalCode: match?.[3] ?? ''
+    city: profile.city?.trim() || match?.[1]?.trim() || '',
+    state: profile.state?.trim() || match?.[2] || '',
+    postalCode: profile.postalCode?.trim() || match?.[3] || ''
   };
 }
 
@@ -150,6 +154,8 @@ export function confirmedProfileFieldValue(
     case 'city': return location.city;
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
+    case 'country': return profile.country?.trim() ?? '';
+    case 'applicationSource': return profile.applicationSource?.trim() ?? '';
   }
 }
 
@@ -917,10 +923,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
 
   const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.map((element) => {
-      const control = element as HTMLInputElement | HTMLTextAreaElement;
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       return {
         tagName: control.tagName.toLowerCase(),
-        type: control instanceof HTMLInputElement ? control.type.toLowerCase() : 'textarea',
+        type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
         name: control.getAttribute('name') ?? '',
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
@@ -947,7 +953,23 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     try {
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
       if ((await locator.inputValue()).trim()) continue;
-      await locator.fill(value, { timeout: 2500 });
+      if (control.tagName.toLowerCase() === 'select') {
+        const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
+          value: option.value,
+          label: option.label || option.textContent || ''
+        })));
+        const normalize = (item: string) => item.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        const target = normalize(value);
+        const aliases = new Set([target]);
+        if (['us', 'usa', 'unitedstatesofamerica', 'unitedstates'].includes(target)) {
+          for (const alias of ['us', 'usa', 'unitedstatesofamerica', 'unitedstates']) aliases.add(alias);
+        }
+        const match = options.find((option) => aliases.has(normalize(option.value)) || aliases.has(normalize(option.label)));
+        if (!match) continue;
+        await locator.selectOption(match.value, { timeout: 2500 });
+      } else {
+        await locator.fill(value, { timeout: 2500 });
+      }
       filledCount += 1;
       fields.add(field);
     } catch {
