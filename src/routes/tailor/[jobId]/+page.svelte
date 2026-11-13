@@ -210,6 +210,7 @@ async function confirmVersion() {
       {/if}
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
+      </DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
@@ -295,7 +296,6 @@ async function confirmVersion() {
           <button class="primary" type="button" onclick={confirmVersion} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm tailored resume'}</button>
         </div>
       </section>
-</DisclosureSection>
     {/if}
     {#if revisions.length}
       <DisclosureSection id="tailor-version-history" title="Advanced" summary="View and restore previous tailored drafts" tier="advanced" description="Restoring a version creates a draft and does not submit or send it.">
