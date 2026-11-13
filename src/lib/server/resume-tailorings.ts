@@ -30,26 +30,10 @@ export interface TailoredResumeContent {
   projects?: string; volunteerExperience?: string; awards?: string; languages?: string;
 }
 
-export interface TailoringExperienceEvidence {
-  text: string;
-  relevanceScore: number;
-  matchedRequirements: string[];
-  priority: number;
-}
-
-export interface TailoringRequirementCoverage {
-  requirement: string;
-  category: 'required' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
-  supported: boolean;
-  evidence: string[];
-}
-
 export interface TailoringAnalysis {
   matchedSkills: string[];
   otherProfileSkills: string[];
   jobTermsNotFoundInProfile: string[];
-  experienceEvidence: TailoringExperienceEvidence[];
-  requirementCoverage: TailoringRequirementCoverage[];
   hasJobDescription: boolean;
   requirements: ParsedJobRequirements;
   intensity?: 'standard' | 'extreme';
@@ -176,110 +160,6 @@ function phraseMatchesAny(text: string, phrases: string[]): boolean {
   return phrases.some((phrase) => containsPhrase(text, phrase));
 }
 
-type RequirementSignal = { text: string; weight: number };
-
-function scoreExperienceLine(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
-  const tokens = new Set(normalizeSearchText(value).split(' ').filter((token) => token.length > 2));
-  const matched: string[] = [];
-  let score = 0;
-  for (const signal of signals) {
-    const phraseTokens = normalizeSearchText(signal.text).split(' ').filter((token) => token.length > 2);
-    if (!phraseTokens.length) continue;
-    const overlap = phraseTokens.filter((token) => tokens.has(token)).length / phraseTokens.length;
-    const exact = containsPhrase(value, signal.text);
-    if (exact || overlap >= 0.6) {
-      matched.push(signal.text);
-      score += signal.weight * (exact ? 1 : overlap);
-    }
-  }
-  return { score, matched: [...new Set(matched)].slice(0, 8) };
-}
-
-function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements): {
-  text: string;
-  evidence: TailoringExperienceEvidence[];
-} {
-  const signals: RequirementSignal[] = [
-    ...requirements.required.map((text) => ({ text, weight: 5 })),
-    ...requirements.experience.map((text) => ({ text, weight: 4 })),
-    ...requirements.responsibilities.map((text) => ({ text, weight: 3 })),
-    ...requirements.skills.map((text) => ({ text, weight: 3 })),
-    ...requirements.education.map((text) => ({ text, weight: 2 })),
-    ...requirements.certifications.map((text) => ({ text, weight: 2 })),
-    ...requirements.preferred.map((text) => ({ text, weight: 1 }))
-  ];
-  const output: string[] = [];
-  const evidence: TailoringExperienceEvidence[] = [];
-  let bulletRun: Array<{ originalIndex: number; prefix: string; text: string; score: number; matched: string[] }> = [];
-  const flush = () => {
-    if (!bulletRun.length) return;
-    const ranked = bulletRun.map((item) => ({ ...item })).sort((left, right) =>
-      right.score - left.score || left.originalIndex - right.originalIndex
-    );
-    for (const item of ranked) output.push(item.prefix + item.text);
-    for (const [index, item] of ranked.entries()) {
-      evidence.push({
-        text: item.text,
-        relevanceScore: Math.round(item.score * 100) / 100,
-        matchedRequirements: item.matched,
-        priority: index + 1
-      });
-    }
-    bulletRun = [];
-  };
-  experience.split(/\r?\n/).forEach((line, originalIndex) => {
-    const bullet = /^(\s*[•●▪◦*-]\s+)(.+)$/.exec(line);
-    if (!bullet) {
-      flush();
-      output.push(line);
-      return;
-    }
-    const text = bullet[2]!.trim();
-    const scored = scoreExperienceLine(text, signals);
-    bulletRun.push({ originalIndex, prefix: bullet[1]!, text, score: scored.score, matched: scored.matched });
-  });
-  flush();
-  return { text: output.join('\n'), evidence: evidence.slice(0, 80) };
-}
-
-function buildRequirementCoverage(
-  requirements: ParsedJobRequirements,
-  profile: ExtractedResumeProfile,
-  matchedSkills: string[],
-  experienceEvidence: TailoringExperienceEvidence[]
-): TailoringRequirementCoverage[] {
-  const sections = [
-    { value: profile.summary, label: 'Summary' },
-    { value: profile.experience, label: 'Experience' },
-    { value: profile.education, label: 'Education' },
-    { value: profile.certifications, label: 'Certifications' },
-    { value: profile.projects ?? '', label: 'Projects' },
-    { value: profile.volunteerExperience ?? '', label: 'Volunteer experience' }
-  ];
-  const groups: Array<{ values: string[]; category: TailoringRequirementCoverage['category'] }> = [
-    { values: requirements.required, category: 'required' },
-    { values: requirements.experience, category: 'experience' },
-    { values: requirements.education, category: 'education' },
-    { values: requirements.certifications, category: 'certification' },
-    { values: requirements.skills, category: 'skill' },
-    { values: requirements.preferred, category: 'preferred' }
-  ];
-  const result: TailoringRequirementCoverage[] = [];
-  for (const group of groups) for (const requirement of group.values) {
-    const directEvidence = sections.filter((section) =>
-      normalizeSearchText(requirement).length >= 3 && containsPhrase(section.value, requirement)
-    ).map((section) => section.label);
-    const skillEvidence = matchedSkills.filter((skill) =>
-      skillPhrases(skill).some((phrase) => containsPhrase(requirement, phrase) || containsPhrase(phrase, requirement))
-    ).map((skill) => 'Skill: ' + skill);
-    const bulletEvidence = experienceEvidence.filter((item) => item.matchedRequirements.includes(requirement))
-      .slice(0, 3).map((item) => item.text);
-    const evidence = [...directEvidence, ...skillEvidence, ...bulletEvidence];
-    result.push({ requirement, category: group.category, supported: evidence.length > 0, evidence });
-  }
-  return result.slice(0, 120);
-}
-
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const requirements = parseJobRequirements(job.descriptionText);
@@ -309,7 +189,6 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       skillScore(right) - skillScore(left)
     );
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
-  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements);
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education,
     profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',
@@ -333,7 +212,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       targetEmployer: job.employerName,
       summary: tailoredSummary,
       skills: [...matchedSkills, ...otherProfileSkills].join('\n'),
-      experience: tailoredExperience.text,
+      experience: profile.experience,
       education: profile.education,
       certifications: profile.certifications,
       city: profile.city ?? '', state: profile.state ?? '', postalCode: profile.postalCode ?? '', country: profile.country ?? '',
@@ -344,8 +223,6 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       matchedSkills,
       otherProfileSkills,
       jobTermsNotFoundInProfile,
-      experienceEvidence: tailoredExperience.evidence,
-      requirementCoverage: buildRequirementCoverage(requirements, profile, matchedSkills, tailoredExperience.evidence),
       hasJobDescription: Boolean(job.descriptionText?.trim()),
       requirements,
       intensity

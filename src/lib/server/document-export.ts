@@ -2,7 +2,8 @@ import {
   buildCoverLetterDocumentBlocks,
   buildResumeDocumentBlocks,
   renderDocumentDocx,
-  renderDocumentPdf
+  renderDocumentPdf,
+  type ResumeTemplate
 } from './document-rendering.js';
 
 export type ExportFormat = 'txt' | 'pdf' | 'docx';
@@ -16,17 +17,18 @@ export function createDocumentDownload(
   filenameBase: string,
   title: string,
   textContent: string,
-  blocks: Parameters<typeof renderDocumentPdf>[0]
+  blocks: Parameters<typeof renderDocumentPdf>[0],
+  template: ResumeTemplate = 'modern'
 ): Response {
   let content: Buffer | string;
   let extension: ExportFormat;
   let contentType: string;
   if (format === 'pdf') {
-    content = renderDocumentPdf(blocks, title);
+    content = renderDocumentPdf(blocks, title, template);
     extension = 'pdf';
     contentType = 'application/pdf';
   } else if (format === 'docx') {
-    content = renderDocumentDocx(blocks, title);
+    content = renderDocumentDocx(blocks, title, template);
     extension = 'docx';
     contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   } else if (format === 'txt') {
