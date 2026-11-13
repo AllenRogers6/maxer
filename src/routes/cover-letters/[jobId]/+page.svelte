@@ -130,12 +130,16 @@ function openVersion(letter:Letter) {
 </DisclosureSection>
     {#if analysis}
       <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
+<DisclosureSection id="cover-letter-skills" title="More options" summary="Review confirmed skills that match the job posting" tier="more">
+<DisclosureSection id="cover-letter-gaps" title="More options" summary="Review posting terms that are not supported by your current profile" tier="more">
 <section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
         <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
       </section>
+</DisclosureSection>
+</DisclosureSection>
 </DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
