@@ -79,9 +79,9 @@
     <article><span>Offers</span><strong>{offerCount}</strong></article>
     <article><span>Needs attention</span><strong>{needsAttention}</strong></article>
   </div>
-  <div class="pipeline-track" aria-label="Application stages">
+  <div class="pipeline-track" role="list" aria-label="Application stages">
     {#each stageGroups as stage, index}
-      <div class="pipeline-stage">
+      <div class="pipeline-stage" role="listitem">
         <span class="pipeline-stage-marker">{countFor(stage.statuses)}</span>
         <span class="pipeline-stage-label">{stage.label}</span>
         {#if index < stageGroups.length - 1}<span class="pipeline-stage-connector" aria-hidden="true"></span>{/if}
@@ -94,11 +94,13 @@
       <ol>
         {#each recentActivity as application (application.id)}
           <li>
-            <span class="pipeline-activity-main">
-              <a href={'/applications#application-' + application.id}><strong>{application.title}</strong></a>
-              <small>{application.employerName} · {lastActivityLabel(application)}</small>
-            </span>
-            <time datetime={lastActivityAt(application)}>{new Date(lastActivityAt(application)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+            <a class="pipeline-activity-link" href={'/applications#application-' + application.id}>
+              <span class="pipeline-activity-main">
+                <strong>{application.title}</strong>
+                <small>{application.employerName} · {lastActivityLabel(application)}</small>
+              </span>
+              <time datetime={lastActivityAt(application)}>{new Date(lastActivityAt(application)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+            </a>
           </li>
         {/each}
       </ol>

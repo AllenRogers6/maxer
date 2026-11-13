@@ -96,7 +96,7 @@
   <button class="command-trigger" type="button" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K" onclick={openPalette}>
     <Icon name="search" size={17} />
     <span>Jump to…</span>
-    <kbd>Ctrl K</kbd>
+    <kbd>Ctrl / ⌘ K</kbd>
   </button>
   <button class="shortcuts-trigger" type="button" aria-label="Show keyboard shortcuts" onclick={openHelp}>?</button>
 </div>
