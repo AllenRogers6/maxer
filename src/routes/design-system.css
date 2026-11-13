@@ -36,6 +36,10 @@
   --mx-shadow-soft: 0 6px 22px rgb(21 55 51 / 5%);
   --mx-shadow-popover: 0 18px 48px rgb(21 55 51 / 16%);
   --mx-gradient-surface: linear-gradient(120deg, #FFFFFF, #EDF3F3);
+  --mx-dialog-width: 640px;
+  --mx-dialog-max-height: 900px;
+  --mx-dialog-backdrop: var(--mx-overlay);
+  --mx-dialog-shadow: var(--mx-shadow-popover);
 }
 * { box-sizing: border-box; }
 html { min-width: 320px; scroll-behavior: smooth; background: var(--mx-background); }

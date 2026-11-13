@@ -37,7 +37,7 @@
       <h2>{title}</h2>
       {#if description}<p>{description}</p>{/if}
     </div>
-    <button type="button" class="ui-dialog-close" aria-label="Close dialog" onclick={close}>×</button>
+    <button type="button" class="ui-dialog-close" aria-label="Close dialog" autofocus onclick={close}>×</button>
   </header>
   <div class="ui-dialog-content"><slot /></div>
   <slot name="footer" />
@@ -45,9 +45,9 @@
 
 <style>
   .ui-dialog {
-    width: min(calc(100% - 24px), 640px);
-    max-width: 640px;
-    max-height: min(88vh, 900px);
+    width: min(calc(100% - var(--mx-space-6)), var(--mx-dialog-width));
+    max-width: var(--mx-dialog-width);
+    max-height: min(88dvh, var(--mx-dialog-max-height));
     margin: auto;
     overflow: auto;
     padding: 0;
@@ -55,13 +55,15 @@
     border-radius: var(--mx-radius-dialog);
     background: var(--mx-surface);
     color: var(--mx-text);
-    box-shadow: 0 24px 80px rgb(0 0 0 / 24%);
+    box-shadow: var(--mx-dialog-shadow);
   }
   .ui-dialog::backdrop {
-    background: rgb(9 20 24 / 58%);
-    animation: ui-fade-in .14s ease-out;
+    background: var(--mx-dialog-backdrop);
+    animation: ui-fade-in var(--mx-motion-fast) var(--mx-ease-standard);
   }
-  .ui-dialog[open] { animation: ui-dialog-in .18s ease-out; }
+  .ui-dialog[open] {
+    animation: ui-dialog-in var(--mx-motion-fast) var(--mx-ease-standard);
+  }
   .ui-dialog-header {
     position: sticky;
     top: 0;
@@ -69,28 +71,62 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 16px;
-    padding: 20px 22px;
+    gap: var(--mx-space-4);
+    padding: var(--mx-space-5) var(--mx-space-6);
     border-bottom: 1px solid var(--mx-border);
     background: var(--mx-surface);
   }
-  .ui-dialog-header h2 { margin: 0; font-size: 18px; }
-  .ui-dialog-header p { margin: 6px 0 0; color: var(--mx-muted); font-size: 12px; }
+  .ui-dialog-header h2 {
+    margin: 0;
+    font-size: clamp(1.1rem, 2vw, 1.3rem);
+  }
+  .ui-dialog-header p {
+    margin: var(--mx-space-2) 0 0;
+    color: var(--mx-muted);
+    font-size: .8rem;
+  }
   .ui-dialog-close {
-    width: 34px;
-    height: 34px;
+    display: grid;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+    place-items: center;
     border: 1px solid var(--mx-border);
-    border-radius: 9px;
+    border-radius: var(--mx-radius-control);
     background: var(--mx-surface-muted);
     color: var(--mx-text);
-    font-size: 22px;
+    font-size: 1.4rem;
     line-height: 1;
+    cursor: pointer;
   }
-  .ui-dialog-content { padding: 20px 22px; }
-  @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes ui-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .ui-dialog-content {
+    padding: var(--mx-space-5) var(--mx-space-6);
+  }
+  @keyframes ui-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes ui-dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
   @media (max-width: 600px) {
-    .ui-dialog { width: calc(100% - 16px); max-height: 96vh; border-radius: 14px; }
-    .ui-dialog-header,.ui-dialog-content { padding: 16px; }
+    .ui-dialog {
+      width: calc(100% - var(--mx-space-4));
+      max-height: 96dvh;
+      border-radius: var(--mx-radius-card);
+    }
+    .ui-dialog-header,
+    .ui-dialog-content {
+      padding: var(--mx-space-4);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-dialog::backdrop,
+    .ui-dialog[open] {
+      animation: none;
+    }
   }
 </style>
