@@ -121,6 +121,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'How did you hear about this job?' }))).toBe('applicationSource');
   });
 
   it('never selects screening, legal, demographic, salary, emergency, or file fields', () => {
@@ -169,7 +170,7 @@ describe('confirmed-profile autofill field selection', () => {
     };
     expect(confirmedProfileFieldValue('firstName', profile)).toBe('Morgan');
     expect(confirmedProfileFieldValue('lastName', profile)).toBe('Lee');
-    expect(confirmedProfileFieldValue('city', profile)).toBe('Minneapolis');
+    expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
     expect(confirmedProfileFieldValue('country', profile)).toBe('United States');

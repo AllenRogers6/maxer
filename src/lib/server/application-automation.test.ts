@@ -84,7 +84,7 @@ describe('employer application permission registry', () => {
   });
 
   it('exposes submission only as a separately permissioned capability', () => {
-    expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'screening', 'submit']);
+    expect(APPLICATION_CAPABILITIES).toEqual(['open', 'autofill', 'attach_documents', 'screening', 'submit']);
     expect(() => saveApplicationAdapter({
       platformId: 'greenhouse',
       employerName: 'Example Employer',

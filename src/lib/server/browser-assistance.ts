@@ -119,6 +119,11 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
   if (SENSITIVE_FIELD_SIGNAL.test(signal) || autocomplete.includes('off')) return null;
 
+  const countryField = autocomplete.includes('country-name') || /(?:^|\s)country(?:\s|$)/.test(signal);
+  const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
+  if (tagName === 'select' && !countryField && !referralField) return null;
+  if (countryField) return 'country';
+
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (autocomplete.includes('tel') || type === 'tel' || /\b(phone|telephone|mobile)\b/.test(signal)) return 'phone';
 
@@ -130,8 +135,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
-  if (autocomplete.includes('country-name') || /^country$/.test(signal)) return 'country';
-  if (/(where|how) did you hear (about|of)|application referral source|source of application/.test(signal)) return 'applicationSource';
+  if (referralField) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
 }

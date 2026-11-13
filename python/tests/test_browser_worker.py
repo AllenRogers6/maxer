@@ -92,9 +92,27 @@ class BrowserWorkerTests(unittest.TestCase):
         self.assertEqual(asyncio.run(worker.handle({"op": "pause", **request})), {"paused": True})
         with self.assertRaisesRegex(ValueError, "paused for manual attention"):
             asyncio.run(worker.handle({"op": "count", **request, "selector": "body"}))
+        with self.assertRaisesRegex(ValueError, "paused for manual attention"):
+            asyncio.run(worker.handle({"op": "set_files", **request, "selector": "input[type=file]", "files": []}))
         self.assertTrue(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
         self.assertEqual(asyncio.run(worker.handle({"op": "resume", **request})), {"paused": False})
         self.assertFalse(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
+
+    def test_document_upload_rejects_paths_outside_temporary_storage(self):
+        worker = BrowserWorker()
+        worker.browser = SimpleNamespace()
+        worker.tab = SimpleNamespace()
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+        with tempfile.NamedTemporaryFile() as outside:
+            with self.assertRaisesRegex(ValueError, "private temporary upload area"):
+                asyncio.run(worker.handle({
+                    "op": "set_files",
+                    "sessionId": worker.session_id,
+                    "selector": "input[type=file]",
+                    "index": 0,
+                    "files": [outside.name],
+                }))
 
     def test_unknown_operation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported browser IPC operation"):
