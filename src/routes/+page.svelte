@@ -739,7 +739,8 @@
                 <p class="fine-print">Auto Apply creates your application workspace. Maxer can prepare documents and fill supported blank contact fields; the employer’s final submission requires your separate approval.</p>
               </div>
               <div class="job-detail-body">
-                <section class="job-requirements-section" aria-label="Job requirements summary">
+                <DisclosureSection id={ 'job-requirements-' + selectedJob.id } title="More options" summary={jobRequirements.required.length + ' required · ' + jobRequirements.preferred.length + ' preferred · ' + (jobRequirements.experience.length + jobRequirements.education.length + jobRequirements.skills.length + jobRequirements.certifications.length) + ' other requirements'} tier="more">
+<section class="job-requirements-section" aria-label="Job requirements summary">
                   <h3><Icon iconKey="requirements" name="fact_check" size={20}/>Requirements at a glance</h3>
                   <p class="fine-print">Extracted from the employer’s description. Review the original posting for definitive eligibility requirements.</p>
                   <div class="job-requirements-grid">
@@ -752,7 +753,9 @@
                   {#if jobRequirements.compensation.length}<details open><summary>Compensation ({jobRequirements.compensation.length})</summary><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></details>{/if}
                   {#if jobRequirements.benefits.length}<details><summary>Benefits ({jobRequirements.benefits.length})</summary><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></details>{/if}
                 </section>
-                <section>
+</DisclosureSection>
+                <DisclosureSection id={ 'job-description-' + selectedJob.id } title="More options" summary={selectedJob.descriptionText ? 'Read the complete employer-provided description' : 'The employer did not provide a description'} tier="more">
+<section>
                   <h3>Job description</h3>
                   {#if selectedJob.descriptionText}
                     {#each descriptionSections(selectedJob.descriptionText) as section,index}
@@ -768,6 +771,7 @@
                     <p class="muted">The employer did not provide a job description.</p>
                   {/if}
                 </section>
+</DisclosureSection>
                 <section>
                   <h3>Your match</h3>
                   {#if qualificationChips(selectedReasons).length}
@@ -785,7 +789,8 @@
                     <details class="match-details"><summary>Score breakdown · {selectedJob.score ?? 0}/100</summary><div class="match-factors">{#each selectedFactors as factor}<div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>{/each}</div></details>
                   {/if}
                 </section>
-                <section class="job-detail-meta">
+                <DisclosureSection id={ 'job-listing-information-' + selectedJob.id } title="More options" summary="Original source, posting freshness, and categories" tier="more">
+<section class="job-detail-meta">
                   <h3>Listing information</h3>
                   <p>Posted {formatDateTime(selectedJob.postedAt)}</p>
                   <p>Last seen {freshnessLabel(selectedJob.lastSeenAt)} · {formatDateTime(selectedJob.lastSeenAt)}</p>
@@ -796,6 +801,7 @@
                     {/each}
                   {/if}
                 </section>
+</DisclosureSection>
                 <section class="job-category-editor">
                   <div><h3>Your categories</h3><p class="fine-print">Built-in categories are suggested automatically. Choose custom labels for your own organization.</p></div>
                   {#if data.categories.length}
