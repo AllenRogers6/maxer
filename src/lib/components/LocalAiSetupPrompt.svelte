@@ -1,0 +1,155 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
+
+  export let setupPending = false;
+
+  type Overview = {
+    settings: { setupCompletedAt: string | null };
+    hardware: {
+      cpuModel: string;
+      cpuThreads: number;
+      totalMemoryBytes: number;
+      availableMemoryBytes: number;
+      gpu: Array<{ name: string; backend: string; memoryBytes: number | null }>;
+    };
+    recommendation: {
+      id: string;
+      name: string;
+      description: string;
+      sizeBytes: number;
+      minimumMemoryBytes: number;
+      license: string;
+    };
+    install: { status: string; message: string; downloadedBytes: number; totalBytes: number | null; error: string | null } | null;
+  };
+
+  let open = setupPending;
+  let overview: Overview | null = null;
+  let errorMessage = '';
+  let loading = true;
+  let saving = false;
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+  onMount(() => {
+    if (setupPending) void refresh();
+  });
+
+  onDestroy(() => {
+    if (pollTimer) clearInterval(pollTimer);
+  });
+
+  function formatBytes(value: number): string {
+    if (!Number.isFinite(value) || value <= 0) return 'Unknown';
+    const units = ['B', 'KB', 'GB', 'TB'];
+    let size = value;
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+    return size.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch('/api/local-ai');
+      const result = await response.json() as { overview?: Overview; error?: string };
+      if (!response.ok || !result.overview) throw new Error(result.error ?? 'Hardware information is unavailable.');
+      overview = result.overview;
+      if (overview.install?.status !== 'running' && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Hardware information is unavailable.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function installRecommended() {
+    if (!overview || saving) return;
+    saving = true;
+    errorMessage = '';
+    try {
+      const response = await fetch('/api/local-ai/install', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'recommended', modelId: overview.recommendation.id })
+      });
+      const result = await response.json() as { install?: Overview['install']; error?: string };
+      if (!response.ok || !result.install) throw new Error(result.error ?? 'Local AI installation could not start.');
+      overview = { ...overview, install: result.install };
+      pollTimer = setInterval(() => void refresh(), 1000);
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'Local AI installation could not start.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function finishSetup() {
+    if (overview?.install?.status === 'running' || saving) return;
+    saving = true;
+    try {
+      const response = await fetch('/api/local-ai/setup', { method: 'POST' });
+      if (!response.ok) throw new Error('The setup choice could not be saved.');
+      open = false;
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'The setup choice could not be saved.';
+    } finally {
+      saving = false;
+    }
+  }
+
+  $: install = overview?.install ?? null;
+  $: progress = install?.totalBytes && install.totalBytes > 0
+    ? Math.min(100, Math.round(install.downloadedBytes / install.totalBytes * 100))
+    : 0;
+</script>
+
+<Dialog bind:open title="Set up private, on-device AI" description="Maxer can install a local writing model for resume tailoring and cover letters. Nothing is downloaded until you choose Install." closeOnBackdrop={false} onclose={() => void finishSetup()}>
+  {#if loading}
+    <p class="muted">Detecting your CPU, memory, and available graphics hardware…</p>
+  {:else if overview}
+    <section class="setup-hardware">
+      <h3>Detected hardware</h3>
+      <p><strong>CPU:</strong> {overview.hardware.cpuModel} · {overview.hardware.cpuThreads} threads</p>
+      <p><strong>Memory:</strong> {formatBytes(overview.hardware.totalMemoryBytes)} total · {formatBytes(overview.hardware.availableMemoryBytes)} currently available</p>
+      <p><strong>GPU:</strong> {overview.hardware.gpu.length ? overview.hardware.gpu.map((item) => item.name + ' (' + item.backend + ')').join(', ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
+    </section>
+    <section class="setup-recommendation">
+      <p class="eyebrow">HARDWARE-BASED RECOMMENDATION</p>
+      <h3>{overview.recommendation.name}</h3>
+      <p>{overview.recommendation.description}</p>
+      <p class="fine-print">Model download: approximately {formatBytes(overview.recommendation.sizeBytes)} · Model license: {overview.recommendation.license}. The model is stored in Maxer's private data directory.</p>
+    </section>
+    {#if install?.status === 'running'}
+      <section aria-live="polite">
+        <p><strong>Installing local AI</strong></p>
+        <p class="fine-print">{install.message}</p>
+        <progress value={progress} max="100"></progress>
+        {#if install.totalBytes}<p class="fine-print">{formatBytes(install.downloadedBytes)} of {formatBytes(install.totalBytes)} · {progress}%</p>{/if}
+      </section>
+    {:else if install?.status === 'completed'}
+      <p class="notice" role="status">Local AI is installed and enabled. It will run only when a task needs it.</p>
+    {:else if install?.status === 'failed'}
+      <p class="error" role="alert">{install.error ?? install.message}</p>
+    {/if}
+  {/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  <div class="job-actions">
+    {#if install?.status === 'completed'}
+      <button class="primary" type="button" onclick={() => location.reload()}>Finish setup</button>
+    {:else if install?.status !== 'running'}
+      <button class="primary" type="button" onclick={installRecommended} disabled={saving || loading || !overview}>Install recommended setup</button>
+      <button class="secondary" type="button" onclick={finishSetup} disabled={saving}>Not now</button>
+    {/if}
+  </div>
+  <p class="fine-print">You can change the model, performance and memory limits, custom model path, and optional local search connection in Settings at any time. You can also disable or remove local AI later.</p>
+</Dialog>
+
+<style>
+  .setup-hardware,.setup-recommendation { display:grid; gap:0.4rem; padding:1rem; border:1px solid var(--mx-border); border-radius:12px; margin-bottom:1rem; }
+  .setup-hardware h3,.setup-recommendation h3 { margin:0; }
+  .setup-hardware p,.setup-recommendation p { margin:0; overflow-wrap:anywhere; }
+  progress { width:100%; height:0.65rem; accent-color:var(--mx-accent); }
+</style>
