@@ -465,6 +465,19 @@ html[data-theme=dark] .qualification-chips span{background:#193D2D;color:#B9E9C8
 .pagination-gap-input::placeholder{color:var(--mx-muted);opacity:1}
 .pagination-gap-input{-moz-appearance:textfield}
 .pagination-gap-input::-webkit-inner-spin-button,.pagination-gap-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@keyframes job-result-enter{from{opacity:0;transform:translateY(12px) scale(.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes pagination-enter{0%{opacity:0;transform:translateY(10px) scale(.975)}72%{opacity:1;transform:translateY(-1px) scale(1.006)}100%{opacity:1;transform:translateY(0) scale(1)}}
+html[data-motion="on"] .job-cards-list>.job-select-card{animation:job-result-enter .34s cubic-bezier(.2,.75,.25,1) both;animation-delay:calc(var(--page-card-index,0)*28ms)}
+html[data-motion="on"] .job-list-pagination{animation:pagination-enter .3s cubic-bezier(.2,.75,.25,1) both}
+.job-list-pagination .pagination-controls a{transition:transform .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease}
+.job-list-pagination .pagination-controls a:hover:not([aria-disabled="true"]){transform:translateY(-2px)}
+.job-list-pagination .pagination-controls a:active:not([aria-disabled="true"]){transform:scale(.96)}
+.job-list-pagination .pagination-controls a.current{transform:scale(1.04);box-shadow:0 3px 10px color-mix(in srgb,var(--mx-accent) 18%,transparent)}
+.job-list-pagination .pagination-controls a:focus-visible,.pagination-gap-input:focus-visible{outline:2px solid var(--mx-focus);outline-offset:2px}
+.pagination-gap-input{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.pagination-gap-input:focus{transform:scale(1.06)}
+@media(prefers-reduced-motion:reduce){.job-list-pagination,.job-list-pagination *,.job-cards-list>.job-select-card,.pagination-gap-input{animation:none!important;transition:none!important;transform:none!important}}
+
 @keyframes mx-section-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:900px){.search-basic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.job-browser{grid-template-columns:minmax(270px,.9fr) minmax(0,1.1fr)}.job-detail-title-row h2{font-size:18px}}
 @media(max-width:760px){
