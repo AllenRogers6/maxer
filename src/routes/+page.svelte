@@ -418,7 +418,8 @@
     return '/?' + params.toString();
   }
 
-  function jumpToPage(event: SubmitEvent) {
+  function jumpToPage(event: KeyboardEvent) {
+    if (event.key !== 'Enter') return;
     event.preventDefault();
     const page = Number(jumpPage);
     if (!Number.isInteger(page) || page < 1 || page > data.searchResults.pageCount) {
@@ -741,11 +742,11 @@
                       <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
                     {/each}
                     <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
-                    <form class="pagination-jump" onsubmit={jumpToPage}>
-                      <label for="job-page-jump">Go to page</label>
-                      <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} required />
-                      <button type="submit" class="secondary">Go</button>
-                    </form>
+                  </div>
+                  <div class="pagination-jump">
+                    <label for="job-page-jump">Jump to page</label>
+                    <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} onkeydown={jumpToPage} aria-describedby="job-page-jump-help" />
+                    <span id="job-page-jump-help">of {data.searchResults.pageCount} · Press Enter</span>
                   </div>
                 </nav>
               {/if}
