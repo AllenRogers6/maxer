@@ -228,8 +228,13 @@
   let notesInputs: Record<string, string> = Object.fromEntries(
     data.applications.map((application) => [application.id, application.notes ?? ''])
   );
+  let statusInputs: Record<string, string> = Object.fromEntries(
+    data.applications.map((application) => [application.id, application.status])
+  );
 
   async function updateStatus(id: string, status: string) {
+    const previous = statusInputs[id] ?? data.applications.find((application) => application.id === id)?.status ?? 'saved';
+    statusInputs = { ...statusInputs, [id]: status };
     errorMessage = '';
     try {
       const response = await fetch('/api/applications/' + id, {
@@ -239,8 +244,9 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this application.');
-      location.reload();
+      await invalidateAll();
     } catch (error) {
+      statusInputs = { ...statusInputs, [id]: previous };
       errorMessage = error instanceof Error ? error.message : 'Unable to update this application.';
     }
   }
@@ -927,7 +933,7 @@
           {/if}
 
           <label class="status-select">Status
-            <select value={application.status} onchange={(event) => updateStatus(application.id, event.currentTarget.value)}>
+            <select value={statusInputs[application.id] ?? application.status} onchange={(event) => updateStatus(application.id, event.currentTarget.value)}>
               <option value="saved">Saved</option><option value="preparing">Preparing</option><option value="ready" disabled={!application.finalReviewedAt}>Ready to apply</option><option value="applied">Applied</option><option value="assessment">Assessment</option><option value="interview_requested">Interview requested</option><option value="interview_scheduled">Interview scheduled</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option><option value="closed">Closed</option>
             </select>
           </label>
