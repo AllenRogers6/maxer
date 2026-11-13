@@ -41,7 +41,7 @@
 
   function formatBytes(value: number): string {
     if (!Number.isFinite(value) || value <= 0) return 'Unknown';
-    const units = ['B', 'KB', 'GB', 'TB'];
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
     let size = value;
     let unit = 0;
     while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }

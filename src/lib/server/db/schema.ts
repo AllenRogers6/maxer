@@ -647,7 +647,7 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   customModelName: text('custom_model_name'),
   runtimePath: text('runtime_path'),
   performanceMode: text('performance_mode').notNull().default('balanced'),
-  contextTokens: integer('context_tokens').notNull().default(4096),
+  contextTokens: integer('context_tokens').notNull().default(8192),
   threads: integer('threads'),
   gpuLayers: integer('gpu_layers').notNull().default(-1),
   maxMemoryPercent: integer('max_memory_percent').notNull().default(65),

@@ -7,7 +7,7 @@ CREATE TABLE local_ai_settings (
   custom_model_name TEXT,
   runtime_path TEXT,
   performance_mode TEXT NOT NULL DEFAULT 'balanced' CHECK(performance_mode IN ('low-memory','balanced','full-power')),
-  context_tokens INTEGER NOT NULL DEFAULT 4096 CHECK(context_tokens IN (2048,4096,8192,16384,32768)),
+  context_tokens INTEGER NOT NULL DEFAULT 8192 CHECK(context_tokens IN (2048,4096,8192,16384,32768)),
   threads INTEGER CHECK(threads IS NULL OR threads BETWEEN 1 AND 64),
   gpu_layers INTEGER NOT NULL DEFAULT -1 CHECK(gpu_layers BETWEEN -1 AND 999),
   max_memory_percent INTEGER NOT NULL DEFAULT 65 CHECK(max_memory_percent BETWEEN 25 AND 90),

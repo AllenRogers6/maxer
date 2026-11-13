@@ -527,9 +527,8 @@
         <input type="number" min="1" max="64" bind:value={localAiSettings.threads} placeholder="Automatic" />
       </label>
       <label>GPU layers
-        <select bind:value={localAiSettings.gpuLayers}>
-          <option value={-1}>Automatic</option><option value={0}>CPU only</option><option value={99}>Offload as many as possible</option>
-        </select>
+        <input type="number" min="-1" max="999" bind:value={localAiSettings.gpuLayers} />
+        <span class="fine-print">-1 = automatic · 0 = CPU only · 1–999 = maximum layers to offload</span>
       </label>
     </div>
     {#if localAiSettings.modelId === 'custom'}
@@ -587,7 +586,9 @@
     {#if localAiError}<p class="error" role="alert">{localAiError}</p>{/if}
     <div class="job-actions">
       <button class="primary" type="button" onclick={saveLocalAiSettings} disabled={localAiSaving || localAiInstallRunning}>{localAiSaving ? 'Saving…' : 'Save AI settings'}</button>
-      <button class="secondary" type="button" onclick={testLocalAi} disabled={localAiTesting || !localAiOverview.providerInfo.available}>{localAiTesting ? 'Testing…' : 'Test selected provider'}</button>
+      {#if localAiSettings.provider === 'local'}
+        <button class="secondary" type="button" onclick={testLocalAi} disabled={localAiTesting || !localAiOverview.providerInfo.available}>{localAiTesting ? 'Testing…' : 'Test local model'}</button>
+      {/if}
       <button class="secondary" type="button" onclick={() => refreshLocalAi()} disabled={localAiInstallRunning}>Refresh hardware and status</button>
       <button class="danger-button" type="button" onclick={removeManagedLocalAi} disabled={localAiInstallRunning}>Remove downloaded AI files</button>
     </div>

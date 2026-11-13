@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:net';
@@ -76,7 +76,7 @@ interface LocalAiSettingsRow {
   setup_completed_at: string | null;
 }
 
-interface InstallState {
+export interface InstallState {
   id: string;
   kind: 'recommended' | 'runtime' | 'model';
   status: 'running' | 'completed' | 'failed';
@@ -109,7 +109,7 @@ const MODELS: LocalAiModel[] = [
     name: 'Qwen3.5 2B · Low-memory general',
     description: 'Smaller general-purpose instruction model for machines with limited memory.',
     repository: 'bartowski/Qwen_Qwen3.5-2B-GGUF',
-    filename: 'Qwen_Qwen3.5-2B-Q4_K_M.gguf',
+    filename: 'Qwen3.5-2B-Q4_K_M.gguf',
     sizeBytes: 1400000000,
     estimatedRuntimeMemoryBytes: 3000 * 1024 * 1024,
     minimumMemoryBytes: 6 * GIB,
@@ -154,6 +154,7 @@ let localApiKey: string | null = null;
 let localModelPath: string | null = null;
 let localStartPromise: Promise<string> | null = null;
 let localIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let activeLocalAiRequests = 0;
 
 const LOCAL_AI_IDLE_TIMEOUT_MS = 120_000;
 
@@ -167,7 +168,7 @@ function ensureSettingsRow(): LocalAiSettingsRow {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   client.prepare(
-    'INSERT OR IGNORE INTO local_ai_settings (id, provider, enabled, model_id, performance_mode, context_tokens, gpu_layers, max_memory_percent, search_enabled, search_endpoint, created_at, updated_at) VALUES (1, ?, 0, ?, ?, 4096, -1, 65, 0, ?, ?, ?)'
+    'INSERT OR IGNORE INTO local_ai_settings (id, provider, enabled, model_id, performance_mode, context_tokens, gpu_layers, max_memory_percent, search_enabled, search_endpoint, created_at, updated_at) VALUES (1, ?, 0, ?, ?, 8192, -1, 65, 0, ?, ?, ?)'
   ).run('local', 'qwen35-writing-4b', 'balanced', 'http://127.0.0.1:8080', timestamp, timestamp);
   return client.prepare('SELECT * FROM local_ai_settings WHERE id = 1').get() as LocalAiSettingsRow;
 }
@@ -206,9 +207,6 @@ export function getLocalAiModels(): LocalAiModel[] {
 export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
   const availableRam = hardware.availableMemoryBytes || hardware.totalMemoryBytes;
   const bestGpuMemory = Math.max(0, ...hardware.gpu.map((gpu) => gpu.memoryBytes ?? 0));
-  if (hardware.totalMemoryBytes >= 28 * GIB && availableRam >= 8 * GIB && bestGpuMemory >= 8 * GIB) {
-    return MODELS.find((model) => model.id === 'qwen35-general-9b')!;
-  }
   if (hardware.totalMemoryBytes >= 12 * GIB && availableRam >= 6 * GIB) {
     return MODELS.find((model) => model.id === 'qwen35-writing-4b')!;
   }
@@ -533,6 +531,7 @@ function findRuntimeExecutable(directory: string): string | null {
 }
 
 function runtimeAssetPattern(hardware: LocalAiHardware): RegExp {
+  if (hardware.architecture !== 'arm64' && hardware.architecture !== 'x64') throw new Error('Local AI requires a supported 64-bit CPU architecture.');
   const suffix = hardware.architecture === 'arm64' ? 'arm64' : 'x64';
   if (hardware.platform === 'darwin') return new RegExp('^llama-.*-bin-macos-' + suffix + '\\.tar\\.gz$');
   if (hardware.platform === 'win32') {
@@ -854,9 +853,18 @@ export async function completeLocalAi(messages: Array<{ role: 'system' | 'user';
   const baseUrl = await ensureLocalAiServer();
   const key = localApiKey;
   if (!key) throw new Error('The local inference session is no longer available.');
-  let response: Response;
+  activeLocalAiRequests += 1;
+  if (localIdleTimer) clearTimeout(localIdleTimer);
+  localIdleTimer = null;
   try {
-    response = await fetch(baseUrl + '/chat/completions', {
+    const settings = getLocalAiSettings();
+    const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096)
+      : settings.performanceMode === 'balanced' ? Math.min(settings.contextTokens, 8192) : settings.contextTokens;
+    const maxTokens = Math.min(
+      settings.performanceMode === 'low-memory' ? 1800 : settings.performanceMode === 'balanced' ? 3500 : 6500,
+      Math.max(512, context - 2048)
+    );
+    const response = await fetch(baseUrl + '/chat/completions', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
       signal: AbortSignal.timeout(180_000),
@@ -864,19 +872,23 @@ export async function completeLocalAi(messages: Array<{ role: 'system' | 'user';
         model: 'local-model',
         messages,
         temperature: 0.2,
-        max_tokens: 3500,
+        max_tokens: maxTokens,
         response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } }
       })
     });
-  } catch { throw new Error('The local model could not be reached. Your draft has not been changed.'); }
-  if (!response.ok) throw new Error('The local model returned HTTP ' + response.status + '. Your draft has not been changed.');
-  const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
-  const content = payload.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) throw new Error('The local model returned no document. Your draft has not been changed.');
-  refreshLocalAiIdleTimer();
-  return content;
+    if (!response.ok) throw new Error('The local model returned HTTP ' + response.status + '. Your draft has not been changed.');
+    const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+    const content = payload.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) throw new Error('The local model returned no document. Your draft has not been changed.');
+    return content;
+  } catch (error) {
+    if (error instanceof Error && /local model returned HTTP|returned no document/.test(error.message)) throw error;
+    throw new Error('The local model could not be reached. Your draft has not been changed.');
+  } finally {
+    activeLocalAiRequests = Math.max(0, activeLocalAiRequests - 1);
+    if (activeLocalAiRequests === 0) refreshLocalAiIdleTimer();
+  }
 }
-
 export async function testLocalAi(): Promise<{ ok: true; model: string; response: string }> {
   const content = await completeLocalAi([
     { role: 'system', content: 'Reply with one short sentence.' },
@@ -894,7 +906,7 @@ export function localAiProviderInfo(): { provider: LocalAiProvider; label: strin
     provider,
     label: provider === 'local' ? 'Local AI' : 'OpenAI',
     available: settings.enabled && (provider === 'local' ? localAvailable : openAiAvailable),
-    searchEnabled: settings.searchEnabled && provider === 'local'
+    searchEnabled: settings.searchEnabled
   };
 }
 
@@ -917,9 +929,8 @@ export function removeManagedLocalAiFiles(): void {
   const managedRuntime = join(root, 'runtime');
   const runtimePath = settings.runtimePath ? resolve(settings.runtimePath) : '';
   const runtimeRelative = runtimePath ? relative(managedRuntime, runtimePath) : '';
-  const runtimeIsManaged = Boolean(runtimePath) && runtimeRelative !== '..' &&
-    !runtimeRelative.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) &&
-    !resolve(runtimeRelative).startsWith('..');
+  const runtimeIsManaged = Boolean(runtimePath) && Boolean(runtimeRelative) && runtimeRelative !== '..' &&
+    !runtimeRelative.startsWith('../') && !runtimeRelative.startsWith('..\\') && !isAbsolute(runtimeRelative);
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
     'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, updated_at = ? WHERE id = 1'
