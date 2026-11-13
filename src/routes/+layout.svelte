@@ -14,7 +14,7 @@
   import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
-  import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences } from '#lib/ui/preferences.js';
+  import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   import type { LayoutData } from './$types.js';
 
   export let data: LayoutData;
@@ -40,7 +40,7 @@
   let showTop = false;
   let animationsEnabled = true;
   let announcement = '';
-  let interfacePreferences = { animations: true, suggestedSearches: true };
+  let interfacePreferences: InterfacePreferences = { animations: true, suggestedSearches: true, mode: 'simple' };
   let pageData: Record<string, unknown> = {};
   let dashboardApplications: ApplicationRecord[] = [];
   let applicationSessions: SessionRecord[] = [];
