@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchJobicy, fetchRemoteOk, fetchSmartRecruiters, fetchUsaJobs } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -254,6 +254,108 @@ describe('Lever source adapter', () => {
     await expect(fetchLever(lever))
       .rejects.toThrow('Lever response did not match the expected format.');
   });
+
+
+describe('additional public ATS adapters', () => {
+  it('normalizes published Ashby postings without including unlisted jobs', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      jobs: [
+        {
+          title: 'Support Specialist',
+          location: 'Minneapolis, MN',
+          workplaceType: 'Hybrid',
+          isRemote: true,
+          isListed: true,
+          descriptionHtml: '<p>Support customers</p>',
+          descriptionPlain: 'Support customers',
+          employmentType: 'FullTime',
+          publishedAt: '2026-11-10T12:00:00Z',
+          jobUrl: 'https://jobs.ashbyhq.com/example/support-specialist',
+          applyUrl: 'https://jobs.ashbyhq.com/example/apply'
+        },
+        {
+          title: 'Unlisted Role',
+          isListed: false,
+          jobUrl: 'https://jobs.ashbyhq.com/example/unlisted'
+        }
+      ]
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAshby({ ...greenhouse, kind: 'ashby' });
+    expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('includeCompensation')).toBe('true');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'support-specialist',
+      title: 'Support Specialist',
+      employerName: 'Example Employer',
+      locationText: 'Minneapolis, MN',
+      employmentType: 'fulltime',
+      workArrangement: 'hybrid',
+      descriptionText: 'Support customers',
+      sourceUrl: 'https://jobs.ashbyhq.com/example/support-specialist',
+      applyUrl: 'https://jobs.ashbyhq.com/example/apply'
+    });
+  });
+
+  it('uses SmartRecruiters public postings and reads full job descriptions', async () => {
+    const request = vi.fn().mockImplementation((url: URL | string) => {
+      const value = String(url);
+      if (value.includes('/postings?')) {
+        return jsonResponse({ content: [{
+          id: 'sr-905',
+          name: 'Operations Associate',
+          releasedDate: '2026-11-10T12:00:00Z',
+          location: { city: 'Minneapolis', region: 'MN', country: 'us' },
+          typeOfEmployment: { label: 'Permanent' }
+        }] });
+      }
+      return jsonResponse({
+        id: 'sr-905',
+        name: 'Operations Associate',
+        company: { name: 'Example Operations' },
+        location: { city: 'Minneapolis', region: 'MN', country: 'us', remote: true },
+        typeOfEmployment: { label: 'Permanent' },
+        releasedDate: '2026-11-10T12:00:00Z',
+        applyUrl: 'https://careers.smartrecruiters.com/Example/sr-905-operations-associate',
+        jobAd: { sections: {
+          jobDescription: { title: 'Job Description', text: 'Coordinate customer operations.' },
+          qualifications: { title: 'Qualifications', text: 'Customer service experience required.' }
+        } }
+      });
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchSmartRecruiters({ ...greenhouse, kind: 'smartrecruiters', identifier: 'example' }, {
+      searchQuery: 'operations', targetTitles: ['Operations Associate'], locationLabel: 'Minneapolis, MN'
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    const listUrl = new URL(String(request.mock.calls[0]?.[0]));
+    expect(listUrl.searchParams.get('destination')).toBe('PUBLIC');
+    expect(listUrl.searchParams.get('q')).toContain('operations');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'sr-905',
+      title: 'Operations Associate',
+      employerName: 'Example Operations',
+      employmentType: null,
+      employmentRelationship: 'permanent',
+      workArrangement: 'remote',
+      locationText: 'Minneapolis, MN, us',
+      descriptionText: 'Job Description\\nCoordinate customer operations.\\n\\nQualifications\\nCustomer service experience required.',
+      applyUrl: 'https://careers.smartrecruiters.com/Example/sr-905-operations-associate'
+    });
+  });
+
+  it('rejects invalid public ATS board identifiers without network access', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    await expect(fetchAshby({ ...greenhouse, kind: 'ashby', identifier: '../private' }))
+      .rejects.toThrow('Invalid Ashby job board identifier.');
+    await expect(fetchSmartRecruiters({ ...greenhouse, kind: 'smartrecruiters', identifier: 'with spaces' }, {
+      searchQuery: '', targetTitles: [], locationLabel: ''
+    })).rejects.toThrow('Invalid SmartRecruiters company identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+});
 
 describe('additional job feed adapters', () => {
   it('normalizes Jobicy public feed results and retains the original listing link', async () => {

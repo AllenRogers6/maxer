@@ -5,7 +5,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchJobicy, fetchRemoteOk, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchJobicy, fetchRemoteOk, fetchSmartRecruiters, fetchUsaJobs } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 
@@ -38,6 +38,28 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 10,
     maxPages: 1,
     fetch: (config) => fetchLever(config)
+  },
+  ashby: {
+    kind: 'ashby',
+    label: 'Ashby public job postings API',
+    accessType: 'official_api',
+    endpointHost: 'api.ashbyhq.com',
+    documentationUrl: 'https://developers.ashbyhq.com/docs/public-job-posting-api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config) => fetchAshby(config)
+  },
+  smartrecruiters: {
+    kind: 'smartrecruiters',
+    label: 'SmartRecruiters public Posting API',
+    accessType: 'official_api',
+    endpointHost: 'api.smartrecruiters.com',
+    documentationUrl: 'https://developers.smartrecruiters.com/docs/endpoints',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 10,
+    maxPages: 1,
+    fetch: (config, options) => fetchSmartRecruiters(config, options)
   },
   jobicy: {
     kind: 'jobicy',

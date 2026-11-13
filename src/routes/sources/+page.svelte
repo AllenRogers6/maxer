@@ -35,6 +35,11 @@
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
+  let atsKind: 'ashby' | 'smartrecruiters' = 'ashby';
+  let atsName = '';
+  let atsIdentifier = '';
+  let atsBusy = false;
+  let atsNotice = '';
   let feedName = '';
   let feedUrl = '';
   let feedFormat: 'auto' | 'rss' | 'atom' | 'json' = 'auto';
@@ -173,6 +178,27 @@
       policyNotice = error instanceof Error ? error.message : 'Source policy could not be saved.';
     } finally {
       policySavingId = '';
+    }
+  }
+
+
+  async function addAtsSource(event: SubmitEvent) {
+    event.preventDefault();
+    atsBusy = true;
+    atsNotice = '';
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: atsKind, displayName: atsName, identifier: atsIdentifier })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Public ATS source could not be added.');
+      location.reload();
+    } catch (error) {
+      atsNotice = error instanceof Error ? error.message : 'Public ATS source could not be added.';
+    } finally {
+      atsBusy = false;
     }
   }
 
@@ -460,6 +486,32 @@
     </div>
     <p class="fine-print">Built-in Greenhouse and Lever connectors use their documented public job-postings APIs. They do not require per-employer scraping approval. Custom career-page collection and external feeds remain separately permission-reviewed. Browser assistance and application-form actions require their own permissions.</p>
   </section>
+
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>Add another public ATS</h2>
+        <p class="fine-print">Connect company boards through their documented public job-postings APIs. This fetches published listings and does not automate applications.</p>
+      </div>
+    </div>
+    <form class="compact-form" onsubmit={addAtsSource}>
+      <label for="ats-provider">Provider
+        <select id="ats-provider" bind:value={atsKind}>
+          <option value="ashby">Ashby</option>
+          <option value="smartrecruiters">SmartRecruiters</option>
+        </select>
+      </label>
+      <label for="ats-name">Employer / board display name
+        <input id="ats-name" bind:value={atsName} maxlength="100" required placeholder="Company name" />
+      </label>
+      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : 'SmartRecruiters company identifier'}
+        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" required placeholder={atsKind === 'ashby' ? 'The final segment of jobs.ashbyhq.com/…' : 'The final segment of careers.smartrecruiters.com/…'} />
+      </label>
+      <p class="fine-print">{atsKind === 'ashby' ? 'For jobs.ashbyhq.com/Acme, enter Acme.' : 'For careers.smartrecruiters.com/Acme, enter Acme.'}</p>
+      <button class="secondary" type="submit" disabled={atsBusy || !atsName.trim() || !atsIdentifier.trim()}>{atsBusy ? 'Adding…' : 'Add public ATS source'}</button>
+    </form>
+    {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
+  </section>
   <section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>
@@ -619,6 +671,9 @@
     <h3>Lever</h3>
     <p>For a Lever career page such as <code>https://jobs.lever.co/acme</code>, enter <code>acme</code>. Lever uses a site name to namespace an employer's postings; it is often the company name without spaces.</p>
     <p><a href="https://github.com/lever/postings-api" target="_blank" rel="noopener noreferrer">Lever Postings API guide</a></p>
+    <h3>Ashby and SmartRecruiters</h3>
+    <p>Use the final board name in <code>jobs.ashbyhq.com/BoardName</code> or the company identifier in <code>careers.smartrecruiters.com/CompanyName</code>. Maxer fetches only published public postings from their official APIs.</p>
+    <p><a href="https://developers.ashbyhq.com/docs/public-job-posting-api" target="_blank" rel="noopener noreferrer">Ashby public job postings API</a> · <a href="https://developers.smartrecruiters.com/docs/endpoints" target="_blank" rel="noopener noreferrer">SmartRecruiters Posting API</a></p>
     <p class="fine-print">Each API connector retrieves postings only for the configured employer board. Custom boards are saved as manual links and are not fetched, scraped, or included in automatic searches.</p>
     <a class="text-link" href="/">Go to dashboard to add a board</a>
   </section>
