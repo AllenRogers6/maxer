@@ -133,7 +133,6 @@ function openVersion(letter:Letter) {
     {#if analysis}
       <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
 
-<DisclosureSection id="cover-letter-gaps" title="More options" summary="Review posting terms that are not supported by your current profile" tier="more">
 <section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
