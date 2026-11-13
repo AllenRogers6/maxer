@@ -25,6 +25,7 @@
   --mx-warning: #81520B;
   --mx-warning-soft: #FFF4E5;
   --mx-danger: #A52A31;
+  --mx-danger-foreground: #FFFFFF;
   --mx-danger-soft: #FCEBEC;
   --mx-info: #244F9E;
   --mx-info-soft: #EAF2FF;
@@ -77,7 +78,7 @@ label { color: var(--mx-text); line-height: 1.4; }
 .secondary { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
 .secondary:hover:not(:disabled), .quiet-button:hover:not(:disabled) { border-color: var(--mx-accent); background: var(--mx-surface-muted); transform: translateY(-1px); }
 .quiet-button { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
-.danger-button { border-color: var(--mx-danger); background: var(--mx-danger); color: #FFFFFF; }
+.danger-button { border-color: var(--mx-danger); background: var(--mx-danger); color: var(--mx-danger-foreground); }
 .danger-button:hover:not(:disabled) { filter: brightness(.92); transform: translateY(-1px); }
 .panel, .metrics article, .job-card, .account-card, .application-preparation, .ui-card {
   border-color: var(--mx-border);
@@ -258,7 +259,7 @@ label { color: var(--mx-text); line-height: 1.4; }
 .ui-button--primary { background: var(--mx-accent); color: var(--mx-accent-foreground); }
 .ui-button--secondary { border-color: var(--mx-border); background: var(--mx-accent-soft); color: var(--mx-text); }
 .ui-button--quiet { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
-.ui-button--danger { background: var(--mx-danger); color: #FFFFFF; }
+.ui-button--danger { background: var(--mx-danger); color: var(--mx-danger-foreground); }
 .back-to-top { bottom: max(20px, env(safe-area-inset-bottom)); background: var(--mx-accent); color: var(--mx-accent-foreground); box-shadow: var(--mx-shadow); }
 @media (min-width: 761px) {
   .mobile-bottom-nav { display: none !important; }

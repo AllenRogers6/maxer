@@ -173,6 +173,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-warning': dark ? '#F0D3A2' : '#81520B',
     '--mx-warning-soft': dark ? '#44331A' : '#FFF4E5',
     '--mx-danger': dark ? '#F3C1C5' : '#A52A31',
+    '--mx-danger-foreground': ensureContrast('#FFFFFF', dark ? '#F3C1C5' : '#A52A31'),
     '--mx-danger-soft': dark ? '#482326' : '#FCEBEC',
     '--mx-info': dark ? '#C5D8FC' : '#244F9E',
     '--mx-info-soft': dark ? '#1D3150' : '#EAF2FF',

@@ -23,6 +23,7 @@ describe('theme contrast safeguards', () => {
         const variables = buildThemeVariables(preferences, dark);
         const surface = dark ? '#182428' : '#FFFFFF';
         expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!), preset + ' button contrast').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-danger-foreground']!, variables['--mx-danger']!), preset + ' danger button contrast').toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-accent-strong']!, variables['--mx-accent-soft']!), preset + ' link contrast').toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-text']!, surface), preset + ' body contrast').toBeGreaterThanOrEqual(4.5);
       }
