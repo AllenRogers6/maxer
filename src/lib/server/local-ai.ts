@@ -260,7 +260,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         availableMemoryBytes = Math.min(availableMemoryBytes, Math.max(0, limit - current));
       }
       const [quota, period] = cpuQuota.trim().split(/\s+/).map(Number);
-      if (Number.isFinite(quota) && quota > 0 && Number.isFinite(period) && period > 0) {
+      if (typeof quota === 'number' && Number.isFinite(quota) && quota > 0 && typeof period === 'number' && Number.isFinite(period) && period > 0) {
         detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, Math.ceil(quota / period)));
       }
     } catch { /* Fall back to the host operating-system estimates. */ }
