@@ -156,21 +156,23 @@
         <label for="account-name">Account name
           <input id="account-name" bind:value={displayName} maxlength="120" required placeholder="Personal account" />
         </label>
-        <label for="account-identifier">Account identifier (optional, not encrypted)
-          <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="Personal account reference" />
-        </label>
-        <p class="fine-print">This is ordinary account metadata. Store a login username or email in the Credential vault to encrypt it.</p>
-        <label for="account-status">Status
-          <select id="account-status" bind:value={status}>
-            <option value="not_connected">Not connected</option>
-            <option value="connected">Connected · unverified (manual label)</option>
-            <option value="needs_attention">Needs attention</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </label>
-        <label for="account-notes">Notes (optional)
-          <textarea id="account-notes" bind:value={notes} maxlength="1000" rows="3" placeholder="Optional reminder; do not put passwords or recovery codes here."></textarea>
-        </label>
+        <DisclosureSection id="account-record-options" title="More options" summary="Set a status label or add a non-secret identifier and notes" tier="more">
+          <label for="account-identifier">Account identifier (optional, not encrypted)
+            <input id="account-identifier" bind:value={loginIdentifier} maxlength="320" autocomplete="off" placeholder="Personal account reference" />
+          </label>
+          <p class="fine-print">This is ordinary account metadata. Store a login username or email in the Credential vault to encrypt it.</p>
+          <label for="account-status">Status
+            <select id="account-status" bind:value={status}>
+              <option value="not_connected">Not connected</option>
+              <option value="connected">Connected · unverified (manual label)</option>
+              <option value="needs_attention">Needs attention</option>
+              <option value="disabled">Disabled</option>
+            </select>
+          </label>
+          <label for="account-notes">Notes (optional)
+            <textarea id="account-notes" bind:value={notes} maxlength="1000" rows="3" placeholder="Optional reminder; do not put passwords or recovery codes here."></textarea>
+          </label>
+        </DisclosureSection>
         <div class="account-form-actions">
           <button class="primary" type="submit" disabled={saving || !platformId || !displayName.trim()}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add account'}</button>
           {#if editingId}<button class="quiet-button" type="button" disabled={saving} onclick={resetForm}>Cancel</button>{/if}
