@@ -3,7 +3,14 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string; city?:string; state?:string; postalCode?:string; country?:string; linkedinUrl?:string; portfolioUrl?:string; githubUrl?:string; otherLinks?:string; projects?:string; volunteerExperience?:string; awards?:string; languages?:string };
-type Analysis = { matchedSkills:string[]; otherProfileSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; intensity?:'standard'|'extreme' };
+type Analysis = {
+  matchedSkills:string[];
+  otherProfileSkills:string[];
+  jobTermsNotFoundInProfile:string[];
+  hasJobDescription:boolean;
+  requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
+  intensity?:'standard'|'extreme'
+};
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: RecordItem | null = data.tailorings[0] ?? null;
@@ -137,7 +144,26 @@ async function confirmVersion() {
         <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
         <h3>Posting terms not found in profile</h3>
         <p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked gaps found.'}</p>
-        <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience.</p>
+        {#if analysis.requirements}
+        <div class="requirement-review">
+          <h3>What the posting asks for</h3>
+          <div class="requirement-grid">
+            {#if analysis.requirements.required.length}
+              <section><h4>Required</h4><ul>{#each analysis.requirements.required as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.preferred.length}
+              <section><h4>Preferred</h4><ul>{#each analysis.requirements.preferred as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.responsibilities.length}
+              <section><h4>Responsibilities</h4><ul>{#each analysis.requirements.responsibilities as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.experience.length}
+              <section><h4>Experience</h4><ul>{#each analysis.requirements.experience as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+          </div>
+        </div>
+      {/if}
+      <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
@@ -264,3 +290,35 @@ async function confirmVersion() {
     {/if}
   {/if}
 </main>
+
+<style>
+  .requirement-review {
+    margin-top: 1.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border, currentColor);
+  }
+
+  .requirement-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: 0.9rem;
+  }
+
+  .requirement-grid section {
+    min-width: 0;
+  }
+
+  .requirement-grid h4 {
+    margin: 0 0 0.35rem;
+  }
+
+  .requirement-grid ul {
+    margin: 0;
+    padding-left: 1.2rem;
+  }
+
+  .requirement-grid li {
+    margin: 0.2rem 0;
+    overflow-wrap: anywhere;
+  }
+</style>

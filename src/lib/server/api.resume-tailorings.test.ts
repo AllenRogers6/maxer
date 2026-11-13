@@ -91,7 +91,17 @@ describe('job-specific resume tailoring', () => {
     const now = new Date().toISOString();
     getDatabase().sqlite.prepare(
       "INSERT INTO job_postings (id, canonical_key, title, employer_name, description_text, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)"
-    ).run(jobId, 'tailor-main-' + jobId, 'Customer Service Associate', 'Example Co', 'We need customer service, scheduling, data entry, Microsoft Excel, and a positive attitude.', now, now);
+    ).run(jobId, 'tailor-main-' + jobId, 'Customer Service Associate', 'Example Co', [
+      'Required:',
+      '• Customer service',
+      '• Scheduling',
+      '• Data entry',
+      '• Microsoft Excel',
+      'Preferred:',
+      '• Salesforce',
+      'Responsibilities:',
+      '• Resolve customer questions'
+    ].join('\\n'), now, now);
     getDatabase().sqlite.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
     ).run(JSON.stringify(profile), now);
@@ -103,12 +113,15 @@ describe('job-specific resume tailoring', () => {
         id: string;
         status: string;
         content: { summary: string; skills: string; experience: string; education: string; certifications: string };
-        analysis: { matchedSkills: string[]; jobTermsNotFoundInProfile: string[] };
+        analysis: { matchedSkills: string[]; jobTermsNotFoundInProfile: string[]; requirements: { required: string[]; preferred: string[]; responsibilities: string[] } };
       };
     };
     expect(generatedBody.tailoring.status).toBe('draft');
     expect(generatedBody.tailoring.analysis.matchedSkills).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Microsoft Excel']));
     expect(generatedBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    expect(generatedBody.tailoring.analysis.requirements.required).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Data entry', 'Microsoft Excel']));
+    expect(generatedBody.tailoring.analysis.requirements.preferred).toEqual(['Salesforce']);
+    expect(generatedBody.tailoring.analysis.requirements.responsibilities).toEqual(['Resolve customer questions']);
     expect(generatedBody.tailoring.content.skills.split('\n').slice(0, 3)).toEqual(['Customer service', 'Microsoft Excel', 'Scheduling']);
     expect(generatedBody.tailoring.content.experience).toBe(profile.experience);
     expect(generatedBody.tailoring.content.education).toBe(profile.education);

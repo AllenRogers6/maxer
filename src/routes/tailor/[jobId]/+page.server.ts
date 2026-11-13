@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { parseJobRequirements } from '#lib/job-content.js';
 import type { PageServerLoad } from './$types.js';
 import { isAiProviderConfigured } from '#lib/server/ai-document-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
@@ -10,6 +11,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     const job = getTailoringJob(params.jobId);
     return {
       job,
+      requirements: parseJobRequirements(job.descriptionText),
       aiProviderAvailable: isAiProviderConfigured(),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
       tailorings: listResumeTailorings(params.jobId),

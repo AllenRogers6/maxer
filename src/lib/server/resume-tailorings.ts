@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
-import { normalizeJobDescription } from '#lib/job-content.js';
+import { normalizeJobDescription, parseJobRequirements, type ParsedJobRequirements } from '#lib/job-content.js';
 
 export interface TailoringJob {
   id: string;
@@ -35,6 +35,7 @@ export interface TailoringAnalysis {
   otherProfileSkills: string[];
   jobTermsNotFoundInProfile: string[];
   hasJobDescription: boolean;
+  requirements: ParsedJobRequirements;
   intensity?: 'standard' | 'extreme';
 }
 
@@ -94,15 +95,33 @@ export class ResumeTailoringError extends Error {
 }
 
 const JOB_TERM_CATALOGUE = [
-  'customer service', 'customer support', 'communication', 'written communication',
-  'verbal communication', 'problem solving', 'time management', 'attention to detail',
-  'data entry', 'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook',
-  'Google Workspace', 'scheduling', 'calendar management', 'cash handling',
-  'point of sale', 'POS', 'inventory management', 'order processing',
-  'record keeping', 'documentation', 'teamwork', 'leadership',
-  'conflict resolution', 'CRM', 'Salesforce', 'SQL', 'Python',
-  'JavaScript', 'project management', 'quality assurance'
+  'customer service', 'customer support', 'client support', 'communication', 'written communication',
+  'verbal communication', 'problem solving', 'troubleshooting', 'time management', 'attention to detail',
+  'data entry', 'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook', 'Microsoft 365',
+  'Google Workspace', 'Google Sheets', 'scheduling', 'calendar management', 'cash handling',
+  'point of sale', 'POS', 'inventory management', 'order processing', 'order fulfillment',
+  'record keeping', 'documentation', 'teamwork', 'leadership', 'conflict resolution',
+  'CRM', 'Salesforce', 'Zendesk', 'ServiceNow', 'Jira', 'Slack', 'Microsoft Teams',
+  'bookkeeping', 'billing', 'payroll', 'warehouse operations', 'forklift operation',
+  'SQL', 'Python', 'JavaScript', 'TypeScript', 'React', 'Java', 'C++', 'Go',
+  'Linux', 'Git', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'Google Cloud',
+  'REST API', 'CI/CD', 'networking', 'cybersecurity', 'incident response',
+  'SIEM', 'identity and access management', 'project management', 'quality assurance',
+  'HIPAA', 'OSHA', 'CPR', 'First Aid', 'CDL'
 ] as const;
+
+const SKILL_EQUIVALENTS: Record<string, string[]> = {
+  'customer service': ['customer support', 'client service', 'client support', 'guest services'],
+  'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
+  'scheduling': ['appointment scheduling', 'calendar management', 'staff scheduling'],
+  'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
+  'data entry': ['data processing', 'record entry', 'database updates'],
+  'troubleshooting': ['issue resolution', 'technical support', 'problem solving'],
+  'inventory management': ['stock control', 'inventory control', 'stock management'],
+  'order processing': ['order fulfillment', 'order management'],
+  'communication': ['written communication', 'verbal communication', 'customer communication'],
+  'project management': ['project coordination', 'project planning']
+};
 
 function normalizeSearchText(value: string): string {
   return value.normalize('NFKD')
@@ -131,25 +150,49 @@ function getJob(id: string): TailoringJob {
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
+function skillPhrases(skill: string): string[] {
+  const normalized = normalizeSearchText(skill);
+  const aliases = SKILL_EQUIVALENTS[normalized] ?? [];
+  return [skill, ...aliases];
+}
+
+function phraseMatchesAny(text: string, phrases: string[]): boolean {
+  return phrases.some((phrase) => containsPhrase(text, phrase));
+}
+
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
+  const requirements = parseJobRequirements(job.descriptionText);
+  const requiredText = [
+    ...requirements.required, ...requirements.experience,
+    ...requirements.education, ...requirements.certifications, ...requirements.skills
+  ].join('\n');
+  const preferredText = requirements.preferred.join('\n');
   const skills = splitSkills(profile.skills);
   const jobTokens = new Set(normalizeSearchText(jobText).split(' ').filter((token) => token.length > 2));
   const skillScore = (skill: string): number => {
-    const normalized = normalizeSearchText(skill);
-    if (!normalized) return 0;
-    if (containsPhrase(jobText, skill)) return 1;
-    const tokens = normalized.split(' ').filter((token) => token.length > 2);
-    if (!tokens.length) return 0;
-    return tokens.filter((token) => jobTokens.has(token)).length / tokens.length;
+    const phrases = skillPhrases(skill);
+    if (phraseMatchesAny(jobText, phrases)) return 1;
+    const overlap = phrases.map((phrase) => {
+      const tokens = normalizeSearchText(phrase).split(' ').filter((token) => token.length > 2);
+      return tokens.length ? tokens.filter((token) => jobTokens.has(token)).length / tokens.length : 0;
+    });
+    return Math.max(0, ...overlap);
   };
-  const matchThreshold = intensity === 'extreme' ? 0.35 : 0.75;
+  const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
+  const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
+  const matchThreshold = intensity === 'extreme' ? 0.35 : 0.65;
   const matchedSkills = skills.filter((skill) => skillScore(skill) >= matchThreshold)
-    .sort((left, right) => skillScore(right) - skillScore(left));
+    .sort((left, right) =>
+      Number(requiredMatch(right)) - Number(requiredMatch(left)) ||
+      Number(preferredMatch(right)) - Number(preferredMatch(left)) ||
+      skillScore(right) - skillScore(left)
+    );
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
   const profileText = [
-    profile.summary, profile.skills, profile.experience,
-    profile.education, profile.certifications
+    profile.summary, profile.skills, profile.experience, profile.education,
+    profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',
+    profile.awards ?? '', profile.languages ?? ''
   ].join('\n');
   const jobTermsNotFoundInProfile = JOB_TERM_CATALOGUE
     .filter((term) => containsPhrase(jobText, term) && !containsPhrase(profileText, term))
@@ -181,13 +224,15 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       otherProfileSkills,
       jobTermsNotFoundInProfile,
       hasJobDescription: Boolean(job.descriptionText?.trim()),
+      requirements,
       intensity
     }
   };
 }
 
 function parseRow(row: TailoringRow): ResumeTailoring {
-  const snapshot = JSON.parse(row.job_snapshot_json) as { title: string; employerName: string };
+  const snapshot = JSON.parse(row.job_snapshot_json) as { title: string; employerName: string; descriptionText?: string | null };
+  const storedAnalysis = JSON.parse(row.analysis_json) as Partial<TailoringAnalysis>;
   return {
     id: row.id,
     jobId: row.job_posting_id,
@@ -196,7 +241,10 @@ function parseRow(row: TailoringRow): ResumeTailoring {
     status: row.status,
     version: row.version,
     content: JSON.parse(row.content_json) as TailoredResumeContent,
-    analysis: JSON.parse(row.analysis_json) as TailoringAnalysis,
+    analysis: {
+      ...storedAnalysis,
+      requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText)
+    } as TailoringAnalysis,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
