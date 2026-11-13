@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeJobDescription } from '#lib/job-content.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
@@ -577,6 +578,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
     }] : []);
     return {
       ...job,
+      descriptionText: normalizeJobDescription(job.descriptionText),
       sourceDetails,
       sourceNames: job.sourceNames ?? (sourceDetails.map((source) => source.name).join(', ') || null),
       categoryIds: getJobCategoryIds(job.id),

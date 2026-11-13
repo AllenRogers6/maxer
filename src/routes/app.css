@@ -725,3 +725,39 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 .external-search-links .fine-print{margin:0 4px 0 0}
 .external-search-links a{display:inline-flex;align-items:center;min-height:30px;padding:6px 10px;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface);color:var(--mx-accent);font-size:10px;font-weight:750}
 .external-search-links a:hover{border-color:var(--mx-accent);background:var(--mx-accent-soft)}
+
+
+/* Material Design 3 symbols and user-selectable iconography. */
+.material-symbols-rounded,.mx-icon { font-family:'Material Symbols Rounded'; font-weight:normal; font-style:normal; font-size:20px; line-height:1; letter-spacing:normal; text-transform:none; display:inline-flex; white-space:nowrap; direction:ltr; -webkit-font-feature-settings:'liga'; -webkit-font-smoothing:antialiased; font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24; vertical-align:middle; }
+.global-nav nav a { display:inline-flex; align-items:center; gap:7px; }
+.mx-icon { flex:0 0 auto; }
+.auto-apply-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.suggestions-dropdown { position:relative; margin:0 0 12px; border:1px solid var(--mx-border,#d9e4e3); border-radius:12px; background:var(--mx-surface,#fff); box-shadow:0 8px 24px rgb(16 36 39 / 5%); }
+.suggestions-dropdown > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; color:var(--mx-text,#152428); font-weight:750; cursor:pointer; list-style:none; }
+.suggestions-dropdown > summary::-webkit-details-marker { display:none; }
+.suggestions-dropdown > summary:after { content:'expand_more'; font-family:'Material Symbols Rounded'; font-size:21px; }
+.suggestions-dropdown[open] > summary:after { content:'expand_less'; }
+.suggestions-dropdown > summary small { color:var(--mx-muted,#52666a); font-weight:600; }
+.suggestions-content { padding:0 16px 15px; border-top:1px solid var(--mx-border,#d9e4e3); }
+.suggestions-content h3 { margin:14px 0 8px; font-size:13px; }
+.suggestions-content .suggestion-links { display:flex; flex-wrap:wrap; gap:8px; }
+.suggestions-content .suggestion-links a { display:grid; gap:3px; padding:8px 11px; border:1px solid var(--mx-border,#d9e4e3); border-radius:8px; }
+.suggested-job { display:grid; grid-template-columns:1fr auto; gap:4px 12px; padding:9px 0; border-top:1px solid var(--mx-border,#d9e4e3); }
+.suggested-job > span,.suggested-job > small { grid-column:1; }
+.suggested-job > button { grid-column:2; grid-row:1 / span 3; align-self:center; }
+.job-requirements-section { padding:16px; border:1px solid var(--mx-border,#d9e4e3); border-radius:12px; background:var(--mx-surface,#fff); }
+.job-requirements-section > h3 { margin-bottom:5px; }
+.job-requirements-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
+.job-requirements-grid article { min-width:0; padding:12px; border-radius:9px; background:var(--mx-surface-muted,#edf3f3); }
+.job-requirements-grid h4 { margin:0 0 8px; font-size:12px; }
+.job-requirements-grid ul,.job-requirements-section details ul { margin:0; padding-left:18px; }
+.job-requirements-grid li,.job-requirements-section details li { margin:5px 0; color:var(--mx-text,#152428); font-size:12px; line-height:1.5; }
+.job-requirements-section details { margin-top:9px; padding-top:9px; border-top:1px solid var(--mx-border,#d9e4e3); }
+.job-requirements-section details summary { cursor:pointer; font-size:12px; font-weight:700; }
+.job-category-meta { background:var(--mx-accent-soft,#e8f4f2)!important; color:var(--mx-accent,#087e78)!important; }
+.icon-settings-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.icon-settings-grid label { min-width:0; }
+.account-connection-guide { margin:18px 0; }
+.account-connection-guide ol { padding-left:21px; color:var(--mx-text,#152428); font-size:13px; line-height:1.65; }
+.account-connection-guide li { padding-left:4px; margin:7px 0; }
+@media(max-width:760px) { .job-requirements-grid,.icon-settings-grid { grid-template-columns:1fr; } }

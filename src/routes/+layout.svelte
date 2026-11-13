@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import './app.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, loadInterfacePreferences, saveInterfacePreferences } from '#lib/ui/preferences.js';
   import type { LayoutData } from './$types.js';
@@ -52,15 +53,15 @@
     <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span>Maxer</span></a>
     <button class="mobile-menu-toggle" type="button" aria-label={menuOpen?'Close navigation menu':'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={()=>menuOpen=!menuOpen}>{menuOpen?'×':'☰'}</button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
-      <a class:active={page.url.pathname==='/'} aria-current={page.url.pathname==='/'?'page':undefined} href="/" onclick={()=>menuOpen=false}>Jobs</a>
-      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources')?'page':undefined} href="/sources" onclick={()=>menuOpen=false}>Sources</a>
-      <a class:active={page.url.pathname.startsWith('/insights')} aria-current={page.url.pathname.startsWith('/insights')?'page':undefined} href="/insights" onclick={()=>menuOpen=false}>Insights</a>
-      <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications')?'page':undefined} href="/applications" onclick={()=>menuOpen=false}>Applications</a>
-      <a class:active={page.url.pathname.startsWith('/accounts')} aria-current={page.url.pathname.startsWith('/accounts')?'page':undefined} href="/accounts" onclick={()=>menuOpen=false}>Accounts</a>
-      <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles')?'page':undefined} href="/browser-profiles" onclick={()=>menuOpen=false}>Profiles</a>
-      <a class:active={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')?'page':undefined} href="/resumes" onclick={()=>menuOpen=false}>Resumes</a>
-      <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault')?'page':undefined} href="/vault" onclick={()=>menuOpen=false}>Vault</a>
-      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" aria-label="Preferences" onclick={()=>menuOpen=false}>Settings</a>
+      <a class:active={page.url.pathname==='/'} aria-current={page.url.pathname==='/'?'page':undefined} href="/" onclick={()=>menuOpen=false}><Icon iconKey="jobs" name="work" />Jobs</a>
+      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources')?'page':undefined} href="/sources" onclick={()=>menuOpen=false}><Icon iconKey="sources" name="travel_explore" />Sources</a>
+      <a class:active={page.url.pathname.startsWith('/insights')} aria-current={page.url.pathname.startsWith('/insights')?'page':undefined} href="/insights" onclick={()=>menuOpen=false}><Icon iconKey="insights" name="insights" />Insights</a>
+      <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications')?'page':undefined} href="/applications" onclick={()=>menuOpen=false}><Icon iconKey="applications" name="assignment" />Applications</a>
+      <a class:active={page.url.pathname.startsWith('/accounts')} aria-current={page.url.pathname.startsWith('/accounts')?'page':undefined} href="/accounts" onclick={()=>menuOpen=false}><Icon iconKey="accounts" name="account_circle" />Accounts</a>
+      <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles')?'page':undefined} href="/browser-profiles" onclick={()=>menuOpen=false}><Icon iconKey="profiles" name="folder_managed" />Profiles</a>
+      <a class:active={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes')||page.url.pathname.startsWith('/tailor')||page.url.pathname.startsWith('/cover-letters')?'page':undefined} href="/resumes" onclick={()=>menuOpen=false}><Icon iconKey="resumes" name="description" />Resumes</a>
+      <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault')?'page':undefined} href="/vault" onclick={()=>menuOpen=false}><Icon iconKey="vault" name="lock" />Vault</a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" aria-label="Preferences" onclick={()=>menuOpen=false}><Icon iconKey="settings" name="settings" />Settings</a>
     </nav>
     <div class="nav-tools">
       <button class="quiet-button motion-toggle" type="button" aria-pressed={animationsEnabled} onclick={toggleAnimations}>{animationsEnabled?'Animations on':'Animations off'}</button>

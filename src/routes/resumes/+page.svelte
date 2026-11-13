@@ -33,6 +33,21 @@
   let reviewAcknowledged = false;
   let extractionLabel = '';
 
+  function editConfirmedProfile() {
+    if (!confirmedProfile) {
+      profileDraft = { fullName: '', email: '', phone: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '' };
+      extractionLabel = 'Manually created local profile';
+    } else {
+      profileDraft = { ...confirmedProfile };
+      extractionLabel = 'Editing your confirmed local profile';
+    }
+    activeResumeId = 'manual';
+    reviewStage = 'edit';
+    reviewAcknowledged = false;
+    errorMessage = '';
+    notice = '';
+  }
+
   function selectFile(event: Event) {
     selectedFile = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
     errorMessage = '';
@@ -129,7 +144,8 @@
     errorMessage = '';
     notice = '';
     try {
-      const response = await fetch('/api/resumes/' + activeResumeId + '/extract', {
+      const profileEndpoint = activeResumeId === 'manual' ? '/api/profile' : '/api/resumes/' + activeResumeId + '/extract';
+      const response = await fetch(profileEndpoint, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...profileDraft, reviewed: true })
@@ -196,6 +212,7 @@
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
   <section class="panel">
+    <div class="section-heading"><div><h2>Resume tools</h2><p class="fine-print">Generate a general resume or tailor it to one saved job.</p></div><a class="secondary" href="/resume-builder">Generate resume</a></div>
     <h2>Upload a resume</h2>
     <p class="fine-print">PDF and DOCX only · 10 MiB maximum per file · 50 MiB total storage · up to 20 files. Files are stored unchanged.</p>
     <form class="compact-form" onsubmit={upload}>
@@ -206,10 +223,13 @@
     </form>
   </section>
 
+  {#if !confirmedProfile && !profileDraft}
+    <section class="panel section"><h2>Create your local profile without uploading a resume</h2><p class="muted">Enter your own details and confirm them. Maxer will use only the information you provide for matching and application autofill.</p><button class="secondary" type="button" onclick={editConfirmedProfile}>Create profile manually</button></section>
+  {/if}
+
   {#if confirmedProfile}
-    <section class="panel section">
-      <p class="eyebrow">CONFIRMED LOCAL PROFILE</p>
-      <h2>{confirmedProfile.fullName || 'Profile details'}</h2>
+    <section class="panel section" id="profile">
+      <div class="section-heading"><div><p class="eyebrow">CONFIRMED LOCAL PROFILE</p><h2>{confirmedProfile.fullName || 'Profile details'}</h2></div><button class="secondary" type="button" onclick={editConfirmedProfile} disabled={busy}>Edit local profile</button></div>
       <p>{[confirmedProfile.email, confirmedProfile.phone, confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</p>
       <div class="section">
         <h3>Summary</h3>

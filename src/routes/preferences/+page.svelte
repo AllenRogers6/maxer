@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
   export let data: PageData;
@@ -9,11 +10,13 @@
   let themePreferences: ThemePreferences = defaultThemePreferences();
   let interfacePreferences: InterfacePreferences = defaultInterfacePreferences();
   let visualPreferencesReady = false;
+  let iconPreferences: IconPreferences = loadIconPreferences();
 
   onMount(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     themePreferences = loadThemePreferences(window.localStorage);
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion);
+    iconPreferences = loadIconPreferences(window.localStorage);
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
     applyMotionPreference(interfacePreferences.animations);
     visualPreferencesReady = true;
@@ -29,6 +32,16 @@
   function chooseThemePreset(preset: ThemePreset) {
     themePreferences = { ...themePreferences, preset };
     persistTheme();
+  }
+
+  function persistIcons() {
+    saveIconPreferences(iconPreferences, window.localStorage);
+    window.dispatchEvent(new Event('maxer-icons-change'));
+  }
+
+  function resetIcons() {
+    iconPreferences = loadIconPreferences({ getItem: () => null });
+    persistIcons();
   }
 
   function persistInterfacePreferences() {
@@ -259,10 +272,24 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <section class="settings-overview" aria-label="Settings shortcuts">
+    <a href="/resumes#profile"><strong>Local profile</strong><span>Edit your confirmed candidate details and resume facts.</span></a>
     <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
     <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
     <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
     <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
+  </section>
+  <section class="panel icon-settings" id="icons">
+    <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
+    <div class="icon-settings-grid">
+      {#each ICON_KEYS as key}
+        <label>{ICON_LABELS[key]}
+          <select bind:value={iconPreferences[key]} onchange={persistIcons}>
+            {#each ICON_OPTIONS as option}<option value={option}>{option.replace(/_/g, ' ')}</option>{/each}
+          </select>
+        </label>
+      {/each}
+    </div>
+    <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
   </section>
   <nav class="settings-anchor-nav" aria-label="Settings sections">
     <a href="#appearance">Appearance</a><a href="#search-settings">Search</a><a href="#saved-searches">Presets</a><a href="#notifications">Notifications</a><a href="#privacy">Data and privacy</a>

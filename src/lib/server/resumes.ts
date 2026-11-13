@@ -303,3 +303,13 @@ export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile
   ).run(id, JSON.stringify(profile), confirmedAt);
   return profile;
 }
+
+export function updateConfirmedResumeProfile(profile: ExtractedResumeProfile): ExtractedResumeProfile {
+  const client = getDatabase().sqlite;
+  const existing = client.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get() as { source_resume_id: string | null } | undefined;
+  const confirmedAt = new Date().toISOString();
+  client.prepare(
+    'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
+  ).run(existing?.source_resume_id ?? null, JSON.stringify(profile), confirmedAt);
+  return profile;
+}

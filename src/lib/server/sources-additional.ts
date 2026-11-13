@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { RemoteJob, SourceConfig } from './sources.js';
 import type { SourceSearchOptions } from './sources.js';
+import { normalizeJobDescription } from '#lib/job-content.js';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -17,19 +18,7 @@ function safeUrl(value: unknown): string | null {
   } catch { return null; }
 }
 function textValue(value: unknown): string | null {
-  const input = stringValue(value);
-  if (!input) return null;
-  const text = input.replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?\s*>/gi, '\n')
-    .replace(/<li\b[^>]*>/gi, '\n• ')
-    .replace(/<\/li\s*>/gi, '\n')
-    .replace(/<\/(?:p|div|section|article|h[1-6]|tr)\s*>/gi, '\n\n')
-    .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
-    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return text || null;
+  return normalizeJobDescription(stringValue(value));
 }
 function employmentType(value: string | null): string | null {
   if (!value) return null;

@@ -116,9 +116,11 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Autofill only confirmed profile information and fields the adapter is permitted to populate. Never overwrite existing data without a clear user action.
 - Screening, eligibility, work authorization, demographic, compensation declarations, and legal answers must be user-authored or explicitly selected and reviewed. Never infer an answer.
 - A final review must show the employer, role, URL, populated values, chosen documents, missing fields, and warnings. Protect sensitive answers from unintended exposure, but allow the user to inspect what will be submitted.
-- Maxer must never programmatically activate the employer's final Submit control, even when destination terms appear to permit automation.
-- The user selects files directly in the visible employer browser and reviews all populated fields and answers.
-- After the user submits directly on the employer website, Maxer may record the user's explicit confirmation. This is user-reported status, not independently verified evidence of employer receipt.
+- Maxer may activate the employer's final Submit control only when the exact employer host has documented, reviewed submit permission and the user separately approves that specific application from a fresh live-form review.
+- The review must show the employer, role, destination URL, populated values, selected documents, missing fields, and warnings. The user must attest that all required values and truth-sensitive answers are accurate.
+- Every submit action requires a separate user confirmation. Queue creation, application approval, profile autofill, or a prior submission must never imply consent to submit another application.
+- When host permission is missing, expired, unreviewed, or revoked, submission remains manual. Never bypass CAPTCHA, MFA, bot challenges, rate limits, or access controls.
+- After an uncertain submission outcome, stop and require the user to verify directly with the employer. Do not retry automatically.
 
 ### 4.8 Account and password-manager integration threats
 

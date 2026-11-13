@@ -3,7 +3,7 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string };
-type Analysis = { matchedSkills:string[]; otherProfileSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean };
+type Analysis = { matchedSkills:string[]; otherProfileSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; intensity?:'standard'|'extreme' };
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: RecordItem | null = data.tailorings[0] ?? null;
@@ -17,13 +17,14 @@ let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
 let aiConsent = false;
+let intensity: 'standard' | 'extreme' = 'standard';
 $: revisions = data.revisions;
 
 function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST'});
+    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity})});
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
     current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; stage = 'edit';
@@ -118,12 +119,20 @@ async function confirmVersion() {
   {:else}
     <section class="panel section">
       <h2>Job posting</h2>
+      <label>Tailoring intensity
+        <select bind:value={intensity} disabled={busy}>
+          <option value="standard">Standard · prioritize clear, direct matches</option>
+          <option value="extreme">Extreme · maximize keyword alignment using confirmed facts</option>
+        </select>
+      </label>
+      <p class="fine-print">Extreme tailoring more aggressively prioritizes related skills already in your profile. It does not add skills, experience, qualifications, dates, or achievements you have not confirmed.</p>
       {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
       <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
     </section>
     {#if analysis}
       <section class="panel section">
         <h2>Profile match analysis</h2>
+        <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
         <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
         <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
         <h3>Posting terms not found in profile</h3>

@@ -240,7 +240,7 @@
   <a class="back-link" href="/applications">← Applications</a>
   <p class="eyebrow">APPLICATION AUTOMATION</p>
   <h1>Application sessions</h1>
-  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page, autofill permitted blank fields, and help review application information. You select documents and activate the employer's final Submit control yourself.</p>
+  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank fields. When an exact employer host has documented submit permission, you can review the live form and explicitly approve one submission for that application. Unapproved or unsupported destinations stay manual.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 

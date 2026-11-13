@@ -124,8 +124,18 @@
   <p class="eyebrow">DESTINATION ACCOUNTS</p>
   <h1>Account manager</h1>
   <p class="muted">Keep track of the job boards and hiring platforms where you have candidate accounts.</p>
-  <div class="notice account-explainer" role="note">This manager stores account metadata only. Passwords are stored separately in the locally encrypted vault. Connection status is manually managed and is not verified by Maxer.</div>
-  <p><a class="secondary" href="/vault">Manage encrypted passwords →</a></p>
+  <div class="notice account-explainer" role="note"><strong>Saving an account here does not sign in to that website.</strong> This page stores a platform name, identifier, and your own status label only. It does not use OAuth or verify a website session.</div>
+  <section class="panel account-connection-guide">
+    <h2>How destination sign-in works</h2>
+    <ol>
+      <li>Add the account record here so Maxer can associate it with the correct employer platform.</li>
+      <li>Unlock the local Credential Vault and store the username and password there. The vault encrypts credentials on this device; account records never contain passwords.</li>
+      <li>From an application, open the visible assisted browser for that platform. Sign in directly on the employer site when prompted. The isolated browser profile can retain the session between runs.</li>
+      <li>Review the application and any screening questions yourself. Maxer will only perform submission after the separate, per-application approval flow and only for an employer host with an approved submit permission.</li>
+    </ol>
+    <p class="fine-print">Vault credentials are not automatically submitted to a website when you create an account record. The account status below is a manual label, not proof of authentication.</p>
+    <div class="job-actions"><a class="secondary" href="/vault">Open encrypted credential vault</a><a class="secondary" href="/browser-profiles">Manage browser profiles</a></div>
+  </section>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <div class="account-layout">
@@ -150,7 +160,7 @@
         <label for="account-status">Status
           <select id="account-status" bind:value={status}>
             <option value="not_connected">Not connected</option>
-            <option value="connected">Connected · unverified</option>
+            <option value="connected">Connected · unverified (manual label)</option>
             <option value="needs_attention">Needs attention</option>
             <option value="disabled">Disabled</option>
           </select>

@@ -2,6 +2,8 @@
   import { invalidateAll } from '$app/navigation';
   import { onMount } from 'svelte';
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
+  import { parseJobRequirements } from '#lib/job-content.js';
+  import Icon from '#lib/components/ui/Icon.svelte';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -30,7 +32,6 @@
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
   let suggestionsEnabled = true;
-  let suggestionsDismissed = false;
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
@@ -41,7 +42,6 @@
   onMount(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     suggestionsEnabled = loadInterfacePreferences(window.localStorage, reducedMotion).suggestedSearches;
-    suggestionsDismissed = window.sessionStorage.getItem('maxer-suggestions-dismissed') === '1';
     if (!data.jobs.some((job) => job.id === selectedJobId)) selectedJobId = data.jobs[0]?.id ?? '';
   });
 
@@ -315,8 +315,6 @@
   }
 
   async function runSearch() {
-    suggestionsDismissed = true;
-    window.sessionStorage.setItem('maxer-suggestions-dismissed', '1');
     notice = 'Searching all enabled job sources…';
     working = true;
     try {
@@ -603,9 +601,7 @@
             <a class="text-link" href="/">Clear filters</a>
           </div>
         {/if}
-        <div class="job-browser">
-          <aside class="job-browser-list" aria-label="Job search results">
-            {#if suggestionsEnabled && !suggestionsDismissed && !data.searchFilters.query && !data.searchFilters.location && data.suggestions.searches.length + data.suggestions.jobs.length > 0}
+            {#if suggestionsEnabled && data.suggestions.searches.length + data.suggestions.jobs.length > 0}
               <details class="suggestions-dropdown">
                 <summary><span>Suggested for you</span><small>{data.suggestions.searches.length + data.suggestions.jobs.length} ideas</small></summary>
                 <div class="suggestions-content">
@@ -631,6 +627,8 @@
                 </div>
               </details>
             {/if}
+        <div class="job-browser">
+          <aside class="job-browser-list" aria-label="Job search results">
             {#if data.jobs.length === 0}
               <div class="empty-state">
                 {#if data.matchSummary.totalPostings === 0}
@@ -677,8 +675,8 @@
                       {/if}
                     </button>
                     <div class="job-select-actions">
-                      <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}>Save</button>
-                      <button type="button" class="quiet-button" onclick={() => trackApplication(job.id)}>Track</button>
+                      <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/>Save</button>
+                      <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
                       <a href={'/tailor/' + job.id}>Tailor resume</a>
                       <a href={'/cover-letters/' + job.id}>Cover letter</a>
                       {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(job.id)}>Apply</a>{/if}
@@ -704,6 +702,7 @@
           {#if selectedJob}
             {@const selectedReasons = matchReasons(selectedJob.reasonsJson)}
             {@const selectedFactors = matchFactors(selectedJob.breakdownJson)}
+            {@const jobRequirements = parseJobRequirements(selectedJob.descriptionText)}
             <section class="job-detail-panel" class:mobile-open={mobileDetailOpen} aria-label="Selected job details">
               <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
               <div class="job-detail-summary">
@@ -713,6 +712,10 @@
                   <span class="score">{selectedJob.score ?? 0}<small>/100 match</small></span>
                 </div>
                 <div class="job-meta">
+                  {#each selectedJob.categoryIds as categoryId}
+                    {@const category = data.categories.find((item) => item.id === categoryId)}
+                    {#if category}<span class="job-category-meta">{category.name}</span>{/if}
+                  {/each}
                   <span>{selectedJob.locationText ?? 'Location not disclosed'}</span>
                   <span>{selectedJob.employmentType ?? 'Type not specified'}</span>
                   <span>{selectedJob.workArrangement ?? 'Arrangement not specified'}</span>
@@ -720,16 +723,28 @@
                   <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
                 </div>
                 <div class="job-detail-actions">
-                  <button type="button" class="primary" onclick={() => trackApplication(selectedJob!.id)}>Start application prep</button>
+                  <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
                     <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Apply</a>
                   {/if}
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
                   <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
                 </div>
-                <p class="fine-print">Auto Apply starts guided preparation. You review the details and retain control of the final submission.</p>
+                <p class="fine-print">Auto Apply creates your application workspace. Maxer can prepare documents and fill supported blank contact fields; the employer’s final submission requires your separate approval.</p>
               </div>
               <div class="job-detail-body">
+                <section class="job-requirements-section" aria-label="Job requirements summary">
+                  <h3><Icon iconKey="requirements" name="fact_check" size={20}/>Requirements at a glance</h3>
+                  <p class="fine-print">Extracted from the employer’s description. Review the original posting for definitive eligibility requirements.</p>
+                  <div class="job-requirements-grid">
+                    <article><h4>Required qualifications</h4>{#if jobRequirements.required.length}<ul>{#each jobRequirements.required as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No clearly labeled required qualifications were detected.</p>{/if}</article>
+                    <article><h4>Preferred qualifications</h4>{#if jobRequirements.preferred.length}<ul>{#each jobRequirements.preferred as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No preferred qualifications were detected.</p>{/if}</article>
+                    <article><h4>Experience and education</h4>{#if jobRequirements.experience.length || jobRequirements.education.length}<ul>{#each [...jobRequirements.experience, ...jobRequirements.education] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No experience or education threshold was identified.</p>{/if}</article>
+                    <article><h4>Skills and credentials</h4>{#if jobRequirements.skills.length || jobRequirements.certifications.length}<ul>{#each [...jobRequirements.skills, ...jobRequirements.certifications] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No specific skills or credentials were identified.</p>{/if}</article>
+                  </div>
+                  {#if jobRequirements.responsibilities.length}<details><summary>Responsibilities ({jobRequirements.responsibilities.length})</summary><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></details>{/if}
+                  {#if jobRequirements.benefits.length}<details><summary>Benefits ({jobRequirements.benefits.length})</summary><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></details>{/if}
+                </section>
                 <section>
                   <h3>Job description</h3>
                   {#if selectedJob.descriptionText}

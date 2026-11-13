@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
+import { normalizeJobDescription } from '#lib/job-content.js';
 
 export interface TailoringJob {
   id: string;
@@ -31,6 +32,7 @@ export interface TailoringAnalysis {
   otherProfileSkills: string[];
   jobTermsNotFoundInProfile: string[];
   hasJobDescription: boolean;
+  intensity?: 'standard' | 'extreme';
 }
 
 export interface ResumeTailoring {
@@ -123,10 +125,10 @@ function getJob(id: string): TailoringJob {
     'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText, manual_url AS manualUrl FROM job_postings WHERE id = ?'
   ).get(id) as TailoringJob | undefined;
   if (!row) throw new ResumeTailoringError('Job not found.', 404);
-  return row;
+  return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
-function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
+function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const skills = splitSkills(profile.skills);
   const jobTokens = new Set(normalizeSearchText(jobText).split(' ').filter((token) => token.length > 2));
@@ -138,7 +140,8 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { con
     if (!tokens.length) return 0;
     return tokens.filter((token) => jobTokens.has(token)).length / tokens.length;
   };
-  const matchedSkills = skills.filter((skill) => skillScore(skill) >= 0.6)
+  const matchThreshold = intensity === 'extreme' ? 0.35 : 0.75;
+  const matchedSkills = skills.filter((skill) => skillScore(skill) >= matchThreshold)
     .sort((left, right) => skillScore(right) - skillScore(left));
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
   const profileText = [
@@ -150,7 +153,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { con
     .slice(0, 20);
   const summary = profile.summary.trim();
   const tailoredSummary = summary && matchedSkills.length
-    ? summary + '\n\nRelevant confirmed skills for this role: ' + matchedSkills.slice(0, 6).join(', ') + '.'
+    ? summary + '\n\nRelevant confirmed skills for this role: ' + matchedSkills.slice(0, intensity === 'extreme' ? 10 : 6).join(', ') + '.'
     : summary;
 
   return {
@@ -171,7 +174,8 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile): { con
       matchedSkills,
       otherProfileSkills,
       jobTermsNotFoundInProfile,
-      hasJobDescription: Boolean(job.descriptionText?.trim())
+      hasJobDescription: Boolean(job.descriptionText?.trim()),
+      intensity
     }
   };
 }
@@ -196,11 +200,11 @@ export function getTailoringJob(id: string): TailoringJob {
   return getJob(id);
 }
 
-export function createResumeTailoring(jobId: string): ResumeTailoring {
+export function createResumeTailoring(jobId: string, intensity: 'standard' | 'extreme' = 'standard'): ResumeTailoring {
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
-  const result = buildContent(job, profile);
+  const result = buildContent(job, profile, intensity);
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   const sourceProfile = JSON.stringify(profile);
