@@ -815,6 +815,13 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 .suggested-job-copy>small{padding-top:8px;border-top:1px solid var(--mx-border);color:var(--mx-muted);font-size:10px;line-height:1.45}
 .suggested-job-actions{display:flex;flex-wrap:wrap;gap:7px}
 .suggested-job-actions button{min-height:32px;padding:7px 10px;font-size:10px}
+
+.suggestions-dropdown .suggestions-content .suggestion-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px}
+.suggestions-dropdown .suggestions-content .suggestion-link-card{display:grid;align-content:start;gap:7px;padding:12px;border-radius:11px}
+.suggestions-dropdown .suggestions-content .suggestion-link-card>strong{font-size:12px;line-height:1.4}
+.suggestions-dropdown .suggestions-content .suggestion-link-card>small{font-size:10px;line-height:1.45}
+.suggestions-dropdown .suggestions-content .suggestion-link-card>span{display:flex;align-items:center;gap:5px;color:var(--mx-accent);font-size:10px;font-weight:800}
+
 @media(max-width:560px){
  .suggestions-content{padding:12px}
  .suggestion-links,.suggested-job-list{grid-template-columns:1fr}
