@@ -104,15 +104,15 @@ class BrowserWorkerTests(unittest.TestCase):
         worker.tab = SimpleNamespace()
         worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
         worker.provider = "greenhouse"
-        with tempfile.NamedTemporaryFile() as outside:
-            with self.assertRaisesRegex(ValueError, "private temporary upload area"):
-                asyncio.run(worker.handle({
-                    "op": "set_files",
-                    "sessionId": worker.session_id,
-                    "selector": "input[type=file]",
-                    "index": 0,
-                    "files": [outside.name],
-                }))
+        outside = str(Path(__file__).resolve())
+        with self.assertRaisesRegex(ValueError, "private temporary upload area"):
+            asyncio.run(worker.handle({
+                "op": "set_files",
+                "sessionId": worker.session_id,
+                "selector": "input[type=file]",
+                "index": 0,
+                "files": [outside],
+            }))
 
     def test_unknown_operation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported browser IPC operation"):
