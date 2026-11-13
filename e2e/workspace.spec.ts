@@ -57,6 +57,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(localAiSetup).toBeVisible();
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
   await expect(localAiSetup).not.toBeVisible();
+  await page.goto('/__maxer-missing-route__');
+  await expect(page.getByRole('heading', { name: 'This page could not be found.' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to Jobs' }).click();
+  await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
   await page.locator('#jobs-manual-save > summary').click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
 
@@ -211,6 +215,21 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(exported.data.cover_letters).toHaveLength(1);
   expect(exported.data.cover_letters[0]!.status).toBe('confirmed');
   expect(JSON.parse(exported.data.cover_letters[0]!.content_json)).toMatchObject({ fullName: 'Morgan L. Lee', subject: 'Application for E2E Customer Support Associate' });
+
+  for (const route of ['/', '/applications', '/sources', '/preferences']) {
+    await page.goto(route);
+    for (const width of [320, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const dimensions = await page.evaluate(() => ({
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth
+      }));
+      expect(dimensions.documentWidth, route + ' overflows at ' + width + 'px').toBeLessThanOrEqual(dimensions.viewportWidth + 1);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/preferences');
+  await page.locator('#settings-workspace-security > summary').click();
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
