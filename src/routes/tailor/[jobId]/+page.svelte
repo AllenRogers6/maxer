@@ -153,9 +153,11 @@ async function confirmVersion() {
       </label>
       <p class="fine-print">Extreme tailoring more aggressively prioritizes related skills already in your profile. It does not add skills, experience, qualifications, dates, or achievements you have not confirmed.</p>
       {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
-      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
     </section>
 </DisclosureSection>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
+    </div>
     {#if analysis}
       <DisclosureSection id="tailor-profile-match" title="Advanced match analysis" summary="Inspect evidence, missing terms, and requirement coverage" tier="advanced" description="A missing term is not proof that you lack a qualification. Tailoring may only use facts already confirmed in your profile.">
 <section class="panel section">
