@@ -842,12 +842,15 @@ async function startLocalAiServer(): Promise<string> {
   if (!settings.enabled || settings.provider !== 'local') throw new Error('Enable the local AI provider in Settings first.');
   const modelPath = modelFilePath(settings.modelId, settings.customModelPath);
   if (!modelPath) throw new Error('The selected model is not installed. Install it or choose a valid custom GGUF file in Settings.');
+  const model = MODELS.find((item) => item.id === settings.modelId);
+  const adapterPath = modelAdapterFilePath(settings.modelId);
+  if (model?.adapterFilename && !adapterPath) throw new Error('The selected writing adapter is missing. Reinstall the selected model in Settings.');
   const executable = runtimeFilePath(settings);
   if (!executable) throw new Error('llama.cpp is not installed. Install the recommended runtime in Settings.');
   const hardware = await detectLocalAiHardware();
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
-  const args = getRuntimeArguments(modelPath, port, key, settings, hardware, modelAdapterFilePath(settings.modelId));
+  const args = getRuntimeArguments(modelPath, port, key, settings, hardware, adapterPath);
   const child = spawn(executable, args, {
     cwd: dirname(executable),
     stdio: 'ignore',
@@ -919,6 +922,7 @@ export async function completeLocalAi(
         temperature: 0.2,
         max_tokens: maxTokens,
         response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } },
+        ...(settings.modelId === 'qwen35-writing-4b' ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         ...(options.writingTask && settings.modelId === 'qwen35-writing-4b' ? { lora: [{ id: 0, scale: 1.0 }] } : {})
       })
     });

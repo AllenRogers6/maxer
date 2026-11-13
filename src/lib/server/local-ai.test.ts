@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -53,6 +53,35 @@ describe('local AI hardware recommendations', () => {
 });
 
 describe('local AI managed file cleanup', () => {
+  it('requires the separate writing adapter before marking the specialist model ready', () => {
+    const root = join(getDataDirectory(), 'local-ai');
+    const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
+    const runtimeDirectory = join(root, 'runtime');
+    const modelPath = join(modelDirectory, 'Qwen3.5-4B-Q4_K_M.gguf');
+    const adapterPath = join(modelDirectory, 'Qwen3.5-4B-Boollm-LoRA-F16.gguf');
+    const runtimePath = join(runtimeDirectory, 'llama-server');
+    mkdirSync(modelDirectory, { recursive: true });
+    mkdirSync(runtimeDirectory, { recursive: true });
+    writeFileSync(modelPath, 'base-model');
+    writeFileSync(adapterPath, 'writing-adapter');
+    writeFileSync(runtimePath, 'runtime');
+    updateLocalAiSettings({ provider: 'local', enabled: true, modelId: 'qwen35-writing-4b', runtimePath });
+
+    expect(isLocalAiReady()).toBe(true);
+    rmSync(adapterPath);
+    expect(isLocalAiReady()).toBe(false);
+    writeFileSync(adapterPath, 'writing-adapter');
+  });
+
+  it('catalogues the writing model as a base model and separate adapter', () => {
+    const model = getLocalAiModels().find((item) => item.id === 'qwen35-writing-4b');
+    expect(model).toMatchObject({
+      filename: 'Qwen3.5-4B-Q4_K_M.gguf',
+      adapterFilename: 'Qwen3.5-4B-Boollm-LoRA-F16.gguf',
+      license: 'Apache-2.0'
+    });
+  });
+
   it('removes downloaded models and runtime without deleting a custom model', () => {
     const root = join(getDataDirectory(), 'local-ai');
     const modelDirectory = join(root, 'models', 'qwen35-writing-4b');
