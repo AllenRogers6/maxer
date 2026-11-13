@@ -29,6 +29,7 @@
   let filterMinScore = String(data.searchFilters.minScore ?? 0);
   let filterDescription = data.searchFilters.hasDescription ? '1' : '';
   let filterCategoryIds: string[] = [...(data.searchFilters.categoryIds ?? [])];
+  $: advancedFilterCount = [Boolean(filterSourceId), filterSort !== 'relevance', Number(filterMinScore) > 0, filterDescription === '1', filterCategoryIds.length > 0, Number(filterPageSize) !== Number(data.searchFilters.pageSize)].filter(Boolean).length;
   let presetName = '';
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
@@ -484,18 +485,24 @@
                 <option value="">All types</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option>
               </select>
             </label>
-            <label for="search-work">Work arrangement
+            
+            
+          </div>
+          <DisclosureSection id="jobs-refine-search" title="More options" summary={(filterWorkArrangement || filterPostedDays) ? [filterWorkArrangement || 'Any work arrangement', filterPostedDays ? 'Posted within ' + filterPostedDays + ' days' : 'Any posting date'].join(' · ') : 'Work arrangement and posting date'} tier="more">
+            <div class="search-advanced-grid">
+              <label for="search-work">Work arrangement
               <select id="search-work" name="work" bind:value={filterWorkArrangement}>
                 <option value="">All arrangements</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option>
               </select>
             </label>
-            <label for="search-posted">Date posted
+<label for="search-posted">Date posted
               <select id="search-posted" name="posted" bind:value={filterPostedDays}>
                 <option value="">Any time</option><option value="7">Past 7 days</option><option value="14">Past 14 days</option><option value="30">Past 30 days</option><option value="90">Past 90 days</option>
               </select>
             </label>
-          </div>
-          <details class="advanced-search-options">
+            </div>
+          </DisclosureSection>
+          <DisclosureSection id="jobs-advanced-filters" title="Advanced filters" summary={advancedFilterCount ? advancedFilterCount + ' filters active' : 'Source, score, description, categories, sorting, and page size'} tier="advanced">
             <summary>Advanced filters</summary>
             <div class="search-advanced-grid">
               <label for="search-source">Source
@@ -534,7 +541,7 @@
                 </select>
               </label>
             </div>
-          </details>
+          </DisclosureSection>
           <input type="hidden" name="page" value="1" />
           <div class="search-toolbar-actions">
             <button class="primary" type="submit">Apply filters</button>
@@ -548,10 +555,8 @@
             <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">ZipRecruiter</a>
           </div>
         </form>
-        <div class="job-actions">
-          <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
-        </div>
-        <details class="advanced-search-options saved-presets">
+
+        <DisclosureSection id="jobs-saved-presets" title="More options" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save common search settings to reuse them'} tier="more">
           <summary>Saved filter presets</summary>
           <div class="form-grid">
             <label>Save current filters as a preset
@@ -566,7 +571,7 @@
             {/if}
           </div>
           {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
-        </details>
+        </DisclosureSection>
 
       </section>
       <DisclosureSection id="jobs-board-setup" title="More options" summary="Add or manage employer boards" tier="more">
