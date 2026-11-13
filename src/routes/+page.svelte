@@ -668,10 +668,10 @@
               </div>
             {:else}
               <div class="job-cards-list">
-                {#each data.jobs as job (job.id)}
+                {#each data.jobs as job, index (job.id)}
                   {@const reasons = matchReasons(job.reasonsJson)}
                   {@const skills = qualificationChips(reasons)}
-                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id}>
+                  <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div><h3>{job.title}</h3><p>{job.employerName}</p></div>
