@@ -543,33 +543,6 @@
           </div>
         </form>
 
-        <DisclosureSection id="jobs-suggested-searches" title="Suggested for you" summary={suggestionsEnabled ? (data.suggestions.searches.length + ' search ideas · ' + data.suggestions.jobs.length + ' roles to explore') : 'Turned off in Settings'} tier="more">
-          {#if suggestionsEnabled && data.suggestions.searches.length}
-            <div class="suggested-search-list" aria-label="Suggested job searches">
-              {#each data.suggestions.searches as suggestion}
-                <button class="suggested-search" type="button" onclick={() => { filterQuery = suggestion.query; void runSearch(); }} disabled={working}>
-                  <span>{suggestion.query}</span>
-                  <small>{suggestion.reason}</small>
-                </button>
-              {/each}
-            </div>
-          {:else if suggestionsEnabled}
-            <p class="fine-print">Search for a role or save target titles in Settings. Maxer will suggest related searches here.</p>
-          {:else}
-            <p class="fine-print">Suggested searches are turned off in Settings.</p>
-          {/if}
-          {#if suggestionsEnabled && data.suggestions.jobs.length}
-            <div class="suggested-search-list">
-              {#each data.suggestions.jobs as suggested}
-                <button class="suggested-search" type="button" onclick={() => { filterQuery = suggested.job.title; void runSearch(); }} disabled={working}>
-                  <span>{suggested.job.title} · {suggested.job.employerName}</span>
-                  <small>{suggested.reason} Search for similar roles.</small>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </DisclosureSection>
-
         <DisclosureSection id="jobs-saved-presets" title="Saved search presets" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save and reuse common search settings'} tier="more">
           <div class="form-grid">
             <label>Save current filters as a preset
@@ -622,26 +595,53 @@
         {/if}
             {#if suggestionsEnabled && data.suggestions.searches.length + data.suggestions.jobs.length > 0}
               <details class="suggestions-dropdown">
-                <summary><span>Suggested for you</span><small>{data.suggestions.searches.length + data.suggestions.jobs.length} ideas</small></summary>
+                <summary>
+                  <span class="suggestions-summary-copy">
+                    <strong>Suggested for you</strong>
+                    <small>Based on your recent searches and saved jobs</small>
+                  </span>
+                  <span class="suggestions-count">{data.suggestions.searches.length + data.suggestions.jobs.length} ideas</span>
+                </summary>
                 <div class="suggestions-content">
                   {#if data.suggestions.searches.length}
-                    <h3>Searches to revisit</h3>
-                    <div class="suggestion-links">
-                      {#each data.suggestions.searches as suggestion}
-                        <a href={suggestionHref(suggestion.query)}>{suggestion.query}<small>{suggestion.reason}</small></a>
-                      {/each}
-                    </div>
+                    <section class="suggestions-group" aria-labelledby="suggested-searches-heading">
+                      <div class="suggestions-group-heading">
+                        <div><p class="eyebrow">SEARCH HISTORY</p><h3 id="suggested-searches-heading">Pick up where you left off</h3></div>
+                        <span>{data.suggestions.searches.length} searches</span>
+                      </div>
+                      <div class="suggestion-links">
+                        {#each data.suggestions.searches as suggestion}
+                          <a class="suggestion-link-card" href={suggestionHref(suggestion.query)}>
+                            <strong>{suggestion.query}</strong>
+                            <small>{suggestion.reason}</small>
+                            <span>Search again <span aria-hidden="true">→</span></span>
+                          </a>
+                        {/each}
+                      </div>
+                    </section>
                   {/if}
                   {#if data.suggestions.jobs.length}
-                    <h3>Roles similar to your interests</h3>
-                    {#each data.suggestions.jobs as suggestion (suggestion.job.id)}
-                      <div class="suggested-job">
-                        <strong>{suggestion.job.title}</strong>
-                        <span>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'}</span>
-                        <small>{suggestion.reason}</small>
-                        <button type="button" class="quiet-button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
+                    <section class="suggestions-group" aria-labelledby="suggested-roles-heading">
+                      <div class="suggestions-group-heading">
+                        <div><p class="eyebrow">RECOMMENDED ROLES</p><h3 id="suggested-roles-heading">Jobs related to your interests</h3></div>
+                        <span>{data.suggestions.jobs.length} roles</span>
                       </div>
-                    {/each}
+                      <div class="suggested-job-list">
+                        {#each data.suggestions.jobs as suggestion (suggestion.job.id)}
+                          <article class="suggested-job">
+                            <div class="suggested-job-copy">
+                              <strong>{suggestion.job.title}</strong>
+                              <span>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'}</span>
+                              <small>{suggestion.reason}</small>
+                            </div>
+                            <div class="suggested-job-actions">
+                              <button type="button" class="secondary" onclick={() => { filterQuery = suggestion.job.title; void runSearch(); }} disabled={working}>Search role</button>
+                              <button type="button" class="quiet-button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
+                            </div>
+                          </article>
+                        {/each}
+                      </div>
+                    </section>
                   {/if}
                 </div>
               </details>
