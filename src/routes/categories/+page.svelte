@@ -74,7 +74,9 @@
             <DisclosureSection id={'category-color-' + category.id} title="More options" summary="Customize this category's color" tier="more">
               <label>Color<input type="color" bind:value={category.color}/></label>
             </DisclosureSection>
-            <div class="category-actions"><button class="secondary" type="button" onclick={()=>save(category)}>Save</button><button class="quiet-button" type="button" onclick={()=>remove(category)}>Delete</button></div>
+            <div class="category-actions"><button class="secondary" type="button" onclick={()=>save(category)}>Save</button><DisclosureSection id={'category-delete-' + category.id} title="Advanced" summary="Delete this custom category" tier="advanced" description="Deleting a custom category removes its label from jobs. Other job details and saved application records remain.">
+                <button class="quiet-button" type="button" onclick={()=>remove(category)}>Delete</button>
+              </DisclosureSection></div>
           </div>
         {:else}
           <p class="fine-print">Automatically suggested from job-title and description keywords.</p>
