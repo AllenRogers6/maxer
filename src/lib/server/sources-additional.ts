@@ -206,6 +206,30 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
 }
 
 
+function ashbyHourlyPayRange(value: unknown): { minCents: number; maxCents: number } | null {
+  const compensation = record(value);
+  if (!compensation) return null;
+  const summary = Array.isArray(compensation.summaryComponents) ? compensation.summaryComponents : [];
+  const tiers = Array.isArray(compensation.compensationTiers)
+    ? compensation.compensationTiers.flatMap((tier) => {
+        const components = record(tier)?.components;
+        return Array.isArray(components) ? components : [];
+      })
+    : [];
+  for (const entry of [...summary, ...tiers]) {
+    const component = record(entry);
+    if (!component || stringValue(component.compensationType)?.toLowerCase() !== 'salary') continue;
+    if (stringValue(component.currencyCode)?.toUpperCase() !== 'USD') continue;
+    if (!stringValue(component.interval)?.toLowerCase().includes('hour')) continue;
+    const min = typeof component.minValue === 'number' ? component.minValue : Number(component.minValue);
+    const max = typeof component.maxValue === 'number' ? component.maxValue : Number(component.maxValue);
+    if (Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max >= min) {
+      return { minCents: Math.round(min * 100), maxCents: Math.round(max * 100) };
+    }
+  }
+  return null;
+}
+
 export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) {
     throw new Error('Invalid Ashby job board identifier.');
@@ -246,7 +270,8 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
       descriptionText: description,
       postedAt: stringValue(job?.publishedAt),
       sourceUrl: jobUrl,
-      applyUrl: applyUrl ?? jobUrl
+      applyUrl: applyUrl ?? jobUrl,
+      hourlyPayRange: ashbyHourlyPayRange(job?.compensation)
     }];
   });
 }
@@ -310,7 +335,7 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         workArrangement: location?.remote === true ? 'remote' : null,
         descriptionText: textValue(description),
         postedAt: stringValue(detail.releasedDate) ?? stringValue(posting.listRecord.releasedDate),
-        sourceUrl: url,
+        sourceUrl: safeUrl(detail.jobAdUrl) ?? safeUrl(detail.jobUrl) ?? url,
         applyUrl: url
         } satisfies RemoteJob;
       } catch {

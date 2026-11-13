@@ -271,7 +271,16 @@ describe('additional public ATS adapters', () => {
           employmentType: 'FullTime',
           publishedAt: '2026-11-10T12:00:00Z',
           jobUrl: 'https://jobs.ashbyhq.com/example/support-specialist',
-          applyUrl: 'https://jobs.ashbyhq.com/example/apply'
+          applyUrl: 'https://jobs.ashbyhq.com/example/apply',
+          compensation: {
+            summaryComponents: [{
+              compensationType: 'Salary',
+              interval: '1 HOUR',
+              currencyCode: 'USD',
+              minValue: 24,
+              maxValue: 31.5
+            }]
+          }
         },
         {
           title: 'Unlisted Role',
@@ -293,7 +302,8 @@ describe('additional public ATS adapters', () => {
       workArrangement: 'hybrid',
       descriptionText: 'Support customers',
       sourceUrl: 'https://jobs.ashbyhq.com/example/support-specialist',
-      applyUrl: 'https://jobs.ashbyhq.com/example/apply'
+      applyUrl: 'https://jobs.ashbyhq.com/example/apply',
+      hourlyPayRange: { minCents: 2400, maxCents: 3150 }
     });
   });
 
