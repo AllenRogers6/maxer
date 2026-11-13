@@ -61,7 +61,8 @@ describe('local AI managed file cleanup', () => {
     const runtime = join(runtimeDirectory, 'llama-server');
     mkdirSync(modelDirectory, { recursive: true });
     mkdirSync(runtimeDirectory, { recursive: true });
-    writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Boollm-v2.gguf'), 'managed-model');
+    writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Q4_K_M.gguf'), 'managed-model');
+    writeFileSync(join(modelDirectory, 'Qwen3.5-4B-Boollm-LoRA-F16.gguf'), 'managed-adapter');
     writeFileSync(runtime, 'managed-runtime');
     writeFileSync(customModel, Buffer.alloc(1024 * 1024));
 

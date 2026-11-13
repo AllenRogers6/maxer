@@ -176,7 +176,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       output = await completeLocalAi([
         { role: 'system', content: systemMessage },
         { role: 'user', content: input }
-      ], jsonSchema);
+      ], jsonSchema, { writingTask: true });
     } catch (error) {
       throw new AiAssistanceError(error instanceof Error ? error.message : 'Local AI assistance failed. Your local draft has not been changed.', 502);
     }

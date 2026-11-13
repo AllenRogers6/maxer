@@ -50,6 +50,7 @@ export interface LocalAiModel {
   description: string;
   repository: string;
   filename: string;
+  adapterFilename?: string;
   sizeBytes: number;
   estimatedRuntimeMemoryBytes: number;
   minimumMemoryBytes: number;
@@ -94,11 +95,12 @@ const MODELS: LocalAiModel[] = [
   {
     id: 'qwen35-writing-4b',
     name: 'Qwen3.5 4B · Writing specialist',
-    description: 'Writing-tuned Qwen3.5 model for resume tailoring, achievement rewriting, and cover letters. Not trained specifically on Maxer or your personal data.',
+    description: 'Qwen3.5 4B with a separate Boollm writing adapter. Maxer activates the adapter only for resume and cover-letter editing. It was trained for general writing tasks, not specifically for resumes or Maxer.',
     repository: 'Boollm/Qwen3.5-4B-GGUF',
-    filename: 'Qwen3.5-4B-Boollm-v2.gguf',
-    sizeBytes: 2783446752,
-    estimatedRuntimeMemoryBytes: 4800 * 1024 * 1024,
+    filename: 'Qwen3.5-4B-Q4_K_M.gguf',
+    adapterFilename: 'Qwen3.5-4B-Boollm-LoRA-F16.gguf',
+    sizeBytes: 2844422880,
+    estimatedRuntimeMemoryBytes: 5100 * 1024 * 1024,
     minimumMemoryBytes: 10 * GIB,
     license: 'Apache-2.0',
     tasks: ['Resume tailoring', 'Cover letters', 'Writing and editing'],
@@ -363,6 +365,17 @@ function modelFilePath(modelId: string, customPath = getLocalAiSettings().custom
   } catch { return null; }
 }
 
+function modelAdapterFilePath(modelId: string): string | null {
+  const model = MODELS.find((item) => item.id === modelId);
+  if (!model?.adapterFilename) return null;
+  const directory = join(getDataDirectory(), 'local-ai', 'models', model.id);
+  try {
+    const file = join(directory, model.adapterFilename);
+    const info = lstatSync(file);
+    return info.isFile() && !info.isSymbolicLink() ? file : null;
+  } catch { return null; }
+}
+
 function runtimeFilePath(settings = getLocalAiSettings()): string | null {
   const configured = settings.runtimePath.trim();
   if (configured) {
@@ -381,7 +394,11 @@ function runtimeFilePath(settings = getLocalAiSettings()): string | null {
 
 export function isLocalAiReady(): boolean {
   const settings = getLocalAiSettings();
-  return settings.enabled && Boolean(modelFilePath(settings.modelId, settings.customModelPath)) && Boolean(runtimeFilePath(settings));
+  const model = MODELS.find((item) => item.id === settings.modelId);
+  return settings.enabled &&
+    Boolean(modelFilePath(settings.modelId, settings.customModelPath)) &&
+    (!model?.adapterFilename || Boolean(modelAdapterFilePath(settings.modelId))) &&
+    Boolean(runtimeFilePath(settings));
 }
 
 export function isLocalAiSetupPending(): boolean {
@@ -475,6 +492,8 @@ export async function getLocalAiOverview() {
   const recommendation = recommendLocalAiModel(hardware);
   const runtime = runtimeFilePath(settings);
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
+  const selectedModel = MODELS.find((item) => item.id === settings.modelId);
+  const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
   return {
     settings,
     hardware,
@@ -482,8 +501,9 @@ export async function getLocalAiOverview() {
     recommendation,
     runtimeInstalled: Boolean(runtime),
     runtimePath: runtime,
-    modelInstalled: Boolean(selectedModelPath),
+    modelInstalled: Boolean(selectedModelPath) && (!selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath)),
     modelPath: selectedModelPath,
+    adapterInstalled: !selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath),
     ready: isLocalAiReady(),
     providerInfo: localAiProviderInfo(),
     running: Boolean(localChild && localChild.exitCode === null),
@@ -649,7 +669,7 @@ async function installRuntime(): Promise<void> {
   }
 }
 
-async function resolveModelFile(model: LocalAiModel): Promise<{ revision: string; filename: string; url: string; sha256: string; size: number }> {
+async function resolveModelFile(model: LocalAiModel, requestedFilename = model.filename): Promise<{ revision: string; filename: string; url: string; sha256: string; size: number }> {
   const metadataResponse = await fetch('https://huggingface.co/api/models/' + model.repository, {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
@@ -663,7 +683,10 @@ async function resolveModelFile(model: LocalAiModel): Promise<{ revision: string
   });
   if (!treeResponse.ok) throw new Error('The model file metadata could not be verified.');
   const files = await treeResponse.json() as Array<{ type?: string; path?: string; size?: number; lfs?: { oid?: string; size?: number } }>;
-  const file = files.find((item) => item.type === 'file' && (item.path === model.filename || (model.filePattern && new RegExp(model.filePattern).test(item.path ?? ''))));
+  const file = files.find((item) => item.type === 'file' && (
+    item.path === requestedFilename ||
+    (requestedFilename === model.filename && model.filePattern && new RegExp(model.filePattern).test(item.path ?? ''))
+  ));
   if (!file?.path || !file.lfs?.oid?.startsWith('sha256:')) throw new Error('The selected GGUF file has no verifiable SHA-256 metadata.');
   const size = file.lfs.size ?? file.size ?? 0;
   if (!Number.isSafeInteger(size) || size < 1024 * 1024 || size > MAX_MODEL_BYTES) throw new Error('The selected GGUF file is outside Maxer’s size limits.');
@@ -679,30 +702,42 @@ async function resolveModelFile(model: LocalAiModel): Promise<{ revision: string
 async function installModel(modelId: string): Promise<void> {
   const model = MODELS.find((item) => item.id === modelId);
   if (!model) throw new Error('Choose one of Maxer’s recommended models.');
-  const resolved = await resolveModelFile(model);
+  const artifacts = [
+    { filename: model.filename, label: 'model' },
+    ...(model.adapterFilename ? [{ filename: model.adapterFilename, label: 'writing adapter' }] : [])
+  ];
+  const resolvedFiles = await Promise.all(artifacts.map((artifact) => resolveModelFile(model, artifact.filename)));
   const directory = privateDirectory('models', model.id);
-  const destination = join(directory, resolved.filename);
-  const temporary = join(directory, randomUUID() + '.download');
-  setInstallState({
-    phase: 'model',
-    message: 'Downloading ' + model.name + ' (' + (resolved.size / GIB).toFixed(2) + ' GiB)…',
-    modelId,
-    downloadedBytes: 0,
-    totalBytes: resolved.size
-  });
-  try {
-    await downloadVerified(resolved.url, temporary, resolved.sha256, MAX_MODEL_BYTES,
-      (downloadedBytes, totalBytes) => setInstallState({ downloadedBytes, totalBytes }));
-    const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
+  const totalBytes = resolvedFiles.reduce((total, item) => total + item.size, 0);
+  let completedBytes = 0;
+
+  for (let index = 0; index < resolvedFiles.length; index += 1) {
+    const resolved = resolvedFiles[index]!;
+    const artifact = artifacts[index]!;
+    const destination = join(directory, resolved.filename);
+    const temporary = join(directory, randomUUID() + '.download');
+    setInstallState({
+      phase: 'model',
+      message: 'Downloading ' + model.name + ' ' + artifact.label + ' (' + (resolved.size / GIB).toFixed(2) + ' GiB)…',
+      modelId,
+      downloadedBytes: completedBytes,
+      totalBytes
+    });
     try {
-      const magic = Buffer.alloc(4);
-      await header.read(magic, 0, 4, 0);
-      if (magic.toString('ascii') !== 'GGUF') throw new Error('The downloaded model is not a valid GGUF file.');
-    } finally { await header.close(); }
-    if (existsSync(destination)) rmSync(destination, { force: true });
-    renameSync(temporary, destination);
-    setInstallState({ message: model.name + ' installed and checksum-verified.' });
-  } finally { rmSync(temporary, { force: true }); }
+      await downloadVerified(resolved.url, temporary, resolved.sha256, MAX_MODEL_BYTES,
+        (downloadedBytes, total) => setInstallState({ downloadedBytes: completedBytes + downloadedBytes, totalBytes }));
+      const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
+      try {
+        const magic = Buffer.alloc(4);
+        await header.read(magic, 0, 4, 0);
+        if (magic.toString('ascii') !== 'GGUF') throw new Error('The downloaded ' + artifact.label + ' is not a valid GGUF file.');
+      } finally { await header.close(); }
+      if (existsSync(destination)) rmSync(destination, { force: true });
+      renameSync(temporary, destination);
+      completedBytes += resolved.size;
+    } finally { rmSync(temporary, { force: true }); }
+  }
+  setInstallState({ downloadedBytes: totalBytes, totalBytes, message: model.name + ' and its writing adapter were checksum-verified.' });
 }
 
 export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string): Promise<InstallState> {
@@ -740,7 +775,7 @@ async function recommendLocalAiModelForCurrentHardware(): Promise<LocalAiModel> 
   return recommendLocalAiModel(await detectLocalAiHardware());
 }
 
-function getRuntimeArguments(modelPath: string, port: number, apiKey: string, settings: LocalAiSettings, hardware: LocalAiHardware): string[] {
+function getRuntimeArguments(modelPath: string, port: number, apiKey: string, settings: LocalAiSettings, hardware: LocalAiHardware, adapterPath?: string | null): string[] {
   const cpuThreads = hardware.cpuThreads;
   const threads = settings.threads ?? (settings.performanceMode === 'low-memory' ? Math.max(1, Math.floor(cpuThreads / 2)) : settings.performanceMode === 'balanced' ? Math.max(1, cpuThreads - 1) : cpuThreads);
   const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096) :
@@ -773,6 +808,8 @@ function getRuntimeArguments(modelPath: string, port: number, apiKey: string, se
     '--fit', 'on',
     '--fit-target', String(reserveMiB)
   ];
+  if (adapterPath) args.push('--lora', adapterPath, '--lora-init-without-apply');
+  return args;
 }
 
 async function freePort(): Promise<number> {
@@ -810,7 +847,7 @@ async function startLocalAiServer(): Promise<string> {
   const hardware = await detectLocalAiHardware();
   const port = await freePort();
   const key = randomUUID().replace(/-/g, '');
-  const args = getRuntimeArguments(modelPath, port, key, settings, hardware);
+  const args = getRuntimeArguments(modelPath, port, key, settings, hardware, modelAdapterFilePath(settings.modelId));
   const child = spawn(executable, args, {
     cwd: dirname(executable),
     stdio: 'ignore',
@@ -853,7 +890,11 @@ async function ensureLocalAiServer(): Promise<string> {
   return localStartPromise;
 }
 
-export async function completeLocalAi(messages: Array<{ role: 'system' | 'user'; content: string }>, jsonSchema: Record<string, unknown>): Promise<string> {
+export async function completeLocalAi(
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  jsonSchema: Record<string, unknown>,
+  options: { writingTask?: boolean } = {}
+): Promise<string> {
   const baseUrl = await ensureLocalAiServer();
   const key = localApiKey;
   if (!key) throw new Error('The local inference session is no longer available.');
@@ -877,7 +918,8 @@ export async function completeLocalAi(messages: Array<{ role: 'system' | 'user';
         messages,
         temperature: 0.2,
         max_tokens: maxTokens,
-        response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } }
+        response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } },
+        ...(options.writingTask && settings.modelId === 'qwen35-writing-4b' ? { lora: [{ id: 0, scale: 1.0 }] } : {})
       })
     });
     if (!response.ok) throw new Error('The local model returned HTTP ' + response.status + '. Your draft has not been changed.');
