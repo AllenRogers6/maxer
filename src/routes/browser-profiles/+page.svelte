@@ -68,7 +68,8 @@
   {#if !data.vaultUnlocked}<p class="notice">Vault locked. Unlock it on the <a href="/vault">vault page</a> to use persistent profiles.</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
-  <section class="panel profile-filters">
+  <DisclosureSection id="browser-profile-filters" title="More options" summary="Search and filter saved browser profiles" tier="more">
+<section class="panel profile-filters">
     <label for="profile-search">Find a profile<input id="profile-search" bind:value={profileSearch} placeholder="Search account or platform…" /></label>
     <label for="profile-platform-filter">Platform
       <select id="profile-platform-filter" bind:value={profilePlatformFilter}>
@@ -78,6 +79,7 @@
     </label>
     <span class="fine-print">{filteredProfiles.length} of {profiles.length} profiles</span>
   </section>
+</DisclosureSection>
   {#if filteredProfiles.length}
     <div class="profile-card-grid">
       {#each filteredProfiles as profile (profile.accountId)}
