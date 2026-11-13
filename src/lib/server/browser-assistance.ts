@@ -752,9 +752,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
-        (group?.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
-      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       return {
         tagName,
@@ -793,7 +793,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     elements.slice(0, 20).map((element) => {
       const control = element as HTMLInputElement;
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
-      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const fieldLabel = labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         control.getAttribute('name') || control.id || 'File attachment';
@@ -933,7 +933,7 @@ interface EmployerFileInput {
 }
 
 function safeEmployerFilename(value: string, index: number): string {
-  const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/[\\s]+/g, ' ').trim().slice(0, 100);
+  const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100);
   return String(index).padStart(2, '0') + '-' + (safe || 'document.pdf');
 }
 
@@ -1052,7 +1052,10 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     const resumeInput = fileInputs.find((input) => available(input) && /\b(resume|cv|curriculum vitae)\b/i.test(input.label));
     const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
     const selectedResume = documents.find((document) => document.role === 'resume');
-    if (selectedResume) assign(resumeInput ?? genericSingle, selectedResume);
+    const genericResumeInput = genericSingle && /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label)
+      ? genericSingle
+      : undefined;
+    if (selectedResume) assign(resumeInput ?? genericResumeInput, selectedResume);
 
     const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\b(cover letter|covering letter)\b/i.test(input.label));
     const selectedCover = documents.find((document) => document.role === 'coverLetter');
