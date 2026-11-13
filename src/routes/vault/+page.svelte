@@ -682,11 +682,13 @@
                 {#if revealedUsernames[credential.id]}<p>Username: {revealedUsernames[credential.id]}</p>{/if}
                 <code>{#if revealedPasswords[credential.id]}{revealedPasswords[credential.id]}{:else}••••••••••••{/if}</code>
               </div>
-              <div class="vault-credential-actions">
-                <button class="secondary" type="button" disabled={!recentAuth} onclick={() => revealCredential(credential)}>{revealedPasswords[credential.id] ? 'Reveal again' : 'Reveal'}</button>
-                <button class="secondary" type="button" disabled={!recentAuth} onclick={() => revealCredential(credential, true)}>Copy</button>
-                <button class="quiet-button" type="button" disabled={!recentAuth} onclick={() => removeCredential(credential)}>Delete</button>
-              </div>
+              <DisclosureSection id={'vault-actions-' + credential.id} title="Advanced credential actions" summary="Reveal, copy, or delete this encrypted login" tier="advanced" description="Revealing or copying exposes the password on your screen or clipboard. Recent vault authentication is required.">
+                <div class="vault-credential-actions">
+                  <button class="secondary" type="button" disabled={!recentAuth} onclick={() => revealCredential(credential)}>{revealedPasswords[credential.id] ? 'Reveal again' : 'Reveal'}</button>
+                  <button class="secondary" type="button" disabled={!recentAuth} onclick={() => revealCredential(credential, true)}>Copy</button>
+                  <button class="quiet-button" type="button" disabled={!recentAuth} onclick={() => removeCredential(credential)}>Delete</button>
+                </div>
+              </DisclosureSection>
             </article>
           {/each}
         </div>
