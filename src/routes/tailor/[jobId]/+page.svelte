@@ -210,7 +210,6 @@ async function confirmVersion() {
       {/if}
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
-</DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
@@ -276,8 +275,7 @@ async function confirmVersion() {
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}
-      <DisclosureSection id="tailor-final-confirmation" title="Advanced review" summary="Review every statement before saving this job-specific version" tier="advanced" description="Confirm that all claims remain accurate and supported by your own work history and credentials.">
-<section class="panel section">
+      <section class="panel section">
         <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
         <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
         <h3>{draft.targetTitle} · {draft.targetEmployer}</h3>
