@@ -241,13 +241,6 @@
     return recognized ? sections : [{ heading: 'Job description', paragraphs: lines, bullets: [] }];
   }
 
-  function paginationPages(): number[] {
-    const total = data.searchResults.pageCount;
-    const current = data.searchResults.page;
-    return Array.from({ length: total }, (_, index) => index + 1)
-      .filter((page) => page === 1 || page === total || Math.abs(page - current) <= 1);
-  }
-
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -737,16 +730,12 @@
                   <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()}</p>
                   <div class="pagination-controls">
                     <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Prev</a>
-                    {#each paginationPages() as pageNumber}
-                      {#if pageNumber === data.searchResults.pageCount && data.searchResults.page < data.searchResults.pageCount - 2}<span class="pagination-gap">…</span>{/if}
-                      <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
-                    {/each}
+                    <div class="pagination-jump">
+                      <label class="sr-only" for="job-page-jump">Go to page</label>
+                      <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} onkeydown={jumpToPage} />
+                      <span>of {data.searchResults.pageCount}</span>
+                    </div>
                     <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
-                  </div>
-                  <div class="pagination-jump">
-                    <label for="job-page-jump">Jump to page</label>
-                    <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} onkeydown={jumpToPage} aria-describedby="job-page-jump-help" />
-                    <span id="job-page-jump-help">of {data.searchResults.pageCount} · Press Enter</span>
                   </div>
                 </nav>
               {/if}
