@@ -19,7 +19,7 @@
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion);
     iconPreferences = loadIconPreferences(window.localStorage);
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
-    applyMotionPreference(interfacePreferences.animations);
+    applyMotionPreference(interfacePreferences.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     visualPreferencesReady = true;
   });
 
