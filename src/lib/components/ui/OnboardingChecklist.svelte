@@ -9,7 +9,7 @@
 
   $: steps = [
     { title: 'Add or confirm your resume', detail: 'Give Maxer accurate work history and skills for matching.', href: '/resumes#profile', complete: progress.resumeReady, icon: 'description' },
-    { title: 'Set your job preferences', detail: 'Choose titles, location, employment type, and other filters.', href: '/preferences#search-settings', complete: progress.preferencesReady, icon: 'tune' },
+    { title: 'Set your job preferences', detail: 'Choose titles, location, employment type, and other filters.', href: '/preferences#settings-search-intent', complete: progress.preferencesReady, icon: 'tune' },
     { title: 'Connect job sources', detail: 'Enable permitted employer boards and public feeds.', href: '/sources', complete: progress.sourcesReady, icon: 'travel_explore' },
     { title: 'Run your first search', detail: 'Search across the sources you enabled and compare matches.', href: '/#search-query', complete: hasSearched, icon: 'search' }
   ];
