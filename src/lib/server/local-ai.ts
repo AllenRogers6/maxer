@@ -109,7 +109,7 @@ const MODELS: LocalAiModel[] = [
     name: 'Qwen3.5 2B · Low-memory general',
     description: 'Smaller general-purpose instruction model for machines with limited memory.',
     repository: 'bartowski/Qwen_Qwen3.5-2B-GGUF',
-    filename: 'Qwen3.5-2B-Q4_K_M.gguf',
+    filename: 'Qwen_Qwen3.5-2B-Q4_K_M.gguf',
     sizeBytes: 1400000000,
     estimatedRuntimeMemoryBytes: 3000 * 1024 * 1024,
     minimumMemoryBytes: 6 * GIB,
