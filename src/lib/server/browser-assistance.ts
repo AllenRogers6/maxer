@@ -995,8 +995,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   attachedFiles: string[];
   notAttached: string[];
 }> {
+  let adapter: ReturnType<typeof requireApplicationCapability>;
   try {
-    requireApplicationCapability(applicationId, 'attach_documents');
+    adapter = requireApplicationCapability(applicationId, 'attach_documents');
   } catch (error) {
     throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer permission for document attachments is not approved.', 403);
   }
@@ -1005,106 +1006,104 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   if (!current || current.details.applicationId !== applicationId) {
     throw new BrowserAssistanceError('Open the assisted employer browser for this application before attaching documents.', 409);
   }
-  if (current.details.status !== 'running' || current.details.attention) {
-    throw new BrowserAssistanceError('Resume the employer browser and resolve any verification prompt before attaching documents. You can still upload files manually in the visible browser.', 409);
-  }
-  const adapter = (() => {
-    try { return requireApplicationCapability(applicationId, 'attach_documents'); }
-    catch { return null; }
-  })();
+  await requireRunningBrowserSession(current);
   const currentUrl = await current.page.url();
-  if (!adapter || !isPermittedBrowserRequestUrl(currentUrl, current.details.provider, adapter.host)) {
+  if (!isPermittedBrowserRequestUrl(currentUrl, current.details.provider, adapter.host)) {
     throw new BrowserAssistanceError('The active browser is not on the employer host covered by the attachment permission.', 403);
   }
 
   const documents = buildSelectedUploadDocuments(applicationId);
-  const fileInputs = await current.page.locator('input[type="file"]').evaluateAll((elements) =>
-    elements.map((element, index) => {
-      const input = element as HTMLInputElement;
-      const explicitLabels = Array.from(document.querySelectorAll('label'))
-        .filter((label) => label.htmlFor === input.id && Boolean(input.id))
-        .map((label) => label.textContent ?? '');
-      const group = input.closest('label, fieldset, [role="group"]') ?? input.parentElement?.parentElement;
-      return {
-        index,
-        label: [input.name, input.id, input.getAttribute('aria-label'), ...explicitLabels, group?.textContent ?? '']
-          .filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 500),
-        accept: input.accept ?? '',
-        multiple: input.multiple,
-        hasFiles: Boolean(input.files?.length),
-        disabled: input.disabled
-      };
-    })
-  ) as EmployerFileInput[];
-  if (!fileInputs.length) {
-    for (const document of documents) document.bytes.fill(0);
-    throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
-  }
+  let tempDirectory: string | null = null;
+  try {
+    const fileInputs = await current.page.locator('input[type="file"]').evaluateAll((elements) =>
+      elements.map((element, index) => {
+        const input = element as HTMLInputElement;
+        const explicitLabels = Array.from(document.querySelectorAll('label'))
+          .filter((label) => label.htmlFor === input.id && Boolean(input.id))
+          .map((label) => label.textContent ?? '');
+        const group = input.closest('label, fieldset, [role="group"]') ?? input.parentElement?.parentElement;
+        return {
+          index,
+          label: [input.name, input.id, input.getAttribute('aria-label'), ...explicitLabels, group?.textContent ?? '']
+            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
+          accept: input.accept ?? '',
+          multiple: input.multiple,
+          hasFiles: Boolean(input.files?.length),
+          disabled: input.disabled
+        };
+      })
+    ) as EmployerFileInput[];
+    if (!fileInputs.length) {
+      throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
+    }
 
-  const assignments = new Map<number, ApplicationUploadDocument[]>();
-  const assigned = new Set<ApplicationUploadDocument>();
-  const available = (input: EmployerFileInput) => !input.disabled && !input.hasFiles;
-  const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
-    if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
-    const currentDocs = assignments.get(input.index) ?? [];
-    if (currentDocs.length && !input.multiple) return false;
-    assignments.set(input.index, [...currentDocs, document]);
-    assigned.add(document);
-    return true;
-  };
-  const resumeInput = fileInputs.find((input) => available(input) && /\\b(resume|cv|curriculum vitae)\\b/i.test(input.label));
-  const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
-  const selectedResume = documents.find((document) => document.role === 'resume');
-  if (selectedResume) assign(resumeInput ?? genericSingle, selectedResume);
+    const assignments = new Map<number, ApplicationUploadDocument[]>();
+    const assigned = new Set<ApplicationUploadDocument>();
+    const available = (input: EmployerFileInput) => !input.disabled && !input.hasFiles;
+    const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
+      if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
+      const currentDocs = assignments.get(input.index) ?? [];
+      if (currentDocs.length && !input.multiple) return false;
+      assignments.set(input.index, [...currentDocs, document]);
+      assigned.add(document);
+      return true;
+    };
 
-  const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\\b(cover letter|covering letter)\\b/i.test(input.label));
-  const selectedCover = documents.find((document) => document.role === 'coverLetter');
-  if (selectedCover) assign(coverInput, selectedCover);
+    const resumeInput = fileInputs.find((input) => available(input) && /\b(resume|cv|curriculum vitae)\b/i.test(input.label));
+    const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
+    const selectedResume = documents.find((document) => document.role === 'resume');
+    if (selectedResume) assign(resumeInput ?? genericSingle, selectedResume);
 
-  const extraInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
-    /\\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\\b/i.test(input.label));
-  const extras = documents.filter((document) => document.role === 'attachment');
-  for (const document of extras) {
-    const target = extraInputs.find((input) => input.multiple || !(assignments.get(input.index)?.length));
-    if (target) assign(target, document);
-  }
+    const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\b(cover letter|covering letter)\b/i.test(input.label));
+    const selectedCover = documents.find((document) => document.role === 'coverLetter');
+    if (selectedCover) assign(coverInput, selectedCover);
 
-  if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
-    for (const document of documents.filter((item) => !assigned.has(item))) {
-      if (employerAcceptsFile(genericSingle.accept, document)) {
-        assignments.set(genericSingle.index, [...(assignments.get(genericSingle.index) ?? []), document]);
-        assigned.add(document);
+    const extraInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
+      /\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\b/i.test(input.label));
+    const extras = documents.filter((document) => document.role === 'attachment');
+    for (const document of extras) {
+      const target = extraInputs.find((input) => input.multiple || !(assignments.get(input.index)?.length));
+      if (target) assign(target, document);
+    }
+
+    if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
+      for (const document of documents.filter((item) => !assigned.has(item))) {
+        if (employerAcceptsFile(genericSingle.accept, document)) {
+          assignments.set(genericSingle.index, [...(assignments.get(genericSingle.index) ?? []), document]);
+          assigned.add(document);
+        }
       }
     }
-  }
 
-  const tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
-  chmodSync(tempDirectory, 0o700);
-  const attachedFiles: string[] = [];
-  try {
-    let fileIndex = 0;
-    for (const [inputIndex, assignedDocuments] of assignments) {
-      const paths = assignedDocuments.map((item) => {
-        fileIndex += 1;
-        const path = join(tempDirectory, safeEmployerFilename(item.filename, fileIndex));
-        writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
-        return path;
-      });
-      await current.page.locator('input[type="file"]').nth(inputIndex).setInputFiles(paths);
-      attachedFiles.push(...assignedDocuments.map((item) => item.filename));
+    tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
+    try { chmodSync(tempDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
+    const attachedFiles: string[] = [];
+    try {
+      let fileIndex = 0;
+      for (const [inputIndex, assignedDocuments] of assignments) {
+        const paths = assignedDocuments.map((item) => {
+          fileIndex += 1;
+          const path = join(tempDirectory!, safeEmployerFilename(item.filename, fileIndex));
+          writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
+          return path;
+        });
+        await current.page.locator('input[type="file"]').nth(inputIndex).setInputFiles(paths);
+        attachedFiles.push(...assignedDocuments.map((item) => item.filename));
+      }
+    } catch (error) {
+      throw new BrowserAssistanceError(
+        'The employer upload field rejected the selected documents: ' + (error instanceof Error ? error.message : 'upload failed') +
+        '. Check the file type and upload limit, then continue manually in the visible browser.',
+        409
+      );
     }
-  } catch (error) {
-    throw new BrowserAssistanceError(
-      'The employer upload field rejected the selected documents: ' + (error instanceof Error ? error.message : 'upload failed') +
-      '. Check the file type and upload limit, then continue manually in the visible browser.',
-      409
-    );
+
+    const notAttached = documents.filter((document) => !assigned.has(document)).map((document) => document.filename);
+    return { attachedCount: attachedFiles.length, attachedFiles, notAttached };
   } finally {
     for (const document of documents) document.bytes.fill(0);
-    rmSync(tempDirectory, { recursive: true, force: true });
+    if (tempDirectory) rmSync(tempDirectory, { recursive: true, force: true });
   }
-  const notAttached = documents.filter((document) => !assigned.has(document)).map((document) => document.filename);
-  return { attachedCount: attachedFiles.length, attachedFiles, notAttached };
 }
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
