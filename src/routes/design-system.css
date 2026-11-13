@@ -432,3 +432,26 @@ html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on
 .application-stage.status-badge.status-applied, .application-stage.status-badge.status-assessment, .application-stage.status-badge.status-interview_requested, .application-stage.status-badge.status-interview_scheduled { border-color: color-mix(in srgb, var(--mx-info) 30%, var(--mx-border)); background: var(--mx-info-soft); color: var(--mx-info); }
 .application-stage.status-badge.status-offer { border-color: color-mix(in srgb, var(--mx-success) 30%, var(--mx-border)); background: var(--mx-success-soft); color: var(--mx-success); }
 .application-stage.status-badge.status-rejected, .application-stage.status-badge.status-withdrawn, .application-stage.status-badge.status-closed { border-color: color-mix(in srgb, var(--mx-danger) 30%, var(--mx-border)); background: var(--mx-danger-soft); color: var(--mx-danger); }
+
+.job-match-score {
+  --match-score: 0;
+  position: relative;
+  display: grid;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  place-content: center;
+  justify-items: center;
+  gap: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--mx-accent) calc(var(--match-score) * 1%), var(--mx-surface-muted) 0);
+  color: var(--mx-text);
+  line-height: 1;
+  isolation: isolate;
+}
+.job-match-score::before { position: absolute; z-index: -1; inset: 4px; border: 1px solid var(--mx-border); border-radius: 50%; background: var(--mx-surface); content: ""; }
+.job-match-score strong { font-size: 14px; font-weight: 850; letter-spacing: -.04em; }
+.job-match-score small { margin-top: 2px; font-size: 8px; font-weight: 750; }
+.job-select-actions > a, .job-select-actions > button, .pagination-controls > a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; }
+.job-select-actions > a { padding-inline: 8px; }
+.pagination-controls > a { min-width: 44px; }

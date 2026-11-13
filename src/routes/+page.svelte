@@ -648,7 +648,7 @@
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div><h3>{job.title}</h3><p>{job.employerName}</p></div>
-                        <span class="job-match-score">{job.score ?? 0}<small>/100</small></span>
+                        <span class="job-match-score" style={'--match-score:' + (job.score ?? 0)} aria-label={'Resume match score: ' + (job.score ?? 0) + ' out of 100'}><strong>{job.score ?? 0}</strong><small>/100</small></span>
                       </div>
                       <p class="job-select-location">{job.locationText ?? 'Location not disclosed'}{job.employmentType ? ' · ' + job.employmentType : ''}</p>
                       {#if job.categoryIds.length}
