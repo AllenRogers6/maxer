@@ -284,7 +284,6 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
   const listUrl = new URL(base);
   listUrl.searchParams.set('limit', '50');
   listUrl.searchParams.set('offset', '0');
-  listUrl.searchParams.set('destination', 'PUBLIC');
   const query = [phrase(options), options.locationLabel.trim()].filter(Boolean).join(' ').slice(0, 100);
   if (query) listUrl.searchParams.set('q', query);
   const payload = z.object({ content: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(listUrl));

@@ -339,7 +339,7 @@ describe('additional public ATS adapters', () => {
     });
     expect(request).toHaveBeenCalledTimes(2);
     const listUrl = new URL(String(request.mock.calls[0]?.[0]));
-    expect(listUrl.searchParams.get('destination')).toBe('PUBLIC');
+    expect(listUrl.searchParams.get('limit')).toBe('50');
     expect(listUrl.searchParams.get('q')).toContain('operations');
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({
