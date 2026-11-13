@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
@@ -152,6 +152,124 @@
   let notificationError = '';
   let notificationSaving = false;
 
+  let localAiOverview = data.localAi;
+  let localAiSettings = { ...data.localAi.settings };
+  let localAiNotice = '';
+  let localAiError = '';
+  let localAiSaving = false;
+  let localAiTesting = false;
+  let localAiTimer: ReturnType<typeof setInterval> | undefined;
+
+  onDestroy(() => {
+    if (localAiTimer) clearInterval(localAiTimer);
+  });
+
+  function stopLocalAiPolling() {
+    if (localAiTimer) clearInterval(localAiTimer);
+    localAiTimer = undefined;
+  }
+
+  async function refreshLocalAi() {
+    try {
+      const response = await fetch('/api/local-ai');
+      const result = await response.json() as { overview?: PageData['localAi']; error?: string };
+      if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI status could not be loaded.');
+      localAiOverview = result.overview;
+      if (localAiOverview.install?.status !== 'running') stopLocalAiPolling();
+    } catch (error) {
+      localAiError = error instanceof Error ? error.message : 'Local AI status could not be loaded.';
+      stopLocalAiPolling();
+    }
+  }
+
+  async function saveLocalAiSettings() {
+    localAiSaving = true;
+    localAiNotice = '';
+    localAiError = '';
+    try {
+      const response = await fetch('/api/local-ai', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(localAiSettings)
+      });
+      const result = await response.json() as { overview?: PageData['localAi']; error?: string };
+      if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI settings could not be saved.');
+      localAiOverview = result.overview;
+      localAiSettings = { ...result.overview.settings };
+      localAiNotice = 'Local AI settings saved.';
+    } catch (error) {
+      localAiError = error instanceof Error ? error.message : 'Local AI settings could not be saved.';
+    } finally {
+      localAiSaving = false;
+    }
+  }
+
+  async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'model', modelId?: string) {
+    localAiError = '';
+    localAiNotice = '';
+    try {
+      const response = await fetch('/api/local-ai/install', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, modelId })
+      });
+      const result = await response.json() as { error?: string; install?: PageData['localAi']['install'] };
+      if (!response.ok || !result.install) throw new Error(result.error ?? 'Local AI installation could not start.');
+      localAiOverview = { ...localAiOverview, install: result.install };
+      stopLocalAiPolling();
+      localAiTimer = setInterval(() => void refreshLocalAi(), 1000);
+    } catch (error) {
+      localAiError = error instanceof Error ? error.message : 'Local AI installation could not start.';
+    }
+  }
+
+  async function installSelectedLocalAiModel() {
+    if (localAiSettings.modelId === 'custom') {
+      localAiError = 'Custom GGUF files are selected by path and do not need a Maxer download.';
+      return;
+    }
+    await startLocalAiInstall(localAiOverview.runtimeInstalled ? 'model' : 'recommended', localAiSettings.modelId);
+  }
+
+  async function testLocalAi() {
+    localAiTesting = true;
+    localAiNotice = '';
+    localAiError = '';
+    try {
+      const response = await fetch('/api/local-ai/test', { method: 'POST' });
+      const result = await response.json() as { error?: string; response?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Local AI test failed.');
+      localAiNotice = 'Local model test passed: ' + (result.response ?? 'No response text.');
+    } catch (error) {
+      localAiError = error instanceof Error ? error.message : 'Local AI test failed.';
+    } finally {
+      localAiTesting = false;
+    }
+  }
+
+  async function removeManagedLocalAi() {
+    if (!window.confirm('Remove Maxer-managed local AI models and runtime downloads? Custom model files are not deleted.')) return;
+    localAiError = '';
+    localAiNotice = '';
+    try {
+      const response = await fetch('/api/local-ai/managed', { method: 'DELETE' });
+      const result = await response.json() as { error?: string; overview?: PageData['localAi'] };
+      if (!response.ok) throw new Error(result.error ?? 'Managed AI files could not be removed.');
+      if (result.overview) {
+        localAiOverview = result.overview;
+        localAiSettings = { ...result.overview.settings };
+      } else await refreshLocalAi();
+      localAiNotice = 'Downloaded Maxer-managed AI files were removed. Your custom model files were left untouched.';
+    } catch (error) {
+      localAiError = error instanceof Error ? error.message : 'Managed AI files could not be removed.';
+    }
+  }
+
+  $: localAiProgress = localAiOverview.install?.totalBytes
+    ? Math.min(100, Math.round(localAiOverview.install.downloadedBytes / localAiOverview.install.totalBytes * 100))
+    : 0;
+  $: localAiInstallRunning = localAiOverview.install?.status === 'running';
+
   async function savePreset() {
     presetNotice = ''; presetError = '';
     if (!presetName.trim()) { presetError = 'Enter a preset name.'; return; }
@@ -302,7 +420,7 @@
     <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
   </section>
   <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance">Appearance</a><a href="#search-settings">Search</a><a href="#saved-searches">Presets</a><a href="#notifications">Notifications</a><a href="#privacy">Data and privacy</a>
+    <a href="#appearance">Appearance</a><a href="#local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#saved-searches">Presets</a><a href="#notifications">Notifications</a><a href="#privacy">Data and privacy</a>
   </nav>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
@@ -354,6 +472,126 @@
     {:else}
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
+  </section>
+    <section class="panel" id="local-ai">
+    <div class="section-heading">
+      <div><p class="eyebrow">PRIVATE INFERENCE</p><h2>Local AI and model management</h2></div>
+      <span class="application-stage">{localAiOverview.providerInfo.available ? 'Ready' : 'Not ready'}</span>
+    </div>
+    <p class="muted">Maxer can run language models on this computer for resume tailoring and cover letters. The runtime starts only when needed and unloads after two minutes without a request. No local model is enabled until you install it and turn it on.</p>
+    <div class="preparation-list">
+      <p><strong>Hardware detected:</strong> {localAiOverview.hardware.cpuModel} · {localAiOverview.hardware.cpuThreads} CPU threads</p>
+      <p><strong>Memory:</strong> {(localAiOverview.hardware.totalMemoryBytes / 1024 / 1024 / 1024).toFixed(1)} GB total · {(localAiOverview.hardware.availableMemoryBytes / 1024 / 1024 / 1024).toFixed(1)} GB available</p>
+      <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend).join(', ') : 'CPU inference'}</p>
+      <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {(localAiOverview.recommendation.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB download · {localAiOverview.recommendation.license}</p>
+    </div>
+    <div class="form-grid">
+      <label>AI provider
+        <select bind:value={localAiSettings.provider}>
+          <option value="local">Local AI (private, offline after download)</option>
+          <option value="openai">OpenAI API (external processing)</option>
+        </select>
+      </label>
+      <label>Provider enabled
+        <select bind:value={localAiSettings.enabled}>
+          <option value={true}>Enabled</option>
+          <option value={false}>Disabled</option>
+        </select>
+      </label>
+      <label>Model
+        <select bind:value={localAiSettings.modelId}>
+          {#each localAiOverview.models as model (model.id)}
+            <option value={model.id}>{model.name}</option>
+          {/each}
+          <option value="custom">Custom GGUF model</option>
+        </select>
+      </label>
+      <label>Performance profile
+        <select bind:value={localAiSettings.performanceMode}>
+          <option value="low-memory">Low memory · lowest resource use</option>
+          <option value="balanced">Balanced · recommended</option>
+          <option value="full-power">Full power · faster, higher resource use</option>
+        </select>
+      </label>
+      <label>Context length
+        <select bind:value={localAiSettings.contextTokens}>
+          <option value={2048}>2,048 tokens</option><option value={4096}>4,096 tokens</option><option value={8192}>8,192 tokens</option><option value={16384}>16,384 tokens</option><option value={32768}>32,768 tokens</option>
+        </select>
+      </label>
+      <label>Target GPU memory use
+        <select bind:value={localAiSettings.maxMemoryPercent}>
+          <option value={40}>40% · conservative</option><option value={55}>55%</option><option value={65}>65% · recommended</option><option value={75}>75%</option><option value={90}>90% · maximum</option>
+        </select>
+      </label>
+      <label>CPU threads (blank = automatic)
+        <input type="number" min="1" max="64" bind:value={localAiSettings.threads} placeholder="Automatic" />
+      </label>
+      <label>GPU layers
+        <select bind:value={localAiSettings.gpuLayers}>
+          <option value={-1}>Automatic</option><option value={0}>CPU only</option><option value={99}>Offload as many as possible</option>
+        </select>
+      </label>
+    </div>
+    {#if localAiSettings.modelId === 'custom'}
+      <div class="form-grid">
+        <label>Custom GGUF model file path
+          <input bind:value={localAiSettings.customModelPath} maxlength="4096" placeholder="/absolute/path/to/model.gguf" />
+        </label>
+        <label>Custom model display name
+          <input bind:value={localAiSettings.customModelName} maxlength="80" placeholder="My local model" />
+        </label>
+      </div>
+      <p class="fine-print">Custom models must be regular GGUF files accessible to the Maxer process. They are not copied or deleted by Maxer. Only use models from sources you trust.</p>
+    {:else}
+      {#if localAiOverview.modelInstalled}
+        <p class="notice" role="status">Selected model is installed.</p>
+      {:else}
+        <p class="fine-print">Selected model is not installed. Maxer verifies its Apache 2.0 license, immutable repository revision, file checksum, and GGUF signature before enabling it.</p>
+      {/if}
+      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider)}>
+        {localAiInstallRunning ? 'Installing…' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
+      </button>
+    {/if}
+    <div class="form-grid">
+      <label>Custom llama.cpp runtime path (optional)
+        <input bind:value={localAiSettings.runtimePath} maxlength="4096" placeholder="Use Maxer's managed runtime" />
+      </label>
+      <div>
+        <p class="fine-print">Managed runtime: {localAiOverview.runtimeInstalled ? localAiOverview.runtimePath : 'Not installed'}</p>
+        {#if !localAiOverview.runtimeInstalled}
+          <button class="quiet-button" type="button" onclick={() => startLocalAiInstall('runtime')} disabled={localAiInstallRunning || localAiSettings.provider !== 'local'}>Install runtime only</button>
+        {/if}
+      </div>
+    </div>
+    <section class="application-preparation">
+      <h3>Optional local search grounding</h3>
+      <p class="fine-print">Connect to a SearXNG instance running on this computer. When enabled, Maxer sends only the employer and job-title query to that search service, then gives returned snippets to the model as untrusted background context. Resume contents are not sent to SearXNG, and retrieved claims are never treated as evidence about your experience.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.searchEnabled} /> Use local SearXNG search results as optional context</label>
+      <label>SearXNG loopback endpoint
+        <input bind:value={localAiSettings.searchEndpoint} maxlength="2048" placeholder="http://127.0.0.1:8080" />
+      </label>
+    </section>
+    {#if localAiInstallRunning}
+      <section class="application-preparation" aria-live="polite">
+        <p><strong>Installing {localAiOverview.install?.phase ?? 'local AI'}</strong></p>
+        <p class="fine-print">{localAiOverview.install?.message}</p>
+        <progress value={localAiProgress} max="100"></progress>
+        {#if localAiOverview.install?.totalBytes}
+          <p class="fine-print">{(localAiOverview.install.downloadedBytes / 1024 / 1024).toFixed(0)} MB of {(localAiOverview.install.totalBytes / 1024 / 1024).toFixed(0)} MB · {localAiProgress}%</p>
+        {/if}
+      </section>
+    {:else if localAiOverview.install?.status === 'failed'}
+      <p class="error" role="alert">{localAiOverview.install.error ?? localAiOverview.install.message}</p>
+    {/if}
+    {#if localAiNotice}<p class="notice" role="status">{localAiNotice}</p>{/if}
+    {#if localAiError}<p class="error" role="alert">{localAiError}</p>{/if}
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={saveLocalAiSettings} disabled={localAiSaving || localAiInstallRunning}>{localAiSaving ? 'Saving…' : 'Save AI settings'}</button>
+      <button class="secondary" type="button" onclick={testLocalAi} disabled={localAiTesting || !localAiOverview.providerInfo.available}>{localAiTesting ? 'Testing…' : 'Test selected provider'}</button>
+      <button class="secondary" type="button" onclick={() => refreshLocalAi()} disabled={localAiInstallRunning}>Refresh hardware and status</button>
+      <button class="danger-button" type="button" onclick={removeManagedLocalAi} disabled={localAiInstallRunning}>Remove downloaded AI files</button>
+    </div>
+    <p class="fine-print">Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
   <section class="panel" id="scheduled-search">
     <h2>Scheduled search</h2>
