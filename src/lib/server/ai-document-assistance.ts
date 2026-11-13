@@ -41,8 +41,8 @@ export function isAiProviderConfigured(): boolean {
 }
 
 function validateResumeExperienceRewrite(original: string, revised: string): boolean {
-  const lines = (value: string) => value.replace(/\\r\\n?/g, '\\n').split('\\n');
-  const isBullet = (line: string) => /^\\s*[•●▪◦*-]\\s+/.test(line);
+  const lines = (value: string) => value.replace(/\r\n?/g, '\n').split('\n');
+  const isBullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
   const before = lines(original);
   const after = lines(revised);
   const originalHeaders = before.filter((line) => line.trim() && !isBullet(line));
@@ -52,10 +52,27 @@ function validateResumeExperienceRewrite(original: string, revised: string): boo
   if (JSON.stringify(originalHeaders) !== JSON.stringify(revisedHeaders) ||
     originalBullets.length !== revisedBullets.length) return false;
 
-  const numericAnchors = (value: string) => (value.match(/\\b\\d+(?:[.,]\\d+)?%?\\b/g) ?? []).sort();
-  if (JSON.stringify(numericAnchors(original)) !== JSON.stringify(numericAnchors(revised))) return false;
-  const markers = (items: string[]) => items.map((line) => /^(\\s*[•●▪◦*-]\\s+)/.exec(line)?.[1] ?? '');
-  return JSON.stringify(markers(originalBullets)) === JSON.stringify(markers(revisedBullets));
+  const numbers = (value: string) => (value.match(/\b\d+(?:[.,]\d+)?%?\b/g) ?? []).sort();
+  if (JSON.stringify(numbers(original)) !== JSON.stringify(numbers(revised))) return false;
+
+  const words = (value: string) => new Set(value.toLowerCase().match(/[a-z0-9+#.]{3,}/g) ?? []);
+  const sourceBullets = originalBullets.map((line) => words(line.replace(/^\s*[•●▪◦*-]\s+/, '')));
+  const outputBullets = revisedBullets.map((line) => words(line.replace(/^\s*[•●▪◦*-]\s+/, '')));
+  const unmatched = [...sourceBullets];
+  for (const candidate of outputBullets) {
+    let bestIndex = -1;
+    let bestScore = 0;
+    for (let index = 0; index < unmatched.length; index += 1) {
+      const source = unmatched[index]!;
+      if (!source.size) continue;
+      const overlap = [...candidate].filter((token) => source.has(token)).length;
+      const score = overlap / Math.max(1, Math.min(candidate.size, source.size));
+      if (score > bestScore) { bestScore = score; bestIndex = index; }
+    }
+    if (bestIndex < 0 || bestScore < 0.34) return false;
+    unmatched.splice(bestIndex, 1);
+  }
+  return unmatched.length === 0;
 }
 
 export async function improveDocument(documentType: 'resume' | 'cover_letter', documentId: string): Promise<Record<string, string>> {

@@ -54,7 +54,13 @@ const profile = {
   location: 'Minneapolis, MN',
   summary: 'Customer service professional with retail and front-desk experience.',
   skills: 'Customer service\nMicrosoft Excel\nScheduling\nPoint of Sale',
-  experience: 'Retail Associate - Northstar Market\n2023 - Present\nAssisted customers and processed transactions.',
+  experience: [
+    'Retail Associate - Northstar Market',
+    '2023 - Present',
+    '• Assisted customers and processed transactions.',
+    '• Updated inventory and restocked merchandise.',
+    '• Answered customer questions at the service desk.'
+  ].join('\\n'),
   education: 'High School Diploma - Northstar High School',
   certifications: 'CPR and First Aid'
 };
