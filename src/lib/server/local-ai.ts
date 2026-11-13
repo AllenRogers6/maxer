@@ -135,11 +135,11 @@ const MODELS: LocalAiModel[] = [
     id: 'qwen35-general-9b',
     name: 'Qwen3.5 9B · High capability',
     description: 'Larger general-purpose model for systems with substantial memory and a capable GPU.',
-    repository: 'openresearchtools/Qwen3.5-9B-GGUF',
+    repository: 'bartowski/Qwen_Qwen3.5-9B-GGUF',
     filename: 'Qwen3.5-9B-Q4_K_M.gguf',
-    sizeBytes: 5630000000,
+    sizeBytes: 6170000000,
     estimatedRuntimeMemoryBytes: 8500 * 1024 * 1024,
-    minimumMemoryBytes: 20 * GIB,
+    minimumMemoryBytes: 12 * GIB,
     license: 'Apache-2.0',
     tasks: ['Advanced writing', 'General reasoning'],
     specialist: false
@@ -207,6 +207,10 @@ export function getLocalAiModels(): LocalAiModel[] {
 export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
   const availableRam = hardware.availableMemoryBytes || hardware.totalMemoryBytes;
   const bestGpuMemory = Math.max(0, ...hardware.gpu.map((gpu) => gpu.memoryBytes ?? 0));
+  if ((hardware.totalMemoryBytes >= 32 * GIB && availableRam >= 12 * GIB && bestGpuMemory >= 8 * GIB) ||
+    (hardware.totalMemoryBytes >= 64 * GIB && availableRam >= 20 * GIB)) {
+    return MODELS.find((model) => model.id === 'qwen35-general-9b')!;
+  }
   if ((hardware.totalMemoryBytes >= 12 * GIB && availableRam >= 6 * GIB) || bestGpuMemory >= 6 * GIB) {
     return MODELS.find((model) => model.id === 'qwen35-writing-4b')!;
   }
