@@ -57,10 +57,7 @@
       <label>Phone<input bind:value={draft.phone} maxlength="40" /></label>
       <label>Location<input bind:value={draft.location} maxlength="100" /></label>
     </div>
-    <div class="form-grid">
-      <label>Target role (optional)<input bind:value={draft.targetTitle} maxlength="250" /></label>
-      <label>Target employer (optional)<input bind:value={draft.targetEmployer} maxlength="250" /></label>
-    </div>
+
     <label>Professional summary<textarea bind:value={draft.summary} rows="4" maxlength="5000"></textarea></label>
     <label>Skills<textarea bind:value={draft.skills} rows="5" maxlength="5000"></textarea></label>
     <label>Work experience<textarea bind:value={draft.experience} rows="8" maxlength="12000"></textarea></label>
@@ -90,6 +87,11 @@
     <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
     
 </DisclosureSection>
+    <DisclosureSection id="resume-builder-refinements" title="More options" summary={template === 'ats' ? 'ATS Classic · optional target details and live preview' : template === 'compact' ? 'Compact · optional target details and live preview' : template === 'executive' ? 'Executive · optional target details and live preview' : 'Modern Teal · optional target details and live preview'} tier="more">
+    <div class="form-grid">
+      <label>Target role (optional)<input bind:value={draft.targetTitle} maxlength="250" /></label>
+      <label>Target employer (optional)<input bind:value={draft.targetEmployer} maxlength="250" /></label>
+    </div>
     <label>Resume design
       <select bind:value={template}>
         <option value="ats">ATS Classic — plain single-column</option>
@@ -105,6 +107,8 @@
       <p>{[draft.email, draft.phone, draft.location, [draft.city, draft.state, draft.postalCode, draft.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || 'Contact details'}</p>
       <p>{[draft.linkedinUrl, draft.portfolioUrl, draft.githubUrl].filter(Boolean).join(' · ')}</p>
     </section>
+
+    </DisclosureSection>
     <div class="job-actions">
       <button class="primary" type="button" onclick={() => download('pdf')} disabled={busy}>{busy ? 'Generating…' : 'Download PDF'}</button>
       <button class="secondary" type="button" onclick={() => download('docx')} disabled={busy}>Download DOCX</button>
