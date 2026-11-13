@@ -268,15 +268,16 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
     const posting = record(item);
     const id = stringValue(posting?.id) ?? stringValue(posting?.uuid);
     const title = stringValue(posting?.name);
-    if (!id || !title) return [];
+    if (!posting || !id || !title) return [];
     return [{ id, title, listRecord: posting }];
   });
   const jobs: RemoteJob[] = [];
   for (let offset = 0; offset < postings.length; offset += 5) {
     const batch = await Promise.all(postings.slice(offset, offset + 5).map(async (posting) => {
-      const detailUrl = new URL(base + '/' + encodeURIComponent(posting.id));
-      const detail = record(await fetchJson(detailUrl));
-      if (!detail) return null;
+      try {
+        const detailUrl = new URL(base + '/' + encodeURIComponent(posting.id));
+        const detail = record(await fetchJson(detailUrl));
+        if (!detail) return null;
       const companyName = stringValue(record(detail.company)?.name) ?? config.displayName;
       const title = stringValue(detail.name) ?? posting.title;
       const location = record(detail.location) ?? record(posting.listRecord.location);
@@ -292,8 +293,8 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
             const section = record(value);
             const text = stringValue(section?.text);
             if (!text) return [];
-            return [(stringValue(section?.title) ?? key) + '\\n' + text];
-          }).join('\\n\\n')
+            return [(stringValue(section?.title) ?? key) + '\n' + text];
+          }).join('\n\n')
         : '';
       const url = safeUrl(detail.applyUrl);
       if (!title || !url) return null;
@@ -311,9 +312,12 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
         postedAt: stringValue(detail.releasedDate) ?? stringValue(posting.listRecord.releasedDate),
         sourceUrl: url,
         applyUrl: url
-      } satisfies RemoteJob;
+        } satisfies RemoteJob;
+      } catch {
+        return null;
+      }
     }));
-    jobs.push(...batch.filter((job): job is RemoteJob => Boolean(job)));
+    jobs.push(...batch.filter((job): job is NonNullable<typeof job> => job !== null));
   }
   return jobs;
 }

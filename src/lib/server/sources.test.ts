@@ -340,7 +340,7 @@ describe('additional public ATS adapters', () => {
       employmentRelationship: 'permanent',
       workArrangement: 'remote',
       locationText: 'Minneapolis, MN, us',
-      descriptionText: 'Job Description\\nCoordinate customer operations.\\n\\nQualifications\\nCustomer service experience required.',
+      descriptionText: 'Job Description\nCoordinate customer operations.\n\nQualifications\nCustomer service experience required.',
       applyUrl: 'https://careers.smartrecruiters.com/Example/sr-905-operations-associate'
     });
   });
