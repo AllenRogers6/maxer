@@ -1,7 +1,7 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { invalidateAll } from '$app/navigation';
-  import { page } from '$app/stores';
+  import JobPagination from '#lib/components/ui/JobPagination.svelte';
   import { onMount } from 'svelte';
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
   import { parseJobRequirements } from '#lib/job-content.js';
@@ -37,11 +37,6 @@
   let suggestionsEnabled = true;
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
-  let requestedPageFromUrl = 1;
-  let currentPage = data.searchResults.page;
-  $: requestedPageFromUrl = Number($page.url.searchParams.get('page') ?? '1');
-  $: currentPage = Number.isSafeInteger(requestedPageFromUrl) && requestedPageFromUrl > 0
-    ? Math.min(requestedPageFromUrl, data.searchResults.pageCount) : 1;
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
   let categorySaving = false;
@@ -245,29 +240,6 @@
     return recognized ? sections : [{ heading: 'Job description', paragraphs: lines, bullets: [] }];
   }
 
-  function paginationPages(current: number): number[] {
-    const total = data.searchResults.pageCount;
-    const pages = new Set<number>([1, total]);
-    for (let page = Math.max(1, current - 1); page <= Math.min(total, current + 1); page += 1) {
-      pages.add(page);
-    }
-    return [...pages].sort((a, b) => a - b);
-  }
-
-  function paginationGapIndex(current: number): number {
-    const pages = paginationPages(current);
-    let gapIndex = -1;
-    let largestGap = 1;
-    for (let index = 1; index < pages.length; index += 1) {
-      const gap = pages[index] - pages[index - 1];
-      if (gap > largestGap) {
-        largestGap = gap;
-        gapIndex = index - 1;
-      }
-    }
-    return gapIndex;
-  }
-
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -436,18 +408,6 @@
     params.set('page', String(page));
     params.set('pageSize', String(filters.pageSize));
     return '/?' + params.toString();
-  }
-
-  function jumpToPage(event: KeyboardEvent) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    const input = event.currentTarget as HTMLInputElement;
-    const page = Number(input.value);
-    if (!input.value.trim() || !Number.isInteger(page) || page < 1 || page > data.searchResults.pageCount) {
-      notice = 'Enter a page number between 1 and ' + data.searchResults.pageCount + '.';
-      return;
-    }
-    location.href = paginationHref(page);
   }
 
   async function setDisposition(id: string, state: 'saved' | 'hidden' | 'seen') {
@@ -754,19 +714,12 @@
                 {/each}
               </div>
               {#if data.searchResults.total > 0}
-                <nav class="pagination-bar job-list-pagination" aria-label="Job result pages">
-                  <p class="fine-print">Showing {(currentPage - 1) * data.searchResults.pageSize + 1}–{Math.min(currentPage * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()}</p>
-                  <div class="pagination-controls">
-                    <a class="secondary" aria-label="Previous page" aria-disabled={currentPage <= 1} href={paginationHref(Math.max(1, currentPage - 1))}>Prev</a>
-                    {#each paginationPages(currentPage) as pageNumber, index}
-                      {#if index > 0 && index - 1 === paginationGapIndex(currentPage)}
-                        <input class="pagination-gap-input" type="number" min="1" max={data.searchResults.pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
-                      {/if}
-                      <a class:current={pageNumber === currentPage} aria-current={pageNumber === currentPage ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
-                    {/each}
-                    <a class="secondary" aria-label="Next page" aria-disabled={currentPage >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, currentPage + 1))}>Next</a>
-                  </div>
-                </nav>
+                <JobPagination
+                  total={data.searchResults.total}
+                  pageSize={data.searchResults.pageSize}
+                  pageCount={data.searchResults.pageCount}
+                  hrefForPage={paginationHref}
+                />
               {/if}
             {/if}
           </aside>
