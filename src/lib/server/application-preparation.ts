@@ -31,8 +31,8 @@ export function getApplicationPreparationReview(applicationId: string) {
   const attachmentIds = readIds(row.attachmentsJson);
   const profile = getConfirmedResumeProfile();
   const answerCounts = client.prepare('SELECT COUNT(*) AS total, SUM(CASE WHEN reviewed_at IS NOT NULL THEN 1 ELSE 0 END) AS reviewed FROM application_answer_drafts WHERE application_id = ?').get(applicationId) as { total: number; reviewed: number | null };
-  const selectedResume = resumes.find((item) => item.id === row.resumeId) ?? null;
   const selectedTailoring = tailorings.find((item) => item.id === row.tailoringId) ?? null;
+  const selectedResume = selectedTailoring ? null : resumes.find((item) => item.id === row.resumeId) ?? null;
   const selectedCoverLetter = coverLetters.find((item) => item.id === row.coverLetterId) ?? null;
   const selectedAttachments = attachmentIds.map((id) => resumes.find((item) => item.id === id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
   const profileFields = [
@@ -42,19 +42,22 @@ export function getApplicationPreparationReview(applicationId: string) {
     { label: 'Location', value: profile?.location?.trim() ?? '', required: false }
   ];
   const missing = profileFields.filter((field) => field.required && !field.value).map((field) => field.label + ' is missing from the confirmed profile.');
-  if (!selectedResume) missing.push('Select a resume document.');
-  if (row.tailoringId && (!selectedTailoring || selectedTailoring.status !== 'confirmed')) missing.push('Confirm the selected tailored resume.');
+  if (!selectedResume && !selectedTailoring) missing.push('Select one original or tailored resume.');
+  if (selectedTailoring && selectedTailoring.status !== 'confirmed') missing.push('Confirm the selected tailored resume.');
   if (row.coverLetterId && (!selectedCoverLetter || selectedCoverLetter.status !== 'confirmed')) missing.push('Confirm the selected cover letter.');
   const checklist = parseApplicationPreparationChecklist(row.checklistJson);
   const checklistComplete = APPLICATION_PREPARATION_KEYS.every((key) => checklist[key]);
   if (answerCounts.total > (answerCounts.reviewed ?? 0)) missing.push('Review or remove every unfinished screening-answer draft.');
   return {
     applicationId, jobId: row.jobId, employerName: row.employerName, jobTitle: row.title,
-    selection: { resumeId: row.resumeId, tailoringId: row.tailoringId, coverLetterId: row.coverLetterId, attachmentIds },
+    selection: { resumeId: selectedResume?.id ?? null, tailoringId: selectedTailoring?.id ?? null, coverLetterId: row.coverLetterId, attachmentIds },
     resumes, tailorings: tailorings.map((item) => ({ id: item.id, status: item.status, version: item.version, label: 'Tailored resume v' + item.version + ' · ' + item.status })),
     coverLetters: coverLetters.map((item) => ({ id: item.id, status: item.status, version: item.version, label: 'Cover letter v' + item.version + ' · ' + item.status })),
     selectedDocuments: {
-      resume: selectedResume, tailoring: selectedTailoring ? { id: selectedTailoring.id, status: selectedTailoring.status, version: selectedTailoring.version } : null,
+      resume: selectedTailoring
+        ? { id: selectedTailoring.id, filename: (selectedTailoring.content.targetTitle || row.title) + '-resume.pdf' }
+        : selectedResume,
+      tailoring: selectedTailoring ? { id: selectedTailoring.id, status: selectedTailoring.status, version: selectedTailoring.version } : null,
       coverLetter: selectedCoverLetter ? { id: selectedCoverLetter.id, status: selectedCoverLetter.status, version: selectedCoverLetter.version } : null,
       attachments: selectedAttachments
     },
@@ -67,6 +70,7 @@ export function saveApplicationPreparation(applicationId: string, input: Applica
   const client = getDatabase().sqlite;
   const row = client.prepare('SELECT job_posting_id FROM applications WHERE id = ?').get(applicationId) as { job_posting_id: string } | undefined;
   if (!row) throw new Error('Application not found.');
+  if (input.resumeId && input.tailoringId) throw new Error('Select either an original resume or a tailored resume, not both.');
   const exists = (table: string, id: string) => client.prepare('SELECT 1 FROM ' + table + ' WHERE id = ?').get(id);
   if (input.resumeId && !exists('resume_documents', input.resumeId)) throw new Error('Selected resume does not exist.');
   if (input.tailoringId && !client.prepare('SELECT 1 FROM resume_tailorings WHERE id = ? AND job_posting_id = ?').get(input.tailoringId, row.job_posting_id)) throw new Error('Selected tailored resume does not belong to this job.');

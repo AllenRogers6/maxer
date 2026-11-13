@@ -77,7 +77,7 @@
     { key: 'contactDetailsVerified', label: 'Name, email, phone, and other contact details are current', help: 'Open your local profile and check your name, email, phone, and location. Update and reconfirm the profile before autofill if anything is wrong.' },
     { key: 'resumeAccuracyVerified', label: 'The selected resume has accurate dates, experience, and claims', help: 'Open the selected resume and check employment dates, job titles, responsibilities, education, and achievements. Do not keep claims that are inaccurate.' },
     { key: 'qualificationsVerified', label: 'Skills and qualifications are truthful and not overstated', help: 'Compare the job requirements with your actual experience. Only keep skills, licenses, qualifications, and years of experience that you can support.' },
-    { key: 'tailoredResumeReviewed', label: 'The selected resume version is correct (tailored or original)', help: 'Select a confirmed tailored version when one is appropriate. Otherwise review the original resume and confirm that it is suitable for this job.' },
+    { key: 'tailoredResumeReviewed', label: 'The single selected resume is correct', help: 'Select either one original resume or one confirmed tailored version. Review its dates, experience, and claims before continuing.' },
     { key: 'coverLetterReviewedOrNotRequired', label: 'The cover letter is reviewed, or confirmed as not required', help: 'Select and review a confirmed cover letter when the employer asks for one. Check this item without selecting a letter when the posting says it is optional or does not request one.' },
     { key: 'attachmentsPrepared', label: 'Required attachments are ready, or none are requested', help: 'Check the posting for portfolios, certifications, transcripts, references, or other files. Select the requested files above; confirm this item when none are required.' },
     { key: 'screeningAnswersVerified', label: 'Screening and eligibility answers are accurate, or none are asked', help: 'Review every employer question yourself. Maxer does not invent or autofill legal, eligibility, demographic, or screening answers. Confirm this item when the employer asks no such questions.' },
@@ -89,10 +89,13 @@
     data.applications.map((application) => [application.id, { ...application.preparationChecklist }])
   );
 
-  let materialInputs: Record<string, { resumeId: string; tailoringId: string; coverLetterId: string; attachmentIds: string[] }> = Object.fromEntries(
+  let materialInputs: Record<string, { resumeChoice: string; coverLetterId: string; attachmentIds: string[] }> = Object.fromEntries(
     data.applications.map((application) => [application.id, {
-      resumeId: application.preparation.selection.resumeId ?? '',
-      tailoringId: application.preparation.selection.tailoringId ?? '',
+      resumeChoice: application.preparation.selection.tailoringId
+        ? 'tailored:' + application.preparation.selection.tailoringId
+        : application.preparation.selection.resumeId
+          ? 'original:' + application.preparation.selection.resumeId
+          : '',
       coverLetterId: application.preparation.selection.coverLetterId ?? '',
       attachmentIds: [...application.preparation.selection.attachmentIds]
     }])
@@ -104,11 +107,13 @@
     try {
       const value = materialInputs[id];
       if (!value) throw new Error('Application document selections are unavailable.');
+      const resumeId = value.resumeChoice.startsWith('original:') ? value.resumeChoice.slice('original:'.length) : null;
+      const tailoringId = value.resumeChoice.startsWith('tailored:') ? value.resumeChoice.slice('tailored:'.length) : null;
       const response = await fetch('/api/applications/' + id + '/preparation', {
         method: 'PATCH', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          resumeId: value.resumeId || null,
-          tailoringId: value.tailoringId || null,
+          resumeId,
+          tailoringId,
           coverLetterId: value.coverLetterId || null,
           attachmentIds: value.attachmentIds
         })
@@ -127,7 +132,11 @@
     }
   }
 
-  function updateMaterialField(id: string, field: 'resumeId' | 'tailoringId' | 'coverLetterId', value: string) {
+  function updateResumeChoice(id: string, value: string) {
+    materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, resumeChoice: value } };
+  }
+
+  function updateMaterialField(id: string, field: 'coverLetterId', value: string) {
     materialInputs = { ...materialInputs, [id]: { ...materialInputs[id]!, [field]: value } };
   }
 
@@ -743,7 +752,7 @@
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
       <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
-      <li><strong>Choose your documents.</strong> Select a resume above. Add a confirmed tailored resume or cover letter only when they are useful or requested. Add any required attachments.</li>
+      <li><strong>Choose your documents.</strong> Select either one original resume or one confirmed tailored resume. The selected version replaces the other; Maxer will not submit both. Add a cover letter and any required supporting attachments.</li>
       <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
       <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
       <li><strong>Review before submission.</strong> Maxer can open the approved browser and fill supported blank contact fields. You complete screening, eligibility, legal questions, and attachments yourself.</li>
@@ -799,22 +808,22 @@
                 <h4>Documents and attachments</h4>
                 <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
               </div>
-              <label>Resume
-                <select value={materialInputs[application.id]!.resumeId} onchange={(event) => updateMaterialField(application.id, 'resumeId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
-                  <option value="">Select a resume</option>
-                  {#each application.preparation.resumes as resume (resume.id)}
-                    <option value={resume.id}>{resume.filename}</option>
-                  {/each}
+              <label>Resume to submit
+                <select value={materialInputs[application.id]!.resumeChoice} onchange={(event) => updateResumeChoice(application.id, event.currentTarget.value)} disabled={savingPreparationId === application.id}>
+                  <option value="">Select one resume</option>
+                  <optgroup label="Original resumes">
+                    {#each application.preparation.resumes as resume (resume.id)}
+                      <option value={'original:' + resume.id}>{resume.filename}</option>
+                    {/each}
+                  </optgroup>
+                  <optgroup label="Tailored for this job">
+                    {#each application.preparation.tailorings as tailoring (tailoring.id)}
+                      <option value={'tailored:' + tailoring.id}>{tailoring.label}</option>
+                    {/each}
+                  </optgroup>
                 </select>
               </label>
-              <label>Tailored resume
-                <select value={materialInputs[application.id]!.tailoringId} onchange={(event) => updateMaterialField(application.id, 'tailoringId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
-                  <option value="">No tailored resume selected</option>
-                  {#each application.preparation.tailorings as tailoring (tailoring.id)}
-                    <option value={tailoring.id}>{tailoring.label}</option>
-                  {/each}
-                </select>
-              </label>
+              <p class="fine-print">Only the selected resume is submitted. A tailored version replaces the original for this application.</p>
               <label>Cover letter
                 <select value={materialInputs[application.id]!.coverLetterId} onchange={(event) => updateMaterialField(application.id, 'coverLetterId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
                   <option value="">No cover letter selected</option>
@@ -824,7 +833,7 @@
                 </select>
               </label>
               <p class="fine-print">Select up to 10 additional PDF or DOCX files as attachments. Upload or manage stored files in <a class="text-link" href="/resumes">Resume documents</a>.</p>
-              {#each application.preparation.resumes.filter((resume) => resume.id !== materialInputs[application.id]!.resumeId) as resume (resume.id)}
+              {#each application.preparation.resumes.filter((resume) => materialInputs[application.id]!.resumeChoice !== 'original:' + resume.id) as resume (resume.id)}
                 <label class="check-option">
                   <input type="checkbox" checked={materialInputs[application.id]!.attachmentIds.includes(resume.id)} onchange={(event) => toggleMaterialAttachment(application.id, resume.id, event.currentTarget.checked)} disabled={savingPreparationId === application.id} />
                   <span>{resume.filename} · {formatFileSize(resume.sizeBytes)}</span>
@@ -832,9 +841,9 @@
               {/each}
               <button class="secondary" type="button" onclick={() => saveApplicationMaterials(application.id)} disabled={savingPreparationId === application.id}>Save selected materials</button>
               {#if application.preparation.selectedDocuments.resume}
-                <p class="fine-print">Resume: {application.preparation.selectedDocuments.resume.filename}</p>
+                <p class="fine-print">Resume to submit: {application.preparation.selectedDocuments.resume.filename}{#if application.preparation.selectedDocuments.tailoring} · Tailored version v{application.preparation.selectedDocuments.tailoring.version}{:else} · Original resume{/if}</p>
               {:else}
-                <p class="error">Missing required resume selection.</p>
+                <p class="error">Select one original or tailored resume.</p>
               {/if}
             </section>
             <section class="application-preparation" aria-label="Application review">
@@ -883,8 +892,7 @@
               </ul>
               <h5>Selected documents</h5>
               <ul class="preparation-list">
-                <li>Resume: {application.preparation.selectedDocuments.resume?.filename ?? 'Missing'}</li>
-                <li>Tailored resume: {application.preparation.selectedDocuments.tailoring ? 'Version ' + application.preparation.selectedDocuments.tailoring.version + ' · ' + application.preparation.selectedDocuments.tailoring.status : 'Not selected'}</li>
+                <li>Resume: {application.preparation.selectedDocuments.resume?.filename ?? 'Missing'}{#if application.preparation.selectedDocuments.tailoring} · Tailored version {application.preparation.selectedDocuments.tailoring.version} ({application.preparation.selectedDocuments.tailoring.status}){:else} · Original{/if}</li>
                 <li>Cover letter: {application.preparation.selectedDocuments.coverLetter ? 'Version ' + application.preparation.selectedDocuments.coverLetter.version + ' · ' + application.preparation.selectedDocuments.coverLetter.status : 'Not selected'}</li>
                 {#each application.preparation.selectedDocuments.attachments as attachment}
                   <li>Attachment: {attachment.filename} · {formatFileSize(attachment.sizeBytes)}</li>

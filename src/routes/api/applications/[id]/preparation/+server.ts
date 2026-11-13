@@ -8,7 +8,9 @@ const schema = z.object({
   tailoringId: z.string().uuid().nullable(),
   coverLetterId: z.string().uuid().nullable(),
   attachmentIds: z.array(z.string().uuid()).max(10)
-}).strict();
+}).strict().refine((input) => !(input.resumeId && input.tailoringId), {
+  message: 'Choose either one original resume or one tailored resume, not both.'
+});
 
 export const GET: RequestHandler = ({ locals, params }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });

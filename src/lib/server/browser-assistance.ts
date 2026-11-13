@@ -1153,7 +1153,8 @@ function employerAcceptsFile(accept: string, document: ApplicationUploadDocument
 function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadDocument[] {
   const preparation = getApplicationPreparationReview(applicationId);
   const selection = preparation.selection;
-  if (!selection.resumeId) throw new BrowserAssistanceError('Select a resume before attaching employer documents.', 409);
+  if (!selection.resumeId && !selection.tailoringId) throw new BrowserAssistanceError('Select one resume before attaching employer documents.', 409);
+  if (selection.resumeId && selection.tailoringId) throw new BrowserAssistanceError('Select either an original or tailored resume, not both.', 409);
   const documents: ApplicationUploadDocument[] = [];
   if (selection.tailoringId) {
     const tailoring = getResumeTailoring(selection.tailoringId);
@@ -1164,7 +1165,7 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
       contentType: 'application/pdf',
       bytes: renderDocumentPdf(buildResumeDocumentBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle)
     });
-  } else {
+  } else if (selection.resumeId) {
     const resume = getResumeDocument(selection.resumeId);
     if (!resume) throw new BrowserAssistanceError('The selected resume file is no longer available.', 404);
     documents.push({ role: 'resume', filename: resume.document.filename, contentType: resume.document.contentType, bytes: resume.bytes });
