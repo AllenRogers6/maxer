@@ -12,18 +12,18 @@ function event(ownerId: number | null, body: unknown): never {
 
 describe('reviewed application answer autofill API', () => {
   it('requires an authenticated local owner', async () => {
-    const response = await POST(event(null, { questionKeys: ['question-1'], approveThisApplication: true }));
+    const response = await POST(event(null, { questionKeys: ['question-0123456789abcdefabcd-1'], approveThisApplication: true }));
     expect(response.status).toBe(401);
   });
 
   it('requires explicit approval for the current application', async () => {
-    const response = await POST(event(1, { questionKeys: ['question-1'], approveThisApplication: false }));
+    const response = await POST(event(1, { questionKeys: ['question-0123456789abcdefabcd-1'], approveThisApplication: false }));
     expect(response.status).toBe(400);
   });
 
   it('rejects empty or duplicate selections', async () => {
     const empty = await POST(event(1, { questionKeys: [], approveThisApplication: true }));
-    const duplicate = await POST(event(1, { questionKeys: ['question-1', 'question-1'], approveThisApplication: true }));
+    const duplicate = await POST(event(1, { questionKeys: ['question-0123456789abcdefabcd-1', 'question-0123456789abcdefabcd-1'], approveThisApplication: true }));
     expect(empty.status).toBe(400);
     expect(duplicate.status).toBe(400);
   });
