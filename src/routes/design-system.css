@@ -600,3 +600,34 @@ html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on
   border-color: var(--mx-accent);
   background: var(--mx-accent-soft);
 }
+
+
+.job-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--mx-space-2);
+}
+.job-more-actions a {
+  display: inline-flex;
+  min-height: var(--mx-target-size);
+  align-items: center;
+  padding: var(--mx-space-2) var(--mx-space-3);
+  border: var(--mx-border-width) solid var(--mx-border);
+  border-radius: var(--mx-radius-control);
+  background: var(--mx-surface);
+  color: var(--mx-accent-strong);
+  font-size: var(--mx-font-size-sm);
+  font-weight: var(--mx-font-weight-strong);
+}
+.job-more-actions a:hover {
+  border-color: var(--mx-accent);
+  background: var(--mx-accent-soft);
+}
+.error-page {
+  display: grid;
+  max-width: var(--mx-reading-width);
+  gap: var(--mx-space-3);
+  margin-inline: auto;
+}
+.error-page .job-actions { justify-content: flex-start; }
