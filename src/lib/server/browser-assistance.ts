@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -503,6 +503,7 @@ export interface BrowserApplicationQuestion {
 }
 
 export interface BrowserQuestionControl extends BrowserFormField {
+  controlIndex?: number;
   required: boolean;
   labels: string[];
   groupLabel?: string;
@@ -533,6 +534,7 @@ export function buildBrowserApplicationQuestions(
   }>();
 
   for (const [index, control] of controls.entries()) {
+    const controlIndex = control.controlIndex ?? index;
     const tagName = control.tagName.toLowerCase();
     const type = control.type.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
@@ -578,7 +580,7 @@ export function buildBrowserApplicationQuestions(
 
     if (existing) {
       existing.required ||= control.required;
-      existing.controlIndexes.push(index);
+      existing.controlIndexes.push(controlIndex);
       existing.controlOptionLabels.push(cleanQuestionText(control.optionLabel || ''));
       for (const option of validOptions) {
         if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
@@ -589,7 +591,7 @@ export function buildBrowserApplicationQuestions(
         kind,
         required: control.required,
         options: [...new Set(validOptions)],
-        controlIndexes: [index],
+        controlIndexes: [controlIndex],
         controlOptionLabels: [cleanQuestionText(control.optionLabel || '')]
       });
     }
@@ -597,7 +599,7 @@ export function buildBrowserApplicationQuestions(
   }
 
   return [...grouped.values()].map((question, index) => ({
-    id: `question-${index + 1}`,
+    id: 'question-' + createHash('sha256').update(JSON.stringify([normalizeApplicationAnswerOption(question.prompt), question.kind, question.options.map(normalizeApplicationAnswerOption)])).digest('hex').slice(0, 20) + '-' + (index + 1),
     prompt: question.prompt,
     kind: question.kind,
     required: question.required,
@@ -608,7 +610,7 @@ export function buildBrowserApplicationQuestions(
 }
 
 function normalizeApplicationAnswerOption(value: string): string {
-  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
 export async function fillReviewedApplicationAnswers(
@@ -616,7 +618,7 @@ export async function fillReviewedApplicationAnswers(
   questionKeys: string[]
 ): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
   if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
-    questionKeys.some((key) => typeof key !== 'string' || !/^question-\\d{1,3}$/.test(key)) ||
+    questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
     new Set(questionKeys).size !== questionKeys.length) {
     throw new BrowserAssistanceError('Select between 1 and 40 distinct reviewed questions.', 400);
   }
@@ -747,7 +749,7 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
           continue;
         }
-        const values = saved.answer.split(/[\\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const values = saved.answer.split(/[\r\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
         const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
         const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
           .filter((item) => singleExplicitCheck || values.includes(normalizeApplicationAnswerOption(item.label)));
@@ -791,7 +793,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
   }
 
   const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
-    elements.flatMap((element) => {
+    elements.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
@@ -814,6 +816,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         : [];
 
       return [{
+        controlIndex,
         tagName,
         type,
         name,

@@ -201,7 +201,7 @@ describe('user-controlled application question review', () => {
 
     expect(questions).toEqual([
       {
-        id: 'question-1',
+        id: questions[0]!.id,
         prompt: 'Are you legally authorized to work in the United States?',
         kind: 'single-choice',
         required: true,
@@ -210,7 +210,7 @@ describe('user-controlled application question review', () => {
         controlOptionLabels: ['Yes', 'No']
       },
       {
-        id: 'question-2',
+        id: questions[1]!.id,
         prompt: 'Why are you interested in this role?',
         kind: 'long-text',
         required: false,
@@ -219,6 +219,9 @@ describe('user-controlled application question review', () => {
         controlOptionLabels: ['']
       }
     ]);
+    expect(questions[0]!.id).toMatch(/^question-[a-f0-9]{20}-1$/);
+    expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
+    expect(questions[0]!.controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
   });
 
