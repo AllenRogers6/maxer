@@ -190,7 +190,7 @@
       const response = await fetch('/api/local-ai', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(localAiSettings)
+        body: JSON.stringify({ ...localAiSettings, setupCompletedAt: undefined })
       });
       const result = await response.json() as { overview?: PageData['localAi']; error?: string };
       if (!response.ok || !result.overview) throw new Error(result.error ?? 'Local AI settings could not be saved.');

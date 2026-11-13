@@ -87,7 +87,7 @@
   }
 
   async function finishSetup() {
-    if (overview?.install?.status === 'running' || saving) return;
+    if (overview?.install?.status === 'running' || saving) { open = true; return; }
     saving = true;
     try {
       const response = await fetch('/api/local-ai/setup', { method: 'POST' });
