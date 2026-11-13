@@ -507,7 +507,8 @@
         </label>
         <button class="primary" type="submit" disabled={saving}>{saving ? 'Creating…' : 'Create encrypted vault'}</button>
       </form>
-      <div class="vault-restore">
+      <DisclosureSection id="vault-restore-backup" title="Advanced recovery" summary="Restore an encrypted backup from a separate device or previous installation" tier="advanced" description="Restoring replaces the current vault state. Verify the backup source and recovery key before continuing.">
+        <div class="vault-restore">
           <h3>Restore an existing backup</h3>
           <label for="vault-backup-file">Encrypted backup file
             <input id="vault-backup-file" bind:this={backupInput} type="file" accept=".json,application/json" />
@@ -517,6 +518,7 @@
           </label>
           <button class="secondary" type="button" onclick={restoreBackup}>Restore backup</button>
         </div>
+      </DisclosureSection>
     {:else if !unlocked}
       <form class="vault-form" onsubmit={(event) => { event.preventDefault(); void unlock(); }}>
         <label for="vault-unlock-password">Master password
@@ -524,13 +526,15 @@
         </label>
         <button class="primary" type="submit">Unlock vault</button>
       </form>
-      <div class="vault-recovery">
+      <DisclosureSection id="vault-recovery-key" title="Advanced recovery" summary="Use a recovery key if you cannot unlock with your master password" tier="advanced" description="Anyone with the recovery key can recover access to your encrypted credentials. Keep it private and offline.">
+        <div class="vault-recovery">
         <h3>Recover with your recovery key</h3>
         <label for="vault-recovery-key">Recovery key
           <input id="vault-recovery-key" type="password" bind:value={recoveryKey} autocomplete="off" />
         </label>
         <button class="secondary" type="button" disabled={!recoveryKey.trim()} onclick={recover}>Recover vault</button>
-      </div>
+        </div>
+      </DisclosureSection>
       <p class="fine-print">The recovery key can unlock credentials and replace a forgotten master password. Keep it offline and separate from this device.</p>
     {/if}
 
