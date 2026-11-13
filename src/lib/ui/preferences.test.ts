@@ -84,6 +84,7 @@ describe('local appearance preferences', () => {
     const preferences = { animations: false, suggestedSearches: false, mode: 'advanced' as const };
     saveInterfacePreferences(preferences, storage);
     expect(loadInterfacePreferences(storage)).toEqual(preferences);
+    expect(loadInterfacePreferences(storage, true).animations).toBe(false);
     expect(storage.getItem('maxer-animations')).toBe('off');
     expect(storage.getItem(INTERFACE_STORAGE_KEY)).not.toBeNull();
   });
