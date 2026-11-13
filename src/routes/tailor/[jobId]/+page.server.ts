@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { parseJobRequirements } from '#lib/job-content.js';
 import type { PageServerLoad } from './$types.js';
-import { isAiProviderConfigured } from '#lib/server/ai-document-assistance.js';
+import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getTailoringJob, listResumeTailorings, listResumeTailoringRevisions, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
 
@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     return {
       job,
       requirements: parseJobRequirements(job.descriptionText),
-      aiProviderAvailable: isAiProviderConfigured(),
+      ...(() => { const ai = getAiProviderInfo(); return { aiProviderAvailable: ai.available, aiProviderLabel: ai.label, aiRequiresConsent: ai.requiresConsent, aiSearchEnabled: ai.searchEnabled }; })(),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
       tailorings: listResumeTailorings(params.jobId),
       revisions: listResumeTailoringRevisions(params.jobId)

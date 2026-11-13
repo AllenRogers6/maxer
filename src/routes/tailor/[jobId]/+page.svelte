@@ -44,7 +44,7 @@ async function generate() {
   finally { busy = false; }
 }
 async function improveWithAI() {
-  if (!aiConsent || !current || !draft || !data.aiProviderAvailable) return;
+  if ((data.aiRequiresConsent && !aiConsent) || !current || !draft || !data.aiProviderAvailable) return;
   if (!(await persist('draft'))) return;
   busy = true; errorMessage = ''; notice = '';
   try {
@@ -254,10 +254,15 @@ async function confirmVersion() {
         </form>
         {#if data.aiProviderAvailable}
           <div class="section">
-            <p class="eyebrow">OPTIONAL EXTERNAL AI</p>
-            <p class="fine-print">If you consent, Maxer sends your confirmed resume profile, this job posting (including its description), and this draft to OpenAI for editing. OpenAI processes the data under its API terms. The API key stays on this device. Nothing is sent until you check the box and click the button.</p>
-            <label class="check-option"><input type="checkbox" bind:checked={aiConsent} /> I consent to send these details to OpenAI for this one request.</label>
-            <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
+            <p class="eyebrow">{data.aiProviderLabel === 'Local AI' ? 'ON-DEVICE AI' : 'OPTIONAL EXTERNAL AI'}</p>
+            {#if data.aiProviderLabel === 'Local AI'}
+              <p class="fine-print">Runs on this device. Your resume, job description, and draft stay on this device. {#if data.aiSearchEnabled}Your optional local SearXNG connection may add employer and role context; it does not send your resume to the search provider.{:else}No search results are sent to the model.{/if} The model unloads after a short idle period.</p>
+              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy}>Improve draft with local AI</button>
+            {:else}
+              <p class="fine-print">If you consent, Maxer sends your confirmed resume profile, this job posting (including its description), and this draft to OpenAI for editing. OpenAI processes the data under its API terms. The API key stays on this device. Nothing is sent until you check the box and click the button.</p>
+              <label class="check-option"><input type="checkbox" bind:checked={aiConsent} /> I consent to send these details to OpenAI for this one request.</label>
+              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
+            {/if}
           </div>
         {/if}
       </section>

@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types.js';
-import { isAiProviderConfigured } from '#lib/server/ai-document-assistance.js';
+import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { CoverLetterError, getCoverLetterJob, listCoverLetters, listCoverLetterRevisions } from '#lib/server/cover-letters.js';
 
@@ -9,7 +9,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
   try {
     return {
       job: getCoverLetterJob(params.jobId),
-      aiProviderAvailable: isAiProviderConfigured(),
+      ...(() => { const ai = getAiProviderInfo(); return { aiProviderAvailable: ai.available, aiProviderLabel: ai.label, aiRequiresConsent: ai.requiresConsent, aiSearchEnabled: ai.searchEnabled }; })(),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
       coverLetters: listCoverLetters(params.jobId),
       revisions: listCoverLetterRevisions(params.jobId)

@@ -135,9 +135,9 @@ const MODELS: LocalAiModel[] = [
     id: 'qwen35-general-9b',
     name: 'Qwen3.5 9B · High capability',
     description: 'Larger general-purpose model for systems with substantial memory and a capable GPU.',
-    repository: 'bartowski/Qwen_Qwen3.5-9B-GGUF',
-    filename: 'Qwen_Qwen3.5-9B-Q4_K_M.gguf',
-    sizeBytes: 6170000000,
+    repository: 'openresearchtools/Qwen3.5-9B-GGUF',
+    filename: 'Qwen3.5-9B-Q4_K_M.gguf',
+    sizeBytes: 5630000000,
     estimatedRuntimeMemoryBytes: 8500 * 1024 * 1024,
     minimumMemoryBytes: 20 * GIB,
     license: 'Apache-2.0',
@@ -333,10 +333,9 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     platform: platform(),
     architecture: arch(),
     cpuModel,
-    cpuThreads: Math.max(1, cpuList.length),
+    cpuThreads: Math.max(1, detectedCpuThreads),
     totalMemoryBytes: detectedTotalMemory,
     availableMemoryBytes,
-    cpuThreads: Math.max(1, detectedCpuThreads),
     gpu
   };
   hardwareCache = { value, expiresAt: Date.now() + 60_000 };
@@ -739,13 +738,17 @@ async function recommendLocalAiModelForCurrentHardware(): Promise<LocalAiModel> 
 
 function getRuntimeArguments(modelPath: string, port: number, apiKey: string, settings: LocalAiSettings, hardware: LocalAiHardware): string[] {
   const cpuThreads = hardware.cpuThreads;
-  const threads = settings.threads ?? (settings.performanceMode === 'low-memory' ? Math.max(1, cpuThreads - 2) : settings.performanceMode === 'balanced' ? Math.max(1, cpuThreads - 1) : cpuThreads);
+  const threads = settings.threads ?? (settings.performanceMode === 'low-memory' ? Math.max(1, Math.floor(cpuThreads / 2)) : settings.performanceMode === 'balanced' ? Math.max(1, cpuThreads - 1) : cpuThreads);
   const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096) :
     settings.performanceMode === 'balanced' ? Math.min(settings.contextTokens, 8192) : settings.contextTokens;
-  const batch = settings.performanceMode === 'low-memory' ? 64 : settings.performanceMode === 'balanced' ? 128 : 512;
+  const batch = settings.performanceMode === 'low-memory' ? 32 : settings.performanceMode === 'balanced' ? 128 : 512;
   const hasAccelerator = hardware.gpu.some((device) => device.backend !== 'cpu');
   const gpuLayers = settings.gpuLayers === -1 ? (hasAccelerator ? 99 : 0) : settings.gpuLayers;
-  const reserveMiB = Math.max(2048, Math.floor((hardware.totalMemoryBytes / GIB) * (100 - settings.maxMemoryPercent) * 1024 / 100));
+  const gpuMemoryBytes = Math.max(0, ...hardware.gpu.map((device) => device.memoryBytes ?? 0));
+  const reserveMiB = gpuMemoryBytes > 0
+    ? Math.max(1024, Math.floor(gpuMemoryBytes * (100 - settings.maxMemoryPercent) / 100 / (1024 * 1024)))
+    : 1024;
+  const cacheType = settings.performanceMode === 'low-memory' ? 'q4_0' : settings.performanceMode === 'balanced' ? 'q8_0' : 'f16';
   return [
     '--model', modelPath,
     '--host', '127.0.0.1',
@@ -759,8 +762,8 @@ function getRuntimeArguments(modelPath: string, port: number, apiKey: string, se
     '--parallel', '1',
     '--no-webui',
     '--n-gpu-layers', String(gpuLayers),
-    '--cache-type-k', 'q8_0',
-    '--cache-type-v', 'q8_0',
+    '--cache-type-k', cacheType,
+    '--cache-type-v', cacheType,
     '--flash-attn', 'on',
     '--jinja',
     '--fit', 'on',
