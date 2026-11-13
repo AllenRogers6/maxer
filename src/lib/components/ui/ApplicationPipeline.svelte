@@ -1,9 +1,17 @@
 <script lang="ts">
+  interface ApplicationActivity {
+    occurredAt: string;
+    fromStatus: string | null;
+    toStatus: string;
+  }
+
   interface ApplicationRecord {
     id: string;
     title: string;
     employerName: string;
     status: string;
+    updatedAt?: string;
+    history?: ApplicationActivity[];
     followUpAt?: string | null;
     preparation?: { missing?: string[]; checklistComplete?: boolean };
   }
@@ -15,10 +23,31 @@
     { id: 'applied', label: 'Applied', statuses: ['applied'] },
     { id: 'interviewing', label: 'Interviewing', statuses: ['assessment', 'interview_requested', 'interview_scheduled'] },
     { id: 'offer', label: 'Offer', statuses: ['offer'] },
-    { id: 'closed', label: 'Closed', statuses: ['rejected', 'withdrawn', 'closed'] }
+    { id: 'rejected', label: 'Rejected', statuses: ['rejected'] },
+    { id: 'closed', label: 'Closed', statuses: ['withdrawn', 'closed'] }
   ];
 
-  $: countFor = (statuses: string[]) => applications.filter((application) => statuses.includes(application.status)).length;
+  function countFor(statuses: string[]): number {
+    return applications.filter((application) => statuses.includes(application.status)).length;
+  }
+
+  function lastActivityAt(application: ApplicationRecord): string {
+    const timestamps = [application.updatedAt, ...(application.history ?? []).map((event) => event.occurredAt)]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => Date.parse(value))
+      .filter(Number.isFinite);
+    return new Date(Math.max(0, ...timestamps)).toISOString();
+  }
+
+  function lastActivityLabel(application: ApplicationRecord): string {
+    const latestEvent = [...(application.history ?? [])]
+      .sort((first, second) => Date.parse(second.occurredAt) - Date.parse(first.occurredAt))[0];
+    if (!latestEvent) return 'Added to tracker';
+    return Date.parse(latestEvent.occurredAt) >= Date.parse(application.updatedAt ?? '')
+      ? (latestEvent.fromStatus ? latestEvent.fromStatus.replace(/_/g, ' ') : 'Created') + ' → ' + latestEvent.toStatus.replace(/_/g, ' ')
+      : 'Application details updated';
+  }
+
   $: activeCount = applications.filter((application) => !['rejected', 'withdrawn', 'closed'].includes(application.status)).length;
   $: interviewCount = countFor(stageGroups[2]!.statuses);
   $: offerCount = countFor(stageGroups[3]!.statuses);
@@ -26,6 +55,9 @@
     !['applied', 'assessment', 'interview_requested', 'interview_scheduled', 'offer', 'rejected', 'withdrawn', 'closed'].includes(application.status) &&
     (application.preparation?.missing?.length ?? 0) > 0
   ).length;
+  $: recentActivity = [...applications].sort((first, second) =>
+    Date.parse(lastActivityAt(second)) - Date.parse(lastActivityAt(first))
+  ).slice(0, 3);
 </script>
 
 <section class="application-pipeline content standalone" aria-labelledby="application-pipeline-title">
@@ -56,5 +88,24 @@
       </div>
     {/each}
   </div>
+  <section class="pipeline-recent" aria-labelledby="pipeline-recent-title">
+    <div class="pipeline-recent-heading"><h3 id="pipeline-recent-title">Recent activity</h3><a href="/applications">View all applications</a></div>
+    {#if recentActivity.length}
+      <ol>
+        {#each recentActivity as application (application.id)}
+          <li>
+            <span class="pipeline-activity-main">
+              <a href={'/applications#application-' + application.id}><strong>{application.title}</strong></a>
+              <small>{application.employerName} · {lastActivityLabel(application)}</small>
+            </span>
+            <time datetime={lastActivityAt(application)}>{new Date(lastActivityAt(application)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+          </li>
+        {/each}
+      </ol>
+    {:else}
+      <p class="pipeline-empty">No applications tracked yet. Save a job and use Track to add your first opportunity.</p>
+      <a class="secondary" href="/">Find jobs</a>
+    {/if}
+  </section>
   <p class="pipeline-footnote">Status changes in Maxer update your tracker only. They do not submit, withdraw, or change an application on an employer website.</p>
 </section>

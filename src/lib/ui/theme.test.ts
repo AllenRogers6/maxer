@@ -4,6 +4,7 @@ import {
   contrastRatio,
   defaultThemePreferences,
   ensureContrast,
+  THEME_PRESETS,
   type ThemePreferences
 } from './theme.js';
 
@@ -13,6 +14,19 @@ describe('theme contrast safeguards', () => {
     expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(variables['--mx-muted']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(variables['--mx-accent-strong']!, '#E7F5F3')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps preset button labels and accent text at WCAG AA contrast', () => {
+    for (const preset of Object.keys(THEME_PRESETS) as Array<keyof typeof THEME_PRESETS>) {
+      const preferences: ThemePreferences = { ...defaultThemePreferences(), preset };
+      for (const dark of [false, true]) {
+        const variables = buildThemeVariables(preferences, dark);
+        const surface = dark ? '#182428' : '#FFFFFF';
+        expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!), preset + ' button contrast').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-accent-strong']!, variables['--mx-accent-soft']!), preset + ' link contrast').toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(variables['--mx-text']!, surface), preset + ' body contrast').toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('keeps semantic text colors readable in light and dark modes', () => {
@@ -34,7 +48,6 @@ describe('theme contrast safeguards', () => {
     const variables = buildThemeVariables(preferences);
     expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(variables['--mx-muted']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(ensureContrast('#FFFFFF', '#FFFFFF')).not.toBe('#FFFFFF');
   });
 });

@@ -37,6 +37,7 @@
     const text = (command.label + ' ' + command.description + ' ' + command.keywords).toLowerCase();
     return text.includes(query.trim().toLowerCase());
   });
+  $: if (activeIndex >= filteredCommands.length) activeIndex = 0;
 
   function openPalette(): void {
     helpOpen = false;
@@ -103,13 +104,26 @@
 <Dialog bind:open={paletteOpen} title="Command palette" description="Search pages and jump directly to a workspace.">
   <div class="command-palette">
     <label for="maxer-command-search">Find a page or action</label>
-    <input id="maxer-command-search" bind:this={searchInput} bind:value={query} onkeydown={handleSearchKeydown} placeholder="Try “applications”, “resume”, or “settings”…" autocomplete="off" />
-    <div class="command-results" role="listbox" aria-label="Available pages">
+    <input
+      id="maxer-command-search"
+      bind:this={searchInput}
+      bind:value={query}
+      oninput={() => activeIndex = 0}
+      onkeydown={handleSearchKeydown}
+      placeholder="Try “applications”, “resume”, or “settings”…"
+      autocomplete="off"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={filteredCommands.length > 0}
+      aria-controls="maxer-command-results"
+      aria-activedescendant={filteredCommands.length ? 'maxer-command-option-' + activeIndex : undefined}
+    />
+    <div class="command-results" id="maxer-command-results" aria-label="Available pages">
       {#each filteredCommands as command, index (command.href)}
         <button
+          id={'maxer-command-option-' + index}
           type="button"
-          role="option"
-          aria-selected={index === activeIndex}
+          aria-current={index === activeIndex ? 'true' : undefined}
           class:active={index === activeIndex}
           onclick={() => void runCommand(command)}
         >

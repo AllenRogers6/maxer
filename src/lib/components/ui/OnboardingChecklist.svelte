@@ -5,12 +5,13 @@
     sourcesReady: boolean;
   };
   export let hasSearched = false;
+  import Icon from '#lib/components/ui/Icon.svelte';
 
   $: steps = [
     { title: 'Add or confirm your resume', detail: 'Give Maxer accurate work history and skills for matching.', href: '/resumes#profile', complete: progress.resumeReady, icon: 'description' },
     { title: 'Set your job preferences', detail: 'Choose titles, location, employment type, and other filters.', href: '/preferences#search-settings', complete: progress.preferencesReady, icon: 'tune' },
     { title: 'Connect job sources', detail: 'Enable permitted employer boards and public feeds.', href: '/sources', complete: progress.sourcesReady, icon: 'travel_explore' },
-    { title: 'Run your first search', detail: 'Search across the sources you enabled and compare matches.', href: '/', complete: hasSearched, icon: 'search' }
+    { title: 'Run your first search', detail: 'Search across the sources you enabled and compare matches.', href: '/#search-query', complete: hasSearched, icon: 'search' }
   ];
   $: completeCount = steps.filter((step) => step.complete).length;
   $: progressPercent = Math.round(completeCount / steps.length * 100);
@@ -27,14 +28,14 @@
       <span class="onboarding-progress-label">{completeCount} of {steps.length} complete</span>
     </div>
     <div class="onboarding-progress-track" role="progressbar" aria-label="Workspace setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPercent}>
-      <span style={'width:' + progressPercent + '%'}></span>
+      <span style={'transform:scaleX(' + (progressPercent / 100) + ')'}></span>
     </div>
     <ol class="onboarding-steps">
       {#each steps as step, index}
         <li class:complete={step.complete}>
           <span class="onboarding-step-number" aria-hidden="true">{step.complete ? '✓' : index + 1}</span>
           <div class="onboarding-step-copy">
-            <strong>{step.title}</strong>
+            <strong><Icon name={step.icon} size={15} /> {step.title}</strong>
             <small>{step.detail}</small>
           </div>
           {#if step.complete}

@@ -24,6 +24,8 @@
     title: string;
     employerName: string;
     status: string;
+    updatedAt?: string;
+    history?: Array<{ occurredAt: string; fromStatus: string | null; toStatus: string }>;
     followUpAt?: string | null;
     preparation?: { missing?: string[]; checklistComplete?: boolean };
   }
@@ -139,9 +141,11 @@
 {#if data.authenticated && page.url.pathname === '/' && data.onboarding}
   <OnboardingChecklist progress={data.onboarding} hasSearched={firstSearchComplete} />
 {/if}
-{#if data.authenticated && page.url.pathname === '/applications' && dashboardApplications.length}
+{#if data.authenticated && page.url.pathname === '/applications'}
   <ApplicationPipeline applications={dashboardApplications} />
-  <BulkApplicationActions applications={dashboardApplications} />
+  {#if dashboardApplications.length}
+    <BulkApplicationActions applications={dashboardApplications} />
+  {/if}
 {/if}
 {#if data.authenticated && page.url.pathname === '/application-sessions' && applicationSessions.length}
   <GlobalQueueControl sessions={applicationSessions} />

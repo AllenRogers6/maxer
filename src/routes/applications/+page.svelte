@@ -785,14 +785,14 @@
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
-        <article class="job-card application-card">
+        <article id={'application-' + application.id} class="job-card application-card">
           <div class="job-main">
             <div class="application-card-heading">
               <div>
                 <h3>{application.title}</h3>
                 <p>{application.employerName} · {application.locationText ?? 'Location not disclosed'}</p>
               </div>
-              <span class="application-stage">{application.status.replace(/_/g, ' ')}</span>
+              <span class={'application-stage status-badge status-' + application.status}>{application.status.replace(/_/g, ' ')}</span>
             </div>
             <div class="application-activity">
               <span><strong>Last activity</strong> <time datetime={latestActivityAt(application)}>{new Date(latestActivityAt(application)).toLocaleString()}</time></span>

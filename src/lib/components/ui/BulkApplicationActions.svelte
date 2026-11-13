@@ -153,7 +153,7 @@
   {/if}
 </section>
 
-<Dialog bind:open={confirmOpen} title="Confirm bulk status update?" description="This action changes Maxer tracking records only.">
+<Dialog bind:open={confirmOpen} title="Confirm bulk stage update?" description="This action changes Maxer tracking stages only.">
   <p>Update {selectedCount} selected application(s) to <strong>{statuses.find((status) => status.value === targetStatus)?.label ?? targetStatus}</strong>?</p>
   <p class="fine-print">This will not interact with employer websites, submit an application, withdraw an application, or change screening answers.</p>
   <div class="job-actions">
