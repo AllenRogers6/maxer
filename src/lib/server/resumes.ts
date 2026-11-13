@@ -283,7 +283,7 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
   if (!row) return null;
   try {
     const profile = JSON.parse(row.profile_json) as Partial<ExtractedResumeProfile>;
-    return { ...profile, certifications: profile.certifications ?? '' } as ExtractedResumeProfile;
+    return { ...profile, certifications: profile.certifications ?? '', city: profile.city ?? '', state: profile.state ?? '', postalCode: profile.postalCode ?? '', country: profile.country ?? '', linkedinUrl: profile.linkedinUrl ?? '', portfolioUrl: profile.portfolioUrl ?? '', githubUrl: profile.githubUrl ?? '', otherLinks: profile.otherLinks ?? '', projects: profile.projects ?? '', volunteerExperience: profile.volunteerExperience ?? '', awards: profile.awards ?? '', languages: profile.languages ?? '', applicationSource: profile.applicationSource ?? '' } as ExtractedResumeProfile;
   } catch {
     throw new Error('The confirmed resume profile could not be read.');
   }

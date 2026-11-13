@@ -25,6 +25,9 @@ export interface TailoredResumeContent {
   experience: string;
   education: string;
   certifications: string;
+  city?: string; state?: string; postalCode?: string; country?: string;
+  linkedinUrl?: string; portfolioUrl?: string; githubUrl?: string; otherLinks?: string;
+  projects?: string; volunteerExperience?: string; awards?: string; languages?: string;
 }
 
 export interface TailoringAnalysis {
@@ -168,7 +171,10 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       skills: [...matchedSkills, ...otherProfileSkills].join('\n'),
       experience: profile.experience,
       education: profile.education,
-      certifications: profile.certifications
+      certifications: profile.certifications,
+      city: profile.city ?? '', state: profile.state ?? '', postalCode: profile.postalCode ?? '', country: profile.country ?? '',
+      linkedinUrl: profile.linkedinUrl ?? '', portfolioUrl: profile.portfolioUrl ?? '', githubUrl: profile.githubUrl ?? '', otherLinks: profile.otherLinks ?? '',
+      projects: profile.projects ?? '', volunteerExperience: profile.volunteerExperience ?? '', awards: profile.awards ?? '', languages: profile.languages ?? ''
     },
     analysis: {
       matchedSkills,
@@ -328,7 +334,17 @@ export function renderTailoredResumeText(tailoring: ResumeTailoring): string {
     content.education,
     '',
     'CERTIFICATIONS AND LICENSES',
-    content.certifications
+    content.certifications,
+    'PROJECTS AND SELECTED WORK',
+    content.projects ?? '',
+    'VOLUNTEER EXPERIENCE',
+    content.volunteerExperience ?? '',
+    'AWARDS AND HONORS',
+    content.awards ?? '',
+    'LANGUAGES',
+    content.languages ?? '',
+    'PROFESSIONAL LINKS',
+    [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ];
   return sections.join('\n').trim() + '\n';
 }

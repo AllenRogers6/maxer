@@ -14,7 +14,19 @@ const contentSchema = z.object({
   skills: z.string().trim().max(5000),
   experience: z.string().trim().max(12000),
   education: z.string().trim().max(8000),
-  certifications: z.string().trim().max(8000)
+  certifications: z.string().trim().max(8000),
+  city: z.string().trim().max(100).optional().default(''),
+  state: z.string().trim().max(100).optional().default(''),
+  postalCode: z.string().trim().max(24).optional().default(''),
+  country: z.string().trim().max(100).optional().default(''),
+  linkedinUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  portfolioUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  githubUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  otherLinks: z.string().trim().max(5000).optional().default(''),
+  projects: z.string().trim().max(12000).optional().default(''),
+  volunteerExperience: z.string().trim().max(8000).optional().default(''),
+  awards: z.string().trim().max(5000).optional().default(''),
+  languages: z.string().trim().max(3000).optional().default('')
 }).strict();
 
 const schema = z.object({ format: z.enum(['pdf', 'docx', 'txt']), content: contentSchema }).strict();
@@ -31,7 +43,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     content.fullName,
     [content.email, content.phone, content.location].filter(Boolean).join(' | '),
     [content.targetTitle, content.targetEmployer].filter(Boolean).join(' · '),
-    content.summary, content.skills, content.experience, content.education, content.certifications
+    content.summary, content.skills, content.experience, content.education, content.certifications,
+    content.projects, content.volunteerExperience, content.awards, content.languages,
+    [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ].filter(Boolean).join('\n\n');
   try {
     return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content));

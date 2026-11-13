@@ -20,6 +20,9 @@
     experience: string;
     education: string;
     certifications: string;
+    city: string; state: string; postalCode: string; country: string;
+    linkedinUrl: string; portfolioUrl: string; githubUrl: string; otherLinks: string;
+    projects: string; volunteerExperience: string; awards: string; languages: string; applicationSource: string;
   };
 
   let selectedFile: File | null = null;
@@ -35,7 +38,7 @@
 
   function editConfirmedProfile() {
     if (!confirmedProfile) {
-      profileDraft = { fullName: '', email: '', phone: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '' };
+      profileDraft = { fullName: '', email: '', phone: '', location: '', summary: '', skills: '', experience: '', education: '', certifications: '', city: '', state: '', postalCode: '', country: '', linkedinUrl: '', portfolioUrl: '', githubUrl: '', otherLinks: '', projects: '', volunteerExperience: '', awards: '', languages: '', applicationSource: '' };
       extractionLabel = 'Manually created local profile';
     } else {
       profileDraft = { ...confirmedProfile };
@@ -242,6 +245,16 @@
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.education)}</pre>
         <h3>Certifications and licenses</h3>
         <pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.certifications)}</pre>
+        <h3>Location details</h3><p>{[confirmedProfile.city, confirmedProfile.state, confirmedProfile.postalCode, confirmedProfile.country].filter(Boolean).join(', ') || 'Not provided'}</p>
+        <h3>Professional links</h3><ul class="preparation-list">
+          {#each [{label:'LinkedIn',url:confirmedProfile.linkedinUrl},{label:'Portfolio',url:confirmedProfile.portfolioUrl},{label:'GitHub',url:confirmedProfile.githubUrl}] as link}
+            {#if link.url}<li><a class="text-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a></li>{/if}
+          {/each}
+        </ul>
+        <h3>Projects and selected work</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.projects ?? '')}</pre>
+        <h3>Volunteer experience</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.volunteerExperience ?? '')}</pre>
+        <h3>Awards and honors</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.awards ?? '')}</pre>
+        <h3>Languages</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.languages ?? '')}</pre>
       </div>
       <p class="fine-print">This is user-confirmed information. It is stored locally and is not sent to an external service.</p>
     </section>
@@ -271,6 +284,27 @@
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
         <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="5" maxlength="8000"></textarea>
+        <h3>Location details</h3>
+        <div class="form-grid">
+          <label for="profile-city">City<input id="profile-city" bind:value={profileDraft.city} maxlength="100" /></label>
+          <label for="profile-state">State / province<input id="profile-state" bind:value={profileDraft.state} maxlength="100" /></label>
+          <label for="profile-postal-code">Postal code<input id="profile-postal-code" bind:value={profileDraft.postalCode} maxlength="24" /></label>
+        </div>
+        <label for="profile-country">Country<input id="profile-country" bind:value={profileDraft.country} maxlength="100" /></label>
+        <h3>Professional links</h3>
+        <div class="form-grid">
+          <label for="profile-linkedin">LinkedIn URL<input id="profile-linkedin" type="url" bind:value={profileDraft.linkedinUrl} maxlength="2048" placeholder="https://www.linkedin.com/in/…" /></label>
+          <label for="profile-portfolio">Portfolio URL<input id="profile-portfolio" type="url" bind:value={profileDraft.portfolioUrl} maxlength="2048" /></label>
+          <label for="profile-github">GitHub URL<input id="profile-github" type="url" bind:value={profileDraft.githubUrl} maxlength="2048" /></label>
+        </div>
+        <label for="profile-other-links">Other links (one label and HTTPS URL per line)</label>
+        <textarea id="profile-other-links" bind:value={profileDraft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://…"></textarea>
+        <h3>Additional sections</h3>
+        <label for="profile-projects">Projects and selected work<textarea id="profile-projects" bind:value={profileDraft.projects} rows="5" maxlength="12000"></textarea></label>
+        <label for="profile-volunteer">Volunteer experience<textarea id="profile-volunteer" bind:value={profileDraft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
+        <label for="profile-awards">Awards and honors<textarea id="profile-awards" bind:value={profileDraft.awards} rows="3" maxlength="5000"></textarea></label>
+        <label for="profile-languages">Languages<textarea id="profile-languages" bind:value={profileDraft.languages} rows="3" maxlength="3000"></textarea></label>
+        <label for="profile-application-source">Default application referral/source answer (optional)<input id="profile-application-source" bind:value={profileDraft.applicationSource} maxlength="120" placeholder="Only use when consistently accurate" /></label>
         <button class="primary" type="submit" disabled={busy}>Continue to final review</button>
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>

@@ -2,7 +2,7 @@
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
-type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string };
+type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string; city?:string; state?:string; postalCode?:string; country?:string; linkedinUrl?:string; portfolioUrl?:string; githubUrl?:string; otherLinks?:string; projects?:string; volunteerExperience?:string; awards?:string; languages?:string };
 type Analysis = { matchedSkills:string[]; otherProfileSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; intensity?:'standard'|'extreme' };
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
@@ -168,6 +168,24 @@ async function confirmVersion() {
           <label for="tailor-experience">Work history</label><textarea id="tailor-experience" bind:value={draft.experience} rows="8" maxlength="12000"></textarea>
           <label for="tailor-education">Education</label><textarea id="tailor-education" bind:value={draft.education} rows="5" maxlength="8000"></textarea>
           <label for="tailor-certs">Certifications and licenses</label><textarea id="tailor-certs" bind:value={draft.certifications} rows="5" maxlength="8000"></textarea>
+          <h3>Location and professional links</h3>
+          <div class="form-grid">
+            <label>City<input bind:value={draft.city} maxlength="100" /></label>
+            <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
+            <label>Postal code<input bind:value={draft.postalCode} maxlength="24" /></label>
+          </div>
+          <label>Country<input bind:value={draft.country} maxlength="100" /></label>
+          <div class="form-grid">
+            <label>LinkedIn URL<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" /></label>
+            <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" /></label>
+            <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" /></label>
+          </div>
+          <label>Other professional links<textarea bind:value={draft.otherLinks} rows="3" maxlength="5000"></textarea></label>
+          <h3>Additional sections</h3>
+          <label>Projects and selected work<textarea bind:value={draft.projects} rows="5" maxlength="12000"></textarea></label>
+          <label>Volunteer experience<textarea bind:value={draft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
+          <label>Awards and honors<textarea bind:value={draft.awards} rows="3" maxlength="5000"></textarea></label>
+          <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
           <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
           <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
         </form>
@@ -190,6 +208,11 @@ async function confirmVersion() {
         <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.experience || 'Not provided'}</pre>
         <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.education || 'Not provided'}</pre>
         <h3>Certifications and licenses</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.certifications || 'Not provided'}</pre>
+        <h3>Projects and selected work</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.projects || 'Not provided'}</pre>
+        <h3>Volunteer experience</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.volunteerExperience || 'Not provided'}</pre>
+        <h3>Awards and honors</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.awards || 'Not provided'}</pre>
+        <h3>Languages</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.languages || 'Not provided'}</pre>
+        <h3>Professional links</h3><p>{[draft.linkedinUrl,draft.portfolioUrl,draft.githubUrl].filter(Boolean).join(' · ') || draft.otherLinks || 'Not provided'}</p>
         <label class="check-option"><input type="checkbox" bind:checked={acknowledged} /> I reviewed this job-specific version and confirm every statement is accurate.</label>
         <div class="job-actions">
           <button class="secondary" type="button" onclick={() => {stage='edit';acknowledged=false;}} disabled={busy}>Back to edit</button>

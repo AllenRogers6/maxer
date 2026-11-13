@@ -47,6 +47,24 @@ export function buildResumeDocumentBlocks(content: TailoredResumeContent): Docum
   addSection('Work Experience', content.experience);
   addSection('Education', content.education);
   addSection('Certifications and Licenses', content.certifications);
+  addSection('Projects and Selected Work', content.projects ?? '');
+  addSection('Volunteer Experience', content.volunteerExperience ?? '');
+  addSection('Awards and Honors', content.awards ?? '');
+  addSection('Languages', content.languages ?? '');
+  const links: Array<[string, string]> = [
+    ['LinkedIn', content.linkedinUrl ?? ''],
+    ['Portfolio', content.portfolioUrl ?? ''],
+    ['GitHub', content.githubUrl ?? '']
+  ].filter((item): item is [string, string] => Boolean(item[1]));
+  for (const line of splitLines(content.otherLinks ?? '')) {
+    const match = /^(.*?)\s*[—|-]\s*(https:\/\/\S+)$/i.exec(line);
+    if (match) links.push([match[1]!.trim() || 'Link', match[2]!]);
+    else links.push(['Link', line]);
+  }
+  if (links.length) {
+    blocks.push({ type: 'heading', text: 'Professional Links' });
+    for (const [label, url] of links) blocks.push({ type: 'bullet', text: label + ': ' + url });
+  }
   return blocks;
 }
 

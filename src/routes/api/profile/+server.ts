@@ -13,7 +13,20 @@ const profileSchema = z.object({
   skills: z.string().trim().max(5000),
   experience: z.string().trim().max(12000),
   education: z.string().trim().max(8000),
-  certifications: z.string().trim().max(8000)
+  certifications: z.string().trim().max(8000),
+  city: z.string().trim().max(100).optional().default(''),
+  state: z.string().trim().max(100).optional().default(''),
+  postalCode: z.string().trim().max(24).optional().default(''),
+  country: z.string().trim().max(100).optional().default(''),
+  linkedinUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  portfolioUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  githubUrl: z.string().trim().max(2048).refine((value) => value === '' || /^https:\/\//i.test(value)).optional().default(''),
+  otherLinks: z.string().trim().max(5000).optional().default(''),
+  projects: z.string().trim().max(12000).optional().default(''),
+  volunteerExperience: z.string().trim().max(8000).optional().default(''),
+  awards: z.string().trim().max(5000).optional().default(''),
+  languages: z.string().trim().max(3000).optional().default(''),
+  applicationSource: z.string().trim().max(120).optional().default('')
 }).strict();
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
