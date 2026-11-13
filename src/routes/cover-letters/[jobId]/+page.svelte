@@ -125,12 +125,14 @@ function openVersion(letter:Letter) {
 <section class="panel section">
       <p class="eyebrow">POSTING DETAILS</p><h2>Application target</h2>
       {#if data.job.descriptionText}<p class="muted">A saved job description is available for skill matching.</p>{:else}<p class="muted">No description is saved. The letter will use the job title and employer only.</p>{/if}
-      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
     </section>
 </DisclosureSection>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
+    </div>
     {#if analysis}
       <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
-<DisclosureSection id="cover-letter-skills" title="More options" summary="Review confirmed skills that match the job posting" tier="more">
+
 <DisclosureSection id="cover-letter-gaps" title="More options" summary="Review posting terms that are not supported by your current profile" tier="more">
 <section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
@@ -138,8 +140,6 @@ function openVersion(letter:Letter) {
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
         <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
       </section>
-</DisclosureSection>
-</DisclosureSection>
 </DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
