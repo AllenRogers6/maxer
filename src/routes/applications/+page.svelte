@@ -237,6 +237,8 @@
       const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider);
       if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
       else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
+      if (!application.browserPermissions.open.allowed && application.browserPermissions.open.reason) blockers.push(application.browserPermissions.open.reason);
+      if (!application.browserPermissions.autofill.allowed && application.browserPermissions.autofill.reason) blockers.push(application.browserPermissions.autofill.reason);
     }
     return [...new Set(blockers)];
   }
@@ -737,9 +739,18 @@
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
-                  <p class="fine-print">Supported application page detected for {application.applicationPlatform}. The credential vault, confirmed profile, and a matching saved account are also required before Maxer can open the isolated browser.</p>
+                  <p class="fine-print">Supported application page detected for {application.applicationPlatform}. This only identifies the ATS; it does not grant permission to automate it.</p>
+                  <p><strong>Permission match:</strong> {application.browserPermissions.open.employerName} · {application.browserPermissions.open.host ?? 'Unsupported host'}</p>
+                  <ul class="preparation-list">
+                    <li class:success={application.browserPermissions.open.allowed} class:error={!application.browserPermissions.open.allowed}><strong>Open employer page:</strong> {application.browserPermissions.open.allowed ? 'Approved' : application.browserPermissions.open.reason}</li>
+                    <li class:success={application.browserPermissions.autofill.allowed} class:error={!application.browserPermissions.autofill.allowed}><strong>Autofill contact fields:</strong> {application.browserPermissions.autofill.allowed ? 'Approved' : application.browserPermissions.autofill.reason}</li>
+                    <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Separately permissioned; still requires your per-application approval' : application.browserPermissions.submit.reason + ' Manual submission remains available.'}</li>
+                  </ul>
+                  {#if !application.browserPermissions.open.allowed || !application.browserPermissions.autofill.allowed}
+                    <p class="fine-print">To resolve browser access, open <a class="text-link" href="/application-sessions#employer-adapter-permissions">Employer adapter permissions</a> and add the exact employer name and host shown above. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
+                  {/if}
                 {:else}
-                  <p class="fine-print">Maxer cannot use its assisted browser for this destination. A supported direct ATS application page and matching employer-specific browser permission are required. You can still prepare the application in Maxer, but you must open the employer page and complete it manually.</p>
+                  <p class="fine-print">This URL is not currently eligible for the isolated assisted browser. You can still open the employer link and complete the application manually. Maxer will not inspect the page or submit it.</p>
                 {/if}
                 {#if getAutoApplyBlockers(application).length}
                   <p><strong>Resolve these items before approval:</strong></p>
