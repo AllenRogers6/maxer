@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import './app.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
+  import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, loadInterfacePreferences } from '#lib/ui/preferences.js';
@@ -46,6 +47,7 @@
 </svelte:head>
 {#if data.authenticated}
   <NotificationBridge data={data}/>
+  <LocalAiSetupPrompt setupPending={data.localAiSetupPending}/>
   <header class="global-nav">
     <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span>Maxer</span></a>
     <button class="mobile-menu-toggle" type="button" aria-label={menuOpen?'Close navigation menu':'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={()=>menuOpen=!menuOpen}>{menuOpen?'×':'☰'}</button>

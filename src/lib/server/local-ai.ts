@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:net';
@@ -483,6 +483,7 @@ export async function getLocalAiOverview() {
     modelInstalled: Boolean(selectedModelPath),
     modelPath: selectedModelPath,
     ready: isLocalAiReady(),
+    providerInfo: localAiProviderInfo(),
     running: Boolean(localChild && localChild.exitCode === null),
     install: installState
   };
@@ -892,9 +893,38 @@ export function localAiProviderInfo(): { provider: LocalAiProvider; label: strin
   return {
     provider,
     label: provider === 'local' ? 'Local AI' : 'OpenAI',
-    available: provider === 'local' ? localAvailable : openAiAvailable,
+    available: settings.enabled && (provider === 'local' ? localAvailable : openAiAvailable),
     searchEnabled: settings.searchEnabled && provider === 'local'
   };
+}
+
+export function removeManagedLocalAiFiles(): void {
+  if (installState?.status === 'running') throw new Error('Wait for the current installation to finish before removing local AI files.');
+  stopLocalAiServer();
+  const settings = getLocalAiSettings();
+  const root = resolve(getDataDirectory(), 'local-ai');
+  for (const directoryName of ['models', 'runtime']) {
+    const target = join(root, directoryName);
+    try {
+      const info = lstatSync(target);
+      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Refusing to remove an unexpected local AI storage path.');
+      rmSync(target, { recursive: true, force: true });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+      throw error;
+    }
+  }
+  const managedRuntime = join(root, 'runtime');
+  const runtimePath = settings.runtimePath ? resolve(settings.runtimePath) : '';
+  const runtimeRelative = runtimePath ? relative(managedRuntime, runtimePath) : '';
+  const runtimeIsManaged = Boolean(runtimePath) && runtimeRelative !== '..' &&
+    !runtimeRelative.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) &&
+    !resolve(runtimeRelative).startsWith('..');
+  const timestamp = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'UPDATE local_ai_settings SET enabled = ?, runtime_path = ?, updated_at = ? WHERE id = 1'
+  ).run(Number(settings.provider === 'openai' && settings.enabled), runtimeIsManaged ? null : (settings.runtimePath || null), timestamp);
+  installState = null;
 }
 
 export function acknowledgeLocalAiSetup(): LocalAiSettings {

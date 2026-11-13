@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
 import { POST } from '../../routes/api/ai/improve/+server.js';
 
 const previousApiKey = process.env.MAXER_OPENAI_API_KEY;
+const previousDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
 
 function event(body: unknown, ownerId: number | null = 1): never {
   const url = new URL('/api/ai/improve', 'http://127.0.0.1:4173');
@@ -14,10 +20,19 @@ function event(body: unknown, ownerId: number | null = 1): never {
   } as never;
 }
 
-beforeAll(() => { delete process.env.MAXER_OPENAI_API_KEY; });
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-ai-api-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+  delete process.env.MAXER_OPENAI_API_KEY;
+});
 afterAll(() => {
+  getDatabase().sqlite.close();
   if (previousApiKey === undefined) delete process.env.MAXER_OPENAI_API_KEY;
   else process.env.MAXER_OPENAI_API_KEY = previousApiKey;
+  if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = previousDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
 describe('optional AI document assistance', () => {
@@ -35,6 +50,6 @@ describe('optional AI document assistance', () => {
   it('does not contact a provider when no server-side API key is configured', async () => {
     const response = await POST(event({ documentType: 'resume', documentId: '00000000-0000-4000-8000-000000000000', consent: true }));
     expect(response.status).toBe(503);
-    expect((await response.json()).error).toMatch(/MAXER_OPENAI_API_KEY/);
+    expect((await response.json()).error).toMatch(/Install and enable a local AI model/);
   });
 });
