@@ -33,22 +33,27 @@ describe('local AI hardware recommendations', () => {
     gpu: gpuMemory === null ? [] : [{ name: 'Test GPU', vendor: 'nvidia' as const, memoryBytes: gpuMemory, backend: 'cuda' as const }]
   });
 
-  it('chooses the writing-tuned model when memory is sufficient', () => {
-    expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB)).id).toBe('qwen35-writing-4b');
+  it('recommends the resume-tailoring fine-tune for capable CPU-only systems', () => {
+    expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB)).id).toBe('apex-resume-qwen25-3b');
   });
 
-  it('chooses the high-capability model only when system and graphics memory allow it', () => {
+  it('chooses the high-capability model only when system and dedicated graphics memory allow it', () => {
     expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB, 8 * GIB)).id).toBe('qwen35-general-9b');
     expect(recommendLocalAiModel(hardware(64 * GIB, 24 * GIB)).id).toBe('qwen35-general-9b');
   });
 
-  it('uses available GPU memory when recommending the writing model', () => {
-    expect(recommendLocalAiModel(hardware(8 * GIB, 3 * GIB, 8 * GIB)).id).toBe('qwen35-writing-4b');
+  it('uses the writing model when a discrete GPU and host memory budget can support it', () => {
+    expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB, 6 * GIB)).id).toBe('qwen35-writing-4b');
   });
 
-  it('falls back to smaller models when system memory is constrained', () => {
+  it('does not recommend a model that fits VRAM but exceeds available host memory', () => {
+    expect(recommendLocalAiModel(hardware(8 * GIB, 3 * GIB, 8 * GIB)).id).toBe('qwen35-general-0.8b');
+  });
+
+  it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 4 * GIB)).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel(hardware(4 * GIB, 1 * GIB)).id).toBe('qwen35-general-0.8b');
+    expect(recommendLocalAiModel({ ...hardware(32 * GIB, 16 * GIB), cpuThreads: 2 }).id).toBe('qwen35-general-2b');
   });
 });
 

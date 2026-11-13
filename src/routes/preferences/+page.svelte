@@ -154,6 +154,7 @@
 
   let localAiOverview = data.localAi;
   let localAiSettings = { ...data.localAi.settings };
+  $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
   let localAiNotice = '';
   let localAiError = '';
   let localAiSaving = false;
@@ -506,6 +507,12 @@
           <option value="custom">Custom GGUF model</option>
         </select>
       </label>
+      {#if selectedLocalAiModel}
+        <p class="fine-print">{selectedLocalAiModel.description}</p>
+        {#if selectedLocalAiModel.id === 'apex-resume-qwen25-3b'}
+          <p class="fine-print">This community fine-tune is focused on resume tailoring. Review the <a href="https://huggingface.co/ahmadd46/apex-resume-qwen-3b" target="_blank" rel="noreferrer">model card</a> before installing it; Maxer has not independently benchmarked it.</p>
+        {/if}
+      {/if}
       <label>Performance profile
         <select bind:value={localAiSettings.performanceMode}>
           <option value="low-memory">Low memory · lowest resource use</option>

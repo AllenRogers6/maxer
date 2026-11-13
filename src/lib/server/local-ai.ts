@@ -107,6 +107,19 @@ const MODELS: LocalAiModel[] = [
     specialist: true
   },
   {
+    id: 'apex-resume-qwen25-3b',
+    name: 'Apex Resume · Qwen2.5 3B specialist',
+    description: 'Community fine-tune specifically for truthful, job-specific resume tailoring and cover letters. Experimental and not independently benchmarked by Maxer; all generated claims still pass Maxer’s evidence checks and require user review.',
+    repository: 'ahmadd46/apex-resume-qwen-3b',
+    filename: 'apex-resume-qwen-3b.Q4_K_M.gguf',
+    sizeBytes: 1_930_000_000,
+    estimatedRuntimeMemoryBytes: 4 * GIB,
+    minimumMemoryBytes: 8 * GIB,
+    license: 'Apache-2.0',
+    tasks: ['Job-specific resume tailoring', 'Cover letters'],
+    specialist: true
+  },
+  {
     id: 'qwen35-general-2b',
     name: 'Qwen3.5 2B · Low-memory general',
     description: 'Smaller general-purpose instruction model for machines with limited memory.',
@@ -207,19 +220,37 @@ export function getLocalAiModels(): LocalAiModel[] {
 }
 
 export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
-  const availableRam = hardware.availableMemoryBytes || hardware.totalMemoryBytes;
-  const bestGpuMemory = Math.max(0, ...hardware.gpu.map((gpu) => gpu.memoryBytes ?? 0));
-  if ((hardware.totalMemoryBytes >= 32 * GIB && availableRam >= 12 * GIB && bestGpuMemory >= 8 * GIB) ||
-    (hardware.totalMemoryBytes >= 64 * GIB && availableRam >= 20 * GIB)) {
-    return MODELS.find((model) => model.id === 'qwen35-general-9b')!;
+  const totalRam = Math.max(0, hardware.totalMemoryBytes);
+  const availableRam = hardware.availableMemoryBytes > 0
+    ? Math.min(totalRam || hardware.availableMemoryBytes, hardware.availableMemoryBytes)
+    : Math.floor(totalRam * 0.5);
+  const cpuThreads = Math.max(1, hardware.cpuThreads || 1);
+  const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
+    .filter((gpu) => gpu.vendor === 'nvidia' || gpu.vendor === 'amd')
+    .map((gpu) => gpu.memoryBytes ?? 0));
+  const model = (id: string) => MODELS.find((item) => item.id === id)!;
+  const canRun = (candidate: LocalAiModel, minimumThreads: number): boolean =>
+    totalRam >= candidate.minimumMemoryBytes &&
+    availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024 &&
+    cpuThreads >= minimumThreads;
+
+  const highCapability = model('qwen35-general-9b');
+  if (canRun(highCapability, 8) &&
+    ((totalRam >= 32 * GIB && availableRam >= 12 * GIB && dedicatedGpuMemory >= 8 * GIB) ||
+      (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) {
+    return highCapability;
   }
-  if ((hardware.totalMemoryBytes >= 12 * GIB && availableRam >= 6 * GIB) || bestGpuMemory >= 6 * GIB) {
-    return MODELS.find((model) => model.id === 'qwen35-writing-4b')!;
-  }
-  if (hardware.totalMemoryBytes >= 8 * GIB && availableRam >= 3 * GIB) {
-    return MODELS.find((model) => model.id === 'qwen35-general-2b')!;
-  }
-  return MODELS.find((model) => model.id === 'qwen35-general-0.8b')!;
+
+  const acceleratorWriting = model('qwen35-writing-4b');
+  if (dedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
+
+  const resumeSpecialist = model('apex-resume-qwen25-3b');
+  if (canRun(resumeSpecialist, 4)) return resumeSpecialist;
+
+  const balanced = model('qwen35-general-2b');
+  if (canRun(balanced, 2)) return balanced;
+
+  return model('qwen35-general-0.8b');
 }
 
 async function commandOutput(command: string, args: string[], timeout = 1800): Promise<string> {
