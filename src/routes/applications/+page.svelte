@@ -511,6 +511,9 @@
   type QuestionDraft = { answer: string; reviewed: boolean };
   let browserQuestions: Record<string, BrowserQuestion[]> = {};
   let questionDrafts: Record<string, Record<string, QuestionDraft>> = {};
+  let savedAnswerFlags: Record<string, Record<string, boolean>> = {};
+  let useSavedAnswers: Record<string, Record<string, boolean>> = {};
+  let autofillAnswersBusyId = '';
   let questionNotice = '';
   let questionScanBusyId = '';
 
@@ -538,8 +541,16 @@
           return [question.id, { answer: saved?.answer ?? '', reviewed: Boolean(saved?.reviewedAt) }];
         }))
       };
+      savedAnswerFlags = {
+        ...savedAnswerFlags,
+        [id]: Object.fromEntries(result.questions.map((question) => [question.id, Boolean(savedByKey.get(question.id)?.reviewedAt)]))
+      };
+      useSavedAnswers = {
+        ...useSavedAnswers,
+        [id]: Object.fromEntries(result.questions.map((question) => [question.id, false]))
+      };
       questionNotice = result.questions.length
-        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Answers remain private drafts and are never sent to the employer.'
+        ? 'Loaded ' + result.questions.length + ' question(s). Maxer did not read existing answers or selections. Saved drafts stay encrypted; you must separately approve each answer before it can fill a matching blank field.'
         : 'No visible screening or custom question fields were found on the current page.';
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Unable to read application questions.';
@@ -559,11 +570,13 @@
         [questionId]: { ...draft, reviewed: false }
       }
     };
+    savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: false } };
+    useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
   }
 
-  async function saveScreeningAnswer(applicationId: string, questionId: string) {
+  async function saveScreeningAnswer(applicationId: string, questionId: string): Promise<boolean> {
     const draft = questionDrafts[applicationId]?.[questionId];
-    if (!draft?.reviewed || !draft.answer.trim()) return;
+    if (!draft?.reviewed || !draft.answer.trim()) return false;
     questionNotice = '';
     try {
       const response = await fetch('/api/applications/' + applicationId + '/answers', {
@@ -572,9 +585,47 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
-      questionNotice = 'Reviewed answer saved in the encrypted local vault. It is not filled or submitted.';
+      savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: true } };
+      questionNotice = 'Reviewed answer saved in the encrypted local vault. It has not been filled or submitted.';
+      return true;
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Encrypted answer draft could not be saved.';
+      return false;
+    }
+  }
+
+  async function fillReviewedApplicationAnswers(applicationId: string) {
+    const selected = browserQuestions[applicationId]?.filter((question) =>
+      useSavedAnswers[applicationId]?.[question.id] &&
+      questionDrafts[applicationId]?.[question.id]?.reviewed &&
+      Boolean(questionDrafts[applicationId]?.[question.id]?.answer.trim())
+    ) ?? [];
+    if (!selected.length) return;
+    autofillAnswersBusyId = applicationId;
+    questionNotice = '';
+    try {
+      for (const question of selected) {
+        if (!savedAnswerFlags[applicationId]?.[question.id]) {
+          const saved = await saveScreeningAnswer(applicationId, question.id);
+          if (!saved) throw new Error('Save each approved answer to the encrypted vault before filling it.');
+        }
+      }
+      const response = await fetch('/api/applications/' + applicationId + '/answers/autofill', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ questionKeys: selected.map((question) => question.id), approveThisApplication: true })
+      });
+      const result = await response.json() as { error?: string; filledCount?: number; filledQuestions?: string[]; skipped?: Array<{ prompt: string; reason: string }> };
+      if (!response.ok) throw new Error(result.error ?? 'Reviewed answers could not be filled.');
+      const skippedText = result.skipped?.length
+        ? ' Not filled: ' + result.skipped.map((item) => item.prompt + ' — ' + item.reason).join(' · ')
+        : '';
+      questionNotice = 'Filled ' + (result.filledCount ?? 0) + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      await loadFinalApplicationReview(applicationId);
+    } catch (error) {
+      questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
+    } finally {
+      autofillAnswersBusyId = '';
     }
   }
 
@@ -923,7 +974,7 @@
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
                 <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
-                <p class="fine-print">For voluntary self-identification, work authorization, sponsorship, employer acknowledgements, and any answer that needs your judgment, pause assistance and enter it directly in the visible employer browser. The browser remains interactive while Maxer automation is paused. Maxer will not guess or tick legal, demographic, or consent fields.</p>
+                <p class="fine-print">For voluntary self-identification, work authorization, sponsorship, acknowledgements, consent, and other sensitive questions, you must enter your own answer, mark it reviewed, save it encrypted, and separately approve its use for this application. Maxer never infers these answers and never overwrites a field that already has a value. Multi-selects and unsupported controls remain manual.</p>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause for manual form entry / verification</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || browserAssistanceSessions[application.id]?.status !== 'paused'} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Resume after verification</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
@@ -1030,7 +1081,7 @@
                 <h4>Screening and declaration review</h4>
                 <span>{browserQuestions[application.id]!.length} question(s)</span>
               </div>
-              <p class="fine-print">Maxer reads visible prompt labels and available choices only. It does not read current field values or selections. Enter answers here only as a private drafting aid, mark each one reviewed, then copy and paste it into the employer form yourself. Nothing is filled, saved to Maxer, or submitted.</p>
+              <p class="fine-print">Maxer reads visible prompt labels and available choices only; it does not read existing answers or selections. Write your own answer, mark it reviewed, and save it encrypted. You may then separately approve that exact answer for this application. Maxer fills only a matching blank field and never submits the application.</p>
               {#if browserQuestions[application.id]!.length}
                 <div class="preparation-list">
                   {#each browserQuestions[application.id]! as question (question.id)}
@@ -1049,6 +1100,14 @@
                       <label class="check-option">
                         <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
                         <span>I wrote this answer and verified it is accurate.</span>
+                      </label>
+                      <label class="check-option">
+                        <input
+                          type="checkbox"
+                          bind:checked={useSavedAnswers[application.id]![question.id]}
+                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim() || !data.vaultUnlocked}
+                        />
+                        <span>Approve this reviewed answer for this application only</span>
                       </label>
                       <div class="account-card-actions">
                         <button
@@ -1070,6 +1129,13 @@
               {:else}
                 <p class="fine-print">No question fields were detected. Continue reviewing the employer page yourself.</p>
               {/if}
+              <button
+                class="secondary"
+                type="button"
+                disabled={!data.vaultUnlocked || autofillAnswersBusyId === application.id || !browserQuestions[application.id]!.some((question) => useSavedAnswers[application.id]?.[question.id] && questionDrafts[application.id]?.[question.id]?.reviewed)}
+                onclick={() => fillReviewedApplicationAnswers(application.id)}
+              >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
+              <p class="fine-print">This action requires an unlocked, recently authenticated vault and a separate approval checkbox for each answer. Existing employer values are never overwritten.</p>
             </section>
           {/if}
 
