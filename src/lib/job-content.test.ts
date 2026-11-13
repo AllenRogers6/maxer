@@ -3,7 +3,7 @@ import { normalizeJobDescription, parseJobRequirements } from './job-content.js'
 
 describe('job description normalization', () => {
   it('turns escaped Twilio-style HTML into readable sections and bullet points', () => {
-    const source = String.raw`\<div class="content-intro">\<p>\<strong>Who we are&nbsp;\</strong>\</p>
+    const source = String.raw`**Job description** \<div class="content-intro">\<p>\<strong>Who we are&nbsp;\</strong>\</p>
 \<p>At Twilio, we deliver solutions to\<a href="[https://customers.twilio.com/](https://customers.twilio.com/)">&nbsp;hundreds of thousands of businesses&nbsp;\</a> worldwide.\</p>
 \<p>\<strong>Responsibilities\</strong>\</p>
 \<ul>\<li>Design secure reference architectures\</li>\<li>Build technical guardrails\</li>\</ul>

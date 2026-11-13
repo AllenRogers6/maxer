@@ -700,7 +700,7 @@
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
-                <p class="fine-print" role="status">Approved {new Date(application.finalReviewedAt).toLocaleString()}. Submission remains manual.</p>
+                <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. A separate submission approval is still required in Application Sessions, and automatic submission is available only for an employer host with documented submit permission.</p>
               {/if}
             </section>
             <section class="application-preparation" aria-label="Application preparation checklist">

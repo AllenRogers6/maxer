@@ -30,6 +30,7 @@ function decodeRepeatedEntities(value: string): string {
 export function normalizeJobDescription(input: string | null | undefined): string | null {
   if (!input?.trim()) return null;
   let value = input
+    .replace(/^\s*\*{1,2}\s*job description\s*\*{1,2}\s*/i, '')
     .replace(/\\(?=<\/?[a-z][^>]*>)/gi, '')
     .replace(/\\([\\])/g, '$1')
     .replace(/\\([<>{}\[\]])/g, '$1')
@@ -57,6 +58,7 @@ export function normalizeJobDescription(input: string | null | undefined): strin
     .map((line) => line.replace(/^[ \t]+|[ \t]+$/g, ''))
     .filter((line) => !/^[•·.\-_–—]+$/.test(line))
     .join('\n')
+    .replace(/(\n•[^\n]*)\n{2,}(?=• )/g, '$1\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
@@ -85,7 +87,7 @@ const SECTION_HEADINGS: Array<{ pattern: RegExp; section: keyof ParsedJobRequire
 ];
 
 const REQUIREMENT_SIGNAL = /\b(required|must have|minimum|at least|years? of experience|degree|diploma|GED|certification|certified|license|licence|proficiency|proficient|familiarity|knowledge of|ability to|able to|must be able|eligible to|work authorization|clearance|valid driver)\b/i;
-const EXPERIENCE_SIGNAL = /\b(?:\d+\+?\s*(?:-|to)?\s*\d*\s*years?|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of\s+)?(?:relevant\s+)?experience\b/i;
+const EXPERIENCE_SIGNAL = /\b(?:\d+\+?\s*(?:-|to)?\s*\d*\s*years?|one|two|three|four|five|six|seven|eight|nine|ten)\b[^\n]{0,100}\bexperience\b/i;
 const EDUCATION_SIGNAL = /\b(?:high school|GED|associate(?:'s)?|bachelor(?:'s)?|master(?:'s)?|doctoral|Ph\.?D\.?|degree|diploma)\b/i;
 const CERTIFICATION_SIGNAL = /\b(?:certif(?:ication|ied)|license|licence|CISSP|Security\+|AWS Certified|PMP|CPA|RN|LPN|CDL)\b/i;
 const SKILL_SIGNAL = /\b(?:Python|JavaScript|TypeScript|Java|C\+\+|Go|SQL|Excel|Kubernetes|AWS|Azure|GCP|Salesforce|Linux|networking|customer service|project management|communication|troubleshooting|machine learning|data analysis)\b/i;

@@ -743,6 +743,7 @@
                     <article><h4>Skills and credentials</h4>{#if jobRequirements.skills.length || jobRequirements.certifications.length}<ul>{#each [...jobRequirements.skills, ...jobRequirements.certifications] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No specific skills or credentials were identified.</p>{/if}</article>
                   </div>
                   {#if jobRequirements.responsibilities.length}<details><summary>Responsibilities ({jobRequirements.responsibilities.length})</summary><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></details>{/if}
+                  {#if jobRequirements.compensation.length}<details open><summary>Compensation ({jobRequirements.compensation.length})</summary><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></details>{/if}
                   {#if jobRequirements.benefits.length}<details><summary>Benefits ({jobRequirements.benefits.length})</summary><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></details>{/if}
                 </section>
                 <section>
