@@ -2,7 +2,7 @@
   import { invalidateAll } from '$app/navigation';
   import Dialog from '#lib/components/ui/Dialog.svelte';
 
-  export interface SessionRecord {
+  interface SessionRecord {
     id: string;
     status: string;
     items?: Array<{ status: string }>;

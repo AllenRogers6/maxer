@@ -2,7 +2,7 @@
   import { invalidateAll } from '$app/navigation';
   import Dialog from '#lib/components/ui/Dialog.svelte';
 
-  export interface ApplicationRecord {
+  interface ApplicationRecord {
     id: string;
     title: string;
     employerName: string;

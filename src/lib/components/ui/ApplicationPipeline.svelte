@@ -1,5 +1,5 @@
 <script lang="ts">
-  export interface ApplicationRecord {
+  interface ApplicationRecord {
     id: string;
     title: string;
     employerName: string;

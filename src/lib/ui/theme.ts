@@ -149,6 +149,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
   const text = ensureContrastOnAll(selected.text, readableSurfaces);
   const muted = ensureContrastOnAll(selected.muted, readableSurfaces);
+  const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
+  const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = contrastRatio('#FFFFFF', selected.accent) >= contrastRatio('#102326', selected.accent)
     ? '#FFFFFF'
     : '#102326';
@@ -157,7 +159,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-accent': selected.accent,
     '--mx-accent-foreground': accentForeground,
     '--mx-accent-soft': 'color-mix(in srgb, ' + selected.accent + ' 12%, ' + selected.surface + ')',
-    '--mx-accent-strong': ensureContrast(selected.accent, 'color-mix(in srgb, ' + selected.accent + ' 12%, ' + selected.surface + ')'),
+    '--mx-accent-strong': accentStrong,
     '--mx-accent-hover': 'color-mix(in srgb, ' + selected.accent + ' 86%, #000000)',
     '--mx-background': selected.background,
     '--mx-surface': selected.surface,
