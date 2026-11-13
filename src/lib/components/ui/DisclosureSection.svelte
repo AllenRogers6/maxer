@@ -62,10 +62,11 @@
     <span class="mx-disclosure-copy">
       <span class="mx-disclosure-title">{title}</span>
       <span class="mx-disclosure-summary">{summary}</span>
+      {#if tier === 'advanced' && description}
+        <span class="mx-disclosure-description">{description}</span>
+      {/if}
     </span>
-    <span class="mx-disclosure-tier">{tier === 'advanced' ? 'Advanced' : 'More options'}</span>
     <span class="mx-disclosure-chevron" aria-hidden="true">⌄</span>
   </summary>
-  {#if description}<p class="mx-disclosure-description">{description}</p>{/if}
   <div class="mx-disclosure-content" id={contentId}><slot /></div>
 </details>
