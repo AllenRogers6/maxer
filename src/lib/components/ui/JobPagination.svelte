@@ -55,16 +55,18 @@
   }
 </script>
 
-<nav class="pagination-bar job-list-pagination" aria-label="Job result pages">
-  <p class="fine-print">Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total.toLocaleString()}</p>
-  <div class="pagination-controls">
-    <a class="secondary" aria-label="Previous page" aria-disabled={currentPage <= 1} href={hrefForPage(Math.max(1, currentPage - 1))}>Prev</a>
-    {#each pages as pageNumber, index}
-      {#if index > 0 && index - 1 === gapIndex}
-        <input class="pagination-gap-input" type="number" min="1" max={pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
-      {/if}
-      <a class:current={pageNumber === currentPage} aria-current={pageNumber === currentPage ? 'page' : undefined} href={hrefForPage(pageNumber)}>{pageNumber}</a>
-    {/each}
-    <a class="secondary" aria-label="Next page" aria-disabled={currentPage >= pageCount} href={hrefForPage(Math.min(pageCount, currentPage + 1))}>Next</a>
-  </div>
-</nav>
+{#key currentPage}
+  <nav class="pagination-bar job-list-pagination" aria-label="Job result pages">
+    <p class="fine-print">Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total.toLocaleString()}</p>
+    <div class="pagination-controls">
+      <a class="secondary" aria-label="Previous page" aria-disabled={currentPage <= 1} href={hrefForPage(Math.max(1, currentPage - 1))}>Prev</a>
+      {#each pages as pageNumber, index}
+        {#if index > 0 && index - 1 === gapIndex}
+          <input class="pagination-gap-input" type="number" min="1" max={pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
+        {/if}
+        <a class:current={pageNumber === currentPage} aria-current={pageNumber === currentPage ? 'page' : undefined} href={hrefForPage(pageNumber)}>{pageNumber}</a>
+      {/each}
+      <a class="secondary" aria-label="Next page" aria-disabled={currentPage >= pageCount} href={hrefForPage(Math.min(pageCount, currentPage + 1))}>Next</a>
+    </div>
+  </nav>
+{/key}
