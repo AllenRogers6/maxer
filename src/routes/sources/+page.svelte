@@ -549,7 +549,9 @@
               </div>
               <div class="job-actions">
                 <button class="secondary" type="button" disabled={boardBusy} onclick={() => setBoardEnabled(board.id, !board.enabled)}>{board.enabled ? 'Disable' : 'Enable'}</button>
-                <button class="quiet-button" type="button" disabled={boardBusy} onclick={() => requestDelete('board', board.id, board.displayName)}>Remove</button>
+                <DisclosureSection id={'custom-board-remove-' + board.id} title="Advanced" summary="Remove this employer board" tier="advanced" description="Removing the board disconnects future searches from this source. Jobs already collected in Maxer remain available.">
+                  <button class="quiet-button" type="button" disabled={boardBusy} onclick={() => requestDelete('board', board.id, board.displayName)}>Remove</button>
+                </DisclosureSection>
               </div>
             </div>
           </article>
