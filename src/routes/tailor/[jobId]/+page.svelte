@@ -7,6 +7,8 @@ type Analysis = {
   matchedSkills:string[];
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
+  experienceEvidence?: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; evidence:string[]}>;
   hasJobDescription:boolean;
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
@@ -25,6 +27,7 @@ let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
 let aiConsent = false;
 let intensity: 'standard' | 'extreme' = 'standard';
+let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
 $: revisions = data.revisions;
 
 function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
@@ -117,7 +120,19 @@ async function confirmVersion() {
   <p class="eyebrow">JOB-SPECIFIC RESUME</p>
   <h1>{data.job.title}</h1>
   <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
-  <p class="fine-print">Uses your confirmed local profile. It never invents experience, qualifications, dates, or achievements.</p>
+  <p class="fine-print">Uses your confirmed local profile. Existing experience bullets are prioritized by evidence against this posting. Optional AI editing may improve wording but cannot add qualifications, metrics, employers, or achievements.</p>
+  <section class="panel section">
+    <h2>Resume design</h2>
+    <label>Export template
+      <select bind:value={template}>
+        <option value="ats">ATS Classic</option>
+        <option value="modern">Modern Teal</option>
+        <option value="compact">Compact</option>
+        <option value="executive">Executive</option>
+      </select>
+    </label>
+    <p class="fine-print">PDF and DOCX exports use the selected single-column, text-based template.</p>
+  </section>
   <p><a class="text-link" href={'/cover-letters/' + data.job.id}>Create a cover letter for this job</a></p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
@@ -163,6 +178,28 @@ async function confirmVersion() {
           </div>
         </div>
       {/if}
+      {#if analysis.experienceEvidence?.length}
+        <h3>Experience evidence prioritized for this job</h3>
+        <p class="fine-print">Existing achievement bullets are reordered within their original lists. The employer, role, dates, and underlying facts are preserved.</p>
+        <ol>
+          {#each analysis.experienceEvidence.slice(0, 12) as item}
+            <li><strong>{item.text}</strong>
+              {#if item.matchedRequirements.length}<p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')}</p>{:else}<p class="fine-print">Retained from your profile; no direct requirement match was detected.</p>{/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if analysis.requirementCoverage?.length}
+        <h3>Requirement coverage</h3>
+        <p class="fine-print">Only confirmed profile evidence counts as supported. Unsupported requirements remain gaps rather than being turned into resume claims.</p>
+        <ul>
+          {#each analysis.requirementCoverage as item}
+            <li><strong>{item.supported ? 'Supported' : 'Not found'}:</strong> {item.requirement}
+              {#if item.evidence.length}<p class="fine-print">{item.evidence.join(' · ')}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
     {/if}
@@ -172,8 +209,8 @@ async function confirmVersion() {
         <p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">
           <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download TXT</a>
-          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf'}>Download PDF</a>
-          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx'}>Download DOCX</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf&template=' + template}>Download PDF</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx&template=' + template}>Download DOCX</a>
           <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
         </div>
       </section>
@@ -261,8 +298,8 @@ async function confirmVersion() {
                     <div class="job-actions">
                       <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
                       {#if revision.status === 'confirmed'}
-                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version}>PDF</a>
-                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=docx&version=' + revision.version}>DOCX</a>
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version + '&template=' + template}>PDF</a>
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=docx&version=' + revision.version + '&template=' + template}>DOCX</a>
                       {/if}
                       <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>
                     </div>
