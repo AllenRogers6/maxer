@@ -868,7 +868,7 @@
           </form>
         </section>
 </DisclosureSection>
-        <DisclosureSection id="jobs-manual-save" title="Advanced" summary="Save a job from a public HTTPS posting URL" tier="advanced" description="Manual imports are validated and treated as untrusted external job content.">
+        <DisclosureSection id="jobs-manual-save" title="More options" summary="Save a job from a public HTTPS posting URL" tier="more" description="Manual imports are validated and treated as untrusted external job content.">
 <section class="panel">
           <div class="section-heading"><div><p class="eyebrow">MANUAL CAPTURE</p><h2>Save a job</h2></div></div>
           <form class="compact-form" onsubmit={addManualJob}>
