@@ -635,7 +635,7 @@
                               <small>{suggestion.reason}</small>
                             </div>
                             <div class="suggested-job-actions">
-                              <button type="button" class="secondary" onclick={() => { filterQuery = suggestion.job.title; void runSearch(); }} disabled={working}>Search role</button>
+                              <a class="secondary suggested-job-search" href={suggestionHref(suggestion.job.title)}>Search role</a>
                               <button type="button" class="quiet-button" onclick={() => setDisposition(suggestion.job.id, 'saved')}>Save job</button>
                             </div>
                           </article>
