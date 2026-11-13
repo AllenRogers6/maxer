@@ -40,39 +40,67 @@ export function isAiProviderConfigured(): boolean {
   return Boolean(process.env.MAXER_OPENAI_API_KEY?.trim());
 }
 
-function validateResumeExperienceRewrite(original: string, revised: string): boolean {
+export function validateResumeExperienceRewrite(original: string, revised: string): boolean {
   const lines = (value: string) => value.replace(/\r\n?/g, '\n').split('\n');
   const isBullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
   const before = lines(original);
   const after = lines(revised);
-  const originalHeaders = before.filter((line) => line.trim() && !isBullet(line));
-  const revisedHeaders = after.filter((line) => line.trim() && !isBullet(line));
-  const originalBullets = before.filter(isBullet);
-  const revisedBullets = after.filter(isBullet);
-  if (JSON.stringify(originalHeaders) !== JSON.stringify(revisedHeaders) ||
-    originalBullets.length !== revisedBullets.length) return false;
+  const headers = (items: string[]) => items.filter((line) => line.trim() && !isBullet(line));
+  if (JSON.stringify(headers(before)) !== JSON.stringify(headers(after))) return false;
+
+  const groupBullets = (items: string[]) => {
+    const groups: string[][] = [];
+    let current: string[] = [];
+    let hasBullets = false;
+    for (const line of items) {
+      if (isBullet(line)) {
+        current.push(line);
+        hasBullets = true;
+      } else if (line.trim() && hasBullets) {
+        groups.push(current);
+        current = [];
+        hasBullets = false;
+      }
+    }
+    if (hasBullets) groups.push(current);
+    return groups;
+  };
+  const sourceGroups = groupBullets(before);
+  const outputGroups = groupBullets(after);
+  if (sourceGroups.length !== outputGroups.length) return false;
 
   const numbers = (value: string) => (value.match(/\b\d+(?:[.,]\d+)?%?\b/g) ?? []).sort();
-  if (JSON.stringify(numbers(original)) !== JSON.stringify(numbers(revised))) return false;
-
   const words = (value: string) => new Set(value.toLowerCase().match(/[a-z0-9+#.]{3,}/g) ?? []);
-  const sourceBullets = originalBullets.map((line) => words(line.replace(/^\s*[•●▪◦*-]\s+/, '')));
-  const outputBullets = revisedBullets.map((line) => words(line.replace(/^\s*[•●▪◦*-]\s+/, '')));
-  const unmatched = [...sourceBullets];
-  for (const candidate of outputBullets) {
-    let bestIndex = -1;
-    let bestScore = 0;
-    for (let index = 0; index < unmatched.length; index += 1) {
-      const source = unmatched[index]!;
-      if (!source.size) continue;
-      const overlap = [...candidate].filter((token) => source.has(token)).length;
-      const score = overlap / Math.max(1, Math.min(candidate.size, source.size));
-      if (score > bestScore) { bestScore = score; bestIndex = index; }
+  const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
+  for (let groupIndex = 0; groupIndex < sourceGroups.length; groupIndex += 1) {
+    const source = sourceGroups[groupIndex]!;
+    const output = outputGroups[groupIndex]!;
+    if (source.length !== output.length) return false;
+    const unmatched = source.map((line) => ({
+      text: line,
+      tokens: words(line.replace(/^\s*[•●▪◦*-]\s+/, '')),
+      numbers: numbers(line),
+      marker: marker(line)
+    }));
+    for (const candidateLine of output) {
+      const candidateTokens = words(candidateLine.replace(/^\s*[•●▪◦*-]\s+/, ''));
+      const candidateNumbers = numbers(candidateLine);
+      let bestIndex = -1;
+      let bestScore = 0;
+      for (let index = 0; index < unmatched.length; index += 1) {
+        const sourceBullet = unmatched[index]!;
+        if (sourceBullet.marker !== marker(candidateLine) ||
+          JSON.stringify(sourceBullet.numbers) !== JSON.stringify(candidateNumbers)) continue;
+        const overlap = [...candidateTokens].filter((token) => sourceBullet.tokens.has(token)).length;
+        const score = overlap / Math.max(1, Math.min(candidateTokens.size, sourceBullet.tokens.size));
+        if (score > bestScore) { bestScore = score; bestIndex = index; }
+      }
+      if (bestIndex < 0 || bestScore < 0.34) return false;
+      unmatched.splice(bestIndex, 1);
     }
-    if (bestIndex < 0 || bestScore < 0.34) return false;
-    unmatched.splice(bestIndex, 1);
+    if (unmatched.length) return false;
   }
-  return unmatched.length === 0;
+  return true;
 }
 
 export async function improveDocument(documentType: 'resume' | 'cover_letter', documentId: string): Promise<Record<string, string>> {
@@ -157,7 +185,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   if (!result.success) throw new AiAssistanceError('The AI provider returned an invalid document. Your local draft has not been changed.', 502);
 
   const protectedKeys = documentType === 'resume'
-    ? ['fullName', 'email', 'phone', 'location', 'targetTitle', 'targetEmployer']
+    ? ['fullName', 'email', 'phone', 'location', 'targetTitle', 'targetEmployer', 'city', 'state', 'postalCode', 'country', 'linkedinUrl', 'portfolioUrl', 'githubUrl', 'otherLinks']
     : ['fullName', 'email', 'phone', 'location', 'recipient', 'subject'];
   for (const key of protectedKeys) {
     if (result.data[key as keyof typeof result.data] !== current.data[key as keyof typeof current.data]) {

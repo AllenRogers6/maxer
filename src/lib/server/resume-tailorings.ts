@@ -364,6 +364,8 @@ function parseRow(row: TailoringRow): ResumeTailoring {
     content: JSON.parse(row.content_json) as TailoredResumeContent,
     analysis: {
       ...storedAnalysis,
+      experienceEvidence: storedAnalysis.experienceEvidence ?? [],
+      requirementCoverage: storedAnalysis.requirementCoverage ?? [],
       requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText)
     } as TailoringAnalysis,
     createdAt: row.created_at,
