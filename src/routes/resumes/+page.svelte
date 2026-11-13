@@ -31,7 +31,22 @@
   let notice = '';
   let profileDraft: ProfileDraft | null = null;
   let activeResumeId = '';
-  let confirmedProfile: ProfileDraft | null = data.confirmedProfile;
+  let confirmedProfile: ProfileDraft | null = data.confirmedProfile ? {
+    ...data.confirmedProfile,
+    city: data.confirmedProfile.city ?? '',
+    state: data.confirmedProfile.state ?? '',
+    postalCode: data.confirmedProfile.postalCode ?? '',
+    country: data.confirmedProfile.country ?? '',
+    linkedinUrl: data.confirmedProfile.linkedinUrl ?? '',
+    portfolioUrl: data.confirmedProfile.portfolioUrl ?? '',
+    githubUrl: data.confirmedProfile.githubUrl ?? '',
+    otherLinks: data.confirmedProfile.otherLinks ?? '',
+    projects: data.confirmedProfile.projects ?? '',
+    volunteerExperience: data.confirmedProfile.volunteerExperience ?? '',
+    awards: data.confirmedProfile.awards ?? '',
+    languages: data.confirmedProfile.languages ?? '',
+    applicationSource: data.confirmedProfile.applicationSource ?? ''
+  } : null;
   let reviewStage: 'edit' | 'confirm' = 'edit';
   let reviewAcknowledged = false;
   let extractionLabel = '';

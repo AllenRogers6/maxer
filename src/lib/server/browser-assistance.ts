@@ -1134,7 +1134,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         placeholder: control.getAttribute('placeholder') ?? '',
         value: control.value,
         disabled: control.disabled,
-        readOnly: control.readOnly
+        readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
       };
     })
   );
