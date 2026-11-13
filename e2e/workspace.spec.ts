@@ -100,14 +100,12 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Upload resume' }).click();
   await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
   await page.getByRole('button', { name: 'Extract details' }).click();
-  await page.locator('#resume-profile-review > summary').click();
   await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
   await expect(page.getByLabel('Skills')).toHaveValue(/Customer service/);
   await page.getByLabel('Full name').fill('Morgan L. Lee');
   await page.getByRole('button', { name: 'Continue to final review' }).click();
-  await page.locator('#resume-profile-confirmation > summary').click();
   await page.getByLabel('I reviewed and corrected these details. I confirm they accurately represent my profile.').check();
   await page.getByRole('button', { name: 'Confirm and save profile' }).click();
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
@@ -122,7 +120,6 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByLabel('Target role')).toHaveValue('E2E Customer Support Associate');
   await expect(page.getByLabel('Work history')).toHaveValue(/Retail Associate/);
   await page.getByRole('button', { name: 'Continue to final review' }).click();
-  await page.locator('#tailor-final-confirmation > summary').click();
   await expect(page.getByRole('heading', { name: 'Confirm this tailored resume' })).toBeVisible();
   const confirmTailoring = page.getByRole('button', { name: 'Confirm tailored resume' });
   await expect(confirmTailoring).toBeDisabled();
