@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -636,7 +636,6 @@ export async function fillReviewedApplicationAnswers(
   }
 
   const questions = await getApplicationBrowserQuestions(applicationId);
-  const selected = new Set(questionKeys);
   const drafts = listApplicationAnswerDrafts(applicationId);
   const draftsByKey = new Map(drafts.map((draft) => [draft.questionKey, draft]));
   const questionByKey = new Map(questions.map((question) => [question.id, question]));
@@ -644,7 +643,7 @@ export async function fillReviewedApplicationAnswers(
   const filledQuestions: string[] = [];
   const skipped: Array<{ prompt: string; reason: string }> = [];
 
-  for (const key of selected) {
+  for (const key of questionKeys) {
     const question = questionByKey.get(key);
     const saved = draftsByKey.get(key);
     if (!question) {
@@ -740,24 +739,7 @@ export async function fillReviewedApplicationAnswers(
         continue;
       }
       if (question.kind === 'multi-select') {
-        if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
-          skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported multi-select list.' });
-          continue;
-        }
-        if (meta[0]!.value) {
-          skipped.push({ prompt: question.prompt, reason: 'One or more choices are already selected; they were not overwritten.' });
-          continue;
-        }
-        const requested = saved.answer.split(/[\\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
-        const matched = requested.map((value) => meta[0]!.options.filter((option) =>
-          normalizeApplicationAnswerOption(option.label) === value || normalizeApplicationAnswerOption(option.value) === value
-        ));
-        if (!requested.length || matched.some((items) => items.length !== 1)) {
-          skipped.push({ prompt: question.prompt, reason: 'Every saved value must exactly match one available employer option.' });
-          continue;
-        }
-        await locators[0]!.selectOption(matched.map((items) => items[0]!.value).join('\\n'), { timeout: 2500 });
-        filledQuestions.push(question.prompt);
+        skipped.push({ prompt: question.prompt, reason: 'Multi-select questions require manual confirmation in the employer form.' });
         continue;
       }
       if (question.kind === 'checkbox') {
