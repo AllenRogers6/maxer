@@ -34,9 +34,7 @@
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
   let suggestionsEnabled = true;
-  let jumpPage: number | undefined = data.searchResults.page;
   let selectedJobId = data.jobs[0]?.id ?? '';
-  $: jumpPage = data.searchResults.page;
   let mobileDetailOpen = false;
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
@@ -241,6 +239,16 @@
     return recognized ? sections : [{ heading: 'Job description', paragraphs: lines, bullets: [] }];
   }
 
+  function paginationPages(): number[] {
+    const total = data.searchResults.pageCount;
+    const current = data.searchResults.page;
+    const pages = new Set<number>([1, total]);
+    for (let page = Math.max(1, current - 1); page <= Math.min(total, current + 1); page += 1) {
+      pages.add(page);
+    }
+    return [...pages].sort((a, b) => a - b);
+  }
+
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -414,8 +422,9 @@
   function jumpToPage(event: KeyboardEvent) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    const page = Number(jumpPage);
-    if (!Number.isInteger(page) || page < 1 || page > data.searchResults.pageCount) {
+    const input = event.currentTarget as HTMLInputElement;
+    const page = Number(input.value);
+    if (!input.value.trim() || !Number.isInteger(page) || page < 1 || page > data.searchResults.pageCount) {
       notice = 'Enter a page number between 1 and ' + data.searchResults.pageCount + '.';
       return;
     }
@@ -730,11 +739,13 @@
                   <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()}</p>
                   <div class="pagination-controls">
                     <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Prev</a>
-                    <div class="pagination-jump">
-                      <label class="sr-only" for="job-page-jump">Go to page</label>
-                      <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} onkeydown={jumpToPage} />
-                      <span>of {data.searchResults.pageCount}</span>
-                    </div>
+                    {@const pages = paginationPages()}
+                    {#each pages as pageNumber, index}
+                      {#if index > 0 && pageNumber > pages[index - 1] + 1}
+                        <input class="pagination-gap-input" type="number" min="1" max={data.searchResults.pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
+                      {/if}
+                      <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
+                    {/each}
                     <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
                   </div>
                 </nav>
