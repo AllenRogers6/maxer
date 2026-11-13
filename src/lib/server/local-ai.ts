@@ -183,8 +183,8 @@ function ensureSettingsRow(): LocalAiSettingsRow {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   client.prepare(
-    'INSERT OR IGNORE INTO local_ai_settings (id, provider, enabled, model_id, performance_mode, context_tokens, gpu_layers, max_memory_percent, search_enabled, search_endpoint, created_at, updated_at) VALUES (1, ?, 0, ?, ?, 8192, -1, 65, 0, ?, ?, ?)'
-  ).run('local', 'qwen35-writing-4b', 'balanced', 'http://127.0.0.1:8080', timestamp, timestamp);
+    'INSERT OR IGNORE INTO local_ai_settings (id, provider, enabled, model_id, performance_mode, context_tokens, gpu_layers, max_memory_percent, search_enabled, search_endpoint, created_at, updated_at) VALUES (1, ?, 0, ?, ?, 4096, -1, 65, 0, ?, ?, ?)'
+  ).run('local', 'qwen35-writing-4b', 'low-memory', 'http://127.0.0.1:8080', timestamp, timestamp);
   return client.prepare('SELECT * FROM local_ai_settings WHERE id = 1').get() as LocalAiSettingsRow;
 }
 

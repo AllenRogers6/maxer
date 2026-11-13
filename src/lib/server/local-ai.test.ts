@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, getLocalAiSettings, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -20,6 +20,18 @@ afterAll(() => {
   if (previousDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = previousDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('local AI first-run defaults', () => {
+  it('starts in the lowest-memory profile before the user changes settings', () => {
+    expect(getLocalAiSettings()).toMatchObject({
+      enabled: false,
+      performanceMode: 'low-memory',
+      contextTokens: 4096,
+      searchEnabled: false,
+      setupCompletedAt: null
+    });
+  });
 });
 
 describe('local AI hardware recommendations', () => {
