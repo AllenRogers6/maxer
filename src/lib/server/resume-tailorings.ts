@@ -39,7 +39,7 @@ export interface TailoringExperienceEvidence {
 
 export interface TailoringRequirementCoverage {
   requirement: string;
-  category: 'required' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
+  category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
   supported: boolean;
   evidence: string[];
 }
@@ -256,6 +256,7 @@ function buildRequirementCoverage(
   ];
   const groups: Array<{ values: string[]; category: TailoringRequirementCoverage['category'] }> = [
     { values: requirements.required, category: 'required' },
+    { values: requirements.responsibilities, category: 'responsibility' },
     { values: requirements.experience, category: 'experience' },
     { values: requirements.education, category: 'education' },
     { values: requirements.certifications, category: 'certification' },

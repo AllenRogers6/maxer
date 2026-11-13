@@ -70,7 +70,7 @@ export function validateResumeExperienceRewrite(original: string, revised: strin
   if (sourceGroups.length !== outputGroups.length) return false;
 
   const numbers = (value: string) => (value.match(/\b\d+(?:[.,]\d+)?%?\b/g) ?? []).sort();
-  const words = (value: string) => new Set(value.toLowerCase().match(/[a-z0-9+#.]{3,}/g) ?? []);
+  const words = (value: string) => new Set(value.toLowerCase().match(/[a-z0-9+#]{3,}/g) ?? []);
   const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
   for (let groupIndex = 0; groupIndex < sourceGroups.length; groupIndex += 1) {
     const source = sourceGroups[groupIndex]!;
