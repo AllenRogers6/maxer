@@ -739,9 +739,8 @@
                   <p class="fine-print">Showing {(data.searchResults.page - 1) * data.searchResults.pageSize + 1}–{Math.min(data.searchResults.page * data.searchResults.pageSize, data.searchResults.total)} of {data.searchResults.total.toLocaleString()}</p>
                   <div class="pagination-controls">
                     <a class="secondary" aria-label="Previous page" aria-disabled={data.searchResults.page <= 1} href={paginationHref(Math.max(1, data.searchResults.page - 1))}>Prev</a>
-                    {@const pages = paginationPages()}
-                    {#each pages as pageNumber, index}
-                      {#if index > 0 && pageNumber > pages[index - 1] + 1}
+                    {#each paginationPages() as pageNumber, index}
+                      {#if index > 0 && pageNumber > paginationPages()[index - 1] + 1}
                         <input class="pagination-gap-input" type="number" min="1" max={data.searchResults.pageCount} step="1" placeholder="..." aria-label="Jump to page" onkeydown={jumpToPage} />
                       {/if}
                       <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
