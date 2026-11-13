@@ -407,7 +407,7 @@
     for (const categoryId of filters.categoryIds ?? []) params.append('category', categoryId);
     params.set('page', String(page));
     params.set('pageSize', String(filters.pageSize));
-    return '/?' + params.toString();
+    return '/?' + params.toString() + '#job-results';
   }
 
   async function setDisposition(id: string, state: 'saved' | 'hidden' | 'seen') {
@@ -611,7 +611,7 @@
       </section>
       <section class="section job-results-section">
         <div class="section-heading">
-          <div><p class="eyebrow">MATCHED OPENINGS</p><h2>Job results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs · sorted by {data.searchFilters.sort === 'relevance' ? 'best match' : data.searchFilters.sort.replace('_', ' ')}</p></div>
+          <div><p class="eyebrow">MATCHED OPENINGS</p><h2 id="job-results">Job results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs · sorted by {data.searchFilters.sort === 'relevance' ? 'best match' : data.searchFilters.sort.replace('_', ' ')}</p></div>
           <a href="/applications">View applications</a>
         </div>
         {#if data.searchFilters.query || data.searchFilters.location || data.searchFilters.employmentType || data.searchFilters.workArrangement || data.searchFilters.postedWithinDays || data.searchFilters.minScore || data.searchFilters.hasDescription || data.searchFilters.sourceId}
