@@ -631,3 +631,14 @@ html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on
   margin-inline: auto;
 }
 .error-page .job-actions { justify-content: flex-start; }
+
+
+.job-select-actions > button,
+.job-select-actions > a {
+  min-height: var(--mx-target-size);
+}
+.job-select-actions > .mx-disclosure {
+  flex: 1 1 100%;
+  width: 100%;
+  margin-block: 0;
+}
