@@ -57,7 +57,7 @@
   });
 </script>
 
-<details id={id} class="mx-disclosure" class:mx-disclosure--advanced={tier === 'advanced'} bind:open={expanded} ontoggle={persist}>
+<details id={id} class="mx-disclosure" class:mx-disclosure--advanced={tier === 'advanced'} bind:bind:open={expanded} ontoggle={persist}>
   <summary aria-controls={contentId} aria-expanded={expanded}>
     <span class="mx-disclosure-copy">
       <span class="mx-disclosure-title">{title}</span>
