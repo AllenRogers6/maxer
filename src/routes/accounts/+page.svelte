@@ -206,7 +206,9 @@
               <div class="account-card-actions">
                 <button class="secondary" type="button" onclick={() => { selectedAccount = account; accountDialogOpen = true; }}>View / manage</button>
                 <button class="quiet-button" type="button" onclick={() => editAccount(account)}>Edit</button>
-                <button class="quiet-button" type="button" disabled={deletingId === account.id} onclick={() => deleteAccount(account)}>{deletingId === account.id ? 'Deleting…' : 'Delete'}</button>
+                <DisclosureSection id={'account-delete-' + account.id} title="Advanced" summary="Remove this connected-account record" tier="advanced" description="This removes the saved account record from Maxer. It does not delete the account on the employer website.">
+                  <button class="quiet-button" type="button" disabled={deletingId === account.id} onclick={() => deleteAccount(account)}>{deletingId === account.id ? 'Deleting…' : 'Delete'}</button>
+                </DisclosureSection>
               </div>
             </article>
           {/each}
