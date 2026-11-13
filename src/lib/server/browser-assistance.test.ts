@@ -205,14 +205,18 @@ describe('user-controlled application question review', () => {
         prompt: 'Are you legally authorized to work in the United States?',
         kind: 'single-choice',
         required: true,
-        options: ['Yes', 'No']
+        options: ['Yes', 'No'],
+        controlIndexes: [0, 1],
+        controlOptionLabels: ['Yes', 'No']
       },
       {
         id: 'question-2',
         prompt: 'Why are you interested in this role?',
         kind: 'long-text',
         required: false,
-        options: []
+        options: [],
+        controlIndexes: [2],
+        controlOptionLabels: ['']
       }
     ]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
