@@ -31,7 +31,11 @@
       dismiss(toast.id);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The action could not be completed.';
-      toasts = toasts.map((item) => item.id === toast.id ? { ...item, message: reason, actionLabel: undefined, onAction: undefined, tone: 'error' } : item);
+      toasts = toasts.map((item) => {
+        if (item.id !== toast.id) return item;
+        const { actionLabel: _actionLabel, onAction: _onAction, ...rest } = item;
+        return { ...rest, message: reason, tone: 'error' };
+      });
       const timer = timers.get(toast.id);
       if (timer) clearTimeout(timer);
       timers.set(toast.id, setTimeout(() => dismiss(toast.id), 9000));
