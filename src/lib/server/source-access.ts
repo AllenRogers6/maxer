@@ -87,6 +87,14 @@ type CapabilityRow = {
 
 const nowIso = () => new Date().toISOString();
 
+const TRUSTED_PUBLIC_API_SOURCE_KINDS: readonly SourceKind[] = [
+  'greenhouse', 'lever', 'ashby', 'smartrecruiters', 'jobicy', 'remoteok', 'adzuna', 'usajobs'
+];
+
+export function requiresSourceAccessPolicy(kind: SourceKind): boolean {
+  return !TRUSTED_PUBLIC_API_SOURCE_KINDS.includes(kind);
+}
+
 export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: SourceKind): string {
   const client = getDatabase().sqlite;
   const adapter = getSourceAdapter(kind);
@@ -275,7 +283,7 @@ export function consumeSourceRequestBudget(sourceConfigurationId: string, reques
 
 export function isSourceCapabilityAllowed(sourceConfigurationId: string, capability: SourceCapability): boolean {
   const source = getDatabase().sqlite.prepare('SELECT kind FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind } | undefined;
-  if (source && ['greenhouse', 'lever', 'jobicy', 'remoteok', 'adzuna', 'usajobs'].includes(source.kind)) return true;
+  if (source && !requiresSourceAccessPolicy(source.kind)) return true;
   const policy = getSourceAccessPolicy(sourceConfigurationId);
   if (!policy || policy.status !== 'approved') return false;
   const item = policy.capabilities.find((candidate) => candidate.capability === capability);
@@ -287,7 +295,7 @@ export function assertSourceCapabilities(
   capabilities: readonly SourceCapability[]
 ): void {
   const source = getDatabase().sqlite.prepare('SELECT kind FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind } | undefined;
-  if (source && ['greenhouse', 'lever', 'jobicy', 'remoteok', 'adzuna', 'usajobs'].includes(source.kind)) return;
+  if (source && !requiresSourceAccessPolicy(source.kind)) return;
   const policy = getSourceAccessPolicy(sourceConfigurationId);
   if (!policy) throw new SourcePermissionError([...capabilities]);
   const denied = capabilities.filter((capability) => {

@@ -33,7 +33,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).sort()).toEqual([
-      'adzuna', 'greenhouse', 'jobicy', 'lever', 'public_page', 'remoteok', 'usajobs'
+      'adzuna', 'ashby', 'greenhouse', 'jobicy', 'lever', 'public_page', 'remoteok', 'smartrecruiters', 'usajobs'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
@@ -58,6 +58,24 @@ describe('source access policy registry', () => {
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     expect(listSourceAccessPolicies().some((item) => item.sourceConfigurationId === source.id)).toBe(false);
     expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow();
+  });
+
+  it('allows only documented public ATS APIs without per-employer permission records', () => {
+    for (const entry of [
+      { kind: 'ashby' as const, identifier: 'public-ashby-board' },
+      { kind: 'smartrecruiters' as const, identifier: 'public-smartrecruiters-company' }
+    ]) {
+      const source = addSource({
+        kind: entry.kind,
+        displayName: entry.identifier,
+        identifier: entry.identifier
+      });
+      expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+      expect(() => assertSourceCapabilities(source.id, [
+        'jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'
+      ])).not.toThrow();
+      expect(listSourceAccessPolicies().some((policy) => policy.sourceConfigurationId === source.id)).toBe(false);
+    }
   });
 
   it('requires evidence for each granted operation and persists individual permissions', () => {
