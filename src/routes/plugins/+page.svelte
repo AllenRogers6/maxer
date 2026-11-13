@@ -82,8 +82,11 @@
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
   <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Create reusable rule packs that customize job scoring, labels, and automatic categories without giving plugin rules access to secrets or system commands.">
-    <svelte:fragment slot="actions"><div class="plugin-header-actions"><label class="secondary import-plugin-control">{importing?'Importing…':'Import plugin'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></div></svelte:fragment>
+    <svelte:fragment slot="actions"><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
+  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Import a plugin definition from a JSON file" tier="advanced" description="Only import JSON definitions from trusted sources. Maxer accepts validated rules and does not execute plugin scripts.">
+    <label class="secondary import-plugin-control">{importing?'Importing…':'Import plugin'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label>
+  </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Restricted plugin capabilities</h2><p>Plugins use validated JSON rules, not executable scripts.</p></div><Badge tone="success">Sandboxed rules</Badge></div>
     <div class="plugin-capability-grid"><span>Adjust match score by −20 to +20</span><span>Add a result badge</span><span>Assign existing categories</span></div>
@@ -96,7 +99,9 @@
         <Card padding="md" className="plugin-card">
           <div class="plugin-card-heading"><div><strong>{plugin.name}</strong><small>v{plugin.version} · {plugin.description||'No description'}</small></div><Badge tone={plugin.enabled?'success':'neutral'}>{plugin.enabled?'Enabled':'Disabled'}</Badge></div>
           <div class="chip-list">{#if plugin.rules.matchTerms.length}<Badge>{plugin.rules.matchTerms.length} match terms</Badge>{/if}{#if plugin.rules.excludeTerms.length}<Badge>{plugin.rules.excludeTerms.length} exclusions</Badge>{/if}{#if plugin.rules.scoreAdjustment!==0}<Badge tone="info">{plugin.rules.scoreAdjustment>0?'+':''}{plugin.rules.scoreAdjustment} score</Badge>{/if}{#if plugin.rules.badge}<Badge>{plugin.rules.badge}</Badge>{/if}</div>
-          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download="maxer-plugin.json">Export JSON</a><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
+          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download="maxer-plugin.json">Export JSON</a><DisclosureSection id={'plugin-behavior-' + plugin.id} title="Advanced" summary={plugin.enabled ? 'Enabled · change scoring behavior or delete this plugin' : 'Disabled · enable or delete this plugin'} tier="advanced" description="Enabling or disabling changes how jobs are scored and labeled. Deleting removes this plugin's rules.">
+            <div class="plugin-card-actions-advanced"><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
+          </DisclosureSection></div>
         </Card>
       {/each}
     </section>
