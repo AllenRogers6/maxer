@@ -37,6 +37,11 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB)).id).toBe('qwen35-writing-4b');
   });
 
+  it('chooses the high-capability model only when system and graphics memory allow it', () => {
+    expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB, 8 * GIB)).id).toBe('qwen35-general-9b');
+    expect(recommendLocalAiModel(hardware(64 * GIB, 24 * GIB)).id).toBe('qwen35-general-9b');
+  });
+
   it('uses available GPU memory when recommending the writing model', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 3 * GIB, 8 * GIB)).id).toBe('qwen35-writing-4b');
   });

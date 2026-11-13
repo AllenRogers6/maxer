@@ -54,6 +54,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('Create a password').fill(password);
   await page.getByRole('button', { name: 'Create local account' }).click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
+  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
+  await expect(localAiSetup).toBeVisible();
+  await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+  await expect(localAiSetup).not.toBeVisible();
 
   await page.getByLabel('Job title').fill('E2E Customer Support Associate');
   await page.getByLabel('Employer', { exact: true }).fill('E2E Test Employer');
