@@ -75,7 +75,7 @@ function mixHex(first: string, second: string, amount: number): string {
 export function ensureContrast(foreground: string, background: string, minimum = 4.5): string {
   if (!validHex(foreground) || !validHex(background)) return '#152428';
   if (contrastRatio(foreground, background) >= minimum) return foreground;
-  const dark = '#102326';
+  const dark = '#000000';
   const light = '#FFFFFF';
   const target = contrastRatio(dark, background) >= contrastRatio(light, background) ? dark : light;
   for (let step = 1; step <= 20; step += 1) {
@@ -87,7 +87,7 @@ export function ensureContrast(foreground: string, background: string, minimum =
 
 function ensureContrastOnAll(foreground: string, backgrounds: string[], minimum = 4.5): string {
   if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
-  const candidates = ['#102326', '#FFFFFF'];
+  const candidates = ['#000000', '#FFFFFF'];
   return candidates.sort((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
@@ -156,7 +156,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   return {
     '--mx-accent': selected.accent,
     '--mx-accent-foreground': accentForeground,
-    '--mx-accent-soft': 'color-mix(in srgb, ' + selected.accent + ' 12%, ' + selected.surface + ')',
+    '--mx-accent-soft': accentSoft,
     '--mx-accent-strong': accentStrong,
     '--mx-accent-hover': 'color-mix(in srgb, ' + selected.accent + ' 86%, #000000)',
     '--mx-background': selected.background,

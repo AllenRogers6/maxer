@@ -114,16 +114,17 @@
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
-      aria-expanded={filteredCommands.length > 0}
+      aria-expanded={paletteOpen}
       aria-controls="maxer-command-results"
       aria-activedescendant={filteredCommands.length ? 'maxer-command-option-' + activeIndex : undefined}
     />
-    <div class="command-results" id="maxer-command-results" aria-label="Available pages">
+    <div class="command-results" id="maxer-command-results" role="listbox" aria-label="Available pages">
       {#each filteredCommands as command, index (command.href)}
         <button
           id={'maxer-command-option-' + index}
           type="button"
-          aria-current={index === activeIndex ? 'true' : undefined}
+          role="option"
+          aria-selected={index === activeIndex}
           class:active={index === activeIndex}
           onclick={() => void runCommand(command)}
         >
