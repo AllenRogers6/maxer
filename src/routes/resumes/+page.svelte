@@ -280,8 +280,7 @@
   {/if}
 
   {#if profileDraft && reviewStage === 'edit'}
-    <DisclosureSection id="resume-profile-review" title="More options" summary="Inspect the details extracted from your resume" tier="more">
-<section class="panel section">
+    <section class="panel section">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
       <h2>Review your profile details</h2>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
@@ -304,6 +303,7 @@
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
         <textarea id="profile-certifications" bind:value={profileDraft.certifications} rows="5" maxlength="8000"></textarea>
+        <DisclosureSection id="resume-profile-extra" title="More options" summary="Add city, professional links, projects, and other details" tier="more">
         <h3>Location details</h3>
         <div class="form-grid">
           <label for="profile-city">City<input id="profile-city" bind:value={profileDraft.city} maxlength="100" /></label>
@@ -325,14 +325,14 @@
         <label for="profile-awards">Awards and honors<textarea id="profile-awards" bind:value={profileDraft.awards} rows="3" maxlength="5000"></textarea></label>
         <label for="profile-languages">Languages<textarea id="profile-languages" bind:value={profileDraft.languages} rows="3" maxlength="3000"></textarea></label>
         <label for="profile-application-source">Default application referral/source answer (optional)<input id="profile-application-source" bind:value={profileDraft.applicationSource} maxlength="120" placeholder="Only use when consistently accurate" /></label>
+
+        </DisclosureSection>
         <button class="primary" type="submit" disabled={busy}>Continue to final review</button>
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
     </section>
-</DisclosureSection>
   {:else if profileDraft && reviewStage === 'confirm'}
-    <DisclosureSection id="resume-profile-confirmation" title="Advanced review" summary="Confirm the profile facts Maxer may use for tailoring" tier="advanced" description="Only confirm details you have personally reviewed and corrected. These facts may be reused in job-specific documents.">
-<section class="panel section">
+    <section class="panel section">
       <p class="eyebrow">STEP 2 OF 2 · FINAL CONFIRMATION</p>
       <h2>Confirm your profile</h2>
       <p class="muted">Review this final version. Nothing has been saved as your confirmed profile yet. Go back to edit any field, or confirm to save this version locally.</p>
@@ -362,7 +362,6 @@
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard draft</button>
       </div>
     </section>
-</DisclosureSection>
   {/if}
 
   <section class="section">
