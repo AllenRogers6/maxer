@@ -271,8 +271,8 @@
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
       <fieldset>
         <legend>Allowed capabilities</legend>
-        {#each ['open','autofill','screening','submit'] as capability}
-          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability] : capabilities.filter((item) => item !== capability)} /><span>{capability}</span></label>
+        {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Submit application' }] as capability}
+          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
         {/each}
       </fieldset>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>

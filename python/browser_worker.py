@@ -11,6 +11,7 @@ import shutil
 import socket
 import stat
 import struct
+import tempfile
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -18,6 +19,8 @@ MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 MAX_SELECTOR_BYTES = 512
 MAX_EVALUATION_BYTES = 24 * 1024
 MAX_FIELD_BYTES = 8192
+MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
+MAX_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024
 PROVIDER_HOSTS = {
     "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io"},
     "lever": {"jobs.lever.co", "jobs.eu.lever.co"},
@@ -340,6 +343,59 @@ class BrowserWorker:
             if unpack_evaluation_result(result) is not True:
                 raise ValueError("The selected browser field is missing, populated, disabled, or read-only.")
             return {"filled": True}
+
+        if op == "set_files":
+            tab = self._require_session(request)
+            selector = request.get("selector")
+            index = request.get("index", 0)
+            files = request.get("files")
+            if (
+                not valid_selector(selector)
+                or not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index > 1000
+                or not isinstance(files, list)
+                or not 1 <= len(files) <= 10
+                or any(not isinstance(path, str) or len(path) > 4096 for path in files)
+            ):
+                raise ValueError("Invalid employer document upload request.")
+            temp_root = os.path.realpath(tempfile.gettempdir())
+            safe_paths: list[str] = []
+            total_size = 0
+            for raw_path in files:
+                if os.path.islink(raw_path):
+                    raise ValueError("The temporary upload file is not a regular file.")
+                path = os.path.realpath(raw_path)
+                try:
+                    inside_temp = os.path.commonpath([temp_root, path]) == temp_root
+                    info = os.stat(path, follow_symlinks=False)
+                except (OSError, ValueError):
+                    inside_temp = False
+                    info = None
+                if not inside_temp or info is None or not stat.S_ISREG(info.st_mode) or info.st_size > MAX_UPLOAD_FILE_BYTES:
+                    raise ValueError("An employer upload file is outside the private temporary upload area or exceeds its size limit.")
+                total_size += info.st_size
+                safe_paths.append(path)
+            if total_size > MAX_UPLOAD_TOTAL_BYTES:
+                raise ValueError("The selected employer documents exceed the combined upload limit.")
+            from nodriver import cdp
+            document = await tab.send(cdp.dom.get_document(depth=-1, pierce=True))
+            nodes = await tab.send(cdp.dom.query_selector_all(document.root.node_id, selector))
+            if index >= len(nodes):
+                raise ValueError("The employer file upload field was not found.")
+            target_node = nodes[index]
+            state_script = (
+                "(() => { const all = Array.from(document.querySelectorAll(" + json.dumps(selector) + ")); "
+                "const el = all[" + str(index) + "]; return !!el && el instanceof HTMLInputElement && "
+                "el.type === 'file' && !el.disabled && (!el.files || el.files.length === 0) && "
+                "(" + str(len(safe_paths)) + " === 1 || el.multiple); })()"
+            )
+            state = await tab.evaluate(state_script, return_by_value=True)
+            if unpack_evaluation_result(state) is not True:
+                raise ValueError("The employer upload field is populated, disabled, incompatible, or missing.")
+            await tab.send(cdp.dom.set_file_input_files(files=safe_paths, node_id=target_node))
+            return {"uploaded": len(safe_paths)}
 
         if op == "select_option":
             tab = self._require_session(request)

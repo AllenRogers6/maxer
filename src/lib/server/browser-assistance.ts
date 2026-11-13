@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { getConnectedAccount } from './connected-accounts.js';
-import { getConfirmedResumeProfile } from './resumes.js';
+import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
+import { getResumeTailoring } from './resume-tailorings.js';
+import { getCoverLetter } from './cover-letters.js';
+import { getApplicationPreparationReview } from './application-preparation.js';
+import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 import {
   pauseApplicationSessionsForInterruption,
   pauseApplicationSessionsForVerification,
@@ -902,6 +909,198 @@ export async function submitReviewedBrowserApplication(
 export interface BrowserAutofillResult {
   filledCount: number;
   fields: ConfirmedProfileField[];
+}
+
+
+interface ApplicationUploadDocument {
+  role: 'resume' | 'coverLetter' | 'attachment';
+  filename: string;
+  contentType: string;
+  bytes: Buffer;
+}
+
+interface EmployerFileInput {
+  index: number;
+  label: string;
+  accept: string;
+  multiple: boolean;
+  hasFiles: boolean;
+  disabled: boolean;
+}
+
+function safeEmployerFilename(value: string, index: number): string {
+  const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/[\\s]+/g, ' ').trim().slice(0, 100);
+  return String(index).padStart(2, '0') + '-' + (safe || 'document.pdf');
+}
+
+function employerAcceptsFile(accept: string, document: ApplicationUploadDocument): boolean {
+  if (!accept.trim()) return true;
+  const extension = document.filename.toLowerCase().split('.').at(-1) ?? '';
+  return accept.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean).some((item) => {
+    if (item.startsWith('.')) return item.slice(1) === extension;
+    if (item.endsWith('/*')) return document.contentType.startsWith(item.slice(0, -1));
+    return item === document.contentType.toLowerCase();
+  });
+}
+
+function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadDocument[] {
+  const preparation = getApplicationPreparationReview(applicationId);
+  const selection = preparation.selection;
+  if (!selection.resumeId) throw new BrowserAssistanceError('Select a resume before attaching employer documents.', 409);
+  const documents: ApplicationUploadDocument[] = [];
+  if (selection.tailoringId) {
+    const tailoring = getResumeTailoring(selection.tailoringId);
+    if (tailoring.status !== 'confirmed') throw new BrowserAssistanceError('Confirm the selected tailored resume before attaching it.', 409);
+    documents.push({
+      role: 'resume',
+      filename: (tailoring.content.targetTitle || tailoring.jobTitle) + '-resume.pdf',
+      contentType: 'application/pdf',
+      bytes: renderDocumentPdf(buildResumeDocumentBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle)
+    });
+  } else {
+    const resume = getResumeDocument(selection.resumeId);
+    if (!resume) throw new BrowserAssistanceError('The selected resume file is no longer available.', 404);
+    documents.push({ role: 'resume', filename: resume.document.filename, contentType: resume.document.contentType, bytes: resume.bytes });
+  }
+  if (selection.coverLetterId) {
+    const letter = getCoverLetter(selection.coverLetterId);
+    if (letter.status !== 'confirmed') throw new BrowserAssistanceError('Confirm the selected cover letter before attaching it.', 409);
+    documents.push({
+      role: 'coverLetter',
+      filename: (preparation.jobTitle || 'application') + '-cover-letter.pdf',
+      contentType: 'application/pdf',
+      bytes: renderDocumentPdf(buildCoverLetterDocumentBlocks(letter.content), preparation.jobTitle + ' cover letter')
+    });
+  }
+  for (const id of selection.attachmentIds) {
+    const attachment = getResumeDocument(id);
+    if (!attachment) throw new BrowserAssistanceError('One of the selected supporting files is no longer available.', 404);
+    documents.push({ role: 'attachment', filename: attachment.document.filename, contentType: attachment.document.contentType, bytes: attachment.bytes });
+  }
+  if (documents.length > 10) throw new BrowserAssistanceError('Select no more than ten total documents for one employer form.', 400);
+  const total = documents.reduce((sum, document) => sum + document.bytes.length, 0);
+  if (documents.some((document) => document.bytes.length > 10 * 1024 * 1024) || total > 30 * 1024 * 1024) {
+    for (const document of documents) document.bytes.fill(0);
+    throw new BrowserAssistanceError('The selected documents exceed the 10 MB per-file or 30 MB combined upload limit.', 413);
+  }
+  return documents;
+}
+
+export async function attachSelectedApplicationDocuments(applicationId: string): Promise<{
+  attachedCount: number;
+  attachedFiles: string[];
+  notAttached: string[];
+}> {
+  try {
+    requireApplicationCapability(applicationId, 'attach_documents');
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer permission for document attachments is not approved.', 403);
+  }
+  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using the assisted browser.', 423);
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) {
+    throw new BrowserAssistanceError('Open the assisted employer browser for this application before attaching documents.', 409);
+  }
+  if (current.details.status !== 'running' || current.details.attention) {
+    throw new BrowserAssistanceError('Resume the employer browser and resolve any verification prompt before attaching documents. You can still upload files manually in the visible browser.', 409);
+  }
+  const adapter = (() => {
+    try { return requireApplicationCapability(applicationId, 'attach_documents'); }
+    catch { return null; }
+  })();
+  const currentUrl = await current.page.url();
+  if (!adapter || !isPermittedBrowserRequestUrl(currentUrl, current.details.provider, adapter.host)) {
+    throw new BrowserAssistanceError('The active browser is not on the employer host covered by the attachment permission.', 403);
+  }
+
+  const documents = buildSelectedUploadDocuments(applicationId);
+  const fileInputs = await current.page.locator('input[type="file"]').evaluateAll((elements) =>
+    elements.map((element, index) => {
+      const input = element as HTMLInputElement;
+      const explicitLabels = Array.from(document.querySelectorAll('label'))
+        .filter((label) => label.htmlFor === input.id && Boolean(input.id))
+        .map((label) => label.textContent ?? '');
+      const group = input.closest('label, fieldset, [role="group"]') ?? input.parentElement?.parentElement;
+      return {
+        index,
+        label: [input.name, input.id, input.getAttribute('aria-label'), ...explicitLabels, group?.textContent ?? '']
+          .filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 500),
+        accept: input.accept ?? '',
+        multiple: input.multiple,
+        hasFiles: Boolean(input.files?.length),
+        disabled: input.disabled
+      };
+    })
+  ) as EmployerFileInput[];
+  if (!fileInputs.length) {
+    for (const document of documents) document.bytes.fill(0);
+    throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
+  }
+
+  const assignments = new Map<number, ApplicationUploadDocument[]>();
+  const assigned = new Set<ApplicationUploadDocument>();
+  const available = (input: EmployerFileInput) => !input.disabled && !input.hasFiles;
+  const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
+    if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
+    const currentDocs = assignments.get(input.index) ?? [];
+    if (currentDocs.length && !input.multiple) return false;
+    assignments.set(input.index, [...currentDocs, document]);
+    assigned.add(document);
+    return true;
+  };
+  const resumeInput = fileInputs.find((input) => available(input) && /\\b(resume|cv|curriculum vitae)\\b/i.test(input.label));
+  const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
+  const selectedResume = documents.find((document) => document.role === 'resume');
+  if (selectedResume) assign(resumeInput ?? genericSingle, selectedResume);
+
+  const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\\b(cover letter|covering letter)\\b/i.test(input.label));
+  const selectedCover = documents.find((document) => document.role === 'coverLetter');
+  if (selectedCover) assign(coverInput, selectedCover);
+
+  const extraInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
+    /\\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\\b/i.test(input.label));
+  const extras = documents.filter((document) => document.role === 'attachment');
+  for (const document of extras) {
+    const target = extraInputs.find((input) => input.multiple || !(assignments.get(input.index)?.length));
+    if (target) assign(target, document);
+  }
+
+  if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
+    for (const document of documents.filter((item) => !assigned.has(item))) {
+      if (employerAcceptsFile(genericSingle.accept, document)) {
+        assignments.set(genericSingle.index, [...(assignments.get(genericSingle.index) ?? []), document]);
+        assigned.add(document);
+      }
+    }
+  }
+
+  const tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
+  chmodSync(tempDirectory, 0o700);
+  const attachedFiles: string[] = [];
+  try {
+    let fileIndex = 0;
+    for (const [inputIndex, assignedDocuments] of assignments) {
+      const paths = assignedDocuments.map((item) => {
+        fileIndex += 1;
+        const path = join(tempDirectory, safeEmployerFilename(item.filename, fileIndex));
+        writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
+        return path;
+      });
+      await current.page.locator('input[type="file"]').nth(inputIndex).setInputFiles(paths);
+      attachedFiles.push(...assignedDocuments.map((item) => item.filename));
+    }
+  } catch (error) {
+    throw new BrowserAssistanceError(
+      'The employer upload field rejected the selected documents: ' + (error instanceof Error ? error.message : 'upload failed') +
+      '. Check the file type and upload limit, then continue manually in the visible browser.',
+      409
+    );
+  } finally {
+    for (const document of documents) document.bytes.fill(0);
+    rmSync(tempDirectory, { recursive: true, force: true });
+  }
+  const notAttached = documents.filter((document) => !assigned.has(document)).map((document) => document.filename);
+  return { attachedCount: attachedFiles.length, attachedFiles, notAttached };
 }
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {

@@ -445,6 +445,26 @@
     }
   }
 
+
+  async function attachApplicationDocuments(id: string) {
+    browserAssistanceNotice = '';
+    browserAssistanceBusyId = id;
+    try {
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/attachments', { method: 'POST' });
+      const result = await response.json() as { error?: string; attachedCount?: number; attachedFiles?: string[]; notAttached?: string[] };
+      if (!response.ok) throw new Error(result.error ?? 'Selected documents could not be attached.');
+      const attached = result.attachedFiles?.join(', ') || 'no files';
+      const skipped = result.notAttached?.length ? ' Not attached (use the visible employer form): ' + result.notAttached.join(', ') + '.' : '';
+      browserAssistanceNotice = 'Attached ' + (result.attachedCount ?? 0) + ' selected document(s): ' + attached + '. Check the employer form to confirm each file appears before continuing.' + skipped;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Selected documents could not be attached.';
+      applicationErrors = { ...applicationErrors, [id]: 'Document attachment did not complete: ' + reason + ' Next step: verify the employer file field and upload the selected documents manually in the visible browser.' };
+      browserAssistanceNotice = '';
+    } finally {
+      browserAssistanceBusyId = '';
+    }
+  }
+
   async function stopBrowserAssistance(id: string) {
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
@@ -786,6 +806,7 @@
                   <ul class="preparation-list">
                     <li class:success={application.browserPermissions.open.allowed} class:error={!application.browserPermissions.open.allowed}><strong>Open employer page:</strong> {application.browserPermissions.open.allowed ? 'Approved' : application.browserPermissions.open.reason}</li>
                     <li class:success={application.browserPermissions.autofill.allowed} class:error={!application.browserPermissions.autofill.allowed}><strong>Autofill contact fields:</strong> {application.browserPermissions.autofill.allowed ? 'Approved' : application.browserPermissions.autofill.reason}</li>
+                    <li class:success={application.browserPermissions.attachDocuments.allowed} class:error={!application.browserPermissions.attachDocuments.allowed}><strong>Attach selected documents:</strong> {application.browserPermissions.attachDocuments.allowed ? 'Approved' : application.browserPermissions.attachDocuments.reason}</li>
                     <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Separately permissioned; still requires your per-application approval' : application.browserPermissions.submit.reason + ' Manual submission remains available.'}</li>
                   </ul>
                   {#if !application.browserPermissions.open.allowed || !application.browserPermissions.autofill.allowed}
@@ -899,9 +920,10 @@
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.vaultUnlocked} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
               {:else if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
                 <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
-                <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause browser assistance</button>
+                <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause for manual form entry / verification</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || browserAssistanceSessions[application.id]?.status !== 'paused'} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Resume after verification</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}

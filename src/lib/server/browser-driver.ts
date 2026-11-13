@@ -31,6 +31,7 @@ export interface BrowserLocator {
   isDisabled(): Promise<boolean>;
   fill(value: string, options?: { timeout?: number }): Promise<void>;
   selectOption(value: string, options?: { timeout?: number }): Promise<void>;
+  setInputFiles(paths: string[]): Promise<void>;
 }
 
 export interface BrowserPage {
@@ -107,6 +108,17 @@ class PlaywrightLocator implements BrowserLocator {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
     await this.locator.selectOption(value, options);
+  }
+  async setInputFiles(paths: string[]): Promise<void> {
+    this.assertActive();
+    if (!paths.length || paths.length > 10 || paths.some((path) => typeof path !== 'string' || path.length > 4096)) {
+      throw new Error('Choose between one and ten valid document files.');
+    }
+    const isFileInput = await this.locator.evaluate((element) => element instanceof HTMLInputElement && element.type === 'file');
+    if (!isFileInput || !(await this.locator.isEnabled())) throw new Error('The selected employer control is not an enabled file upload field.');
+    const hasFiles = await this.locator.evaluate((element) => (element as HTMLInputElement).files?.length ?? 0);
+    if (hasFiles) throw new Error('The employer upload field already contains files. Existing selections were left unchanged.');
+    await this.locator.setInputFiles(paths);
   }
 }
 
@@ -528,6 +540,14 @@ class NodriverLocator implements BrowserLocator {
     await supervisor.request('select_option', {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
     });
+  }
+  async setInputFiles(paths: string[]): Promise<void> {
+    if (!paths.length || paths.length > 10 || paths.some((path) => typeof path !== 'string' || path.length > 4096)) {
+      throw new Error('Choose between one and ten valid document files.');
+    }
+    await supervisor.request('set_files', {
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, files: paths
+    }, 15000);
   }
 }
 
