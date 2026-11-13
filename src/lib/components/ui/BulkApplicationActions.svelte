@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import { showToast } from '#lib/ui/toasts.js';
 
   interface ApplicationRecord {
     id: string;
@@ -58,6 +59,7 @@
     notice = '';
     errorMessage = '';
     const failures: string[] = [];
+    const changes: Array<{ id: string; previousStatus: string }> = [];
     let updated = 0;
     for (const id of selectedIds) {
       try {
@@ -68,6 +70,8 @@
         });
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? 'Application status could not be updated.');
+        const previous = applications.find((application) => application.id === id)?.status;
+        if (previous && previous !== targetStatus) changes.push({ id, previousStatus: previous });
         updated += 1;
       } catch (error) {
         failures.push(error instanceof Error ? error.message : 'Application status could not be updated.');
@@ -82,6 +86,32 @@
         : failures[0]!;
     } else {
       notice = updated + ' application status(es) updated. Employer websites were not changed.';
+      if (changes.length) {
+        showToast(notice, {
+          tone: 'success',
+          actionLabel: 'Undo',
+          durationMs: 10000,
+          onAction: async () => {
+            const undoFailures: string[] = [];
+            for (const change of changes) {
+              try {
+                const response = await fetch('/api/applications/' + change.id, {
+                  method: 'PATCH',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ status: change.previousStatus })
+                });
+                const result = await response.json() as { error?: string };
+                if (!response.ok) throw new Error(result.error ?? 'Application status could not be restored.');
+              } catch (error) {
+                undoFailures.push(error instanceof Error ? error.message : 'Application status could not be restored.');
+              }
+            }
+            await invalidateAll();
+            if (undoFailures.length) throw new Error(undoFailures.length + ' application(s) could not be restored.');
+            showToast('Bulk status update undone.', { tone: 'success' });
+          }
+        });
+      }
     }
     busy = false;
   }

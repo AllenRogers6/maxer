@@ -5,6 +5,7 @@
   import './app.css';
   import './design-system.css';
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
+  import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
   import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
   import OnboardingChecklist from '#lib/components/ui/OnboardingChecklist.svelte';
@@ -102,6 +103,7 @@
 </svelte:head>
 
 <a class="skip-link" href="#main-content">Skip to content</a>
+<ToastHost />
 {#if data.authenticated}
   <NotificationBridge data={data} />
   <LocalAiSetupPrompt setupPending={data.localAiSetupPending} />

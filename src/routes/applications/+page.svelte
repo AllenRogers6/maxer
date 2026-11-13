@@ -4,6 +4,7 @@
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import { showToast } from '#lib/ui/toasts.js';
   export let data: PageData;
 
   let errorMessage = '';
@@ -306,6 +307,23 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this application.');
       await invalidateAll();
+      showToast('Application stage updated.', {
+        tone: 'success',
+        actionLabel: 'Undo',
+        durationMs: 10000,
+        onAction: async () => {
+          const undoResponse = await fetch('/api/applications/' + id, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ status: previous })
+          });
+          const undoResult = await undoResponse.json() as { error?: string };
+          if (!undoResponse.ok) throw new Error(undoResult.error ?? 'The previous stage could not be restored.');
+          statusInputs = { ...statusInputs, [id]: previous };
+          await invalidateAll();
+          showToast('Application stage restored.', { tone: 'success' });
+        }
+      });
     } catch (error) {
       statusInputs = { ...statusInputs, [id]: previous };
       errorMessage = error instanceof Error ? error.message : 'Unable to update this application.';

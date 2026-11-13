@@ -151,9 +151,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
   const muted = ensureContrastOnAll(selected.muted, readableSurfaces);
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
-  const accentForeground = contrastRatio('#FFFFFF', selected.accent) >= contrastRatio('#102326', selected.accent)
-    ? '#FFFFFF'
-    : '#102326';
+  const accentForeground = ensureContrast('#FFFFFF', selected.accent);
 
   return {
     '--mx-accent': selected.accent,

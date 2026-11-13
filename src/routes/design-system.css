@@ -345,3 +345,59 @@ html[data-motion="on"] *, html[data-motion="on"] *::before, html[data-motion="on
   .bulk-applications-actions { align-items: stretch; flex-direction: column; }
   .bulk-applications-actions label { width: 100%; }
 }
+
+.toast-viewport {
+  position: fixed;
+  z-index: 200;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: grid;
+  width: min(420px, calc(100vw - 32px));
+  gap: 9px;
+  pointer-events: none;
+}
+.toast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 11px 12px 11px 15px;
+  border: 1px solid var(--mx-border);
+  border-left: 4px solid var(--mx-accent);
+  border-radius: 13px;
+  background: var(--mx-surface);
+  color: var(--mx-text);
+  box-shadow: var(--mx-shadow-popover);
+  pointer-events: auto;
+  animation: mx-toast-in var(--mx-motion-standard) var(--mx-ease-standard);
+}
+.toast--success { border-left-color: var(--mx-success); }
+.toast--warning { border-left-color: var(--mx-warning); }
+.toast--error { border-left-color: var(--mx-danger); }
+.toast-message { min-width: 0; font-size: 12px; font-weight: 620; line-height: 1.4; overflow-wrap: anywhere; }
+.toast-action, .toast-dismiss {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 9px;
+  border: 1px solid var(--mx-border);
+  border-radius: 9px;
+  background: var(--mx-surface-muted);
+  color: var(--mx-text);
+  font-size: 11px;
+  font-weight: 750;
+}
+.toast-action { border-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+.toast-dismiss { min-width: 40px; padding-inline: 7px; }
+.toast-action:disabled { opacity: .6; }
+@keyframes mx-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media(max-width: 900px) {
+  .toast-viewport { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+@media(max-width: 520px) {
+  .toast-viewport { right: 10px; bottom: calc(72px + env(safe-area-inset-bottom)); width: calc(100vw - 20px); }
+  .toast { min-height: 54px; padding: 8px 9px; }
+}

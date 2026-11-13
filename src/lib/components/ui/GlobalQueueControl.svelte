@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import { showToast } from '#lib/ui/toasts.js';
 
   interface SessionRecord {
     id: string;
@@ -64,6 +65,7 @@
       notice = pauseTarget
         ? 'All active application sessions are paused. No new queue work will start until you resume them.'
         : 'All paused application sessions have been resumed.';
+      showToast(notice, { tone: 'success' });
     }
     busy = false;
   }
