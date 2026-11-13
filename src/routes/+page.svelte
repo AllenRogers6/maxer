@@ -887,10 +887,10 @@
 <section class="panel">
           <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Connected job feeds</h2></div><a href="/sources">Manage</a></div>
           {#if data.sources.length}
-            {#each data.sources as source}
-              <div class="source-row"><div><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier}</small></div><span class="status-dot status-on">{source.enabled ? 'Enabled' : 'Disabled'}</span></div>
-            {/each}
-          {:else}<p class="muted">No employer boards configured.</p>{/if}
+            <p class="fine-print">{data.sources.filter((source) => source.enabled).length} of {data.sources.length} sources enabled</p>
+          {:else}
+            <p class="muted">No employer boards configured.</p>
+          {/if}
           <form class="compact-form" onsubmit={addSource}>
             <label for="source-kind">Source type</label><select id="source-kind" bind:value={sourceKind}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></select>
             <label for="source-name">Employer name</label><input id="source-name" bind:value={sourceName} maxlength="100" required placeholder="Employer" />
