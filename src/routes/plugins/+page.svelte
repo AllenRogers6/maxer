@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -107,6 +108,7 @@
       <label>Plugin name<input bind:value={name} maxlength="80" required/></label>
       <label>Version<input bind:value={version} maxlength="32" required/></label>
       <label>Description<textarea bind:value={description} rows="2" maxlength="500"></textarea></label>
+      <DisclosureSection id="plugin-rules" title="Advanced matching rules" summary="Set match and exclude terms, score adjustments, badges, and categories" tier="advanced" description="Plugin rules change how jobs are scored and labeled. Review each rule before enabling a plugin.">
       <label>Match terms · every term must appear<textarea bind:value={matchTermsText} rows="4" placeholder="junior\nentry level\ntraining provided"></textarea></label>
       <p class="fine-print">Enter one term per line. Leave blank to match every job. Exclusion terms always take priority.</p>
       <label>Exclude terms · any match blocks plugin effects<textarea bind:value={excludeTermsText} rows="3" placeholder="senior\nprincipal\n10+ years"></textarea></label>
@@ -117,6 +119,7 @@
           <label class="check-option"><input type="checkbox" checked={categorySlugs.includes(category.slug)} onchange={(event)=>categorySlugs=event.currentTarget.checked?[...categorySlugs,category.slug]:categorySlugs.filter(slug=>slug!==category.slug)} /><span>{category.name}</span></label>
         {/each}
       </fieldset>
+      </DisclosureSection>
       <div class="job-actions"><button class="primary" type="submit" disabled={busy}>{busy?'Saving…':selected?'Save plugin':'Create plugin'}</button><button class="quiet-button" type="button" onclick={()=>dialogOpen=false}>Cancel</button></div>
     </form>
   </Dialog>

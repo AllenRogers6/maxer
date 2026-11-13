@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -242,7 +243,8 @@
   <p class="eyebrow">APPLICATION AUTOMATION</p>
   <h1>Application sessions</h1>
   <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank contact fields. Screening answers, eligibility declarations, demographic answers, and legal attestations are always yours to complete and verify.</p>
-  <section class="panel application-preparation" aria-label="Application session instructions">
+  <DisclosureSection id="sessions-explainer" title="More options" summary="See how preparation and review work" tier="more">
+<section class="panel application-preparation" aria-label="Application session instructions">
     <h2>What happens in a session</h2>
     <ol class="preparation-list">
       <li><strong>Queued / Preparing:</strong> Maxer is opening the supported destination and preparing the application. No application has been submitted.</li>
@@ -252,10 +254,12 @@
       <li><strong>Failed / Needs user:</strong> Read the exact error shown under the application. Correct the cause before retrying. If the submission result is uncertain, verify with the employer first; do not retry blindly.</li>
     </ol>
   </section>
+</DisclosureSection>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
-  <section class="panel account-panel" id="employer-adapter-permissions">
+  <DisclosureSection id="sessions-employer-permissions" title="Advanced permissions" summary="Control which employer-site actions are allowed" tier="advanced" description="Permission changes affect browser automation. Review evidence and each operation separately; user approval does not override employer restrictions.">
+<section class="panel account-panel" id="employer-adapter-permissions">
     <h2>Employer adapter permissions</h2>
     <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
@@ -291,8 +295,10 @@
       </div>
     {/if}
   </section>
+</DisclosureSection>
 
-  <section class="panel account-panel">
+  <DisclosureSection id="sessions-create" title="More options" summary="Choose which tracked applications enter a preparation queue" tier="more">
+<section class="panel account-panel">
     <h2>Create a session</h2>
     <form class="account-form" onsubmit={createSession}>
       <p class="fine-print">Each employer submission requires a fresh review and explicit per-application approval. Manual-only employers stay in user-controlled mode.</p>
@@ -319,6 +325,7 @@
       <button class="primary" type="submit" disabled={busy || selected.size === 0}>Create preparation session</button>
     </form>
   </section>
+</DisclosureSection>
 
   <section class="panel account-panel">
     <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>

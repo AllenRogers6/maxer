@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
@@ -120,18 +121,22 @@ function openVersion(letter:Letter) {
   {#if !data.hasConfirmedProfile}
     <section class="panel section"><h2>Confirm your resume profile first</h2><p class="muted">Cover letters are based on your reviewed profile rather than guessed background details.</p><a class="primary" href="/resumes">Review resume profile</a></section>
   {:else}
-    <section class="panel section">
+    <DisclosureSection id="cover-letter-target" title="More options" summary="Review the employer and application destination" tier="more">
+<section class="panel section">
       <p class="eyebrow">POSTING DETAILS</p><h2>Application target</h2>
       {#if data.job.descriptionText}<p class="muted">A saved job description is available for skill matching.</p>{:else}<p class="muted">No description is saved. The letter will use the job title and employer only.</p>{/if}
       <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
     </section>
+</DisclosureSection>
     {#if analysis}
-      <section class="panel section">
+      <DisclosureSection id="cover-letter-evidence" title="More options" summary="See which profile facts support this letter" tier="more">
+<section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
         <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
       </section>
+</DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
@@ -191,7 +196,8 @@ function openVersion(letter:Letter) {
       </section>
     {/if}
     {#if revisions.length}
-      <section class="section">
+      <DisclosureSection id="cover-letter-history" title="Advanced" summary="Inspect or restore earlier drafts" tier="advanced" description="Restoring a version creates a draft; it does not send the letter to an employer.">
+<section class="section">
         <p class="eyebrow">IMMUTABLE REVISIONS</p><h2>Document version history</h2>
         <p class="muted">Every saved change is preserved. Restoring a version creates a new draft and never overwrites history.</p>
         <div class="job-list">
@@ -217,6 +223,7 @@ function openVersion(letter:Letter) {
           {/each}
         </div>
       </section>
+</DisclosureSection>
     {/if}
     {#if viewingRevision}
       <section class="panel section">

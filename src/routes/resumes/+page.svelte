@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
@@ -276,7 +277,8 @@
   {/if}
 
   {#if profileDraft && reviewStage === 'edit'}
-    <section class="panel section">
+    <DisclosureSection id="resume-profile-review" title="More options" summary="Inspect the details extracted from your resume" tier="more">
+<section class="panel section">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
       <h2>Review your profile details</h2>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
@@ -324,8 +326,10 @@
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard extracted draft</button>
       </form>
     </section>
+</DisclosureSection>
   {:else if profileDraft && reviewStage === 'confirm'}
-    <section class="panel section">
+    <DisclosureSection id="resume-profile-confirmation" title="Advanced review" summary="Confirm the profile facts Maxer may use for tailoring" tier="advanced" description="Only confirm details you have personally reviewed and corrected. These facts may be reused in job-specific documents.">
+<section class="panel section">
       <p class="eyebrow">STEP 2 OF 2 · FINAL CONFIRMATION</p>
       <h2>Confirm your profile</h2>
       <p class="muted">Review this final version. Nothing has been saved as your confirmed profile yet. Go back to edit any field, or confirm to save this version locally.</p>
@@ -355,6 +359,7 @@
         <button class="quiet-button" type="button" onclick={discardDraft} disabled={busy}>Discard draft</button>
       </div>
     </section>
+</DisclosureSection>
   {/if}
 
   <section class="section">

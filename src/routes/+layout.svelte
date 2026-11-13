@@ -14,7 +14,7 @@
   import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
-  import { applyMotionPreference, loadInterfacePreferences } from '#lib/ui/preferences.js';
+  import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences } from '#lib/ui/preferences.js';
   import type { LayoutData } from './$types.js';
 
   export let data: LayoutData;
@@ -72,6 +72,7 @@
     interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
     animationsEnabled = interfacePreferences.animations;
     applyMotionPreference(animationsEnabled);
+    applyInterfaceMode(interfacePreferences.mode);
     let themePreferences = loadThemePreferences(window.localStorage);
     applyThemePreferences(themePreferences, darkMode.matches);
     const syncVisualPreferences = () => {
@@ -116,16 +117,23 @@
     </button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
       <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" />Jobs</a>
-      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
-      <a class:active={page.url.pathname.startsWith('/insights')} aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights"><Icon iconKey="insights" name="insights" />Insights</a>
       <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" />Applications</a>
-      <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions"><Icon name="queue" />Queue</a>
-      <a class:active={page.url.pathname.startsWith('/accounts')} aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts"><Icon iconKey="accounts" name="account_circle" />Accounts</a>
-      <a class:active={page.url.pathname.startsWith('/browser-profiles')} aria-current={page.url.pathname.startsWith('/browser-profiles') ? 'page' : undefined} href="/browser-profiles"><Icon iconKey="profiles" name="folder_managed" />Profiles</a>
-      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Resumes</a>
-      <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault"><Icon iconKey="vault" name="lock" />Vault</a>
-      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" />Settings</a>
-    </nav>
+      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Documents</a>
+      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
+      <details class="nav-more">
+        <summary aria-label="More destinations">More</summary>
+        <div class="nav-more-menu">
+          <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
+          <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions">Queue</a>
+          <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts">Accounts</a>
+          <a class:active={page.url.pathname.startsWith('/browser-profiles')} href="/browser-profiles">Browser profiles</a>
+          <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
+          <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
+          <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
+          <a class:active={page.url.pathname.startsWith('/preferences')} href="/preferences">Settings</a>
+        </div>
+      </details>
+    </nav>nav>
     <div class="nav-tools"><CommandPalette /></div>
   </header>
 

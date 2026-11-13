@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -45,7 +46,8 @@
     </Card>
   </section>
 
-  <section class="insight-two-column">
+  <DisclosureSection id="insights-search-history" title="More options" summary="Explore detailed search and category activity" tier="more">
+<section class="insight-two-column">
     <Card padding="lg">
       <h2>Most searched keywords</h2><p class="fine-print">Based on searches retained locally for up to 180 days.</p>
       {#if analytics.topSearches.length}
@@ -71,8 +73,10 @@
       {:else}<p class="empty-hint">Categories will populate as jobs are collected.</p>{/if}
     </Card>
   </section>
+</DisclosureSection>
 
-  <section class="insight-two-column">
+  <DisclosureSection id="insights-source-trends" title="More options" summary="Compare posting trends and popular roles" tier="more">
+<section class="insight-two-column">
     <Card padding="lg">
       <h2>Roles trending in your sources</h2><p class="fine-print">Posting growth compares the last 30 days with the preceding 30 days in your own source collection.</p>
       {#if analytics.risingCategories.length}
@@ -94,6 +98,7 @@
       {:else}<p class="empty-hint">Open or save jobs to build your personal popularity signals.</p>{/if}
     </Card>
   </section>
+</DisclosureSection>
 
   <Card padding="lg">
     <div class="insight-card-heading"><div><h2>Under-the-radar opportunities</h2><p class="fine-print">Less frequently collected titles with relatively strong match scores in your current data.</p></div><Badge tone="success">Explore</Badge></div>
@@ -106,7 +111,8 @@
     {:else}<p class="empty-hint">No under-the-radar roles match your current thresholds yet. More postings and a confirmed resume profile improve this list.</p>{/if}
   </Card>
 
-  <section class="projection-section">
+  <DisclosureSection id="insights-occupational-forecast" title="Advanced insights" summary="Review national occupational projections and methodology" tier="advanced" description="National forecasts are not a prediction of your personal hiring prospects or entry-level pay.">
+<section class="projection-section">
     <div class="projection-heading">
       <div><p class="eyebrow">NATIONAL OCCUPATIONAL FORECAST</p><h2>Roles projected to grow, 2025–2035</h2><p class="fine-print">U.S. Bureau of Labor Statistics · released {new Date(data.occupationalOutlook.releaseDate+'T12:00:00').toLocaleDateString()}</p></div>
       <Badge tone="info">National data</Badge>
@@ -144,5 +150,6 @@
       <a href={data.occupationalOutlook.methodologyUrl} target="_blank" rel="noopener noreferrer">BLS methodology and data overview</a>
     </Card>
   </section>
+</DisclosureSection>
   <p class="fine-print insights-updated">Updated {new Date(analytics.generatedAt).toLocaleString()}</p>
 </main>

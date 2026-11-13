@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
@@ -84,10 +85,12 @@
           <h3>{profile.accountName}</h3>
           <p>{profile.platformName} · {profile.driver}</p>
           <p class="fine-print">{(profile.snapshotBytes / 1024 / 1024).toFixed(2)} MiB encrypted profile · Last used {profile.lastUsedAt ? new Date(profile.lastUsedAt).toLocaleString() : 'not yet used'}</p>
-          <div class="account-card-actions">
+          <DisclosureSection id={'browser-profile-actions-' + profile.accountId} title="Advanced" summary="Disconnect or delete this saved browser profile" tier="advanced" description="Deleting a profile permanently removes its encrypted browser state. It does not delete the external website account.">
+            <div class="account-card-actions">
             <button class="secondary" type="button" disabled={busyId === profile.accountId} onclick={() => disconnectProfile(profile.accountId)}>Disconnect and save</button>
             <button class="quiet-button" type="button" disabled={busyId === profile.accountId} onclick={() => removeProfile(profile.accountId)}>{busyId === profile.accountId ? 'Deleting…' : 'Delete profile'}</button>
           </div>
+          </DisclosureSection>
         </article>
       {/each}
     </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
@@ -121,7 +122,8 @@ async function confirmVersion() {
   <h1>{data.job.title}</h1>
   <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
   <p class="fine-print">Uses your confirmed local profile. Existing experience bullets are prioritized by evidence against this posting. Optional AI editing may improve wording but cannot add qualifications, metrics, employers, or achievements.</p>
-  <section class="panel section">
+  <DisclosureSection id="tailor-resume-design" title="More options" summary="Choose a template and tailoring intensity" tier="more">
+<section class="panel section">
     <h2>Resume design</h2>
     <label>Export template
       <select bind:value={template}>
@@ -133,13 +135,15 @@ async function confirmVersion() {
     </label>
     <p class="fine-print">PDF and DOCX exports use the selected single-column, text-based template.</p>
   </section>
+</DisclosureSection>
   <p><a class="text-link" href={'/cover-letters/' + data.job.id}>Create a cover letter for this job</a></p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if !data.hasConfirmedProfile}
     <section class="panel"><h2>Confirm your resume profile first</h2><a class="primary" href="/resumes">Review resume profile</a></section>
   {:else}
-    <section class="panel section">
+    <DisclosureSection id="tailor-job-posting" title="More options" summary="Inspect the source posting and its requirements" tier="more">
+<section class="panel section">
       <h2>Job posting</h2>
       <label>Tailoring intensity
         <select bind:value={intensity} disabled={busy}>
@@ -151,8 +155,10 @@ async function confirmVersion() {
       {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
       <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
     </section>
+</DisclosureSection>
     {#if analysis}
-      <section class="panel section">
+      <DisclosureSection id="tailor-profile-match" title="Advanced match analysis" summary="Inspect evidence, missing terms, and requirement coverage" tier="advanced" description="A missing term is not proof that you lack a qualification. Tailoring may only use facts already confirmed in your profile.">
+<section class="panel section">
         <h2>Profile match analysis</h2>
         <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
         <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
@@ -202,6 +208,7 @@ async function confirmVersion() {
       {/if}
       <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
       </section>
+</DisclosureSection>
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
@@ -267,7 +274,8 @@ async function confirmVersion() {
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}
-      <section class="panel section">
+      <DisclosureSection id="tailor-final-confirmation" title="Advanced review" summary="Review every statement before saving this job-specific version" tier="advanced" description="Confirm that all claims remain accurate and supported by your own work history and credentials.">
+<section class="panel section">
         <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
         <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
         <h3>{draft.targetTitle} · {draft.targetEmployer}</h3>
@@ -287,9 +295,11 @@ async function confirmVersion() {
           <button class="primary" type="button" onclick={confirmVersion} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm tailored resume'}</button>
         </div>
       </section>
+</DisclosureSection>
     {/if}
     {#if revisions.length}
-      <section class="section">
+      <DisclosureSection id="tailor-version-history" title="Advanced" summary="View and restore previous tailored drafts" tier="advanced" description="Restoring a version creates a draft and does not submit or send it.">
+<section class="section">
         <p class="eyebrow">IMMUTABLE REVISIONS</p><h2>Document version history</h2>
         <p class="muted">Every saved change is preserved. Restoring a version creates a new draft and never overwrites history.</p>
         <div class="job-list">
@@ -315,6 +325,7 @@ async function confirmVersion() {
           {/each}
         </div>
       </section>
+</DisclosureSection>
     {/if}
     {#if viewingRevision}
       <section class="panel section">

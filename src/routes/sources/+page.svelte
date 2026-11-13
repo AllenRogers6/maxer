@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -487,7 +488,8 @@
     <p class="fine-print">Built-in Greenhouse and Lever connectors use their documented public job-postings APIs. They do not require per-employer scraping approval. Custom career-page collection and external feeds remain separately permission-reviewed. Browser assistance and application-form actions require their own permissions.</p>
   </section>
 
-  <section class="panel">
+  <DisclosureSection id="sources-add-ats" title="More options" summary="Connect another supported public job board" tier="more">
+<section class="panel">
     <div class="section-heading">
       <div>
         <h2>Add another public ATS</h2>
@@ -512,7 +514,9 @@
     </form>
     {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
   </section>
-  <section class="panel">
+</DisclosureSection>
+  <DisclosureSection id="sources-custom-boards" title="More options" summary="Manage employer boards you added manually" tier="more">
+<section class="panel">
     <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
     <form class="compact-form" onsubmit={addBoard}>
       <label for="custom-board-name">Board name</label>
@@ -544,7 +548,9 @@
       <p class="fine-print">No custom boards saved yet.</p>
     {/if}
   </section>
-  <section class="panel">
+</DisclosureSection>
+  <DisclosureSection id="sources-custom-feeds" title="Advanced feed setup" summary="Configure RSS, Atom, or JSON job feeds" tier="advanced" description="External feed access is subject to source terms, request budgets, and permission evidence. Stop if a source blocks or restricts access.">
+<section class="panel">
     <div class="section-heading">
       <div>
         <h2>Custom job feeds</h2>
@@ -629,7 +635,9 @@
       <p class="fine-print">No custom feeds configured.</p>
     {/if}
   </section>
-  <section class="panel">
+</DisclosureSection>
+  <DisclosureSection id="sources-career-pages" title="Advanced collection" summary="Add and test a public career page" tier="advanced" description="A public page is not automatically authorized for collection. Review terms, robots directives, attribution, retention, and request limits first.">
+<section class="panel">
     <div class="section-heading">
       <div>
         <h2>Public career-page collection</h2>
@@ -646,6 +654,7 @@
     <p class="fine-print">Adding a URL does not authorize collection. Open the source's access policy, record its terms/permission evidence, and explicitly grant discovery, detail fetch, storage, and display permissions. Preview must pass before enabling.</p>
     {#if publicPageNotice}<p class="error" role="alert">{publicPageNotice}</p>{/if}
   </section>
+</DisclosureSection>
   <details class="panel">
     <summary><strong>Supported platform directory</strong></summary>
     <p class="fine-print">Detection is informational. It does not imply an API integration or permission to automate that site. Manual access is available for all public HTTPS destinations.</p>
@@ -662,7 +671,8 @@
       {/each}
     </div>
   </details>
-  <section class="panel">
+  <DisclosureSection id="sources-board-identifier-guide" title="More options" summary="Find identifiers for supported public ATS boards" tier="more">
+<section class="panel">
     <h2>Find an employer board identifier</h2>
     <p>Use the employer's public career page and enter its board or site identifier on the dashboard. For every other provider, add the complete public URL under Your custom boards.</p>
     <h3>Greenhouse</h3>
@@ -677,6 +687,7 @@
     <p class="fine-print">Each API connector retrieves postings only for the configured employer board. Custom boards are saved as manual links and are not fetched, scraped, or included in automatic searches.</p>
     <a class="text-link" href="/">Go to dashboard to add a board</a>
   </section>
+</DisclosureSection>
   </div>
   <div class="source-results-column">
     <div class="source-results-heading">

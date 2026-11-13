@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { invalidateAll } from '$app/navigation';
   import { onMount } from 'svelte';
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
@@ -568,7 +569,8 @@
         </details>
 
       </section>
-      <section class="panel">
+      <DisclosureSection id="jobs-board-setup" title="More options" summary="Add or manage employer boards" tier="more">
+<section class="panel">
         <div class="section-heading"><div><p class="eyebrow">SEARCH THE WIDER MARKET</p><h2>External job boards</h2><p class="muted">Use the same search terms and location on Indeed, LinkedIn, or ZipRecruiter. These searches open the provider directly; their listings are not scraped into Maxer.</p></div></div>
         <div class="job-actions">
           <a href={externalJobSearch('indeed')} target="_blank" rel="noopener noreferrer">Search Indeed</a>
@@ -576,6 +578,7 @@
           <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">Search ZipRecruiter</a>
         </div>
       </section>
+</DisclosureSection>
       <section class="metrics">
         <article><span>Configured sources</span><strong>{data.searchSources.length}</strong></article>
         <article><span>Postings retrieved</span><strong>{data.matchSummary.totalPostings.toLocaleString()}</strong></article>
@@ -838,7 +841,8 @@
         </section>
       {/if}
       <div class="two-column">
-        <section class="panel">
+        <DisclosureSection id="jobs-feed-setup" title="Advanced source setup" summary="Manage permitted feeds and source-specific settings" tier="advanced" description="Feed configuration can trigger external requests. Only add sources whose terms and permissions allow the intended use.">
+<section class="panel">
           <div class="section-heading"><div><p class="eyebrow">CONNECTORS</p><h2>Connected job feeds</h2></div><a href="/sources">Manage</a></div>
           {#if data.sources.length}
             {#each data.sources as source}
@@ -852,7 +856,9 @@
             <button class="secondary" disabled={working}>Add employer board</button>
           </form>
         </section>
-        <section class="panel">
+</DisclosureSection>
+        <DisclosureSection id="jobs-manual-save" title="Advanced" summary="Save a job from a public HTTPS posting URL" tier="advanced" description="Manual imports are validated and treated as untrusted external job content.">
+<section class="panel">
           <div class="section-heading"><div><p class="eyebrow">MANUAL CAPTURE</p><h2>Save a job</h2></div></div>
           <form class="compact-form" onsubmit={addManualJob}>
             <label for="manual-title">Job title</label><input id="manual-title" bind:value={manualTitle} required maxlength="250" />
@@ -862,6 +868,7 @@
             <button class="secondary" disabled={working}>Save job</button>
           </form>
         </section>
+</DisclosureSection>
       </div>
     </main>
     <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>

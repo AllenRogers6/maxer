@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   export let data: PageData;
   type ResumeDraft = {
@@ -65,7 +66,8 @@
     <label>Work experience<textarea bind:value={draft.experience} rows="8" maxlength="12000"></textarea></label>
     <label>Education<textarea bind:value={draft.education} rows="5" maxlength="8000"></textarea></label>
     <label>Certifications and licenses<textarea bind:value={draft.certifications} rows="4" maxlength="8000"></textarea></label>
-    <h2>Location and professional links</h2>
+    <DisclosureSection id="resume-builder-links" title="More options" summary="Add a detailed location and professional links" tier="more">
+<h2>Location and professional links</h2>
     <div class="form-grid">
       <label>City<input bind:value={draft.city} maxlength="100" /></label>
       <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
@@ -78,11 +80,16 @@
       <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" /></label>
     </div>
     <label>Other links<textarea bind:value={draft.otherLinks} rows="3" maxlength="5000" placeholder="Project name — https://…"></textarea></label>
-    <h2>Additional resume sections</h2>
+    
+</DisclosureSection>
+    <DisclosureSection id="resume-builder-additional-sections" title="More options" summary="Add projects, volunteering, awards, and languages" tier="more">
+<h2>Additional resume sections</h2>
     <label>Projects and selected work<textarea bind:value={draft.projects} rows="5" maxlength="12000"></textarea></label>
     <label>Volunteer experience<textarea bind:value={draft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
     <label>Awards and honors<textarea bind:value={draft.awards} rows="3" maxlength="5000"></textarea></label>
     <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
+    
+</DisclosureSection>
     <label>Resume design
       <select bind:value={template}>
         <option value="ats">ATS Classic — plain single-column</option>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onMount } from 'svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import type { PageData } from './$types.js';
@@ -544,7 +545,8 @@
   </section>
 
 
-  <section class="panel provider-panel">
+  <DisclosureSection id="vault-password-manager-integrations" title="Advanced integrations" summary="Connect and link an existing password-manager login" tier="advanced" description="Search for and link only the login you choose. Maxer does not import an entire external vault or store your password-manager master password.">
+<section class="panel provider-panel">
     <div class="vault-heading">
       <div>
         <h2>Password manager integrations</h2>
@@ -628,6 +630,7 @@
     </div>
     <p class="fine-print">Secure handoff works only when a visible Greenhouse or Lever assisted browser is open on the exact HTTPS origin saved with the login. It fills one unfilled username/password pair only. It does not submit forms or bypass MFA, CAPTCHA, or site restrictions.</p>
   </section>
+</DisclosureSection>
 
   {#if unlocked}
     <section class="panel vault-panel">
@@ -688,7 +691,8 @@
       {/if}
     </section>
 
-    <section class="panel vault-panel">
+    <DisclosureSection id="vault-recovery-backup" title="Advanced recovery" summary="Download encrypted backups or change the vault master password" tier="advanced" description="Keep the recovery key offline and separate from the encrypted backup. Anyone with both may be able to recover your vault.">
+<section class="panel vault-panel">
       <h2>Recovery and encrypted backup</h2>
       <p class="muted">Backups are encrypted with the recovery key and contain encrypted credential records, vault key wrappers, and linked account metadata. A backup cannot be opened without the recovery key.</p>
       <label for="vault-backup-recovery">Recovery key
@@ -708,6 +712,7 @@
         <button class="secondary" type="submit" disabled={!recentAuth}>Change master password</button>
       </form>
     </section>
+</DisclosureSection>
   {/if}
 
   <p class="fine-print vault-security-note">The vault auto-locks after inactivity and when you log out. Clipboard clearing is best-effort because browser permissions vary. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace.</p>

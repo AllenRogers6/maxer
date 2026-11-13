@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
@@ -766,7 +767,8 @@
     <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
   </section>
   <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
-  <section class="panel application-preparation" aria-label="How to use Auto Apply">
+  <DisclosureSection id="applications-auto-apply-guide" title="More options" summary="Understand preparation, review, and approval" tier="more">
+<section class="panel application-preparation" aria-label="How to use Auto Apply">
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
       <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
@@ -777,6 +779,7 @@
       <li><strong>Approve submission separately.</strong> In <a class="text-link" href="/application-sessions">Application Sessions</a>, review the live form and its eligibility report. Maxer may click Submit only after the separate approval for that specific application and only when the exact employer host has documented submit permission.</li>
     </ol>
   </section>
+</DisclosureSection>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
@@ -821,7 +824,8 @@
                 {/if}
               </div>
             </details>
-            <section class="application-preparation" id={'application-materials-' + application.id} aria-label="Selected application documents">
+            <DisclosureSection id={'applications-documents-' + application.id} title="More options" summary="Choose the resume and cover letter for this role" tier="more">
+<section class="application-preparation" id={'application-materials-' + application.id} aria-label="Selected application documents">
               <div class="preparation-heading">
                 <h4>Documents and attachments</h4>
                 <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
@@ -864,7 +868,9 @@
                 <p class="error">Select one original or tailored resume.</p>
               {/if}
             </section>
-            <section class="application-preparation" aria-label="Application review">
+</DisclosureSection>
+            <DisclosureSection id={'applications-review-' + application.id} title="Advanced review" summary="Inspect readiness, profile values, and unresolved items" tier="advanced" description="Review every value and document before opening or preparing an employer application. Maxer never invents eligibility or screening answers.">
+<section class="application-preparation" aria-label="Application review">
               <div class="preparation-heading">
                 <h4>Application review</h4>
                 <span>{application.preparation.missing.length ? application.preparation.missing.length + ' missing item(s)' : !application.preparation.checklistComplete ? 'Checklist incomplete' : 'Ready for approval'}</span>
@@ -935,6 +941,7 @@
                 <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. A separate submission approval is still required in Application Sessions, and automatic submission is available only for an employer host with documented submit permission.</p>
               {/if}
             </section>
+</DisclosureSection>
             <section class="application-preparation" aria-label="Application preparation checklist">
               <div class="preparation-heading">
                 <h4>Preparation checklist</h4>
@@ -1038,7 +1045,8 @@
 
 
           {#if finalApplicationReviews[application.id]}
-            <section class="application-preparation" aria-label="Final employer application review">
+            <DisclosureSection id={'applications-final-review-' + application.id} title="Advanced" summary="Inspect visible employer fields and attachments" tier="advanced" description="Confirm the employer, role, answers, and documents yourself before taking action on the employer site.">
+<section class="application-preparation" aria-label="Final employer application review">
               <div class="preparation-heading">
                 <h4>Final application review</h4>
                 <span>Read-only snapshot</span>
@@ -1100,9 +1108,11 @@
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
               <p class="fine-print">Maxer can activate the final Submit control only after you separately approve this reviewed application in Application Sessions and the exact employer host has approved submit permission. Otherwise, submit directly on the employer website and record the outcome here.</p>
             </section>
+</DisclosureSection>
           {/if}
           {#if browserQuestions[application.id]}
-            <section class="application-preparation" aria-label="Manual screening question review">
+            <DisclosureSection id={'applications-screening-review-' + application.id} title="Advanced" summary="Review sensitive questions and exact answers" tier="advanced" description="You must provide and approve screening, eligibility, demographic, and legal-declaration answers. Maxer does not infer them.">
+<section class="application-preparation" aria-label="Manual screening question review">
               <div class="preparation-heading">
                 <h4>Screening and declaration review</h4>
                 <span>{browserQuestions[application.id]!.length} question(s)</span>
@@ -1163,6 +1173,7 @@
               >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
               <p class="fine-print">This action requires an unlocked, recently authenticated vault and a separate approval checkbox for each answer. Existing employer values are never overwritten.</p>
             </section>
+</DisclosureSection>
           {/if}
 
           <label class="status-select">Status

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Card from '#lib/components/ui/Card.svelte';
@@ -70,7 +71,9 @@
         {#if !category.isBuiltin}
           <div class="category-edit-controls">
             <label>Name<input bind:value={category.name} maxlength="60"/></label>
-            <label>Color<input type="color" bind:value={category.color}/></label>
+            <DisclosureSection id={'category-color-' + category.id} title="More options" summary="Customize this category's color" tier="more">
+              <label>Color<input type="color" bind:value={category.color}/></label>
+            </DisclosureSection>
             <div class="category-actions"><button class="secondary" type="button" onclick={()=>save(category)}>Save</button><button class="quiet-button" type="button" onclick={()=>remove(category)}>Delete</button></div>
           </div>
         {:else}

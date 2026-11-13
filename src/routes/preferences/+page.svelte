@@ -44,6 +44,15 @@
     persistIcons();
   }
 
+  function resetInterfaceToRecommended() {
+    for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith('maxer-disclosure-v1:')) window.localStorage.removeItem(key);
+    }
+    interfacePreferences = defaultInterfacePreferences(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    persistInterfacePreferences();
+  }
+
   function persistInterfacePreferences() {
     saveInterfacePreferences(interfacePreferences, window.localStorage);
     applyMotionPreference(interfacePreferences.animations);
@@ -427,6 +436,20 @@
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
     {#if visualPreferencesReady}
+      <fieldset class="mx-mode-setting">
+        <legend>Interface detail</legend>
+        <label class="mx-mode-choice">
+          <input type="radio" name="interface-mode" value="simple" bind:group={interfacePreferences.mode} onchange={persistInterfacePreferences} />
+          <span><strong>Simple · recommended</strong><small>Show the next useful action first. Specialist options stay available in expandable sections.</small></span>
+        </label>
+        <label class="mx-mode-choice">
+          <input type="radio" name="interface-mode" value="advanced" bind:group={interfacePreferences.mode} onchange={persistInterfacePreferences} />
+          <span><strong>Advanced</strong><small>Open specialist sections by default while keeping risky actions behind their own confirmations.</small></span>
+        </label>
+        <button class="secondary" type="button" onclick={resetInterfaceToRecommended}>Reset to recommended</button>
+      </fieldset>
+    {/if}
+    {#if visualPreferencesReady}
       <label class="check-option">
         <input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} />
         Enable interface animations
@@ -467,7 +490,6 @@
         <p class="fine-print">For readable controls and labels, keep strong contrast between text, surfaces, and accents.</p>
       {/if}
       <div class="visual-toggles">
-        <label class="check-option"><input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} /> Enable subtle animations</label>
         <label class="check-option"><input type="checkbox" bind:checked={interfacePreferences.suggestedSearches} onchange={persistInterfacePreferences} /> Show suggested searches on the Jobs page</label>
       </div>
     {:else}

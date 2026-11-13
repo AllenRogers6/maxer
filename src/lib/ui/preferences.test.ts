@@ -7,6 +7,7 @@ import {
   THEME_STORAGE_KEY
 } from './theme.js';
 import {
+  applyInterfaceMode,
   applyMotionPreference,
   defaultInterfacePreferences,
   loadInterfacePreferences,
@@ -75,16 +76,22 @@ describe('local appearance preferences', () => {
   });
 
   it('migrates the previous motion flag and persists search visibility', () => {
-    expect(defaultInterfacePreferences(true)).toEqual({ animations: false, suggestedSearches: true });
+    expect(defaultInterfacePreferences(true)).toEqual({ animations: false, suggestedSearches: true, mode: 'simple' });
     const legacy = memoryStorage({ 'maxer-animations': 'off' });
-    expect(loadInterfacePreferences(legacy)).toEqual({ animations: false, suggestedSearches: true });
+    expect(loadInterfacePreferences(legacy)).toEqual({ animations: false, suggestedSearches: true, mode: 'simple' });
 
     const storage = memoryStorage();
-    const preferences = { animations: false, suggestedSearches: false };
+    const preferences = { animations: false, suggestedSearches: false, mode: 'advanced' as const };
     saveInterfacePreferences(preferences, storage);
     expect(loadInterfacePreferences(storage)).toEqual(preferences);
     expect(storage.getItem('maxer-animations')).toBe('off');
     expect(storage.getItem(INTERFACE_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('applies the global interface detail mode', () => {
+    const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
+    applyInterfaceMode('advanced', root);
+    expect(root.dataset.uiMode).toBe('advanced');
   });
 
   it('sets the document motion data attribute', () => {

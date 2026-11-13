@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
@@ -125,7 +126,8 @@
   <h1>Account manager</h1>
   <p class="muted">Keep track of the job boards and hiring platforms where you have candidate accounts.</p>
   <div class="notice account-explainer" role="note"><strong>Saving an account here does not sign in to that website.</strong> This page stores a platform name, identifier, and your own status label only. It does not use OAuth or verify a website session.</div>
-  <section class="panel account-connection-guide">
+  <DisclosureSection id="accounts-signin-guide" title="More options" summary="Understand accounts, sign-in, and the credential vault" tier="more">
+<section class="panel account-connection-guide">
     <h2>How destination sign-in works</h2>
     <ol>
       <li>Add the account record here so Maxer can associate it with the correct employer platform.</li>
@@ -136,6 +138,7 @@
     <p class="fine-print">Vault credentials are not automatically submitted to a website when you create an account record. The account status below is a manual label, not proof of authentication.</p>
     <div class="job-actions"><a class="secondary" href="/vault">Open encrypted credential vault</a><a class="secondary" href="/browser-profiles">Manage browser profiles</a></div>
   </section>
+</DisclosureSection>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   <div class="account-layout">
