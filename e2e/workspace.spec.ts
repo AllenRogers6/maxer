@@ -57,6 +57,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(localAiSetup).toBeVisible();
   await localAiSetup.getByRole('button', { name: 'Not now' }).click();
   await expect(localAiSetup).not.toBeVisible();
+  await page.locator('#jobs-manual-save > summary').click();
   await expect(page.getByRole('heading', { name: 'Find your next job.' })).toBeVisible();
 
   await page.getByLabel('Job title').fill('E2E Customer Support Associate');
@@ -95,11 +96,13 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Upload resume' }).click();
   await expect(page.getByRole('heading', { name: 'morgan-lee-resume.pdf' })).toBeVisible();
   await page.getByRole('button', { name: 'Extract details' }).click();
+  await page.locator('#resume-profile-review > summary').click();
   await expect(page.getByRole('heading', { name: 'Review your profile details' })).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveValue('Morgan Lee');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('morgan.lee@example.com');
   await expect(page.getByLabel('Skills')).toHaveValue(/Customer service/);
   await page.getByLabel('Full name').fill('Morgan L. Lee');
+  await page.locator('#resume-profile-confirmation > summary').click();
   await page.getByRole('button', { name: 'Continue to final review' }).click();
   await page.getByLabel('I reviewed and corrected these details. I confirm they accurately represent my profile.').check();
   await page.getByRole('button', { name: 'Confirm and save profile' }).click();
@@ -114,11 +117,13 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByLabel('Target role')).toHaveValue('E2E Customer Support Associate');
   await expect(page.getByLabel('Work history')).toHaveValue(/Retail Associate/);
   await page.getByRole('button', { name: 'Continue to final review' }).click();
+  await page.locator('#tailor-final-confirmation > summary').click();
   await expect(page.getByRole('heading', { name: 'Confirm this tailored resume' })).toBeVisible();
   const confirmTailoring = page.getByRole('button', { name: 'Confirm tailored resume' });
   await expect(confirmTailoring).toBeDisabled();
   await page.getByLabel('I reviewed this job-specific version and confirm every statement is accurate.').check();
   await confirmTailoring.click();
+  await page.locator('#tailor-version-history > summary').click();
   await expect(page.getByRole('link', { name: 'Download TXT' })).toBeVisible();
   const resumePdfDownloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download PDF' }).click();
@@ -154,6 +159,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(confirmLetter).toBeDisabled();
   await page.getByLabel('I reviewed this letter and confirm that every statement is accurate and appropriate for this employer.').check();
   await confirmLetter.click();
+  await page.locator('#cover-letter-history > summary').click();
   const coverLetterDownload = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download TXT' }).click();
   expect((await coverLetterDownload).suggestedFilename()).toMatch(/cover-letter\.txt$/);
@@ -176,6 +182,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByText('Version 2 · draft')).toBeVisible();
   await expect(page.getByText('Version 3 · confirmed', { exact: true })).toBeVisible();
   await page.goto('/preferences');
+  await page.locator('#settings-workspace-security > summary').click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download JSON export' }).click();
