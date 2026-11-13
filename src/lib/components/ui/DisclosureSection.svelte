@@ -22,7 +22,13 @@
     } catch {
       // Browser storage is optional.
     }
-    return document.documentElement.dataset.uiMode === 'advanced' || defaultOpen;
+    try {
+      const settings = window.localStorage.getItem('maxer-interface-preferences-v1');
+      if (settings && JSON.parse(settings)?.mode === 'advanced') return true;
+    } catch {
+      // Use the recommended collapsed state when saved preferences are invalid.
+    }
+    return defaultOpen;
   }
 
   function persist(event: Event) {
