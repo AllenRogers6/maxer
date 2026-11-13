@@ -653,7 +653,7 @@
   </section>
 </DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
-    <DisclosureSection id="settings-search-intent" title="More options" summary={targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles'} · {requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms'} tier="more">
+    <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
       <h2>Search intent and relevance</h2>
       <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
@@ -687,7 +687,7 @@
       </label>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-location" title="More options" summary={locationLabel || 'No search area'} · {radiusMiles} mile radius tier="more">
+    <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
 <section class="panel">
       <h2>Location</h2>
       <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
@@ -704,7 +704,7 @@
       </div>
     </section>
 </DisclosureSection>
-    <DisclosureSection id="settings-employment" title="More options" summary={employmentTypes.length} employment types · {includeRemote ? 'remote included' : 'remote excluded'} tier="more">
+    <DisclosureSection id="settings-employment" title="More options" summary={employmentTypes.length + ' employment types · ' + (includeRemote ? 'remote included' : 'remote excluded')} tier="more">
 <section class="panel">
       <h2>Employment type</h2>
       <p class="muted">At least one type must be selected. Listings with unknown employment type remain eligible.</p>
@@ -753,7 +753,7 @@
     </div>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-notifications" title="More options" summary={notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off'} · {notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off'} tier="more">
+  <DisclosureSection id="settings-notifications" title="More options" summary={(notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off') + ' · ' + (notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off')} tier="more">
 <section class="panel" id="notifications">
     <h2>Notifications</h2>
     <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
