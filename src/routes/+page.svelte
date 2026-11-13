@@ -828,7 +828,8 @@
         </div>
       </section>
       {#if data.hiddenJobs.length > 0}
-        <section class="section">
+        <DisclosureSection id="jobs-dismissed" title="More options" summary={data.dismissedJobs.length + ' dismissed jobs'} tier="more">
+<section class="section">
           <div class="section-heading">
             <div><p class="eyebrow">RECOVERABLE LISTINGS</p><h2>Dismissed jobs</h2></div>
           </div>
@@ -850,6 +851,7 @@
             {/each}
           </div>
         </section>
+</DisclosureSection>
       {/if}
       <div class="two-column">
         <DisclosureSection id="jobs-feed-setup" title="Advanced source setup" summary="Manage permitted feeds and source-specific settings" tier="advanced" description="Feed configuration can trigger external requests. Only add sources whose terms and permissions allow the intended use.">
