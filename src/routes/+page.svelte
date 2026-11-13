@@ -34,7 +34,9 @@
   let selectedPresetId = data.presets[0]?.id ?? '';
   let presetNotice = '';
   let suggestionsEnabled = true;
+  let jumpPage: number | undefined = data.searchResults.page;
   let selectedJobId = data.jobs[0]?.id ?? '';
+  $: jumpPage = data.searchResults.page;
   let mobileDetailOpen = false;
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
@@ -416,6 +418,16 @@
     return '/?' + params.toString();
   }
 
+  function jumpToPage(event: SubmitEvent) {
+    event.preventDefault();
+    const page = Number(jumpPage);
+    if (!Number.isInteger(page) || page < 1 || page > data.searchResults.pageCount) {
+      notice = 'Enter a page number between 1 and ' + data.searchResults.pageCount + '.';
+      return;
+    }
+    location.href = paginationHref(page);
+  }
+
   async function setDisposition(id: string, state: 'saved' | 'hidden' | 'seen') {
     const response = await fetch('/api/jobs/' + id + '/disposition', {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state })
@@ -729,6 +741,11 @@
                       <a class:current={pageNumber === data.searchResults.page} aria-current={pageNumber === data.searchResults.page ? 'page' : undefined} href={paginationHref(pageNumber)}>{pageNumber}</a>
                     {/each}
                     <a class="secondary" aria-label="Next page" aria-disabled={data.searchResults.page >= data.searchResults.pageCount} href={paginationHref(Math.min(data.searchResults.pageCount, data.searchResults.page + 1))}>Next</a>
+                    <form class="pagination-jump" onsubmit={jumpToPage}>
+                      <label for="job-page-jump">Go to page</label>
+                      <input id="job-page-jump" type="number" min="1" max={data.searchResults.pageCount} step="1" bind:value={jumpPage} required />
+                      <button type="submit" class="secondary">Go</button>
+                    </form>
                   </div>
                 </nav>
               {/if}
