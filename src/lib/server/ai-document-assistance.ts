@@ -1,12 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getDatabase } from './db/index.js';
+import { parseJobRequirements } from '#lib/job-content.js';
 
 const resumeSchema = z.object({
   fullName: z.string().max(90), email: z.string().max(254), phone: z.string().max(40),
   location: z.string().max(100), targetTitle: z.string().max(250), targetEmployer: z.string().max(200),
   summary: z.string().max(5000), skills: z.string().max(5000), experience: z.string().max(12000),
-  education: z.string().max(8000), certifications: z.string().max(8000)
+  education: z.string().max(8000), certifications: z.string().max(8000),
+  city: z.string().max(100).optional().default(''),
+  state: z.string().max(100).optional().default(''),
+  postalCode: z.string().max(24).optional().default(''),
+  country: z.string().max(100).optional().default(''),
+  linkedinUrl: z.string().max(2048).optional().default(''),
+  portfolioUrl: z.string().max(2048).optional().default(''),
+  githubUrl: z.string().max(2048).optional().default(''),
+  otherLinks: z.string().max(5000).optional().default(''),
+  projects: z.string().max(12000).optional().default(''),
+  volunteerExperience: z.string().max(8000).optional().default(''),
+  awards: z.string().max(5000).optional().default(''),
+  languages: z.string().max(3000).optional().default('')
 }).strict();
 
 const letterSchema = z.object({
@@ -27,6 +40,24 @@ export function isAiProviderConfigured(): boolean {
   return Boolean(process.env.MAXER_OPENAI_API_KEY?.trim());
 }
 
+function validateResumeExperienceRewrite(original: string, revised: string): boolean {
+  const lines = (value: string) => value.replace(/\\r\\n?/g, '\\n').split('\\n');
+  const isBullet = (line: string) => /^\\s*[•●▪◦*-]\\s+/.test(line);
+  const before = lines(original);
+  const after = lines(revised);
+  const originalHeaders = before.filter((line) => line.trim() && !isBullet(line));
+  const revisedHeaders = after.filter((line) => line.trim() && !isBullet(line));
+  const originalBullets = before.filter(isBullet);
+  const revisedBullets = after.filter(isBullet);
+  if (JSON.stringify(originalHeaders) !== JSON.stringify(revisedHeaders) ||
+    originalBullets.length !== revisedBullets.length) return false;
+
+  const numericAnchors = (value: string) => (value.match(/\\b\\d+(?:[.,]\\d+)?%?\\b/g) ?? []).sort();
+  if (JSON.stringify(numericAnchors(original)) !== JSON.stringify(numericAnchors(revised))) return false;
+  const markers = (items: string[]) => items.map((line) => /^(\\s*[•●▪◦*-]\\s+)/.exec(line)?.[1] ?? '');
+  return JSON.stringify(markers(originalBullets)) === JSON.stringify(markers(revisedBullets));
+}
+
 export async function improveDocument(documentType: 'resume' | 'cover_letter', documentId: string): Promise<Record<string, string>> {
   const apiKey = process.env.MAXER_OPENAI_API_KEY?.trim();
   if (!apiKey) throw new AiAssistanceError('AI assistance is not configured. Add MAXER_OPENAI_API_KEY to the server environment.', 503);
@@ -45,19 +76,15 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   if (!current.success) throw new AiAssistanceError('The saved document is invalid and cannot be sent.', 409);
   const profile = JSON.parse(row.source_profile_json) as Record<string, unknown>;
   const job = JSON.parse(row.job_snapshot_json) as Record<string, unknown>;
+  const requirements = parseJobRequirements(row.description_text ?? '');
   const model = process.env.MAXER_OPENAI_MODEL?.trim() || 'gpt-6-astra';
   if (!/^[a-zA-Z0-9._-]{1,80}$/.test(model)) throw new AiAssistanceError('The configured AI model name is invalid.', 503);
 
   const properties = Object.fromEntries(Object.keys(current.data).map((key) => [key, { type: 'string' }]));
   const required = Object.keys(current.data);
   const instructions = documentType === 'resume'
-    ? 'Improve clarity, grammar, organization, and relevance for this specific job. Preserve every factual claim. Do not invent skills, dates, employers, metrics, qualifications, or credentials. If a detail is unsupported, leave it unchanged. Keep contact and target fields exactly as provided.'
+    ? 'Rewrite and prioritize the experience section for this exact job. Improve each existing achievement bullet with concise, active, outcome-focused wording. Reorder bullets only within their existing role; preserve every non-bullet role header, employer name, job title, date line, and the exact number and order of bullet slots. Preserve all original numeric values and metrics exactly. Never invent employers, duties, tools, skills, certifications, dates, figures, scale, impact, or achievements. Use job-description terminology only when the confirmed profile already demonstrates it. Improve the summary and rank relevant confirmed skills for required and preferred criteria. Keep all contact, location, target, and professional-link fields unchanged. The user must review the result before confirmation.'
     : 'Improve clarity, grammar, specificity, and relevance for this specific job. Preserve every factual claim. Do not invent anecdotes, achievements, dates, skills, or qualifications. Keep contact details, recipient, and employer/job identifiers exactly as provided.';
-
-  client.prepare(
-    'INSERT INTO ai_consent_events (id, document_type, document_id, provider, model, data_categories_json, consented_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(randomUUID(), documentType, documentId, 'openai', model,
-    JSON.stringify(['confirmed resume profile', 'job posting', 'current document draft']), new Date().toISOString());
 
   client.prepare(
     'INSERT INTO ai_consent_events (id, document_type, document_id, provider, model, data_categories_json, consented_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -77,7 +104,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         input: JSON.stringify({
           documentType,
           confirmedProfile: profile,
-          targetJob: { title: job.title, employerName: job.employerName, description: row.description_text ?? '' },
+          targetJob: { title: job.title, employerName: job.employerName, description: row.description_text ?? '', requirements },
           currentDraft: current.data
         }),
         text: {
@@ -118,6 +145,15 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   for (const key of protectedKeys) {
     if (result.data[key as keyof typeof result.data] !== current.data[key as keyof typeof current.data]) {
       throw new AiAssistanceError('The AI provider changed protected document details. Your local draft has not been changed.', 502);
+    }
+  }
+  if (documentType === 'resume') {
+    const revised = result.data as z.infer<typeof resumeSchema>;
+    const original = current.data as z.infer<typeof resumeSchema>;
+    if (!validateResumeExperienceRewrite(original.experience, revised.experience) ||
+      revised.education !== original.education ||
+      revised.certifications !== original.certifications) {
+      throw new AiAssistanceError('The AI provider changed protected work-history structure, dates, numeric claims, education, or certifications. Your local draft has not been changed.', 502);
     }
   }
 

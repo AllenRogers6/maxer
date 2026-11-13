@@ -113,7 +113,13 @@ describe('job-specific resume tailoring', () => {
         id: string;
         status: string;
         content: { summary: string; skills: string; experience: string; education: string; certifications: string };
-        analysis: { matchedSkills: string[]; jobTermsNotFoundInProfile: string[]; requirements: { required: string[]; preferred: string[]; responsibilities: string[] } };
+        analysis: {
+          matchedSkills: string[];
+          jobTermsNotFoundInProfile: string[];
+          experienceEvidence: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+          requirementCoverage: Array<{requirement:string;category:string;supported:boolean;evidence:string[]}>;
+          requirements: { required: string[]; preferred: string[]; responsibilities: string[] };
+        };
       };
     };
     expect(generatedBody.tailoring.status).toBe('draft');
@@ -123,7 +129,19 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.requirements.preferred).toEqual(['Salesforce']);
     expect(generatedBody.tailoring.analysis.requirements.responsibilities).toEqual(['Resolve customer questions']);
     expect(generatedBody.tailoring.content.skills.split('\n').slice(0, 3)).toEqual(['Customer service', 'Microsoft Excel', 'Scheduling']);
-    expect(generatedBody.tailoring.content.experience).toBe(profile.experience);
+    const experience = generatedBody.tailoring.content.experience;
+    expect(experience).toContain('Retail Associate - Northstar Market\\n2023 - Present');
+    expect(experience.indexOf('Answered customer questions at the service desk.'))
+      .toBeLessThan(experience.indexOf('Assisted customers and processed transactions.'));
+    expect(experience.indexOf('Assisted customers and processed transactions.'))
+      .toBeLessThan(experience.indexOf('Updated inventory and restocked merchandise.'));
+    expect(generatedBody.tailoring.analysis.experienceEvidence[0]).toMatchObject({
+      text: 'Answered customer questions at the service desk.',
+      priority: 1
+    });
+    expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
+      item.requirement === 'Resolve customer questions'
+    )?.supported).toBe(true);
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
     expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
