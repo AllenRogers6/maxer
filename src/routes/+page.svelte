@@ -544,9 +544,9 @@
           </DisclosureSection>
           <input type="hidden" name="page" value="1" />
           <div class="search-toolbar-actions">
-            <button class="primary" type="submit">Apply filters</button>
+            <button class="secondary" type="submit">Apply filters</button>
             <a class="text-link" href="/">Clear all</a>
-            <button class="secondary" type="button" onclick={runSearch} disabled={working}>{working ? 'Searching sources…' : 'Search enabled sources'}</button>
+
           </div>
           <div class="external-search-links" aria-label="Search job boards in a new tab">
             <span class="fine-print">Search these boards directly</span>
@@ -887,3 +887,35 @@
     <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>
   </div>
 {/if}
+
+<style>
+  .suggested-search-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: var(--mx-space-2);
+  }
+  .suggested-search {
+    display: grid;
+    min-width: 0;
+    min-height: 56px;
+    gap: var(--mx-space-1);
+    padding: var(--mx-space-3);
+    border: 1px solid var(--mx-border);
+    border-radius: var(--mx-radius-control);
+    background: var(--mx-surface);
+    color: var(--mx-text);
+    text-align: left;
+  }
+  .suggested-search span {
+    overflow-wrap: anywhere;
+    font-weight: 700;
+  }
+  .suggested-search small {
+    font-size: var(--mx-font-size-xs);
+    font-weight: 450;
+  }
+  .suggested-search:hover:not(:disabled) {
+    border-color: var(--mx-accent);
+    background: var(--mx-accent-soft);
+  }
+</style>
