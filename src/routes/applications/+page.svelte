@@ -22,6 +22,7 @@
   let savingId = '';
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
+  let applicationErrors: Record<string, string> = {};
   let browserAssistanceBusyId = '';
   let browserUrlBusyId = '';
   let browserUrlNotice = '';
@@ -47,16 +48,16 @@
   ]));
 
   const preparationItems = [
-    { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role' },
-    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified' },
-    { key: 'contactDetailsVerified', label: 'Name, email, phone, and other contact details are current' },
-    { key: 'resumeAccuracyVerified', label: 'Resume dates, responsibilities, achievements, and claims are accurate' },
-    { key: 'qualificationsVerified', label: 'Skills and qualifications are truthful and not overstated' },
-    { key: 'tailoredResumeReviewed', label: 'The tailored resume has been reviewed and the correct version selected' },
-    { key: 'coverLetterReviewedOrNotRequired', label: 'The cover letter is reviewed, or confirmed as not required' },
-    { key: 'attachmentsPrepared', label: 'All required attachments are present and in the requested format' },
-    { key: 'screeningAnswersVerified', label: 'Screening questions and eligibility answers are accurate' },
-    { key: 'employerInstructionsReviewed', label: 'Employer instructions, requirements, pay, and schedule have been reviewed' }
+    { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role', help: 'Compare the employer, exact role title, and work location with the original job posting. Stop if the posting and application page refer to different roles.' },
+    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified', help: 'Open the saved application URL and confirm that it belongs to the employer and is the page for this exact job. A general careers homepage is not enough.' },
+    { key: 'contactDetailsVerified', label: 'Name, email, phone, and other contact details are current', help: 'Open your local profile and check your name, email, phone, and location. Update and reconfirm the profile before autofill if anything is wrong.' },
+    { key: 'resumeAccuracyVerified', label: 'The selected resume has accurate dates, experience, and claims', help: 'Open the selected resume and check employment dates, job titles, responsibilities, education, and achievements. Do not keep claims that are inaccurate.' },
+    { key: 'qualificationsVerified', label: 'Skills and qualifications are truthful and not overstated', help: 'Compare the job requirements with your actual experience. Only keep skills, licenses, qualifications, and years of experience that you can support.' },
+    { key: 'tailoredResumeReviewed', label: 'The selected resume version is correct (tailored or original)', help: 'Select a confirmed tailored version when one is appropriate. Otherwise review the original resume and confirm that it is suitable for this job.' },
+    { key: 'coverLetterReviewedOrNotRequired', label: 'The cover letter is reviewed, or confirmed as not required', help: 'Select and review a confirmed cover letter when the employer asks for one. Check this item without selecting a letter when the posting says it is optional or does not request one.' },
+    { key: 'attachmentsPrepared', label: 'Required attachments are ready, or none are requested', help: 'Check the posting for portfolios, certifications, transcripts, references, or other files. Select the requested files above; confirm this item when none are required.' },
+    { key: 'screeningAnswersVerified', label: 'Screening and eligibility answers are accurate, or none are asked', help: 'Review every employer question yourself. Maxer does not invent or autofill legal, eligibility, demographic, or screening answers. Confirm this item when the employer asks no such questions.' },
+    { key: 'employerInstructionsReviewed', label: 'Employer instructions, requirements, pay, and schedule have been reviewed', help: 'Read the complete posting for schedule, compensation, location, travel, physical requirements, application instructions, and deadlines. Decide whether the conditions are acceptable.' }
   ] as const;
 
   type PreparationChecklist = Record<string, boolean>;
@@ -93,7 +94,9 @@
       await invalidateAll();
       return true;
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Unable to save selected documents.';
+      const reason = error instanceof Error ? error.message : 'Unable to save selected documents.';
+      errorMessage = reason;
+      applicationErrors = { ...applicationErrors, [id]: 'Document selection could not be saved: ' + reason + ' Next step: choose documents that belong to this job, then save the selections again.' };
       return false;
     } finally {
       savingPreparationId = '';
@@ -126,7 +129,9 @@
       });
       return true;
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Application review action failed.';
+      const reason = error instanceof Error ? error.message : 'Application review action failed.';
+      errorMessage = reason;
+      applicationErrors = { ...applicationErrors, [id]: 'The application review could not be saved: ' + reason + ' Next step: correct the missing information shown in the review and try again.' };
       return false;
     } finally {
       savingPreparationId = '';
@@ -140,53 +145,58 @@
 
   async function createApplicationReviewQueue(id: string) {
     const accountId = browserAccountInputs[id];
-    const response = await fetch('/api/application-sessions', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        applicationIds: [id],
-        mode: 'prepare',
-        maxConcurrency: 1,
-        dailyQuota: 1,
-        accountByApplication: accountId ? { [id]: accountId } : {}
-      })
-    });
-    const result = await response.json() as { session?: { id: string }; error?: string };
-    if (!response.ok || !result.session) {
-      if (result.error?.includes('already present in an active or paused queue')) {
-        browserAssistanceNotice = 'This application is already in an active queue. Opening Application Sessions so you can continue the final review.';
-        location.assign('/application-sessions');
+    try {
+      const response = await fetch('/api/application-sessions', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          applicationIds: [id],
+          mode: 'prepare',
+          maxConcurrency: 1,
+          dailyQuota: 1,
+          accountByApplication: accountId ? { [id]: accountId } : {}
+        })
+      });
+      const result = await response.json() as { session?: { id: string }; error?: string };
+      if (!response.ok || !result.session) {
+        if (result.error?.includes('already present in an active or paused queue')) {
+          browserAssistanceNotice = 'This application is already in an active queue. Opening Application Sessions so you can continue the final review.';
+          location.assign('/application-sessions');
+          return;
+        }
+        const reason = result.error ?? 'A final-review queue could not be created.';
+        applicationErrors = { ...applicationErrors, [id]: 'The browser may be ready, but Maxer could not create the application review queue: ' + reason + ' Next step: open Application Sessions, check for an existing queue, and retry after correcting the reported issue.' };
         return;
       }
-      browserAssistanceNotice = result.error ?? 'A final-review queue could not be created.';
-      return;
+      applicationErrors = { ...applicationErrors, [id]: '' };
+      browserAssistanceNotice = 'Application prepared and added to the review queue. Maxer is waiting for your separate approval before any permitted submission.';
+      location.assign('/application-sessions');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'The application session request failed.';
+      applicationErrors = { ...applicationErrors, [id]: 'The application review queue could not be created: ' + reason + ' Next step: confirm Maxer is running and try again.' };
     }
-    browserAssistanceNotice = 'Application prepared and added to the review queue. Maxer is waiting for your separate approval before any permitted submission.';
-    location.assign('/application-sessions');
   }
 
   async function approveAndPrepareApplication(id: string) {
-    if (!preparationComplete(preparationInputs[id] ?? {})) {
-      browserAssistanceNotice = 'Complete and save every preparation checklist item before approving this application.';
+    const application = data.applications.find((item) => item.id === id);
+    if (!application) return;
+    const blockers = getAutoApplyBlockers(application);
+    if (blockers.length) {
+      applicationErrors = { ...applicationErrors, [id]: 'Auto Apply could not start because: ' + blockers.join(' ') + ' Follow the links and instructions in the readiness section, then try again.' };
       return;
     }
     if (!(await saveApplicationMaterials(id))) return;
     if (!(await savePreparation(id))) return;
     const updated = await performReviewAction(id, 'approve');
     if (!updated) return;
-    const application = data.applications.find((item) => item.id === id);
-    if (!application) return;
     if (!application.browserAssistanceSupported) {
-      browserAssistanceNotice = 'Preparation approved. This destination uses manual application mode; open the employer link and complete its form yourself.';
+      browserAssistanceNotice = 'This employer page is not eligible for Maxer browser assistance. The application was approved for manual preparation; open the employer application page and complete it yourself. Maxer will not inspect or submit this page.';
       await createApplicationReviewQueue(id);
-      return;
-    }
-    if (!data.vaultUnlocked || !browserAccountInputs[id]) {
-      browserAssistanceNotice = 'Preparation approved. Unlock the credential vault and select a destination account to open the assisted browser and autofill confirmed contact details.';
       return;
     }
     const started = await startBrowserAssistance(id);
     if (!started) return;
-    await autofillBrowserAssistance(id);
+    const filled = await autofillBrowserAssistance(id);
+    if (!filled) return;
     await createApplicationReviewQueue(id);
   }
 
@@ -213,6 +223,22 @@
 
   function preparationComplete(checklist: PreparationChecklist): boolean {
     return completedPreparationCount(checklist) === preparationItems.length;
+  }
+
+  function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
+    const blockers = [...application.preparation.missing];
+    const checklist = preparationInputs[application.id] ?? {};
+    for (const item of preparationItems) {
+      if (!checklist[item.key]) blockers.push(item.label + '. ' + item.help);
+    }
+    if (application.browserAssistanceSupported) {
+      if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
+      if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
+      const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider);
+      if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
+      else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
+    }
+    return [...new Set(blockers)];
   }
 
   function toLocalDateTime(value: string | null): string {
@@ -265,7 +291,9 @@
       await invalidateAll();
       return true;
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : 'Unable to save the preparation checklist.';
+      const reason = error instanceof Error ? error.message : 'Unable to save the preparation checklist.';
+      errorMessage = reason;
+      applicationErrors = { ...applicationErrors, [id]: 'The checklist could not be saved: ' + reason + ' Next step: check your local connection and try saving the checklist again.' };
       return false;
     } finally {
       savingPreparationId = '';
@@ -359,7 +387,9 @@
         : 'Opened a visible ' + result.session.provider + ' browser for ' + result.session.employerName + ' — ' + result.session.title + '. Sign in on the employer page if needed, then review the form. Maxer will not submit it without a separate, permitted approval.';
       return true;
     } catch (error) {
-      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
+      const reason = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
+      applicationErrors = { ...applicationErrors, [id]: 'Auto Apply stopped before opening the employer page: ' + reason + ' Next step: check the readiness items below. If the error mentions employer permission, use manual preparation unless the employer has explicitly authorized the exact host and capability.' };
+      browserAssistanceNotice = '';
       return false;
     } finally {
       browserAssistanceBusyId = '';
@@ -380,7 +410,9 @@
         : 'No blank supported contact fields were found. Existing values were left unchanged.';
       return true;
     } catch (error) {
-      browserAssistanceNotice = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
+      const reason = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
+      applicationErrors = { ...applicationErrors, [id]: 'The assisted browser opened, but profile autofill failed: ' + reason + ' Next step: confirm your resume profile, check that the employer page is still on the supported application form, and try Autofill confirmed details again. You can complete the fields manually.' };
+      browserAssistanceNotice = '';
       return false;
     } finally {
       browserAssistanceBusyId = '';
@@ -601,6 +633,17 @@
     <span class="fine-print">{filteredApplications.length} of {data.applications.length} applications</span>
   </section>
   <p><a class="secondary" href="/application-sessions">Manage application sessions and employer permissions →</a></p>
+  <section class="panel application-preparation" aria-label="How to use Auto Apply">
+    <h2>How Auto Apply works</h2>
+    <ol class="preparation-list">
+      <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
+      <li><strong>Choose your documents.</strong> Select a resume above. Add a confirmed tailored resume or cover letter only when they are useful or requested. Add any required attachments.</li>
+      <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
+      <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
+      <li><strong>Review before submission.</strong> Maxer can open the approved browser and fill supported blank contact fields. You complete screening, eligibility, legal questions, and attachments yourself.</li>
+      <li><strong>Approve submission separately.</strong> In <a class="text-link" href="/application-sessions">Application Sessions</a>, review the live form and its eligibility report. Maxer may click Submit only after the separate approval for that specific application and only when the exact employer host has documented submit permission.</li>
+    </ol>
+  </section>
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
@@ -685,6 +728,28 @@
                 <span>{application.preparation.missing.length ? application.preparation.missing.length + ' missing item(s)' : !application.preparation.checklistComplete ? 'Checklist incomplete' : 'Ready for approval'}</span>
               </div>
               <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
+              {#if applicationErrors[application.id]}
+                <section class="application-preparation" role="alert" aria-label="Auto Apply error">
+                  <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
+                  <p class="error">{applicationErrors[application.id]}</p>
+                </section>
+              {/if}
+              <section class="application-preparation" aria-label="Auto Apply readiness">
+                <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
+                {#if application.browserAssistanceSupported}
+                  <p class="fine-print">Supported application page detected for {application.applicationPlatform}. The credential vault, confirmed profile, and a matching saved account are also required before Maxer can open the isolated browser.</p>
+                {:else}
+                  <p class="fine-print">Maxer cannot use its assisted browser for this destination. A supported direct ATS application page and matching employer-specific browser permission are required. You can still prepare the application in Maxer, but you must open the employer page and complete it manually.</p>
+                {/if}
+                {#if getAutoApplyBlockers(application).length}
+                  <p><strong>Resolve these items before approval:</strong></p>
+                  <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
+                {:else if application.browserAssistanceSupported}
+                  <p class="notice" role="status">Ready to start assisted preparation. Employer submission still requires a separate review and approval.</p>
+                {:else}
+                  <p class="fine-print">The manual preparation queue can be started once the document review and checklist below are complete.</p>
+                {/if}
+              </section>
               <h5>Confirmed profile values</h5>
               <ul class="preparation-list">
                 {#each application.preparation.profileFields as field}
@@ -712,7 +777,7 @@
               <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
               <div class="account-card-actions">
                 <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => editApplicationReview(application.id)}><Icon iconKey="edit" name="edit" size={17}/>Edit review</button>
-                <button class="primary" type="button" disabled={savingPreparationId === application.id || application.preparation.missing.length > 0 || !application.preparation.checklistComplete || !preparationComplete(preparationInputs[application.id] ?? {})} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Approve &amp; Auto Apply</button>
+                <button class="primary" type="button" disabled={savingPreparationId === application.id || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{application.browserAssistanceSupported ? 'Approve & start Auto Apply' : 'Approve for manual preparation'}</button>
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
@@ -724,7 +789,7 @@
                 <h4>Preparation checklist</h4>
                 <span>{completedPreparationCount(preparationInputs[application.id] ?? {})} of {preparationItems.length} complete</span>
               </div>
-              <p class="fine-print">Complete and save every item before the final review. Updating the checklist clears any previous review.</p>
+              <p class="fine-print">Read the instruction under each item. Check the box only after you have verified it. For a cover letter, attachment, or screening question that is not required, check the item after confirming the employer does not request it. Saving a changed item clears any previous final review.</p>
               <div class="preparation-list">
                 {#each preparationItems as item}
                   <label class="check-option">
@@ -734,7 +799,7 @@
                       disabled={savingPreparationId === application.id}
                       onchange={() => savePreparation(application.id)}
                     />
-                    <span>{item.label}</span>
+                    <span><strong>{item.label}</strong><small class="fine-print">{item.help}</small></span>
                   </label>
                 {/each}
               </div>

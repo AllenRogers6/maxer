@@ -240,7 +240,17 @@
   <a class="back-link" href="/applications">← Applications</a>
   <p class="eyebrow">APPLICATION AUTOMATION</p>
   <h1>Application sessions</h1>
-  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank fields. When an exact employer host has documented submit permission, you can review the live form and explicitly approve one submission for that application. Unapproved or unsupported destinations stay manual.</p>
+  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank contact fields. Screening answers, eligibility declarations, demographic answers, and legal attestations are always yours to complete and verify.</p>
+  <section class="panel application-preparation" aria-label="Application session instructions">
+    <h2>What happens in a session</h2>
+    <ol class="preparation-list">
+      <li><strong>Queued / Preparing:</strong> Maxer is opening the supported destination and preparing the application. No application has been submitted.</li>
+      <li><strong>Awaiting approval:</strong> Open <strong>Review submission eligibility</strong>. Maxer checks the exact host permission, required fields, attachments, submission limits, and the visible Submit control.</li>
+      <li><strong>Reasons shown:</strong> Any item under <strong>Automatic submission unavailable</strong> explains why Maxer cannot submit. Follow the suggested correction or use the employer's website manually.</li>
+      <li><strong>Separate approval:</strong> When eligibility passes, read the live form, complete any manual-review fields, check the confirmation, and choose <strong>Approve &amp; submit this application</strong>. This approval applies to this application only.</li>
+      <li><strong>Failed / Needs user:</strong> Read the exact error shown under the application. Correct the cause before retrying. If the submission result is uncertain, verify with the employer first; do not retry blindly.</li>
+    </ol>
+  </section>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
@@ -327,7 +337,7 @@
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
                 <li>
-                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<p class="fine-print">{item.lastError}</p>{/if}
+                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above, correct the issue in the relevant section, then use Retry preparation only when the cause has been resolved. If the result mentions an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">
                       {#each item.submissionHistory as entry}
@@ -367,7 +377,7 @@
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>
                           {/if}
                           {#if submissionPreviews[item.id]!.reasons.length}
-                            <p class="fine-print">Automatic submission unavailable:</p>
+                            <div role="alert"><h5>Why Maxer cannot submit automatically</h5><p class="fine-print">These are the specific conditions preventing automatic submission for this application. Correct the ones you can; if a reason requires manual review or employer permission, finish on the employer's website instead.</p></div>
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.reasons as reason}<li class="error">{reason}</li>{/each}</ul>
                           {:else}
                             <p class="fine-print">This destination permits submission. The next action will click the employer submit control once after your explicit approval.</p>
