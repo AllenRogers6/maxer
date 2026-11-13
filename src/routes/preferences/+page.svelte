@@ -411,7 +411,8 @@
     <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
     <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
   </section>
-  <section class="panel icon-settings" id="icons">
+  <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
+<section class="panel icon-settings" id="icons">
     <div class="section-heading"><div><p class="eyebrow">MATERIAL DESIGN 3</p><h2>Icons</h2><p class="muted">Use Material Symbols throughout Maxer and choose the symbol for each navigation item or common action. Changes apply immediately on this device.</p></div></div>
     <label class="icon-style-setting">Material Symbols style
       <select bind:value={iconPreferences.style} onchange={persistIcons}>
@@ -429,6 +430,7 @@
     </div>
     <div class="job-actions"><button class="secondary" type="button" onclick={resetIcons}>Restore default icons</button></div>
   </section>
+</DisclosureSection>
   <nav class="settings-anchor-nav" aria-label="Settings sections">
     <a href="#appearance">Appearance</a><a href="#local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#saved-searches">Presets</a><a href="#notifications">Notifications</a><a href="#privacy">Data and privacy</a>
   </nav>
@@ -496,7 +498,8 @@
       <p class="fine-print">Loading appearance preferences…</p>
     {/if}
   </section>
-    <section class="panel" id="local-ai">
+    <DisclosureSection id="settings-local-ai" title="Advanced AI settings" summary={localAiSettings.provider === 'local' ? 'Local model · ' + (localAiOverview.recommendation.name || localAiSettings.modelId) + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled') : 'External provider · ' + localAiSettings.provider + ' · ' + (localAiSettings.enabled ? 'enabled' : 'disabled')} tier="advanced" description="Choose a model, resource limits, or external provider. Downloads use disk space and local inference uses RAM/CPU/GPU. External providers receive the text described in their data-handling terms.">
+<section class="panel" id="local-ai">
     <div class="section-heading">
       <div><p class="eyebrow">PRIVATE INFERENCE</p><h2>Local AI and model management</h2></div>
       <span class="application-stage">{localAiOverview.providerInfo.available ? 'Ready' : 'Not ready'}</span>
@@ -623,7 +626,9 @@
     </div>
     <p class="fine-print">Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
-  <section class="panel" id="scheduled-search">
+</DisclosureSection>
+  <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · every ' + intervalMinutes + ' minutes' : 'Off · enable only when you want background searches'} tier="more">
+<section class="panel" id="scheduled-search">
     <h2>Scheduled search</h2>
       <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
       <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
@@ -646,8 +651,10 @@
         <button class="secondary" type="submit" disabled={scheduleSaving}>{scheduleSaving ? 'Saving…' : 'Save schedule'}</button>
     </form>
   </section>
+</DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
-    <section class="panel">
+    <DisclosureSection id="settings-search-intent" title="More options" summary={targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles'} · {requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms'} tier="more">
+<section class="panel">
       <h2>Search intent and relevance</h2>
       <p class="muted">Use these to discover roles and rank them against your confirmed resume. Target titles improve relevance; required and excluded terms are hard filters. No screening or eligibility answers are generated from these settings.</p>
       <label>General search terms
@@ -679,7 +686,9 @@
         </select>
       </label>
     </section>
-    <section class="panel">
+</DisclosureSection>
+    <DisclosureSection id="settings-location" title="More options" summary={locationLabel || 'No search area'} · {radiusMiles} mile radius tier="more">
+<section class="panel">
       <h2>Location</h2>
       <p class="muted">Enter a 5-digit ZIP to set the center for a metro-wide search. Supported Minnesota city names also resolve. Distances use offline Census area points and are approximate straight-line miles, not driving routes or street-level distances. Unknown locations remain eligible.</p>
       <div class="form-grid">
@@ -694,7 +703,9 @@
         </label>
       </div>
     </section>
-    <section class="panel">
+</DisclosureSection>
+    <DisclosureSection id="settings-employment" title="More options" summary={employmentTypes.length} employment types · {includeRemote ? 'remote included' : 'remote excluded'} tier="more">
+<section class="panel">
       <h2>Employment type</h2>
       <p class="muted">At least one type must be selected. Listings with unknown employment type remain eligible.</p>
       <div class="check-grid">
@@ -707,16 +718,20 @@
       <label class="check-option"><input type="checkbox" bind:checked={includeContract} /> Include identified contract, temporary, and seasonal roles</label>
       <label class="check-option"><input type="checkbox" bind:checked={includeRemote} /> Include remote positions</label>
     </section>
-    <section class="panel">
+</DisclosureSection>
+    <DisclosureSection id="settings-compensation" title="More options" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
+<section class="panel">
       <h2>Compensation</h2>
       <p class="muted">The minimum is compared with confirmed USD hourly ranges when a provider supplies them. Jobs with unknown or overlapping pay remain eligible.</p>
       <label>Minimum hourly pay (USD)
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>
     </section>
+</DisclosureSection>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
   </form>
-  <section class="panel" id="saved-searches">
+  <DisclosureSection id="settings-search-presets" title="More options" summary={presets.length ? presets.length + ' saved presets' : 'No saved presets'} tier="more">
+<section class="panel" id="saved-searches">
     <h2>Saved search presets</h2>
     <p class="muted">Presets capture your saved job wants and can also include the current dashboard filters. Use the dashboard's Save preset control to capture both together.</p>
     <div class="compact-form">
@@ -737,7 +752,9 @@
       {#if presetError}<p class="error" role="alert">{presetError}</p>{/if}
     </div>
   </section>
-  <section class="panel" id="notifications">
+</DisclosureSection>
+  <DisclosureSection id="settings-notifications" title="More options" summary={notificationSettings.notifyNewJobs ? 'New job alerts on' : 'New job alerts off'} · {notificationSettings.notifyActionRequired ? 'Review alerts on' : 'Review alerts off'} tier="more">
+<section class="panel" id="notifications">
     <h2>Notifications</h2>
     <p class="muted">Maxer can alert you about new matching jobs and applications waiting for your review. Browser notifications appear in your computer's notification center while Maxer is open in this browser.</p>
     <label class="check-option"><input type="checkbox" bind:checked={notificationSettings.notifyNewJobs} /> Notify me when new matching jobs are found</label>
@@ -754,7 +771,9 @@
     {#if notificationError}<p class="error" role="alert">{notificationError}</p>{/if}
     <button class="secondary" type="button" onclick={saveNotificationSettings} disabled={notificationSaving}>{notificationSaving ? 'Saving…' : 'Save notification settings'}</button>
   </section>
-  <section class="panel data-management" id="privacy">
+</DisclosureSection>
+  <DisclosureSection id="settings-workspace-security" title="Advanced data controls" summary="Lock, export, or permanently delete local workspace data" tier="advanced" description="Exports contain private profile and resume information. Permanent deletion cannot be undone and cannot erase operating-system backups or snapshots.">
+<section class="panel data-management" id="privacy">
     <h2>Workspace security</h2>
     <p class="muted">Lock Maxer when you are finished. You will need your local workspace password to unlock it again.</p>
     <button class="secondary" type="button" onclick={lockWorkspace}>Lock workspace</button>
@@ -777,6 +796,7 @@
       <button class="danger-button" type="submit" disabled={deleting || !deletePassword || deleteConfirmation !== 'DELETE'}>{deleting ? 'Deleting…' : 'Permanently delete all data'}</button>
     </form>
   </section>
+</DisclosureSection>
   <Dialog bind:open={presetDeleteDialogOpen} title="Delete saved preset?" description="This only deletes the saved filter preset. It does not delete jobs or applications.">
     {#if pendingPreset}
       <p>Delete <strong>{pendingPreset.name}</strong>?</p>
