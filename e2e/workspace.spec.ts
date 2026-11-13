@@ -68,7 +68,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
 
   const capturedJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
-  await capturedJob.getByRole('button', { name: 'Auto Apply' }).click();
+  await capturedJob.getByRole('button', { name: 'Track application' }).click();
   await page.waitForURL('**/applications**');
   await expect(page.getByRole('heading', { name: 'Applications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
@@ -111,6 +111,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
   await page.goto('/');
   const tailoringJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
+  await tailoringJob.locator('details.mx-disclosure').filter({ hasText: 'Tailor documents or open the employer posting' }).locator('summary').click();
   await tailoringJob.getByRole('link', { name: 'Tailor resume' }).click();
   await expect(page.getByRole('button', { name: 'Generate job-specific draft' })).toBeVisible();
   await page.getByRole('button', { name: 'Generate job-specific draft' }).click();
@@ -147,7 +148,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Close snapshot' }).click();
   await page.goto('/');
   const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
-  await coverLetterJob.getByRole('link', { name: 'Cover letter' }).click();
+  await coverLetterJob.locator('details.mx-disclosure').filter({ hasText: 'Tailor documents or open the employer posting' }).locator('summary').click();
+  await coverLetterJob.getByRole('link', { name: 'Create cover letter' }).click();
   await expect(page.getByRole('button', { name: 'Generate cover letter' })).toBeVisible();
   await page.getByRole('button', { name: 'Generate cover letter' }).click();
   await expect(page.getByLabel('Letter body')).toHaveValue(/Entry-level customer support candidate/);
