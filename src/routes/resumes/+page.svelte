@@ -401,7 +401,9 @@
         <div class="account-form-actions">
           <a class="secondary" href={'/api/resumes/' + selectedResume.id}>Download original</a>
           <button class="primary" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; void extractResume(item.id, item.filename); }} disabled={busy}>Extract details</button>
-          <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; requestRemoveResume(item.id); }} disabled={busy}>Delete file</button>
+          <DisclosureSection id="resume-delete-file" title="Advanced" summary="Delete the original uploaded file" tier="advanced" description="This permanently removes the uploaded file from local resume storage. Extracted profile information is managed separately.">
+            <button class="danger-button" type="button" onclick={() => { const item = selectedResume!; resumeDialogOpen = false; requestRemoveResume(item.id); }} disabled={busy}>Delete file</button>
+          </DisclosureSection>
         </div>
       </div>
     {/if}
