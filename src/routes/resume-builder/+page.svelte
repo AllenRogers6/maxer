@@ -10,6 +10,7 @@
     projects: string; volunteerExperience: string; awards: string; languages: string;
   };
   let draft: ResumeDraft = { ...data.profile, targetTitle: '', targetEmployer: '', city: data.profile.city ?? '', state: data.profile.state ?? '', postalCode: data.profile.postalCode ?? '', country: data.profile.country ?? '', linkedinUrl: data.profile.linkedinUrl ?? '', portfolioUrl: data.profile.portfolioUrl ?? '', githubUrl: data.profile.githubUrl ?? '', otherLinks: data.profile.otherLinks ?? '', projects: data.profile.projects ?? '', volunteerExperience: data.profile.volunteerExperience ?? '', awards: data.profile.awards ?? '', languages: data.profile.languages ?? '' };
+  let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
   let busy = false;
   let errorMessage = '';
   let notice = '';
@@ -19,7 +20,7 @@
     try {
       const response = await fetch('/api/resume-builder', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ format, content: draft })
+        body: JSON.stringify({ format, template, content: draft })
       });
       if (!response.ok) {
         const result = await response.json() as { error?: string };
@@ -82,6 +83,15 @@
     <label>Volunteer experience<textarea bind:value={draft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
     <label>Awards and honors<textarea bind:value={draft.awards} rows="3" maxlength="5000"></textarea></label>
     <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
+    <label>Resume design
+      <select bind:value={template}>
+        <option value="ats">ATS Classic — plain single-column</option>
+        <option value="modern">Modern Teal — balanced visual hierarchy</option>
+        <option value="compact">Compact — space-efficient</option>
+        <option value="executive">Executive — formal navy styling</option>
+      </select>
+    </label>
+    <p class="fine-print">All templates use selectable text and a single-column layout. ATS Classic is the most conservative format for applicant tracking systems.</p>
     <section class="resume-live-preview" aria-label="Resume header preview">
       <p class="eyebrow">LIVE HEADER PREVIEW</p>
       <h2>{draft.fullName || 'Your name'}</h2>

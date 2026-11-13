@@ -29,7 +29,11 @@ const contentSchema = z.object({
   languages: z.string().trim().max(3000).optional().default('')
 }).strict();
 
-const schema = z.object({ format: z.enum(['pdf', 'docx', 'txt']), content: contentSchema }).strict();
+const schema = z.object({
+  format: z.enum(['pdf', 'docx', 'txt']),
+  template: z.enum(['ats', 'modern', 'compact', 'executive']).optional().default('modern'),
+  content: contentSchema
+}).strict();
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
@@ -48,7 +52,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ].filter(Boolean).join('\n\n');
   try {
-    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content));
+    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content), parsed.data.template);
   } catch {
     return json({ error: 'Resume could not be generated.' }, { status: 422 });
   }
