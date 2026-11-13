@@ -182,6 +182,11 @@ describe('job-specific resume tailoring', () => {
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
     expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
     expect(pdfBytes.toString('latin1')).toContain('Jordan Taylor');
+    const atsPdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=ats'));
+    const executivePdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=executive'));
+    expect(atsPdf.status).toBe(200);
+    expect(executivePdf.status).toBe(200);
+    expect(Buffer.compare(Buffer.from(await atsPdf.arrayBuffer()), Buffer.from(await executivePdf.arrayBuffer()))).not.toBe(0);
     const docx = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=docx'));
     expect(docx.status).toBe(200);
     expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -190,6 +195,10 @@ describe('job-specific resume tailoring', () => {
     const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
     expect(documentXml).toContain('Jordan Taylor');
     expect(documentXml).toContain('Retail Associate - Northstar Market');
+    const executiveDocx = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=docx&template=executive'));
+    expect(executiveDocx.status).toBe(200);
+    const executiveStyles = readDocxEntry(Buffer.from(await executiveDocx.arrayBuffer()), 'word/styles.xml');
+    expect(executiveStyles).toContain('w:color w:val="40516D"');
     const badFormat = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=html'));
     expect(badFormat.status).toBe(400);
 
