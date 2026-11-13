@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
@@ -16,9 +17,9 @@
     return matchesQuery && (sessionStatusFilter === 'all' || session.status === sessionStatusFilter);
   });
   let busy = false;
-  let adapterPlatform = 'greenhouse';
-  let employerName = '';
-  let host = 'boards.greenhouse.io';
+  let adapterPlatform = page.url.searchParams.get('platform') === 'lever' ? 'lever' : 'greenhouse';
+  let employerName = page.url.searchParams.get('employer') ?? '';
+  let host = page.url.searchParams.get('host') ?? (adapterPlatform === 'greenhouse' ? 'job-boards.greenhouse.io' : 'jobs.lever.co');
   let evidenceUrl = '';
   let permissionNotes = '';
   let permissionConfirmed = false;
