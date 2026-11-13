@@ -250,6 +250,7 @@
     <section class="panel section" id="profile">
       <div class="section-heading"><div><p class="eyebrow">CONFIRMED LOCAL PROFILE</p><h2>{confirmedProfile.fullName || 'Profile details'}</h2></div><button class="secondary" type="button" onclick={editConfirmedProfile} disabled={busy}>Edit local profile</button></div>
       <p>{[confirmedProfile.email, confirmedProfile.phone, confirmedProfile.location].filter(Boolean).join(' · ') || 'No contact details confirmed'}</p>
+      <DisclosureSection id="resume-confirmed-details" title="More options" summary="View your confirmed skills, work history, education, credentials, and links" tier="more">
       <div class="section">
         <h3>Summary</h3>
         <p>{display(confirmedProfile.summary)}</p>
@@ -272,6 +273,8 @@
         <h3>Awards and honors</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.awards ?? '')}</pre>
         <h3>Languages</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{display(confirmedProfile.languages ?? '')}</pre>
       </div>
+      </DisclosureSection>
+
       <p class="fine-print">This is user-confirmed information. It is stored locally and is not sent to an external service.</p>
     </section>
   {/if}
