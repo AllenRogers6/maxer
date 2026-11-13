@@ -12,6 +12,7 @@ describe('theme contrast safeguards', () => {
     const variables = buildThemeVariables(defaultThemePreferences(), false);
     expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(variables['--mx-muted']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(variables['--mx-accent-strong']!, '#E7F5F3')).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps semantic text colors readable in light and dark modes', () => {
@@ -33,6 +34,7 @@ describe('theme contrast safeguards', () => {
     const variables = buildThemeVariables(preferences);
     expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(variables['--mx-muted']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(variables['--mx-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
     expect(ensureContrast('#FFFFFF', '#FFFFFF')).not.toBe('#FFFFFF');
   });
 });

@@ -9,6 +9,7 @@
   import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
   import OnboardingChecklist from '#lib/components/ui/OnboardingChecklist.svelte';
   import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
+  import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
@@ -138,6 +139,7 @@
 {/if}
 {#if data.authenticated && page.url.pathname === '/applications' && dashboardApplications.length}
   <ApplicationPipeline applications={dashboardApplications} />
+  <BulkApplicationActions applications={dashboardApplications} />
 {/if}
 {#if data.authenticated && page.url.pathname === '/application-sessions' && applicationSessions.length}
   <GlobalQueueControl sessions={applicationSessions} />

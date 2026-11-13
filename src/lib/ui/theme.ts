@@ -63,12 +63,35 @@ export function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+function mixHex(first: string, second: string, amount: number): string {
+  const firstChannels = first.slice(1).match(/.{2}/g)!.map((part) => parseInt(part, 16));
+  const secondChannels = second.slice(1).match(/.{2}/g)!.map((part) => parseInt(part, 16));
+  const channels = firstChannels.map((channel, index) =>
+    Math.round(channel + (secondChannels[index]! - channel) * amount)
+  );
+  return '#' + channels.map((channel) => channel.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 export function ensureContrast(foreground: string, background: string, minimum = 4.5): string {
   if (!validHex(foreground) || !validHex(background)) return '#152428';
   if (contrastRatio(foreground, background) >= minimum) return foreground;
   const dark = '#102326';
   const light = '#FFFFFF';
-  return contrastRatio(dark, background) >= contrastRatio(light, background) ? dark : light;
+  const target = contrastRatio(dark, background) >= contrastRatio(light, background) ? dark : light;
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHex(foreground, target, step / 20);
+    if (contrastRatio(candidate, background) >= minimum) return candidate;
+  }
+  return target;
+}
+
+function ensureContrastOnAll(foreground: string, backgrounds: string[], minimum = 4.5): string {
+  if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
+  const candidates = ['#102326', '#FFFFFF'];
+  return candidates.sort((left, right) =>
+    Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
+    Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
+  )[0]!;
 }
 
 export function loadThemePreferences(storage?: Pick<Storage, 'getItem'>): ThemePreferences {
@@ -123,8 +146,9 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
         border: dark ? '#33454A' : '#D9E4E3'
       };
 
-  const text = ensureContrast(selected.text, selected.surface);
-  const muted = ensureContrast(selected.muted, selected.surface);
+  const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
+  const text = ensureContrastOnAll(selected.text, readableSurfaces);
+  const muted = ensureContrastOnAll(selected.muted, readableSurfaces);
   const accentForeground = contrastRatio('#FFFFFF', selected.accent) >= contrastRatio('#102326', selected.accent)
     ? '#FFFFFF'
     : '#102326';
@@ -133,6 +157,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-accent': selected.accent,
     '--mx-accent-foreground': accentForeground,
     '--mx-accent-soft': 'color-mix(in srgb, ' + selected.accent + ' 12%, ' + selected.surface + ')',
+    '--mx-accent-strong': ensureContrast(selected.accent, 'color-mix(in srgb, ' + selected.accent + ' 12%, ' + selected.surface + ')'),
     '--mx-accent-hover': 'color-mix(in srgb, ' + selected.accent + ' 86%, #000000)',
     '--mx-background': selected.background,
     '--mx-surface': selected.surface,
