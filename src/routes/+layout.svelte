@@ -81,6 +81,7 @@
       animationsEnabled = interfacePreferences.animations;
       applyThemePreferences(themePreferences, darkMode.matches);
       applyMotionPreference(animationsEnabled);
+      applyInterfaceMode(interfacePreferences.mode);
     };
     const updateTheme = (event: MediaQueryListEvent) => {
       if (themePreferences.mode === 'system') applyThemePreferences(themePreferences, event.matches);
