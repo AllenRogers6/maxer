@@ -555,7 +555,7 @@
           </div>
         </form>
 
-        <DisclosureSection id="jobs-suggested-searches" title="More options" summary={data.suggestions.searches.length ? data.suggestions.searches.length + ' search ideas based on your activity and preferences' : 'Personalized search ideas appear as you save target titles and search for jobs'} tier="more">
+        <DisclosureSection id="jobs-suggested-searches" title="Suggested for you" summary={suggestionsEnabled ? (data.suggestions.searches.length + ' search ideas · ' + data.suggestions.jobs.length + ' roles to explore') : 'Turned off in Settings'} tier="more">
           {#if suggestionsEnabled && data.suggestions.searches.length}
             <div class="suggested-search-list" aria-label="Suggested job searches">
               {#each data.suggestions.searches as suggestion}
@@ -569,6 +569,16 @@
             <p class="fine-print">Search for a role or save target titles in Settings. Maxer will suggest related searches here.</p>
           {:else}
             <p class="fine-print">Suggested searches are turned off in Settings.</p>
+          {/if}
+          {#if suggestionsEnabled && data.suggestions.jobs.length}
+            <div class="suggested-search-list">
+              {#each data.suggestions.jobs as suggested}
+                <button class="suggested-search" type="button" onclick={() => { filterQuery = suggested.job.title; void runSearch(); }} disabled={working}>
+                  <span>{suggested.job.title} · {suggested.job.employerName}</span>
+                  <small>{suggested.reason} Search for similar roles.</small>
+                </button>
+              {/each}
+            </div>
           {/if}
         </DisclosureSection>
 
