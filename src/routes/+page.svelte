@@ -479,23 +479,17 @@
                 <option value="">All types</option><option value="fulltime">Full-time</option><option value="parttime">Part-time</option><option value="internship">Internship</option><option value="contract">Contract</option><option value="temporary">Temporary</option>
               </select>
             </label>
-            
-            
-          </div>
-          <DisclosureSection id="jobs-refine-search" title="More options" summary={(filterWorkArrangement || filterPostedDays) ? [filterWorkArrangement || 'Any work arrangement', filterPostedDays ? 'Posted within ' + filterPostedDays + ' days' : 'Any posting date'].join(' · ') : 'Work arrangement and posting date'} tier="more">
-            <div class="search-advanced-grid">
-              <label for="search-work">Work arrangement
+            <label for="search-work">Work arrangement
               <select id="search-work" name="work" bind:value={filterWorkArrangement}>
                 <option value="">All arrangements</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option>
               </select>
             </label>
-<label for="search-posted">Date posted
+            <label for="search-posted">Date posted
               <select id="search-posted" name="posted" bind:value={filterPostedDays}>
                 <option value="">Any time</option><option value="7">Past 7 days</option><option value="14">Past 14 days</option><option value="30">Past 30 days</option><option value="90">Past 90 days</option>
               </select>
             </label>
-            </div>
-          </DisclosureSection>
+          </div>
           <DisclosureSection id="jobs-advanced-filters" title="Advanced filters" summary={advancedFilterCount ? advancedFilterCount + ' filters active' : 'Source, score, description, categories, sorting, and page size'} tier="advanced">
             <div class="search-advanced-grid">
               <label for="search-source">Source
@@ -576,7 +570,7 @@
           {/if}
         </DisclosureSection>
 
-        <DisclosureSection id="jobs-saved-presets" title="More options" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save common search settings to reuse them'} tier="more">
+        <DisclosureSection id="jobs-saved-presets" title="Saved search presets" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save and reuse common search settings'} tier="more">
           <div class="form-grid">
             <label>Save current filters as a preset
               <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
@@ -593,7 +587,7 @@
         </DisclosureSection>
 
       </section>
-      <DisclosureSection id="jobs-board-setup" title="More options" summary="Add or manage employer boards" tier="more">
+      <DisclosureSection id="jobs-board-setup" title="External job boards" summary="Search Indeed, LinkedIn, and ZipRecruiter using your current terms" tier="more">
 <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">SEARCH THE WIDER MARKET</p><h2>External job boards</h2><p class="muted">Use the same search terms and location on Indeed, LinkedIn, or ZipRecruiter. These searches open the provider directly; their listings are not scraped into Maxer.</p></div></div>
         <div class="job-actions">
@@ -702,7 +696,7 @@
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/>Save</button>
                       <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Track application</button>
-                      <DisclosureSection id={'job-actions-more-' + job.id} title="More options" summary="Tailor documents or open the employer posting" tier="more">
+                      <DisclosureSection id={'job-actions-more-' + job.id} title="Resume & application links" summary="Tailor your resume, create a cover letter, or open the employer posting" tier="more">
                         <div class="job-actions job-more-actions">
                           <a href={'/tailor/' + job.id} data-sveltekit-preload-data="off">Tailor resume</a>
                           <a href={'/cover-letters/' + job.id} data-sveltekit-preload-data="off">Create cover letter</a>
@@ -757,7 +751,7 @@
                 <p class="fine-print">Auto Apply creates your application workspace. Maxer can prepare documents and fill supported blank contact fields; the employer’s final submission requires your separate approval.</p>
               </div>
               <div class="job-detail-body">
-                <DisclosureSection id={ 'job-requirements-' + selectedJob.id } title="More options" summary={jobRequirements.required.length + ' required · ' + jobRequirements.preferred.length + ' preferred · ' + (jobRequirements.experience.length + jobRequirements.education.length + jobRequirements.skills.length + jobRequirements.certifications.length) + ' other requirements'} tier="more">
+                <DisclosureSection id={ 'job-requirements-' + selectedJob.id } title="Requirements summary" summary={jobRequirements.required.length + ' required · ' + jobRequirements.preferred.length + ' preferred · ' + (jobRequirements.experience.length + jobRequirements.education.length + jobRequirements.skills.length + jobRequirements.certifications.length) + ' other requirements'} tier="more">
 <section class="job-requirements-section" aria-label="Job requirements summary">
                   <h3><Icon iconKey="requirements" name="fact_check" size={20}/>Requirements at a glance</h3>
                   <p class="fine-print">Extracted from the employer’s description. Review the original posting for definitive eligibility requirements.</p>
@@ -772,7 +766,7 @@
                   {#if jobRequirements.benefits.length}<details><summary>Benefits ({jobRequirements.benefits.length})</summary><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></details>{/if}
                 </section>
 </DisclosureSection>
-                <DisclosureSection id={ 'job-description-' + selectedJob.id } title="More options" summary={selectedJob.descriptionText ? 'Read the complete employer-provided description' : 'The employer did not provide a description'} tier="more">
+                <DisclosureSection id={ 'job-description-' + selectedJob.id } title="Full job description" summary={selectedJob.descriptionText ? 'Read the complete employer-provided description' : 'No description was provided by the employer'} tier="more">
 <section>
                   <h3>Job description</h3>
                   {#if selectedJob.descriptionText}
@@ -807,7 +801,7 @@
                     <details class="match-details"><summary>Score breakdown · {selectedJob.score ?? 0}/100</summary><div class="match-factors">{#each selectedFactors as factor}<div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>{/each}</div></details>
                   {/if}
                 </section>
-                <DisclosureSection id={ 'job-listing-information-' + selectedJob.id } title="More options" summary="Original source, posting freshness, and categories" tier="more">
+                <DisclosureSection id={ 'job-listing-information-' + selectedJob.id } title="Listing details" summary="Original source, posting freshness, and categories" tier="more">
 <section class="job-detail-meta">
                   <h3>Listing information</h3>
                   <p>Posted {formatDateTime(selectedJob.postedAt)}</p>
@@ -846,7 +840,7 @@
         </div>
       </section>
       {#if data.hiddenJobs.length > 0}
-        <DisclosureSection id="jobs-dismissed" title="More options" summary={data.hiddenJobs.length + ' dismissed jobs'} tier="more">
+        <DisclosureSection id="jobs-dismissed" title="Dismissed jobs" summary={data.hiddenJobs.length + ' dismissed listings · restore jobs to your results'} tier="more">
 <section class="section">
           <div class="section-heading">
             <div><p class="eyebrow">RECOVERABLE LISTINGS</p><h2>Dismissed jobs</h2></div>
@@ -888,7 +882,7 @@
           </form>
         </section>
 </DisclosureSection>
-        <DisclosureSection id="jobs-manual-save" title="More options" summary="Save a job from a public HTTPS posting URL" tier="more" description="Manual imports are validated and treated as untrusted external job content.">
+        <DisclosureSection id="jobs-manual-save" title="Manual job entry" summary="Save a job from a public HTTPS posting URL" tier="more" description="Manual imports are validated and treated as untrusted external job content.">
 <section class="panel">
           <div class="section-heading"><div><p class="eyebrow">MANUAL CAPTURE</p><h2>Save a job</h2></div></div>
           <form class="compact-form" onsubmit={addManualJob}>
