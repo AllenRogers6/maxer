@@ -828,7 +828,7 @@
         </div>
       </section>
       {#if data.hiddenJobs.length > 0}
-        <DisclosureSection id="jobs-dismissed" title="More options" summary={data.dismissedJobs.length + ' dismissed jobs'} tier="more">
+        <DisclosureSection id="jobs-dismissed" title="More options" summary={data.hiddenJobs.length + ' dismissed jobs'} tier="more">
 <section class="section">
           <div class="section-heading">
             <div><p class="eyebrow">RECOVERABLE LISTINGS</p><h2>Dismissed jobs</h2></div>
