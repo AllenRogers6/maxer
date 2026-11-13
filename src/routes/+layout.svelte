@@ -135,7 +135,7 @@
 
         </div>
       </details>
-    </nav>nav>
+    </nav>
     <div class="nav-tools"><CommandPalette /></div>
   </header>
 
