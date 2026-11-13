@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,12 +14,13 @@ import { getCoverLetter } from './cover-letters.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
 import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 import {
+  listApplicationAnswerDrafts,
   pauseApplicationSessionsForInterruption,
   pauseApplicationSessionsForVerification,
   requireApplicationCapability,
   resumeApplicationSessionsAfterVerification
 } from './application-automation.js';
-import { isVaultUnlocked, registerVaultLockHandler } from './vault.js';
+import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 
 export type BrowserVerificationKind = 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
@@ -497,6 +498,8 @@ export interface BrowserApplicationQuestion {
   kind: BrowserApplicationQuestionKind;
   required: boolean;
   options: string[];
+  controlIndexes: number[];
+  controlOptionLabels: string[];
 }
 
 export interface BrowserQuestionControl extends BrowserFormField {
@@ -525,6 +528,8 @@ export function buildBrowserApplicationQuestions(
     kind: BrowserApplicationQuestionKind;
     required: boolean;
     options: string[];
+    controlIndexes: number[];
+    controlOptionLabels: string[];
   }>();
 
   for (const [index, control] of controls.entries()) {
@@ -573,6 +578,8 @@ export function buildBrowserApplicationQuestions(
 
     if (existing) {
       existing.required ||= control.required;
+      existing.controlIndexes.push(index);
+      existing.controlOptionLabels.push(cleanQuestionText(control.optionLabel || ''));
       for (const option of validOptions) {
         if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
       }
@@ -581,7 +588,9 @@ export function buildBrowserApplicationQuestions(
         prompt,
         kind,
         required: control.required,
-        options: [...new Set(validOptions)]
+        options: [...new Set(validOptions)],
+        controlIndexes: [index],
+        controlOptionLabels: [cleanQuestionText(control.optionLabel || '')]
       });
     }
     if (grouped.size >= 40) break;
@@ -592,8 +601,199 @@ export function buildBrowserApplicationQuestions(
     prompt: question.prompt,
     kind: question.kind,
     required: question.required,
-    options: question.options
+    options: question.options,
+    controlIndexes: question.controlIndexes,
+    controlOptionLabels: question.controlOptionLabels
   }));
+}
+
+function normalizeApplicationAnswerOption(value: string): string {
+  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+export async function fillReviewedApplicationAnswers(
+  applicationId: string,
+  questionKeys: string[]
+): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
+  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
+    questionKeys.some((key) => typeof key !== 'string' || !/^question-\\d{1,3}$/.test(key)) ||
+    new Set(questionKeys).size !== questionKeys.length) {
+    throw new BrowserAssistanceError('Select between 1 and 40 distinct reviewed questions.', 400);
+  }
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before filling saved answers.', 409);
+  }
+  try {
+    requireApplicationCapability(applicationId, 'autofill');
+    requireRecentVaultAuthentication();
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Unlock and re-authenticate the vault before using saved answers.', 423);
+  }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
+  }
+
+  const questions = await getApplicationBrowserQuestions(applicationId);
+  const selected = new Set(questionKeys);
+  const drafts = listApplicationAnswerDrafts(applicationId);
+  const draftsByKey = new Map(drafts.map((draft) => [draft.questionKey, draft]));
+  const questionByKey = new Map(questions.map((question) => [question.id, question]));
+  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const filledQuestions: string[] = [];
+  const skipped: Array<{ prompt: string; reason: string }> = [];
+
+  for (const key of selected) {
+    const question = questionByKey.get(key);
+    const saved = draftsByKey.get(key);
+    if (!question) {
+      skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if (!saved?.reviewedAt || !saved.answer.trim()) {
+      skipped.push({ prompt: question.prompt, reason: 'Save and mark your answer as reviewed first.' });
+      continue;
+    }
+    const locators = question.controlIndexes.map((index) => session.page.locator(selector).nth(index));
+    if (!locators.length) {
+      skipped.push({ prompt: question.prompt, reason: 'No matching employer form control was found.' });
+      continue;
+    }
+    try {
+      const meta = await Promise.all(locators.map((locator) => locator.evaluate((element) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const tagName = control.tagName.toLowerCase();
+        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        return {
+          tagName,
+          type,
+          value: control.value,
+          checked: control instanceof HTMLInputElement && control.checked,
+          disabled: control.disabled,
+          readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
+          options: control instanceof HTMLSelectElement
+            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '' }))
+            : []
+        };
+      })));
+      if (meta.some((item) => item.disabled || item.readOnly)) {
+        skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
+        continue;
+      }
+      if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
+        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' || meta[0]!.type === 'checkbox') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
+          continue;
+        }
+        if (meta[0]!.value.trim()) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
+          continue;
+        }
+        await locators[0]!.fill(saved.answer.trim(), { timeout: 2500 });
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'single-choice') {
+        const target = normalizeApplicationAnswerOption(saved.answer);
+        if (!target) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
+          continue;
+        }
+        if (locators.length === 1 && meta[0]!.tagName === 'select') {
+          if (meta[0]!.value) {
+            skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+            continue;
+          }
+          const matches = meta[0]!.options.filter((option) =>
+            normalizeApplicationAnswerOption(option.label) === target || normalizeApplicationAnswerOption(option.value) === target
+          );
+          if (matches.length !== 1) {
+            skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+            continue;
+          }
+          await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
+          filledQuestions.push(question.prompt);
+          continue;
+        }
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+          continue;
+        }
+        const matches = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => normalizeApplicationAnswerOption(item.label) === target);
+        if (matches.length !== 1) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+          continue;
+        }
+        const optionIndex = matches[0]!.index;
+        const option = await locators[optionIndex]!.evaluate((element) => ({
+          type: (element as HTMLInputElement).type.toLowerCase(),
+          tagName: element.tagName.toLowerCase()
+        }));
+        if (option.tagName !== 'input' || option.type !== 'radio') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
+          continue;
+        }
+        await locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).click());
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'multi-select') {
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported multi-select list.' });
+          continue;
+        }
+        if (meta[0]!.value) {
+          skipped.push({ prompt: question.prompt, reason: 'One or more choices are already selected; they were not overwritten.' });
+          continue;
+        }
+        const requested = saved.answer.split(/[\\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const matched = requested.map((value) => meta[0]!.options.filter((option) =>
+          normalizeApplicationAnswerOption(option.label) === value || normalizeApplicationAnswerOption(option.value) === value
+        ));
+        if (!requested.length || matched.some((items) => items.length !== 1)) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved value must exactly match one available employer option.' });
+          continue;
+        }
+        await locators[0]!.selectOption(matched.map((items) => items[0]!.value).join('\\n'), { timeout: 2500 });
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'checkbox') {
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
+          continue;
+        }
+        const values = saved.answer.split(/[\\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
+        const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => singleExplicitCheck || values.includes(normalizeApplicationAnswerOption(item.label)));
+        if (!targets.length || targets.some((item) => !item.label && !singleExplicitCheck)) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
+          continue;
+        }
+        for (const item of targets) {
+          const control = await locators[item.index]!.evaluate((element) => ({
+            tagName: element.tagName.toLowerCase(),
+            type: (element as HTMLInputElement).type.toLowerCase()
+          }));
+          if (control.tagName !== 'input' || control.type !== 'checkbox') continue;
+          await locators[item.index]!.evaluate((element) => (element as HTMLInputElement).click());
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      skipped.push({ prompt: question.prompt, reason: 'This question type requires manual entry.' });
+    } catch {
+      skipped.push({ prompt: question.prompt, reason: 'The employer control rejected the saved response. Enter it manually.' });
+    }
+  }
+
+  getDatabase().sqlite.prepare(
+    'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
+  return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
 
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
