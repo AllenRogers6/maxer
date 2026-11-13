@@ -51,7 +51,7 @@
     margin: auto;
     overflow: auto;
     padding: 0;
-    border: 1px solid var(--mx-border);
+    border: var(--mx-dialog-border-width) solid var(--mx-border);
     border-radius: var(--mx-radius-dialog);
     background: var(--mx-surface);
     color: var(--mx-text);
@@ -73,17 +73,17 @@
     justify-content: space-between;
     gap: var(--mx-space-4);
     padding: var(--mx-space-5) var(--mx-space-6);
-    border-bottom: 1px solid var(--mx-border);
+    border-bottom: var(--mx-dialog-border-width) solid var(--mx-border);
     background: var(--mx-surface);
   }
   .ui-dialog-header h2 {
     margin: 0;
-    font-size: clamp(1.1rem, 2vw, 1.3rem);
+    font-size: var(--mx-dialog-heading-size);
   }
   .ui-dialog-header p {
     margin: var(--mx-space-2) 0 0;
     color: var(--mx-muted);
-    font-size: .8rem;
+    font-size: var(--mx-dialog-description-size);
   }
   .ui-dialog-close {
     display: grid;
@@ -93,11 +93,11 @@
     min-height: var(--mx-target-size);
     flex: 0 0 var(--mx-target-size);
     place-items: center;
-    border: 1px solid var(--mx-border);
+    border: var(--mx-dialog-border-width) solid var(--mx-border);
     border-radius: var(--mx-radius-control);
     background: var(--mx-surface-muted);
     color: var(--mx-text);
-    font-size: 1.4rem;
+    font-size: var(--mx-dialog-close-glyph-size);
     line-height: 1;
     cursor: pointer;
   }
@@ -109,7 +109,7 @@
     to { opacity: 1; }
   }
   @keyframes ui-dialog-in {
-    from { opacity: 0; transform: translateY(8px) scale(.99); }
+    from { opacity: 0; transform: translateY(var(--mx-dialog-entry-offset)) scale(var(--mx-dialog-entry-scale)); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   @media (max-width: 600px) {
