@@ -788,7 +788,7 @@ function getRuntimeArguments(modelPath: string, port: number, apiKey: string, se
     ? Math.max(1024, Math.floor(gpuMemoryBytes * (100 - settings.maxMemoryPercent) / 100 / (1024 * 1024)))
     : 1024;
   const cacheType = settings.performanceMode === 'low-memory' ? 'q4_0' : settings.performanceMode === 'balanced' ? 'q8_0' : 'f16';
-  return [
+  const args = [
     '--model', modelPath,
     '--host', '127.0.0.1',
     '--port', String(port),
