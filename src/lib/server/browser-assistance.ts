@@ -671,6 +671,7 @@ export async function fillReviewedApplicationAnswers(
           type,
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
+          selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
           disabled: control.disabled,
           readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
           options: control instanceof HTMLSelectElement
@@ -741,7 +742,24 @@ export async function fillReviewedApplicationAnswers(
         continue;
       }
       if (question.kind === 'multi-select') {
-        skipped.push({ prompt: question.prompt, reason: 'Multi-select questions require manual confirmation in the employer form.' });
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select' || meta[0]!.selectedOptionsCount > 0) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control.' });
+          continue;
+        }
+        const requested = [...new Set(saved.answer.split(/[\\r\\n;]+/).map((value) => value.trim()).filter(Boolean))];
+        const matches = requested.map((answer) => {
+          const normalized = normalizeApplicationAnswerOption(answer);
+          return meta[0]!.options.filter((option) =>
+            normalizeApplicationAnswerOption(option.label) === normalized ||
+            normalizeApplicationAnswerOption(option.value) === normalized
+          );
+        });
+        if (!requested.length || matches.some((options) => options.length !== 1)) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
+          continue;
+        }
+        await locators[0]!.selectOption(matches.map((options) => options[0]!.value), { timeout: 2500 });
+        filledQuestions.push(question.prompt);
         continue;
       }
       if (question.kind === 'checkbox') {

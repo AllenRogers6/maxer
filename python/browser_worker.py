@@ -402,10 +402,14 @@ class BrowserWorker:
             selector = request.get("selector")
             value = request.get("value")
             index = request.get("index", 0)
+            values = value if isinstance(value, list) else [value]
             if (
                 not valid_selector(selector)
-                or not isinstance(value, str)
-                or len(value.encode("utf-8")) > MAX_FIELD_BYTES
+                or not values
+                or len(values) > 20
+                or any(not isinstance(item, str) or not item or len(item.encode("utf-8")) > 1024 for item in values)
+                or len(set(values)) != len(values)
+                or len(json.dumps(value).encode("utf-8")) > MAX_FIELD_BYTES
                 or not isinstance(index, int)
                 or isinstance(index, bool)
                 or index < 0
@@ -420,18 +424,26 @@ class BrowserWorker:
             script = (
                 "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
                 "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
-                "if (!(el instanceof HTMLSelectElement) || el.disabled || String(el.value).trim()) return false; "
-                "const option = Array.from(el.options).find(item => item.value === " + json.dumps(value) + "); "
-                "if (!option || option.disabled) return false; "
+                "const requested = " + json.dumps(values) + "; "
+                "if (!(el instanceof HTMLSelectElement) || el.disabled || el.selectedOptions.length) return false; "
+                "if (el.multiple) { "
+                "if (!Array.isArray(" + json.dumps(value) + ")) return false; "
+                "const matches = requested.map(v => Array.from(el.options).filter(o => o.value === v && !o.disabled)); "
+                "if (matches.some(group => group.length !== 1)) return false; "
+                "for (const option of el.options) option.selected = requested.includes(option.value); "
+                "} else { "
+                "if (Array.isArray(" + json.dumps(value) + ") || requested.length !== 1) return false; "
+                "const option = Array.from(el.options).find(item => item.value === requested[0] && !item.disabled); "
+                "if (!option) return false; "
                 "const proto = Object.getPrototypeOf(el); const desc = Object.getOwnPropertyDescriptor(proto, 'value'); "
-                "if (!desc || typeof desc.set !== 'function') return false; "
-                "desc.set.call(el, " + json.dumps(value) + "); "
+                "if (!desc || typeof desc.set !== 'function') return false; desc.set.call(el, requested[0]); "
+                "} "
                 "el.dispatchEvent(new Event('input', {bubbles:true})); "
                 "el.dispatchEvent(new Event('change', {bubbles:true})); return true; })()"
             )
             result = await tab.evaluate(script, return_by_value=True)
             if unpack_evaluation_result(result) is not True:
-                raise ValueError("The selected browser option is missing, populated, or disabled.")
+                raise ValueError("The selected browser option is missing, populated, disabled, or incompatible.")
             return {"selected": True}
 
         raise ValueError("Unsupported browser IPC operation.")

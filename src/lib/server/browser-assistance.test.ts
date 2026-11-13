@@ -225,6 +225,28 @@ describe('user-controlled application question review', () => {
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
   });
 
+  it('captures multi-select choices for explicit answer review without reading selected values', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'race_ethnicity',
+      id: 'race-ethnicity',
+      label: 'Race and ethnicity',
+      labels: ['Race and ethnicity'],
+      choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
+      multiple: true,
+      required: false
+    }]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Race and ethnicity',
+      kind: 'multi-select',
+      options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
+      controlIndexes: [0]
+    });
+    expect(JSON.stringify(questions)).not.toMatch(/selected|answer value/i);
+  });
+
   it('excludes standard confirmed-profile fields but keeps sensitive questions for manual review', () => {
     const questions = buildBrowserApplicationQuestions([
       {

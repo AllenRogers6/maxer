@@ -30,7 +30,7 @@ export interface BrowserLocator {
   isEnabled(): Promise<boolean>;
   isDisabled(): Promise<boolean>;
   fill(value: string, options?: { timeout?: number }): Promise<void>;
-  selectOption(value: string, options?: { timeout?: number }): Promise<void>;
+  selectOption(value: string | string[], options?: { timeout?: number }): Promise<void>;
   setInputFiles(paths: string[]): Promise<void>;
 }
 
@@ -102,7 +102,7 @@ class PlaywrightLocator implements BrowserLocator {
     }
     await this.locator.fill(value, options);
   }
-  async selectOption(value: string, options?: { timeout?: number }): Promise<void> {
+  async selectOption(value: string | string[], options?: { timeout?: number }): Promise<void> {
     this.assertActive();
     if ((await this.locator.inputValue(options)).trim()) {
       throw new Error('Refusing to overwrite a populated browser field.');
@@ -535,8 +535,12 @@ class NodriverLocator implements BrowserLocator {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
     });
   }
-  async selectOption(value: string): Promise<void> {
-    if (Buffer.byteLength(value, 'utf8') > 8192) throw new Error('The browser option value is too large.');
+  async selectOption(value: string | string[]): Promise<void> {
+    const values = Array.isArray(value) ? value : [value];
+    if (!values.length || values.length > 20 || values.some((item) => typeof item !== 'string' || Buffer.byteLength(item, 'utf8') > 1024)) {
+      throw new Error('Choose between one and twenty valid browser options.');
+    }
+    if (Buffer.byteLength(JSON.stringify(value), 'utf8') > 8192) throw new Error('The browser option value is too large.');
     await supervisor.request('select_option', {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
     });
