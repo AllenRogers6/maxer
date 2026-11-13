@@ -798,7 +798,28 @@
                     <ul class="match-reasons">{#each selectedReasons as reason}<li>{reason}</li>{/each}</ul>
                   {/if}
                   {#if selectedFactors.length}
-                    <details class="match-details"><summary>Score breakdown · {selectedJob.score ?? 0}/100</summary><div class="match-factors">{#each selectedFactors as factor}<div><span>{factor.label}</span><strong>{factor.score}/{factor.max}</strong></div>{/each}</div></details>
+                    <details class="match-details">
+                      <summary>
+                        <span class="match-summary-copy"><strong>Score breakdown</strong><small>See how your experience compares to this role</small></span>
+                        <span class="match-summary-score"><strong>{selectedJob.score ?? 0}</strong><span>/100</span><span class="match-summary-chevron" aria-hidden="true">⌄</span></span>
+                      </summary>
+                      <div class="match-details-content">
+                        <div class="match-overview">
+                          <div class="match-score-indicator" style={'--match-score-angle:' + (Math.max(0, Math.min(100, selectedJob.score ?? 0)) * 3.6) + 'deg'} aria-label={'Overall match score: ' + (selectedJob.score ?? 0) + ' out of 100'}>
+                            <div><strong>{selectedJob.score ?? 0}</strong><small>match</small></div>
+                          </div>
+                          <div class="match-overview-copy"><strong>How your profile aligns</strong><p>Each factor contributes to the overall score. The bars show how closely your profile matches the requirements in that area.</p></div>
+                        </div>
+                        <div class="match-factors">
+                          {#each selectedFactors as factor}
+                            <div class={'match-factor ' + (factor.score / factor.max >= 0.75 ? 'match-factor--strong' : factor.score / factor.max >= 0.45 ? 'match-factor--moderate' : 'match-factor--weak')}>
+                              <div class="match-factor-heading"><span>{factor.label}</span><strong>{factor.score}<small>/{factor.max}</small></strong></div>
+                              <div class="match-factor-track" role="progressbar" aria-label={factor.label} aria-valuemin="0" aria-valuemax={factor.max} aria-valuenow={factor.score}><span style={'--factor-fill:' + Math.round(factor.score / factor.max * 100) + '%'}></span></div>
+                            </div>
+                          {/each}
+                        </div>
+                      </div>
+                    </details>
                   {/if}
                 </section>
                 <DisclosureSection id={ 'job-listing-information-' + selectedJob.id } title="Listing details" summary="Original source, posting freshness, and categories" tier="more">
