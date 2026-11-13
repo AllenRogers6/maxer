@@ -50,6 +50,11 @@
     window.dispatchEvent(new Event('maxer-ui-preferences-change'));
   }
 
+  async function lockWorkspace() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    location.assign('/');
+  }
+
   let locationLabel = data.preferences.locationLabel;
   let postalCode = data.preferences.postalCode ?? '';
   let radiusMiles = data.preferences.radiusMiles;
@@ -303,6 +308,11 @@
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
     <p class="muted">Changes apply immediately in this browser. Visual preferences are stored locally and do not change your job or application data.</p>
     {#if visualPreferencesReady}
+      <label class="check-option">
+        <input type="checkbox" bind:checked={interfacePreferences.animations} onchange={persistInterfacePreferences} />
+        Enable interface animations
+      </label>
+      <p class="fine-print">Turn off motion effects across Maxer. This preference is saved on this device.</p>
       <div class="visual-settings-grid">
         <label>Color mode
           <select bind:value={themePreferences.mode} onchange={persistTheme}>
@@ -477,6 +487,10 @@
     <button class="secondary" type="button" onclick={saveNotificationSettings} disabled={notificationSaving}>{notificationSaving ? 'Saving…' : 'Save notification settings'}</button>
   </section>
   <section class="panel data-management" id="privacy">
+    <h2>Workspace security</h2>
+    <p class="muted">Lock Maxer when you are finished. You will need your local workspace password to unlock it again.</p>
+    <button class="secondary" type="button" onclick={lockWorkspace}>Lock workspace</button>
+    <div class="divider"></div>
     <h2>Export or delete data</h2>
     <p class="muted">Export your jobs, applications, notes, source settings, preferences, search history, and uploaded resume files as a JSON file. Resume contents are included in Base64; password hashes and session tokens are never included.</p>
     <a class="secondary export-link" href="/api/data/export">Download JSON export</a>

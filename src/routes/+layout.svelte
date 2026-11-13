@@ -5,7 +5,7 @@
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
-  import { applyMotionPreference, loadInterfacePreferences, saveInterfacePreferences } from '#lib/ui/preferences.js';
+  import { applyMotionPreference, loadInterfacePreferences } from '#lib/ui/preferences.js';
   import type { LayoutData } from './$types.js';
   export let data: LayoutData;
   let menuOpen=false,showTop=false,animationsEnabled=true;
@@ -38,13 +38,6 @@
       window.removeEventListener('scroll',updateScroll);
     };
   });
-  function toggleAnimations(){
-    animationsEnabled=!animationsEnabled;
-    interfacePreferences={...interfacePreferences,animations:animationsEnabled};
-    saveInterfacePreferences(interfacePreferences,window.localStorage);
-    applyMotionPreference(animationsEnabled);
-  }
-  async function lockWorkspace(){await fetch('/api/auth/logout',{method:'POST'});location.assign('/')}
 </script>
 <svelte:head>
   <title>Maxer — Job search, organized</title>
@@ -67,10 +60,6 @@
       <a class:active={page.url.pathname.startsWith('/vault')} aria-current={page.url.pathname.startsWith('/vault')?'page':undefined} href="/vault" onclick={()=>menuOpen=false}><Icon iconKey="vault" name="lock" />Vault</a>
       <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences')?'page':undefined} href="/preferences" aria-label="Preferences" onclick={()=>menuOpen=false}><Icon iconKey="settings" name="settings" />Settings</a>
     </nav>
-    <div class="nav-tools">
-      <button class="quiet-button motion-toggle" type="button" aria-pressed={animationsEnabled} onclick={toggleAnimations}>{animationsEnabled?'Animations on':'Animations off'}</button>
-      <button class="quiet-button" type="button" onclick={lockWorkspace}>Lock</button>
-    </div>
   </header>
 {/if}
 <div class="route-transition"><slot/></div>
