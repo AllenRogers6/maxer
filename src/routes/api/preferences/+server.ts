@@ -25,7 +25,13 @@ const schema = z.object({
   blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
   preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12).default([]),
   preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5).default([]),
-  maxCommuteMinutes: z.number().int().min(5).max(180).default(45)
+  maxCommuteMinutes: z.number().int().min(5).max(180).default(45),
+  minimumPayHard: z.boolean().default(true),
+  maxPostingAgeHard: z.boolean().default(true),
+  maxCommuteHard: z.boolean().default(false),
+  workArrangementHard: z.boolean().default(false),
+  preferredIndustriesHard: z.boolean().default(false),
+  preferredShiftsHard: z.boolean().default(false)
 });
 
 export const GET: RequestHandler = ({ locals }) => {
