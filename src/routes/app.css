@@ -921,10 +921,10 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
 .job-requirements-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
 .job-requirements-grid>.requirement-card{position:relative;display:grid;align-content:start;gap:10px;min-width:0;overflow:hidden;padding:13px;border:1px solid var(--mx-border);border-radius:12px;background:var(--mx-surface);transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
 .job-requirements-grid>.requirement-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--mx-accent) 38%,var(--mx-border));box-shadow:0 5px 16px rgb(16 40 44 / 5%)}
-.requirement-card--required{border-top:2px solid color-mix(in srgb,var(--mx-accent) 82%,var(--mx-border))!important}
-.requirement-card--preferred{border-top:2px solid #B7791F!important}
-.requirement-card--experience{border-top:2px solid #4B7DBB!important}
-.requirement-card--skills{border-top:2px solid #8565BD!important}
+
+
+
+
 .requirement-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .requirement-card-heading h4{margin:0;color:var(--mx-text);font-size:11px;font-weight:800;line-height:1.4}
 .requirement-count{display:grid;flex:0 0 25px;width:25px;height:25px;place-items:center;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface-muted);color:var(--mx-muted);font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
