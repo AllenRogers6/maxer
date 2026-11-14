@@ -443,9 +443,9 @@ const SECTION_RULES: Array<{ section: PrimarySection; pattern: RegExp }> = [
   { section: 'schedule', pattern: /\b(schedule|working hours|work hours|shift|hours of work|availability)\b/i },
   { section: 'clearance', pattern: /\b(security clearance|clearance requirements?|clearance)\b/i },
   { section: 'visaSponsorship', pattern: /\b(visa sponsorship|work authorization|right to work|immigration requirements?)\b/i },
-  { section: 'languages', pattern: /\b(language(?: requirements?|s spoken)?|spoken languages)\b/i },
+  { section: 'languages', pattern: /\b(languages?|language requirements?|languages spoken|spoken languages)\b/i },
   { section: 'techStack', pattern: /\b(tech stack|technology stack|tools and technologies|platforms and tools)\b/i },
-  { section: 'application', pattern: /\b(application process|how to apply|application instructions|hiring process|interview process)\b/i },
+  { section: 'application', pattern: /\b(application|application process|how to apply|application instructions|hiring process|interview process)\b/i },
   { section: 'physicalRequirements', pattern: /\b(physical requirements?|physical demands|work environment)\b/i },
   { section: 'ignore', pattern: /\b(overview|about us|about the company|company overview|company profile|company information|who we are|the opportunity|role overview|equal opportunity employer|equal employment opportunity|eeo statement|privacy notice|data protection notice|our culture)\b/i }
 ];
@@ -874,10 +874,10 @@ function findJobPosting(value: unknown, depth = 0): Record<string, unknown> | nu
   }
   const object = value as Record<string, unknown>;
   const type = object['@type'];
-  if (type === 'JobPosting' || (Array.isArray(type) && type.includes('JobPosting'))) return object;
+  const types = Array.isArray(type) ? type : [type];
+  if (types.some((entry) => typeof entry === 'string' && /(?:^|[/#])JobPosting$/i.test(entry))) return object;
   return object['@graph'] ? findJobPosting(object['@graph'], depth + 1) : null;
 }
-
 function extractJsonLdMetadata(jsonLd: unknown[]): Record<string, unknown> | null {
   for (const data of jsonLd) {
     const posting = findJobPosting(data);
