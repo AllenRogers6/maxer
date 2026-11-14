@@ -149,7 +149,7 @@ describe('advanced job matching preferences', () => {
 
   it('uses O*NET-aligned occupation aliases and reduces cross-seniority title matches', () => {
     expect(onetTitleSimilarity('Customer Support Agent', 'Customer Service Representative')).toBe(1);
-    const aligned = score({}, { targetTitles: ['Customer Service Representative'] });
+    const aligned = score({ title: 'Customer Support Agent' }, { targetTitles: ['Customer Service Representative'] });
     const seniorityMismatch = score(
       { title: 'Senior Customer Support Agent' },
       { targetTitles: ['Junior Customer Service Representative'] }
