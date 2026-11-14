@@ -692,13 +692,7 @@
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>
                       <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Track application</button>
-                      <DisclosureSection id={'job-actions-more-' + job.id} title="Resume & application links" summary="Tailor your resume, create a cover letter, or open the employer posting" tier="more">
-                        <div class="job-actions job-more-actions">
-                          <a href={'/tailor/' + job.id} data-sveltekit-preload-data="off">Tailor resume</a>
-                          <a href={'/cover-letters/' + job.id} data-sveltekit-preload-data="off">Create cover letter</a>
-                          {#if job.applyUrl || job.sourceUrl}<a href={job.applyUrl ?? job.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(job.id)}>Open employer application</a>{/if}
-                        </div>
-                      </DisclosureSection>
+<button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto apply</button>
                     </div>
                   </article>
                 {/each}
@@ -738,8 +732,10 @@
                 </div>
                 <div class="job-detail-actions">
                   <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
+                  <a href={'/tailor/' + selectedJob.id}>Tailor resume</a>
+                  <a href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
-                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Apply</a>
+                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Open employer application</a>
                   {/if}
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
                   <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
@@ -845,8 +841,6 @@
                   {/if}
                 </section>
                 <div class="job-detail-secondary-actions">
-                  <a href={'/tailor/' + selectedJob.id}>Tailor resume</a>
-                  <a href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'hidden')}>Dismiss job</button>
                 </div>
               </div>
