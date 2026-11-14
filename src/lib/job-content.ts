@@ -325,7 +325,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   value = decodeRepeatedEntities(value)
     .replace(/\u00a0/g, ' ')
     .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
-    .replace(/[ \t\f\v]+/g, ' ');
+    .replace(/[ \t\f\v]+/g, (whitespace, offset, source) =>
+      offset === 0 || source[offset - 1] === '\n' ? whitespace : ' '
+    );
 
   const sourceLines = value.split('\n');
   const expanded: string[] = [];
@@ -454,8 +456,8 @@ const SECTION_RULES: Array<{ section: PrimarySection; pattern: RegExp }> = [
   { section: 'compensation', pattern: /\b(compensation|salary|pay range|pay and benefits|compensation and rewards|compensation & rewards|on[- ]target earnings|ote)\b/i },
   { section: 'experience', pattern: /\b(experience(?: and| &) education|experience(?: requirements?)?|years of experience|professional experience)\b/i },
   { section: 'education', pattern: /\b(education(?:al)?(?: requirements?)?|academic qualifications?|degree requirements?)\b/i },
-  { section: 'certifications', pattern: /\b(certifications?|licenses?|licences|credentials)\b/i },
   { section: 'skills', pattern: /\b(skills?(?: and| &) credentials|technical skills|soft skills|core competencies|competencies|technologies)\b/i },
+  { section: 'certifications', pattern: /\b(certifications?|licenses?|licences|credentials)\b/i },
   { section: 'location', pattern: /\b(location|where you(?:'|’)ll work|work location|geographic requirements?)\b/i },
   { section: 'workArrangement', pattern: /\b(work arrangement|work model|remote work|remote[- ]first|hybrid|on[- ]site|onsite)\b/i },
   { section: 'travel', pattern: /\b(travel(?: requirements?| expectations?)?)\b/i },
@@ -543,14 +545,18 @@ const EXPERIENCE_PATTERN = /\b(?:(?:minimum of|at least|no less than|more than|o
 
 function extractExperienceRequirements(value: string): JobExperienceRequirement[] {
   const result: JobExperienceRequirement[] = [];
-  const decadeExpression = /\b(?:a\s+)?decades?\s+(?:of\s+)?experience\b/gi;
+  const decadeExpression = /\b(?:a\s+)?decades?\b[^.;]{0,60}\bexperience\b/gi;
   let decadeMatch: RegExpExecArray | null;
   while ((decadeMatch = decadeExpression.exec(value))) {
+    const subject = decadeMatch[0]
+      .replace(/^a?\s*decades?\s*(?:of\s*)?/i, '')
+      .replace(/\s*experience$/i, '')
+      .trim();
     result.push({
       min: 10,
       max: null,
       unit: 'years',
-      subject: null,
+      subject: subject || null,
       raw: decadeMatch[0],
       confidence: 0.87
     });
@@ -635,7 +641,7 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
   const matches: Array<{ name: string; kind: JobSkill['kind']; start: number; end: number; confidence: number }> = [];
   for (const skill of SKILL_TAXONOMY) {
     for (const alias of skill.aliases) {
-      const expression = new RegExp('(^|[^A-Za-z0-9+#.])(' + escapeRegExp(alias) + ')(?=$|[^A-Za-z0-9+#.])', skill.caseSensitive ? 'g' : 'gi');
+      const expression = new RegExp('(^|[^A-Za-z0-9+#.])(' + escapeRegExp(alias) + ')(?=$|[^A-Za-z0-9+#])', skill.caseSensitive ? 'g' : 'gi');
       let match: RegExpExecArray | null;
       while ((match = expression.exec(value))) {
         const preceding = match[1] ?? '';
@@ -651,9 +657,7 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
   }
   const unique = new Map<string, typeof matches[number]>();
   for (const match of matches.sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
-    const key = match.name;
-    const overlap = [...unique.values()].some((entry) => entry.name === key && match.start < entry.end && match.end > entry.start);
-    if (!overlap) unique.set(key + ':' + match.start, match);
+    if (!unique.has(match.name)) unique.set(match.name, match);
   }
   return [...unique.values()].sort((a, b) => a.start - b.start);
 }
@@ -874,8 +878,8 @@ function extractLogistics(value: string, metadata: Record<string, unknown> | nul
     : /\b(?:no relocation|relocation (?:assistance|support) (?:is )?not available)\b/i.test(value) ? false : null;
   const onCall = /\bon[- ]call\b/i.test(value) && !/\bno on[- ]call\b/i.test(value) ? true
     : /\bno on[- ]call\b/i.test(value) ? false : null;
-  const visaSponsorship: JobLogistics['visaSponsorship'] = /\b(?:will|can|may) sponsor (?:a )?visa\b|\bvisa sponsorship (?:is )?(?:available|provided)\b/i.test(value) ? 'available'
-    : /\b(?:unable to|will not|cannot|can't) sponsor\b|\bno visa sponsorship\b|\bdoes not provide visa sponsorship\b/i.test(value) ? 'unavailable' : 'unspecified';
+  const visaSponsorship: JobLogistics['visaSponsorship'] = /\b(?:unable to|will not|cannot|can't) sponsor\b|\bno visa sponsorship\b|\bdoes not provide visa sponsorship\b|\bvisa sponsorship (?:is )?(?:not available|unavailable|not provided)\b/i.test(value) ? 'unavailable'
+    : /\b(?:will|can|may) sponsor (?:a )?visa\b|\bvisa sponsorship (?:is )?(?:available|provided)\b/i.test(value) ? 'available' : 'unspecified';
   const shift = /\b(first|second|third|day|night|overnight|rotating|swing)\s+shift\b/i.exec(value)?.[0] ?? null;
   return {
     workArrangement: arrangement,
