@@ -55,7 +55,7 @@ const emptyBehavior: BehaviorProfile = {
 function score(
   jobOverrides: Partial<MatchingJob> = {},
   preferenceOverrides: Partial<MatchingPreferences> = {},
-  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number } = {}
+  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number | null } = {}
 ) {
   const currentJob = { ...job, ...jobOverrides };
   const parsed = parseJobContent(currentJob.descriptionText, { title: currentJob.title });
