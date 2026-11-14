@@ -277,7 +277,7 @@ describe('job scoring', () => {
       postedAt: null
     }, preferences, {
       skills: [], certifications: [], education: '',
-      experience: '4 years of professional experience'
+      experience: '4 years of professional experience', languages: ''
     });
     expect(title.breakdown.targetRole).toBe(14);
     expect(experience.breakdown.entryLevel).toBeCloseTo(11.2);
