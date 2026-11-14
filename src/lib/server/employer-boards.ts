@@ -36,7 +36,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
   const client = getDatabase().sqlite;
   const rows = client.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor')"
   ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
   const configured = new Map(rows.map((row) => [
     `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
