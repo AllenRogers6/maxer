@@ -1136,7 +1136,10 @@ export interface SearchSuggestion {
 function recommendationCandidatePool(preferences: SearchPreferences): JobListItem[] {
   const client = getDatabase().sqlite;
   rescoreStaleJobMatches(500);
-  const preferredCompanies = (preferences.preferredCompanies ?? []).slice(0, 30);
+  const preferredCompanies = [...new Set([
+    ...(preferences.preferredCompanies ?? []),
+    ...(preferences.allowedCompanies ?? [])
+  ])].slice(0, 30);
   const preferredCompanyClause = preferredCompanies.length
     ? ` OR lower(j.employer_name) IN (${preferredCompanies.map(() => '?').join(',')})`
     : '';
@@ -1144,6 +1147,9 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
   const retrievalText = [
     ...preferences.targetTitles,
     preferences.searchQuery,
+    ...preferences.requiredKeywords,
+    ...preferences.preferredKeywords,
+    ...(preferences.softRequiredKeywords ?? []),
     ...candidateSkills,
     ...adjacentSkillTerms(candidateSkills)
   ].join(' ');
