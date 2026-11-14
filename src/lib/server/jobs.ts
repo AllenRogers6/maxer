@@ -328,6 +328,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
         payMaxCents: number | null;
         payPeriod: string | null;
         currency: string | null;
+        status: 'active' | 'stale' | 'closed' | 'unknown';
       }>;
     const upsert = client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
