@@ -290,13 +290,13 @@ export function scoreStructuredJobMatch(input: {
   const remoteExcluded = remote && !preferences.includeRemote;
   const selectedTypes = new Set(preferences.employmentTypes.map(canonicalEmploymentType).filter((value): value is string => Boolean(value)));
   const jobType = canonicalEmploymentType(job.employmentType);
-  const typeNotSelected = Boolean(jobType && selectedTypes.size && !selectedTypes.has(jobType));
+  const typeNotSelected = Boolean(jobType && selectedTypes.size && !selectedTypes.has(jobType) && !(preferences.includeContract && ['contract', 'temporary'].includes(jobType)));
   const range = hourlyRange(job);
   const payBelowMinimum = preferences.minimumPayCents !== null && range !== null &&
     range.maxCents < preferences.minimumPayCents;
   const ageDays = job.postedAt ? (Date.now() - Date.parse(job.postedAt)) / 86400000 : null;
   const validAge = ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0;
-  const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays > preferences.maxPostingAgeDays;
+  const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays !== null && ageDays > preferences.maxPostingAgeDays;
   const statusClosed = job.status === 'closed';
   const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
   const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) ||
@@ -318,6 +318,11 @@ export function scoreStructuredJobMatch(input: {
 
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
+  if (missingRequired.length) reasons.push('Missing required keywords: ' + missingRequired.join(', '));
+  if (matchedExcluded.length) reasons.push('Excluded keywords found: ' + matchedExcluded.join(', '));
+  if (payBelowMinimum) reasons.push('Pay is below your configured minimum');
+  if (tooOld) reasons.push('Posting is older than your selected limit');
+  if (statusClosed) reasons.push('Listing is closed');
   const parsedRequirements = requirementMatches(parsed, candidate);
 
   const candidateYears = candidateExperienceYears(candidate.experience);
@@ -392,7 +397,7 @@ export function scoreStructuredJobMatch(input: {
     else if (!payBelowMinimum) reasons.push('The pay range overlaps your minimum');
   }
 
-  if (validAge) {
+  if (ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0) {
     let freshness = 6 * Math.exp(-ageDays / 21);
     if (job.status === 'stale') freshness *= 0.65;
     addFactor(breakdown, 'freshness', freshness);
