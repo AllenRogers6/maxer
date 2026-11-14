@@ -5,6 +5,7 @@ export interface CandidateEvidence {
   certifications: string[];
   education: string;
   experience: string;
+  languages: string;
 }
 
 export interface MatchingPreferences {
@@ -44,6 +45,7 @@ export interface RequirementMatch {
   importance: RequirementImportance;
   status: 'matched' | 'not_matched' | 'unknown';
   confidence: number;
+  hardKnockout?: boolean;
 }
 
 export interface MatchScore {
@@ -80,7 +82,7 @@ const TITLE_SYNONYMS = [
 ];
 
 const SKILL_ALIASES = new Map<string, string>([
-  ['js', 'javascript'], ['node js', 'nodejs'], ['node.js', 'nodejs'], ['node.js', 'nodejs'],
+  ['js', 'javascript'], ['node js', 'nodejs'], ['node.js', 'nodejs'],
   ['ts', 'typescript'], ['postgres', 'postgresql'], ['postgres sql', 'postgresql'],
   ['k8s', 'kubernetes'], ['amazon web services', 'aws'], ['google cloud platform', 'gcp'],
   ['microsoft excel', 'excel'], ['ms excel', 'excel'], ['c sharp', 'c#'],
@@ -139,9 +141,12 @@ function candidateEducationLevel(value: string): number | null {
 }
 
 function candidateExperienceYears(value: string): number | null {
-  const matches = [...value.matchAll(/\b(?:(?:over|more than|at least)\s+)?(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b/gi)];
-  const years = matches.map((match) => Number(match[1])).filter((amount) => Number.isFinite(amount) && amount >= 0 && amount <= 60);
-  return years.length ? Math.max(...years) : null;
+  const years = [...value.matchAll(/\b(?:(?:over|more than|at least)\s+)?(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b/gi)]
+    .map((match) => Number(match[1]));
+  const months = [...value.matchAll(/\b(\d{1,2})\s*\+?\s*(?:months?|mos?)\b/gi)]
+    .map((match) => Number(match[1]) / 12);
+  const valid = [...years, ...months].filter((amount) => Number.isFinite(amount) && amount >= 0 && amount <= 60);
+  return valid.length ? Math.max(...valid) : null;
 }
 
 function hourlyRange(job: MatchingJob): { minCents: number; maxCents: number } | null {
@@ -231,45 +236,95 @@ function requirementMatches(
 ): RequirementMatch[] {
   const candidateSkillKeys = new Set(uniqueTerms(candidate.skills).map(canonicalSkill));
   const candidateCertificationText = candidate.certifications.join('\n');
+  const candidateEvidenceText = [candidate.certifications.join('\n'), candidate.experience, candidate.education].join('\n');
+  const candidateYears = candidateExperienceYears(candidate.experience);
+  const candidateEducation = candidateEducationLevel(candidate.education);
   const matches: RequirementMatch[] = [];
   const seen = new Set<string>();
+  const importanceFor = (category: string, raw: string): RequirementImportance =>
+    parsed.items.find((item) => item.category === category &&
+      (containsPhrase(item.text, raw) || containsPhrase(raw, item.text)))?.importance ?? 'must';
+  const add = (match: RequirementMatch) => {
+    const key = match.category + ':' + normalizePhrase(match.requirement);
+    if (seen.has(key)) return;
+    seen.add(key);
+    matches.push(match);
+  };
 
   for (const skill of parsed.extractedSkills) {
     const key = canonicalSkill(skill.name);
-    const matchingItem = parsed.items.find((item) => item.category === 'skills' &&
-      canonicalSkill(item.text) === key && item.startOffset <= skill.startOffset && item.endOffset >= skill.startOffset);
-    const importance = matchingItem?.importance ?? 'must';
-    const identity = 'skills:' + key;
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    matches.push({
+    add({
       requirement: skill.name,
       category: 'skills',
-      importance,
+      importance: importanceFor('skills', skill.name),
       status: candidateSkillKeys.has(key) ? 'matched' : candidate.skills.length ? 'not_matched' : 'unknown',
       confidence: skill.confidence
     });
   }
 
   for (const item of parsed.items.filter((entry) => entry.category === 'certifications')) {
-    const key = 'certifications:' + canonicalSkill(item.text);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    matches.push({
+    add({
       requirement: item.text,
       category: 'certifications',
       importance: item.importance,
       status: candidate.certifications.length
         ? containsPhrase(candidateCertificationText, item.text) ? 'matched' : 'not_matched'
         : 'unknown',
-      confidence: item.confidence
+      confidence: item.confidence,
+      hardKnockout: item.hardKnockout
+    });
+  }
+
+  const levelValues: Record<string, number> = {
+    'high-school': 1, associate: 2, bachelor: 3, master: 4,
+    doctorate: 5, professional: 5, unspecified: 0
+  };
+  for (const education of parsed.educationRequirements) {
+    const requiredLevel = levelValues[education.level] ?? 0;
+    add({
+      requirement: education.raw,
+      category: 'education',
+      importance: importanceFor('education', education.raw),
+      status: candidateEducation === null ? 'unknown'
+        : candidateEducation >= requiredLevel ? 'matched' : 'not_matched',
+      confidence: education.confidence
+    });
+  }
+
+  for (const experience of parsed.experienceRequirements) {
+    const requiredYears = experience.unit === 'months' ? experience.min / 12 : experience.min;
+    add({
+      requirement: experience.raw,
+      category: 'experience',
+      importance: importanceFor('experience', experience.raw),
+      status: candidateYears === null ? 'unknown'
+        : candidateYears >= requiredYears ? 'matched' : 'not_matched',
+      confidence: 0.9
+    });
+  }
+
+  const additionalCategories = new Set(['clearance', 'visaSponsorship', 'languages', 'workArrangement', 'travel', 'schedule']);
+  for (const item of parsed.items.filter((entry) => entry.hardKnockout || additionalCategories.has(entry.category))) {
+    let status: RequirementMatch['status'] = 'unknown';
+    if (item.category === 'clearance' && candidateEvidenceText.trim()) {
+      status = containsPhrase(candidateEvidenceText, item.text) ? 'matched' : 'unknown';
+    } else if (item.category === 'languages' && candidate.languages.trim()) {
+      status = containsPhrase(candidate.languages, item.text) ? 'matched' : 'not_matched';
+    }
+    add({
+      requirement: item.text,
+      category: item.category,
+      importance: item.importance,
+      status,
+      confidence: item.confidence,
+      hardKnockout: item.hardKnockout
     });
   }
   return matches;
 }
 
 function weightedCoverage(matches: RequirementMatch[]): number | null {
-  const known = matches.filter((item) => item.status !== 'unknown');
+  const known = matches.filter((item) => ['skills', 'certifications'].includes(item.category) && item.status !== 'unknown');
   if (!known.length) return null;
   const weight = (importance: RequirementImportance) => importance === 'must' ? 1 : importance === 'should' ? 0.65 : 0.35;
   const total = known.reduce((sum, item) => sum + weight(item.importance), 0);
@@ -360,7 +415,7 @@ export function scoreStructuredJobMatch(input: {
       : difference > 5 ? 'Your listed experience is substantially above the stated minimum' : 'Your listed experience meets the stated minimum');
   }
 
-  if (job.employmentRelationship) {
+  if (job.employmentRelationship && !preferences.includeContract) {
     const relationship = job.employmentRelationship.toLowerCase();
     addFactor(breakdown, 'stability', relationship === 'permanent' ? 10
       : relationship === 'temporary' || relationship === 'contract' ? 3 : 6);
@@ -384,21 +439,28 @@ export function scoreStructuredJobMatch(input: {
   }
 
   const candidateEducation = candidateEducationLevel(candidate.education);
-  const jobEducation = parsed.educationRequirements.map((item) => {
-    const values: Record<string, number> = {
-      'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0
-    };
-    return values[item.level] ?? 0;
-  }).filter((level) => level > 0);
-  if (candidateEducation !== null && jobEducation.length) {
-    const highestRequirement = Math.max(...jobEducation);
-    const matched = candidateEducation >= highestRequirement;
-    addFactor(breakdown, 'education', matched ? 8 : 8 * candidateEducation / highestRequirement);
-    reasons.push(matched ? 'Your listed education meets the stated requirement'
-      : `Education may not meet the stated ${parsed.educationRequirements.find((item) => {
-        const levels: Record<string, number> = { 'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0 };
-        return (levels[item.level] ?? 0) === highestRequirement;
-      })?.level ?? 'degree'} requirement`);
+  const levelValues: Record<string, number> = {
+    'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0
+  };
+  const educationItems = parsed.educationRequirements.map((item) => {
+    const level = levelValues[item.level] ?? 0;
+    const importance = parsed.items.find((entry) => entry.category === 'education' &&
+      (containsPhrase(entry.text, item.raw) || containsPhrase(item.raw, entry.text)))?.importance ?? 'must';
+    return { level, importance };
+  }).filter((item) => item.level > 0);
+  const requiredEducation = educationItems.filter((item) => item.importance === 'must');
+  const educationToScore = requiredEducation.length ? requiredEducation : educationItems;
+  if (candidateEducation !== null && educationToScore.length) {
+    const highestRequirement = Math.max(...educationToScore.map((item) => item.level));
+    const difference = candidateEducation - highestRequirement;
+    const educationScore = difference < 0
+      ? 8 * Math.max(0, candidateEducation / highestRequirement)
+      : difference > 1 ? 8 * Math.max(0.6, 1 - (difference - 1) * 0.08) : 8;
+    addFactor(breakdown, 'education', educationScore);
+    reasons.push(difference < 0
+      ? \`Education may not meet the stated \${educationToScore.find((item) => item.level === highestRequirement)?.level ?? 'degree'} requirement\`
+      : difference > 1 ? 'Your listed education is above the stated minimum'
+      : 'Your listed education meets the stated requirement');
   }
 
   if (jobType) {
