@@ -856,7 +856,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         && prior.payMinCents >= 0 && prior.payMaxCents >= prior.payMinCents
         ? { minCents: prior.payMinCents, maxCents: prior.payMaxCents }
         : null;
-      const match = scoreJob({ ...job, hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, candidateEvidence);
+      const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, candidateEvidence);
       const jobId = prior?.id ?? randomUUID();
       if (!prior && !match.excluded) newlyMatchedJobs.push(job.title + ' — ' + job.employerName);
       if (prior) {
