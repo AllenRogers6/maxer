@@ -1013,7 +1013,7 @@
 </DisclosureSection>
                 <section class="job-category-editor">
                   <div><h3>Your categories</h3><p class="fine-print">Built-in categories are suggested automatically. Choose custom labels for your own organization.</p></div>
-                  {#if data.categories.length}
+                  {#if data.categories.some((item) => !item.isBuiltin)}
                     <div class="job-category-options">
                       {#each data.categories.filter((item) => !item.isBuiltin) as category (category.id)}
                         <label class="job-category-option"><input type="checkbox" checked={selectedCategoryIds.includes(category.id)} onchange={(event) => selectedCategoryIds = event.currentTarget.checked ? [...selectedCategoryIds, category.id] : selectedCategoryIds.filter((id) => id !== category.id)} /><span class="category-color" style={'--category-color:'+category.color}></span>{category.name}</label>
@@ -1021,7 +1021,8 @@
                     </div>
                     <button type="button" class="secondary" onclick={saveSelectedJobCategories} disabled={categorySaving}>{categorySaving ? 'Saving…' : 'Save categories'}</button>
                   {:else}
-                    <a class="text-link" href="/categories">Create categories</a>
+                    <p class="fine-print">Create a custom category before assigning labels to this job.</p>
+                    <a class="text-link" href="/categories">Create custom category</a>
                   {/if}
                 </section>
                 <div class="job-detail-secondary-actions">
