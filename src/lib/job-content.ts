@@ -111,6 +111,7 @@ const SECTION_HEADINGS: Array<{ pattern: RegExp; section: RequirementSection }> 
 ];
 
 const REQUIREMENT_SIGNAL = /\b(required|must have|minimum|at least|years? of experience|degree|diploma|GED|certification|certified|license|licence|proficiency|proficient|familiarity|knowledge of|ability to|able to|must be able|eligible to|work authorization|clearance|valid driver)\b/i;
+const PREFERRED_LOCATION_SIGNAL = /^(?:ideally|preferably)\s+(?:located|based|situated)\b/i;
 const EXPERIENCE_SIGNAL = /\b(?:\d+\+?\s*(?:-|to)?\s*\d*\s*years?|one|two|three|four|five|six|seven|eight|nine|ten)\b[^\n]{0,100}\bexperience\b/i;
 const EDUCATION_SIGNAL = /\b(?:high school|GED|associate(?:'s)?|bachelor(?:'s)?|master(?:'s)?|doctoral|Ph\.?D\.?|degree|diploma)\b/i;
 const CERTIFICATION_SIGNAL = /\b(?:certif(?:ication|ied)|license|licence|CISSP|Security\+|AWS Certified|PMP|CPA|RN|LPN|CDL)\b/i;
@@ -175,7 +176,7 @@ export function parseJobRequirements(description: string | null | undefined): Pa
       section === 'experience' || section === 'education' || section === 'certifications' || section === 'skills';
 
     if (section === 'required' && isShort && (bullet || REQUIREMENT_SIGNAL.test(line))) {
-      addUnique(result.required, line);
+      addUnique(PREFERRED_LOCATION_SIGNAL.test(line) ? result.preferred : result.required, line);
     } else if (section === 'preferred' && isShort && (bullet || REQUIREMENT_SIGNAL.test(line))) {
       addUnique(result.preferred, line);
     } else if (section === 'responsibilities' && isShort && (bullet || line.length <= 320)) {
