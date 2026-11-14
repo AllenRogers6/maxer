@@ -864,7 +864,7 @@
                                     <a class="secondary suggested-job-search" href={suggestion.job.applyUrl ?? suggestion.job.sourceUrl ?? undefined} target="_blank" rel="noopener noreferrer" onclick={() => trackRecommendationClick(suggestion.job.id, section.id, suggestion.recommendationScore, index + 1)}>Open posting</a>
                                   {/if}
                                   <a class="secondary suggested-job-search" href={suggestionHref(suggestion.job.title)} onclick={() => trackRecommendationClick(suggestion.job.id, section.id, suggestion.recommendationScore, index + 1)}>Search role</a>
-                                  <button type="button" class="quiet-button" onclick={() => { trackRecommendationClick(suggestion.job.id, section.id, suggestion.recommendationScore, index + 1); void setDisposition(suggestion.job.id, 'saved'); }}>Save job</button>
+                                  <button type="button" class="quiet-button" onclick={() => { void setDisposition(suggestion.job.id, 'saved'); }}>Save job</button>
                                   <details class="suggestion-feedback">
                                     <summary>Feedback</summary>
                                     <div class="suggestion-feedback-options">
