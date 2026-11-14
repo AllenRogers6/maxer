@@ -349,6 +349,68 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   })();
 }
 
+function rescoreStaleJobMatches(limit = 100): void {
+  const client = getDatabase().sqlite;
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  const refreshBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const postings = client.prepare(
+    'SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText, ' +
+    'j.employment_type AS employmentType, j.employment_relationship AS employmentRelationship, ' +
+    'j.work_arrangement AS workArrangement, j.description_text AS descriptionText, ' +
+    'j.posted_at AS postedAt, j.status, j.pay_min_cents AS payMinCents, ' +
+    'j.pay_max_cents AS payMaxCents, j.pay_period AS payPeriod, j.currency ' +
+    'FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id = j.id ' +
+    'WHERE m.job_posting_id IS NULL OR m.scoring_version < ? OR m.evaluated_at < ? ' +
+    'ORDER BY CASE WHEN m.job_posting_id IS NULL OR m.scoring_version < ? THEN 0 ELSE 1 END, ' +
+    "COALESCE(m.evaluated_at, '') ASC LIMIT ?"
+  ).all(SCORING_VERSION, refreshBefore, SCORING_VERSION, safeLimit) as Array<{
+    id: string;
+    title: string;
+    employerName: string;
+    locationText: string | null;
+    employmentType: string | null;
+    employmentRelationship: string | null;
+    workArrangement: string | null;
+    descriptionText: string | null;
+    postedAt: string | null;
+    status: 'active' | 'stale' | 'closed' | 'unknown';
+    payMinCents: number | null;
+    payMaxCents: number | null;
+    payPeriod: string | null;
+    currency: string | null;
+  }>;
+  if (!postings.length) return;
+
+  const preferences = getSearchPreferences();
+  const candidate = confirmedCandidateEvidence();
+  const evaluatedAt = nowIso();
+  const upsert = client.prepare(
+    'INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, ' +
+    'excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ' + SCORING_VERSION + ', ?) ' +
+    'ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, ' +
+    'reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, ' +
+    'excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, ' +
+    'scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at'
+  );
+  const save = client.transaction(() => {
+    for (const posting of postings) {
+      const hourlyPayRange = posting.payPeriod === 'hour' && posting.currency === 'USD' &&
+        typeof posting.payMinCents === 'number' && Number.isSafeInteger(posting.payMinCents) &&
+        typeof posting.payMaxCents === 'number' && Number.isSafeInteger(posting.payMaxCents) &&
+        posting.payMinCents >= 0 && posting.payMaxCents >= posting.payMinCents
+        ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
+        : null;
+      const scored = scoreJob({ ...posting, hourlyPayRange }, preferences, candidate);
+      upsert.run(
+        randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown),
+        JSON.stringify(scored.reasons), JSON.stringify(scored.requirementMatches),
+        scored.excluded ? 1 : 0, scored.exclusionReason, evaluatedAt
+      );
+    }
+  });
+  save();
+}
+
 export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   const client = getDatabase().sqlite;
   const source = client.prepare('SELECT kind, last_tested_at AS lastTestedAt, last_test_error AS lastTestError FROM source_configurations WHERE id = ?')
@@ -515,9 +577,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
   const client = getDatabase().sqlite;
-  if (client.prepare('SELECT 1 FROM job_matches WHERE scoring_version < ? LIMIT 1').get(SCORING_VERSION)) {
-    updateSearchPreferences(getSearchPreferences());
-  }
+  rescoreStaleJobMatches(100);
   const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
@@ -554,6 +614,7 @@ export function listHiddenJobs(limit = 50): JobListItem[] {
 }
 
 export function searchJobs(filters: JobSearchFilters): JobSearchResults {
+  rescoreStaleJobMatches(100);
   const client = getDatabase().sqlite;
   const query = filters.query.trim().slice(0, 120);
   const location = filters.location.trim().slice(0, 100);
