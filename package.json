@@ -45,7 +45,8 @@
     "zod": "4.6.7",
     "pdfjs-dist": "6.5.438",
     "playwright": "1.65.0",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "entities": "9.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
