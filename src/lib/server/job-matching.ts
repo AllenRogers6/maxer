@@ -803,7 +803,8 @@ export function scoreStructuredJobMatch(input: {
   const baseScore = includedMax > 0 ? earned / includedMax * 100 : 0;
   const pluginAdjustment = Math.max(-5, Math.min(5, Math.round(input.pluginAdjustment ?? 0)));
   breakdown.userPlugins = pluginAdjustment + 5;
-  breakdown.confidence = Math.round(includedMax);
+  const maximumPossible = Object.values(MAX_POINTS).reduce((sum, value) => sum + value, 0);
+  breakdown.confidence = Math.round(includedMax / maximumPossible * 100);
   if (pluginAdjustment !== 0) reasons.push('Plugin adjustment: ' + (pluginAdjustment > 0 ? '+' : '') + pluginAdjustment + ' points');
   const score = Math.max(0, Math.min(100, Math.round(baseScore + pluginAdjustment)));
 
