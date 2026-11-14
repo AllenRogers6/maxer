@@ -17,7 +17,15 @@ const schema = z.object({
   requiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   preferredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-  maxPostingAgeDays: z.number().int().min(1).max(365).nullable().default(null)
+  maxPostingAgeDays: z.number().int().min(1).max(365).nullable().default(null),
+  softRequiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  softExcludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  allowedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  preferredCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12).default([]),
+  preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5).default([]),
+  maxCommuteMinutes: z.number().int().min(5).max(180).default(45)
 });
 
 export const GET: RequestHandler = ({ locals }) => {
