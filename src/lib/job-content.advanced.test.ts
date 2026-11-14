@@ -106,6 +106,20 @@ describe('structured job content parser', () => {
     expect(parsed.benefitDetails[0]?.tags).toEqual(expect.arrayContaining([
       'health', 'retirement', 'paid-time-off', 'development'
     ]));
+    expect(parsed.items.find((item) => item.category === 'visaSponsorship')?.hardKnockout).toBe(true);
+  });
+
+  it('does not turn available sponsorship or preferred clearance into hard knockouts', () => {
+    const parsed = parseJobContent([
+      '### Visa sponsorship',
+      '- Visa sponsorship is available.',
+      '### Clearance',
+      '- Active security clearance preferred.',
+      '- Active security clearance required.'
+    ].join('\n'));
+
+    const items = parsed.items.filter((item) => item.category === 'visaSponsorship' || item.category === 'clearance');
+    expect(items.map((item) => item.hardKnockout)).toEqual([false, false, true]);
   });
 
   it('uses JSON-LD metadata without adding requirements absent from visible text', () => {
