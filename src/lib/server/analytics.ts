@@ -42,6 +42,20 @@ export interface MatchingCalibration {
   note: string;
   atK: CalibrationAtK[];
 }
+export interface RecommendationSectionEngagement {
+  section: string;
+  impressions: number;
+  clicks: number;
+  feedback: number;
+  clickThroughRate: number | null;
+}
+export interface RecommendationEngagement {
+  impressions30: number;
+  clicks30: number;
+  feedback30: number;
+  clickThroughRate: number | null;
+  sections: RecommendationSectionEngagement[];
+}
 export interface AnalyticsSnapshot {
   generatedAt:string;
   periodDays:number;
@@ -54,6 +68,7 @@ export interface AnalyticsSnapshot {
   risingCategories:CategoryTrend[];
   nicheJobs:AnalyticsJob[];
   matchingCalibration:MatchingCalibration;
+  recommendationEngagement:RecommendationEngagement;
   outlookNote:string;
 }
 
@@ -151,6 +166,32 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
       ? 'Collect at least 10 saved, applied, or hidden decisions before interpreting these as a useful calibration signal. Unlabelled jobs are not counted as negative.'
       : 'Precision is calculated only among top-ranked jobs with an explicit saved, applied, or hidden decision. Label coverage shows how much of each top-k list has been judged.'
   };
+  const eventCounts=client.prepare(`
+    SELECT
+      SUM(CASE WHEN event_type='impression' THEN 1 ELSE 0 END) AS impressions,
+      SUM(CASE WHEN event_type='click' THEN 1 ELSE 0 END) AS clicks,
+      SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
+    FROM recommendation_events WHERE created_at>=?
+  `).get(startIso) as {impressions:number|null;clicks:number|null;feedback:number|null};
+  const recommendationSections=client.prepare(`
+    SELECT section,
+      SUM(CASE WHEN event_type='impression' THEN 1 ELSE 0 END) AS impressions,
+      SUM(CASE WHEN event_type='click' THEN 1 ELSE 0 END) AS clicks,
+      SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
+    FROM recommendation_events WHERE created_at>=?
+    GROUP BY section ORDER BY impressions DESC,clicks DESC,section COLLATE NOCASE LIMIT 8
+  `).all(startIso) as Array<{section:string;impressions:number;clicks:number;feedback:number}>;
+  const impressions30=Number(eventCounts.impressions??0);
+  const clicks30=Number(eventCounts.clicks??0);
+  const recommendationEngagement:RecommendationEngagement={
+    impressions30,clicks30,feedback30:Number(eventCounts.feedback??0),
+    clickThroughRate:impressions30?clicks30/impressions30:null,
+    sections:recommendationSections.map(row=>({
+      section:row.section,impressions:Number(row.impressions),clicks:Number(row.clicks),
+      feedback:Number(row.feedback),clickThroughRate:Number(row.impressions)?Number(row.clicks)/Number(row.impressions):null
+    }))
+  };
+
   const nicheJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
     COALESCE(m.score,0) AS score,COALESCE(frequency.count,1) AS count
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
@@ -166,7 +207,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     topSearchCategories,activeCategories,
     popularJobs:popularJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
     risingCategories,nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
-    matchingCalibration,
+    matchingCalibration,recommendationEngagement,
     outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'
   };
 }
