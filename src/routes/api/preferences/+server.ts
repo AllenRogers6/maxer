@@ -31,7 +31,10 @@ const schema = z.object({
   maxCommuteHard: z.boolean().default(false),
   workArrangementHard: z.boolean().default(false),
   preferredIndustriesHard: z.boolean().default(false),
-  preferredShiftsHard: z.boolean().default(false)
+  preferredShiftsHard: z.boolean().default(false),
+  recommendationFocus: z.enum(['balanced', 'pay', 'commute', 'relevance']).default('balanced'),
+  includeStretchRoles: z.boolean().default(true),
+  recommendationExplorationPercent: z.number().int().min(0).max(30).default(10)
 });
 
 export const GET: RequestHandler = ({ locals }) => {
