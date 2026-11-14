@@ -265,6 +265,11 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const freshness = age === null ? null
     : clamp(Math.exp(-age / 30) * (job.status === 'stale' ? 0.55 : 1) *
       (ageInDays(job.lastVerifiedAt, now) !== null && (ageInDays(job.lastVerifiedAt, now) ?? 0) > 14 ? 0.8 : 1));
+  const estimatedCommute = job.distanceMiles !== null ? 5 + job.distanceMiles * 2.6 : null;
+  const commute = typeof breakdown.location === 'number' ? clamp(breakdown.location / 10)
+    : estimatedCommute !== null
+      ? clamp(1 - estimatedCommute / Math.max(15, profile.maxCommuteMinutes * 1.5))
+      : null;
   const pay = typeof breakdown.pay === 'number' ? clamp(breakdown.pay / 10) : null;
   const hourlyPay = job.currency?.toUpperCase() === 'USD' && job.payMinCents !== null && job.payMinCents >= 0
     ? job.payPeriod === 'hour' ? job.payMinCents
@@ -347,17 +352,6 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const postedAge = age;
   const isNew = postedAge !== null && postedAge <= 7 &&
     (!profile.lastExposureAt || Date.parse(job.firstSeenAt) > Date.parse(profile.lastExposureAt));
-  const payMeetsMinimum = profile.minimumPayCents !== null && pay !== null && pay >= 0.7;
-  const hourlyPay = job.currency?.toUpperCase() === 'USD' && job.payMinCents !== null && job.payMinCents >= 0
-    ? job.payPeriod === 'hour' ? job.payMinCents
-      : job.payPeriod === 'day' ? Math.round(job.payMinCents / 8)
-        : job.payPeriod === 'week' ? Math.round(job.payMinCents / 40)
-          : job.payPeriod === 'month' ? Math.round(job.payMinCents * 12 / 2080)
-            : job.payPeriod === 'year' ? Math.round(job.payMinCents / 2080) : null
-    : null;
-  const hasHigherPay = hourlyPay !== null && profile.savedPayBaselineCents !== null
-    ? hourlyPay >= profile.savedPayBaselineCents * 1.1
-    : pay !== null && pay >= 0.78;
   const relatedSaved = savedTitle.score >= 0.28 ? savedTitle.matchedTitle : null;
   const reasons: string[] = [];
 
