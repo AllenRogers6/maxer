@@ -119,7 +119,7 @@ describe('recommendation ranking', () => {
     }, Date.parse('2026-11-13T18:00:00.000Z'));
 
     expect(sections.map((section) => section.id)).toEqual(expect.arrayContaining([
-      'top-picks', 'new-since-visit', 'because-saved', 'stretch-roles'
+      'top-picks', 'new-since-visit', 'because-saved', 'stretch-roles', 'skills-match'
     ]));
     const top = sections.find((section) => section.id === 'top-picks')?.jobs ?? [];
     expect(top[0]?.reason).toContain('Matches a target role');
