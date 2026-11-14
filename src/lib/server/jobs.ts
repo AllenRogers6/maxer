@@ -1296,7 +1296,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     SELECT j.title, j.employer_name AS employerName, a.status AS state,
       MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
   `).all() as Array<{ title: string; employerName: string; state: string; ageDays: number }>;
   const searches = client.prepare(`
     SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
@@ -1334,7 +1334,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     FROM job_postings j JOIN applications a ON a.job_posting_id = j.id
     WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
       AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
-    ORDER BY payMinCents LIMIT 100
+    ORDER BY payMinCents
   `).all() as Array<{ payMinCents: number }>;
   const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).sort((a, b) => a - b);
   const savedPayBaselineCents = sortedSavedPay.length
