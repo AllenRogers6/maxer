@@ -317,12 +317,12 @@
         && /^[A-Z]/.test(plainHeading)
         && !/[.!?;]/.test(plainHeading);
       const genericDescriptionHeading = /^(?:job description|full job description|position description|description)$/i.test(headingText || plainHeading);
-      const isHeading = !genericDescriptionHeading && (
+      if (genericDescriptionHeading) continue;
+      const isHeading = (
         Boolean(headingText)
         || headingPattern.test(plainHeading)
         || uppercaseHeading
-        || (line.endsWith(':') && simpleSectionLabel)
-      );
+        || (line.endsWith(':') && simpleSectionLabel);
 
       if (isHeading) {
         pushSection();
