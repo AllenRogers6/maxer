@@ -88,11 +88,12 @@ describe('job scoring', () => {
     const result = scoreJob({
       ...job,
       title: 'Entry Level Warehouse Associate',
-      locationText: '55420',
+      locationText: 'Remote',
+      workArrangement: 'remote',
       employmentRelationship: 'permanent',
       descriptionText: 'No experience required. High school diploma accepted. Pay range $18-$22 per hour.',
       postedAt: new Date().toISOString()
-    }, preferences);
+    }, { ...preferences, includeRemote: true, preferredWorkArrangement: 'remote' });
     expect(result.score).toBe(100);
     expect(result.breakdown).not.toHaveProperty('pay');
   });
