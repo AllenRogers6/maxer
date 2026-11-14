@@ -20,7 +20,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Invalid recommendation events.' }, { status: 400 });
   try {
-    recordRecommendationEvents(parsed.data.events);
+    recordRecommendationEvents(parsed.data.events.map((event) => ({
+      jobId: event.jobId,
+      eventType: event.eventType,
+      section: event.section,
+      ...(event.position === undefined ? {} : { position: event.position }),
+      ...(event.recommendationScore === undefined ? {} : { recommendationScore: event.recommendationScore })
+    })));
     return json({ ok: true }, { status: 202 });
   } catch {
     return json({ error: 'Recommendation events could not be recorded.' }, { status: 400 });
