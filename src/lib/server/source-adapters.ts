@@ -5,7 +5,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchJobicy, fetchRemoteOk, fetchSmartRecruiters, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 
