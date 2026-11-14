@@ -853,6 +853,9 @@
                                   <strong>{suggestion.job.title}</strong>
                                   <span>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'}</span>
                                   <small>{suggestion.reason}</small>
+                                  {#if suggestion.reasons.length > 1}
+                                    <small>{suggestion.reasons.slice(1, 3).join(' · ')}</small>
+                                  {/if}
                                   <small>{suggestion.fitLabel} · {suggestion.recommendationScore}/100 recommendation score</small>
                                   <small>Relevance: {suggestion.relevanceScore === null ? 'Not enough evidence' : suggestion.relevanceScore + '/100'} · Qualification: {suggestion.qualificationScore === null ? 'Not enough evidence' : suggestion.qualificationScore + '/100'}</small>
                                 </div>
