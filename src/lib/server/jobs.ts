@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeJobDescription, parseJobContent } from '#lib/job-content.js';
-import { scoreStructuredJobMatch, type CandidateEvidence, type RequirementMatch } from './job-matching.js';
+import { createBehaviorProfile, scoreStructuredJobMatch, type BehaviorProfile, type CandidateEvidence, type RequirementMatch } from './job-matching.js';
+import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
@@ -28,6 +29,14 @@ export interface SearchPreferences {
   preferredKeywords: string[];
   excludedKeywords: string[];
   maxPostingAgeDays: number | null;
+  softRequiredKeywords?: string[];
+  softExcludedKeywords?: string[];
+  allowedCompanies?: string[];
+  preferredCompanies?: string[];
+  blockedCompanies?: string[];
+  preferredIndustries?: string[];
+  preferredShifts?: string[];
+  maxCommuteMinutes?: number;
 }
 
 export interface StoredPreferences extends SearchPreferences {}
@@ -195,7 +204,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 10;
+const SCORING_VERSION = 11;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -244,14 +253,40 @@ type ScorableJob = Pick<RemoteJob,
   currency: string | null;
 }>;
 
+interface ScoringContext {
+  candidate: CandidateEvidence;
+  behaviorProfile: BehaviorProfile;
+  exchangeRatesToUsd: Record<string, number>;
+}
+
+function createScoringContext(): ScoringContext {
+  const client = getDatabase().sqlite;
+  const examples = client.prepare(
+    "SELECT j.title, j.description_text AS descriptionText, d.state " +
+    "FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id " +
+    "WHERE d.state IN ('saved','applied','hidden') ORDER BY d.updated_at DESC LIMIT 300"
+  ).all() as Array<{ title: string; descriptionText: string | null; state: 'saved' | 'applied' | 'hidden' }>;
+  return {
+    candidate: confirmedCandidateEvidence(),
+    behaviorProfile: createBehaviorProfile(examples),
+    exchangeRatesToUsd: getUsdRates()
+  };
+}
+
 export function scoreJob(
   job: ScorableJob,
   preferences: SearchPreferences,
-  candidate: CandidateEvidence | string[] = { skills: [], certifications: [], education: '', experience: '', languages: '' }
+  candidate: CandidateEvidence | string[] = { skills: [], certifications: [], education: '', experience: '', languages: '' },
+  context?: ScoringContext
 ): ScoredJob {
   const candidateEvidence: CandidateEvidence = Array.isArray(candidate)
     ? { skills: candidate, certifications: [], education: '', experience: '', languages: '' }
     : candidate;
+  const scoringContext = context ?? {
+    candidate: candidateEvidence,
+    behaviorProfile: createBehaviorProfile([]),
+    exchangeRatesToUsd: getUsdRates()
+  };
   const parsed = parseJobContent(job.descriptionText, { title: job.title });
   const remoteLocation = isRemoteLocation(job.locationText);
   const declaredArrangement = job.workArrangement?.toLowerCase();
@@ -272,12 +307,14 @@ export function scoreJob(
   return scoreStructuredJobMatch({
     job,
     preferences,
-    candidate: candidateEvidence,
+    candidate: scoringContext.candidate,
     parsed,
     remote,
     distanceMiles: distance,
     originAvailable: origin !== null,
-    pluginAdjustment: pluginEffect.scoreAdjustment
+    pluginAdjustment: pluginEffect.scoreAdjustment,
+    behaviorProfile: scoringContext.behaviorProfile,
+    exchangeRatesToUsd: scoringContext.exchangeRatesToUsd
   });
 }
 
@@ -290,9 +327,16 @@ function parseStringArray(value: string | null | undefined): string[] {
 }
 
 export function getSearchPreferences(): StoredPreferences {
-  const row = getDatabase().sqlite.prepare('SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days FROM preferences WHERE id = 1').get() as {
-    location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string; include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
-    search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string; excluded_keywords_json: string; max_posting_age_days: number | null;
+  const row = getDatabase().sqlite.prepare(
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes FROM preferences WHERE id = 1'
+  ).get() as {
+    location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
+    include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
+    search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string;
+    excluded_keywords_json: string; max_posting_age_days: number | null;
+    soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
+    preferred_companies_json: string; blocked_companies_json: string; preferred_industries_json: string;
+    preferred_shifts_json: string; max_commute_minutes: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -313,45 +357,34 @@ export function getSearchPreferences(): StoredPreferences {
     requiredKeywords: parseStringArray(row?.required_keywords_json),
     preferredKeywords: parseStringArray(row?.preferred_keywords_json),
     excludedKeywords: parseStringArray(row?.excluded_keywords_json),
-    maxPostingAgeDays: row?.max_posting_age_days ?? null
+    maxPostingAgeDays: row?.max_posting_age_days ?? null,
+    softRequiredKeywords: parseStringArray(row?.soft_required_keywords_json),
+    softExcludedKeywords: parseStringArray(row?.soft_excluded_keywords_json),
+    allowedCompanies: parseStringArray(row?.allowed_companies_json),
+    preferredCompanies: parseStringArray(row?.preferred_companies_json),
+    blockedCompanies: parseStringArray(row?.blocked_companies_json),
+    preferredIndustries: parseStringArray(row?.preferred_industries_json),
+    preferredShifts: parseStringArray(row?.preferred_shifts_json),
+    maxCommuteMinutes: Math.max(5, Math.min(180, row?.max_commute_minutes ?? 45))
   };
 }
 
 export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
-  const candidateEvidence = confirmedCandidateEvidence();
-  client.transaction(() => {
-    client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, updated_at = ? WHERE id = 1')
-      .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords), JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays, now);
-    const postings = client.prepare(`SELECT id, title, employer_name AS employerName, location_text AS locationText,
-      employment_type AS employmentType, employment_relationship AS employmentRelationship,
-      work_arrangement AS workArrangement, description_text AS descriptionText, posted_at AS postedAt, status,
-      pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents, pay_period AS payPeriod, currency
-      FROM job_postings`).all() as Array<Pick<RemoteJob, 'title' | 'employerName' | 'locationText' | 'employmentType' | 'employmentRelationship' | 'workArrangement' | 'descriptionText' | 'postedAt'> & {
-        id: string;
-        payMinCents: number | null;
-        payMaxCents: number | null;
-        payPeriod: string | null;
-        currency: string | null;
-        status: 'active' | 'stale' | 'closed' | 'unknown';
-      }>;
-    const upsert = client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
-      ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
-      reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
-      scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`);
-    for (const posting of postings) {
-      const hourlyPayRange = posting.payPeriod === 'hour' && posting.currency === 'USD'
-        && typeof posting.payMinCents === 'number' && Number.isSafeInteger(posting.payMinCents)
-        && typeof posting.payMaxCents === 'number' && Number.isSafeInteger(posting.payMaxCents)
-        && posting.payMinCents >= 0 && posting.payMaxCents >= posting.payMinCents
-        ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
-        : null;
-      const scored = scoreJob({ ...posting, hourlyPayRange }, input, candidateEvidence);
-      upsert.run(randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown), JSON.stringify(scored.reasons), JSON.stringify(scored.requirementMatches), scored.excluded ? 1 : 0, scored.exclusionReason, now);
-    }
-  })();
+  client.prepare(
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, updated_at = ? WHERE id = 1'
+  ).run(
+    input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
+    input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
+    input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
+    JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
+    JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
+    JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
+    JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
+    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, now
+  );
+  client.prepare('UPDATE job_matches SET scoring_version = 0').run();
 }
 
 function rescoreStaleJobMatches(limit = 100): void {
@@ -387,7 +420,7 @@ function rescoreStaleJobMatches(limit = 100): void {
   if (!postings.length) return;
 
   const preferences = getSearchPreferences();
-  const candidate = confirmedCandidateEvidence();
+  const scoringContext = createScoringContext();
   const evaluatedAt = nowIso();
   const upsert = client.prepare(
     'INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, ' +
@@ -405,7 +438,7 @@ function rescoreStaleJobMatches(limit = 100): void {
         posting.payMinCents >= 0 && posting.payMaxCents >= posting.payMinCents
         ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
         : null;
-      const scored = scoreJob({ ...posting, hourlyPayRange }, preferences, candidate);
+      const scored = scoreJob({ ...posting, hourlyPayRange }, preferences, scoringContext.candidate, scoringContext);
       upsert.run(
         randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown),
         JSON.stringify(scored.reasons), JSON.stringify(scored.requirementMatches),
@@ -741,8 +774,13 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
 export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) return false;
-  client.prepare(`INSERT INTO job_dispositions (id, job_posting_id, state, updated_at) VALUES (?, ?, ?, ?)
-    ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at`).run(randomUUID(), jobId, state, nowIso());
+  client.prepare(
+    'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at) VALUES (?, ?, ?, ?) ' +
+    'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at'
+  ).run(randomUUID(), jobId, state, nowIso());
+  if (state === 'saved' || state === 'applied' || state === 'hidden') {
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  }
   return true;
 }
 
@@ -758,7 +796,8 @@ export function addManualJob(input: { title: string; employerName: string; locat
   } else {
     client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, input.url, time, time);
   }
-  const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), confirmedCandidateEvidence());
+  const scoringContext = createScoringContext();
+  const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
   classifyStoredJobs(20000);
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
@@ -872,7 +911,13 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   if ((ownerAtStart?.password_hash ?? null) !== (ownerAtCompletion?.password_hash ?? null)) {
     return { id: runId, status: 'cancelled', sourceCount, successfulSourceCount, failedSourceCount, resultCount: 0, uniqueResultCount: 0, errorCount: failedSourceCount, sourceResults, newMatchingJobs: 0 };
   }
-  const candidateEvidence = confirmedCandidateEvidence();
+  const mayNeedCurrencyRates = fetched.some((result) => result.jobs.some((job) =>
+    parseJobContent(job.descriptionText, { title: job.title }).salaries.some((salary) => salary.currency.toUpperCase() !== 'USD')
+  ));
+  if (mayNeedCurrencyRates) {
+    try { await refreshExchangeRates(); } catch { /* Keep validated local rates when the provider is unavailable. */ }
+  }
+  const scoringContext = createScoringContext();
   let resultCount = 0;
   let errorCount = 0;
   const newlyMatchedJobs: string[] = [];
@@ -924,7 +969,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         && prior.payMinCents >= 0 && prior.payMaxCents >= prior.payMinCents
         ? { minCents: prior.payMinCents, maxCents: prior.payMaxCents }
         : null;
-      const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, candidateEvidence);
+      const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, scoringContext.candidate, scoringContext);
       const jobId = prior?.id ?? randomUUID();
       if (!prior && !match.excluded) newlyMatchedJobs.push(job.title + ' — ' + job.employerName);
       if (prior) {
@@ -1141,7 +1186,8 @@ export function updateApplication(id: string, input: {
   finalReview?: boolean;
 }) {
   const client = getDatabase().sqlite;
-  const current = client.prepare('SELECT status, follow_up_at, notes, preparation_checklist_json, final_reviewed_at FROM applications WHERE id = ?').get(id) as {
+  const current = client.prepare('SELECT job_posting_id, status, follow_up_at, notes, preparation_checklist_json, final_reviewed_at FROM applications WHERE id = ?').get(id) as {
+    job_posting_id: string;
     status: string;
     follow_up_at: string | null;
     notes: string | null;
@@ -1181,5 +1227,6 @@ export function updateApplication(id: string, input: {
         .run(randomUUID(), id, current.status, status, time);
     }
   })();
+  if (status === 'applied') updateDisposition(current.job_posting_id, 'applied');
   return true;
 }
