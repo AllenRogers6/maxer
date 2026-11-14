@@ -22,6 +22,15 @@ describe('employer board directory', () => {
     );
   });
 
+  it('uses valid identifiers for each supported provider', () => {
+    expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => {
+      const pattern = entry.kind === 'lever'
+        ? /^[a-z0-9][a-z0-9._-]{0,79}$/i
+        : /^[a-z0-9][a-z0-9_-]{0,79}$/i;
+      return pattern.test(entry.identifier);
+    })).toBe(true);
+  });
+
   it('ranks the data-backed boards by reported open postings', () => {
     const ranked = EMPLOYER_BOARD_DIRECTORY.filter((entry) => entry.openJobs !== null);
     for (let index = 1; index < ranked.length; index += 1) {
