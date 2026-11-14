@@ -422,25 +422,25 @@ function headingText(value: string): string {
 
 const SECTION_RULES: Array<{ section: PrimarySection; pattern: RegExp }> = [
   { section: 'preferred', pattern: /\b(preferred(?: qualifications?)?|desired(?: qualifications?)?|nice[- ]to[- ]have|bonus points|additional qualifications?|what sets you apart)\b/i },
-  { section: 'required', pattern: /\b(required(?: qualifications?)?|minimum qualifications?|basic qualifications?|must[- ]have|what makes you a great fit|what you(?:'|’)ll bring|what you bring|what you(?:'|’)ll need|what we(?:'|’)re looking for|qualifications?(?: include)?|requirements?)\b/i },
+  { section: 'required', pattern: /\b(required(?: qualifications?)?|minimum qualifications?|basic qualifications?|must[- ]have|what makes you a great fit|what you(?:'|’)ll bring|what you bring|what you(?:'|’)ll need|what we(?:'|’)re looking for|you will|you have|qualifications?(?: include)?|requirements?)\b/i },
   { section: 'responsibilities', pattern: /\b(responsibilities|what you(?:'|’)ll do|what you(?:'|’)ll be doing|duties|your impact|key accountabilities)\b/i },
   { section: 'benefits', pattern: /\b(benefits|perks|what we offer|total rewards|why you(?:'|’)ll thrive|why work here|employee experience)\b/i },
   { section: 'compensation', pattern: /\b(compensation|salary|pay range|pay and benefits|compensation and rewards|compensation & rewards|on[- ]target earnings|ote)\b/i },
-  { section: 'experience', pattern: /\b(experience(?: and| &) education|experience requirements?|years of experience|professional experience)\b/i },
-  { section: 'education', pattern: /\b(education(?:al)? requirements?|academic qualifications?|degree requirements?)\b/i },
+  { section: 'experience', pattern: /\b(experience(?: and| &) education|experience(?: requirements?)?|years of experience|professional experience)\b/i },
+  { section: 'education', pattern: /\b(education(?:al)?(?: requirements?)?|academic qualifications?|degree requirements?)\b/i },
   { section: 'certifications', pattern: /\b(certifications?|licenses?|licences|credentials)\b/i },
-  { section: 'skills', pattern: /\b(skills(?: and| &) credentials|technical skills|soft skills|core competencies|competencies|technologies)\b/i },
+  { section: 'skills', pattern: /\b(skills?(?: and| &) credentials|technical skills|soft skills|core competencies|competencies|technologies)\b/i },
   { section: 'location', pattern: /\b(location|where you(?:'|’)ll work|work location|geographic requirements?)\b/i },
   { section: 'workArrangement', pattern: /\b(work arrangement|work model|remote work|remote[- ]first|hybrid|on[- ]site|onsite)\b/i },
-  { section: 'travel', pattern: /\b(travel requirements?|travel expectations?)\b/i },
+  { section: 'travel', pattern: /\b(travel(?: requirements?| expectations?)?)\b/i },
   { section: 'schedule', pattern: /\b(schedule|working hours|work hours|shift|hours of work|availability)\b/i },
-  { section: 'clearance', pattern: /\b(security clearance|clearance requirements?)\b/i },
+  { section: 'clearance', pattern: /\b(security clearance|clearance requirements?|clearance)\b/i },
   { section: 'visaSponsorship', pattern: /\b(visa sponsorship|work authorization|right to work|immigration requirements?)\b/i },
-  { section: 'languages', pattern: /\b(language requirements?|languages spoken|spoken languages)\b/i },
+  { section: 'languages', pattern: /\b(language(?: requirements?|s spoken)?|spoken languages)\b/i },
   { section: 'techStack', pattern: /\b(tech stack|technology stack|tools and technologies|platforms and tools)\b/i },
   { section: 'application', pattern: /\b(application process|how to apply|application instructions|hiring process|interview process)\b/i },
   { section: 'physicalRequirements', pattern: /\b(physical requirements?|physical demands|work environment)\b/i },
-  { section: 'ignore', pattern: /\b(company overview|company profile|about the company|who we are|the opportunity|role overview|equal opportunity employer|equal employment opportunity|eeo statement|privacy notice|data protection notice|our culture)\b/i }
+  { section: 'ignore', pattern: /\b(overview|about us|about the company|company overview|company profile|company information|who we are|the opportunity|role overview|equal opportunity employer|equal employment opportunity|eeo statement|privacy notice|data protection notice|our culture)\b/i }
 ];
 
 function classifyHeading(value: string): PrimarySection {
@@ -448,21 +448,35 @@ function classifyHeading(value: string): PrimarySection {
   for (const rule of SECTION_RULES) {
     if (rule.pattern.test(normalized)) return rule.section;
   }
-  if (/^about(?: the team| us)?$/i.test(normalized) || /^the team$/i.test(normalized) ||
-      /^company information$/i.test(normalized) || /^additional information$/i.test(normalized) ||
-      /^other information$/i.test(normalized)) return 'general';
+  if (/^(?:about(?: the team| the role| us)?|the team|the role|additional information|other information)$/i.test(normalized)) {
+    return 'general';
+  }
   return 'general';
 }
 
-function isLikelyHeading(line: ParsedLine): boolean {
-  if (line.bullet) return false;
+function headingScore(line: ParsedLine): number {
+  if (line.bullet) return 0;
   const value = line.text.trim();
-  if (!value || value.length > 100 || value.split(/\s+/).length > 12 || /[.!?]$/.test(value)) return false;
-  if (line.heading || line.bold || /[:：]$/.test(value)) return true;
-  if (/^[A-Z][A-Z\s&/()-]{2,}$/.test(value) && value.split(/\s+/).length <= 10) return true;
   const words = value.split(/\s+/);
-  const titleCase = words.filter((word) => /^[A-Z][a-z]/.test(word)).length;
-  return titleCase >= Math.max(2, Math.ceil(words.length * 0.6)) && words.length <= 8;
+  if (!value || value.length > 100 || words.length > 12 || /[.!?]$/.test(value)) return 0;
+  if (/^.{2,64}[:：]\s+\S/.test(value)) return 0;
+
+  let score = 0;
+  if (line.heading) score += 6;
+  if (line.bold) score += 5;
+  if (/[:：]$/.test(value)) score += 2;
+  if (line.blankBefore) score += 1;
+  if (value.length <= 64) score += 1;
+  if (/^[A-Z][A-Z\s&/()-]{2,}$/.test(value)) score += 2;
+
+  const titleCaseWords = words.filter((word) => /^[A-Z][a-z]/.test(word)).length;
+  if (titleCaseWords >= Math.max(2, Math.ceil(words.length * 0.6))) score += 2;
+  if (SECTION_RULES.some((rule) => rule.pattern.test(headingText(value)))) score += 4;
+  return score;
+}
+
+function isLikelyHeading(line: ParsedLine): boolean {
+  return headingScore(line) >= 4;
 }
 
 function normalizedKey(value: string): string {
@@ -493,9 +507,7 @@ const NUMBER_WORDS: Record<string, number> = {
 function numberValue(value: string): number | null {
   const normalized = value.toLowerCase().trim();
   if (normalized in NUMBER_WORDS) return NUMBER_WORDS[normalized];
-  if (normalized === 'a decade') return 10;
   if (/^\d+(?:\.\d+)?\+$/.test(normalized)) return Number(normalized.slice(0, -1));
-  if (normalized === 'a decade') return 10;
   const number = Number(normalized);
   return Number.isFinite(number) ? number : null;
 }
@@ -504,9 +516,23 @@ const EXPERIENCE_PATTERN = /\b(?:(?:minimum of|at least|no less than|more than|o
 
 function extractExperienceRequirements(value: string): JobExperienceRequirement[] {
   const result: JobExperienceRequirement[] = [];
+  const decadeExpression = /\b(?:a\s+)?decades?\s+(?:of\s+)?experience\b/gi;
+  let decadeMatch: RegExpExecArray | null;
+  while ((decadeMatch = decadeExpression.exec(value))) {
+    result.push({
+      min: 10,
+      max: null,
+      unit: 'years',
+      subject: null,
+      raw: decadeMatch[0],
+      confidence: 0.87
+    });
+  }
+
   EXPERIENCE_PATTERN.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = EXPERIENCE_PATTERN.exec(value))) {
+    if (/\bdecades?\b/i.test(match[1]) && result.some((item) => item.raw.toLowerCase().includes(match![1].toLowerCase()))) continue;
     const rawMinimum = match[2] ?? match[1];
     const minimum = numberValue(rawMinimum === 'a' || rawMinimum === 'an' ? '1' : rawMinimum);
     const maximum = match[3] ? numberValue(match[3]) : null;
@@ -517,8 +543,8 @@ function extractExperienceRequirements(value: string): JobExperienceRequirement[
     const subject = (prefix.match(/(?:experience|background|work)\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
       suffix.match(/^\s+(?:of|in|with)\s+([^,.;:]+)/i)?.[1] ?? null)?.trim() ?? null;
     result.push({
-      min: unit === 'months' ? minimum / 12 : minimum,
-      max: maximum === null ? null : (unit === 'months' ? maximum / 12 : maximum),
+      min: minimum,
+      max: maximum,
       unit,
       subject: subject?.slice(0, 80) ?? null,
       raw: match[0],
@@ -527,7 +553,6 @@ function extractExperienceRequirements(value: string): JobExperienceRequirement[
   }
   return result;
 }
-
 const SKILL_TAXONOMY: Array<{ name: string; aliases: string[]; kind: JobSkill['kind']; caseSensitive?: boolean; context?: RegExp }> = [
   { name: 'JavaScript', aliases: ['JavaScript', 'JS'], kind: 'hard' },
   { name: 'TypeScript', aliases: ['TypeScript', 'TS'], kind: 'hard' },
@@ -606,7 +631,8 @@ function extractSkills(value: string, offset: number): JobSkill[] {
       : proficiency === 'advanced' || proficiency === 'proficient' ? 'advanced'
         : proficiency === 'intermediate' ? 'intermediate' : 'beginner'
     : null;
-  const years = extractExperienceRequirements(value)[0]?.min ?? null;
+  const experience = extractExperienceRequirements(value)[0];
+  const years = experience ? (experience.unit === 'months' ? experience.min / 12 : experience.min) : null;
   return findSkillMatches(value).map((match) => ({
     name: match.name,
     canonicalKey: 'skill:' + normalizedKey(match.name),
