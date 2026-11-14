@@ -351,7 +351,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const parts = splitInlineBullets(trimmed);
-    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u)?.[0] ?? '';
+    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u)?.[0] ?? '';
     expanded.push(...parts.map((part, index) => leadingIndent + (index > 0 && bulletPrefix ? bulletPrefix : '') + part));
   }
 
@@ -362,9 +362,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const previous = joined[joined.length - 1];
-    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u.test(line);
+    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(line);
     const isHeading = /^@@(?:HEADING|BOLD)@@/.test(line);
-    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u.test(previous) : false;
+    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(previous) : false;
     const previousIsHeading = previous ? /^@@(?:HEADING|BOLD)@@/.test(previous) : false;
     if (previous && previous !== '' && !isBullet && !isHeading && !previousIsBullet && !previousIsHeading &&
         !/[.!?:;)]$/.test(previous)) {
