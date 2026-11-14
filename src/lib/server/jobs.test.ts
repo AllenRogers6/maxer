@@ -176,7 +176,7 @@ describe('job scoring', () => {
 
   it('ranks explicit target titles and confirmed resume skills above unrelated roles', () => {
     const preferencesWithTargets = { ...preferences, targetTitles: ['Customer Service Representative'], preferredKeywords: ['training provided'] };
-    const aligned = scoreJob({ ...job, title: 'Customer Support Agent', descriptionText: 'Training provided.\\n\\nRequired Qualifications\\n• CRM\\n• Customer support.' }, preferencesWithTargets, ['CRM', 'customer support']);
+    const aligned = scoreJob({ ...job, title: 'Customer Support Agent', descriptionText: 'Training provided.\n\nRequired Qualifications\n• CRM\n• Customer support.' }, preferencesWithTargets, ['CRM', 'customer support']);
     const unrelated = scoreJob({ ...job, title: 'Heavy Equipment Mechanic', descriptionText: 'Diesel engine repair.' }, preferencesWithTargets, ['CRM', 'customer support']);
     expect(aligned.score).toBeGreaterThan(unrelated.score);
     expect(aligned.reasons).toContain('Job title aligns with a target role');
