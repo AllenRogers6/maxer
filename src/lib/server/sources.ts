@@ -189,7 +189,7 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
 }
 
 export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
-  if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
+  if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
   const response = await requestJson('https://api.lever.co/v0/postings/' + encodeURIComponent(config.identifier) + '?mode=json');
   const payload = z.array(leverJob).max(2000).safeParse(response);
   if (!payload.success) throw new Error('Lever response did not match the expected format.');
