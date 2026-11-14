@@ -254,8 +254,10 @@ export function scoreJob(
     : candidate;
   const parsed = parseJobContent(job.descriptionText, { title: job.title });
   const remoteLocation = isRemoteLocation(job.locationText);
-  const remote = job.workArrangement?.toLowerCase() === 'remote' ||
-    parsed.logistics.workArrangement === 'remote' || remoteLocation;
+  const declaredArrangement = job.workArrangement?.toLowerCase();
+  const remote = declaredArrangement
+    ? declaredArrangement === 'remote'
+    : parsed.logistics.workArrangement === 'remote' || remoteLocation;
   const origin = resolveSearchOrigin(preferences.postalCode, preferences.locationLabel);
   const distance = remote ? null : distanceFromSearchOrigin(
     job.locationText,
