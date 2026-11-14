@@ -157,4 +157,48 @@ describe('advanced job matching preferences', () => {
     expect(aligned.breakdown.targetRole).toBe(14);
     expect(seniorityMismatch.breakdown.targetRole).toBeLessThan(aligned.breakdown.targetRole ?? 0);
   });
+  it('allows pay and posting-age preferences to be softened independently', () => {
+    const lowPayJob = { payMinCents: 1_000_000, payMaxCents: 1_500_000, payPeriod: 'year', currency: 'USD' };
+    const hardPay = score(lowPayJob, { minimumPayCents: 3_000, minimumPayHard: true });
+    const softPay = score(lowPayJob, { minimumPayCents: 3_000, minimumPayHard: false });
+    expect(hardPay.excluded).toBe(true);
+    expect(softPay.excluded).toBe(false);
+    expect(softPay.breakdown.pay).toBeGreaterThan(0);
+    const oldPosting = { postedAt: new Date(Date.now() - 60 * 86400000).toISOString() };
+    expect(score(oldPosting, { maxPostingAgeDays: 7, maxPostingAgeHard: true }).excluded).toBe(true);
+    const softAge = score(oldPosting, { maxPostingAgeDays: 7, maxPostingAgeHard: false });
+    expect(softAge.excluded).toBe(false);
+    expect(softAge.reasons).toContain('Posting is older than your preferred age (soft ranking penalty)');
+  });
+
+  it('can make commute and work arrangement hard requirements', () => {
+    const commute = score({}, { maxCommuteMinutes: 15, maxCommuteHard: true }, { distanceMiles: 20 });
+    expect(commute.excluded).toBe(true);
+    expect(commute.exclusionReason).toBe('Estimated commute exceeds your hard limit');
+
+    const arrangement = score(
+      { workArrangement: 'remote', locationText: 'Remote' },
+      { includeRemote: true, preferredWorkArrangement: 'onsite', workArrangementHard: true },
+      { distanceMiles: null }
+    );
+    expect(arrangement.excluded).toBe(true);
+    expect(arrangement.exclusionReason).toBe('Work arrangement does not match your required preference');
+  });
+
+  it('can require a preferred industry or disclosed shift', () => {
+    const industry = score({}, {
+      preferredIndustries: ['healthcare'],
+      preferredIndustriesHard: true
+    });
+    expect(industry.excluded).toBe(true);
+    expect(industry.exclusionReason).toBe('Industry does not match your hard filter');
+
+    const shift = score(
+      { descriptionText: 'Software development role. Day shift.' },
+      { preferredShifts: ['overnight'], preferredShiftsHard: true }
+    );
+    expect(shift.excluded).toBe(true);
+    expect(shift.exclusionReason).toBe('Schedule does not match your hard filter');
+  });
+
 });
