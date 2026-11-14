@@ -9,6 +9,7 @@ import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.j
 import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
 import { getAnalyticsSnapshot } from './analytics.js';
+import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 
 vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises')>();
@@ -642,5 +643,66 @@ describe('job match feedback calibration', () => {
     });
     expect(calibration.totalLabels).toBeGreaterThanOrEqual(3);
     expect(calibration.ready).toBe(true);
+  });
+});
+
+
+describe('FTS5 job search index', () => {
+  it('finds inserted postings and reflects title and description updates', () => {
+    addManualJob({
+      title: 'FTS Search Index Specialist',
+      employerName: 'FTS Search Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/fts-index-specialist',
+      descriptionText: 'Works with Kubernetes cluster operations and deployment automation.'
+    });
+    const search = (query: string) => searchJobs({
+      query,
+      location: '',
+      employmentType: '',
+      workArrangement: '',
+      sourceId: '',
+      postedWithinDays: null,
+      sort: 'relevance',
+      page: 1,
+      pageSize: 20
+    });
+    expect(search('kubernetes deployment').jobs.some((item) => item.title === 'FTS Search Index Specialist')).toBe(true);
+
+    addManualJob({
+      title: 'FTS Search Index Specialist',
+      employerName: 'FTS Search Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/fts-index-specialist',
+      descriptionText: 'PostgreSQL database administration and query optimization.'
+    });
+    expect(search('kubernetes deployment').jobs.some((item) => item.title === 'FTS Search Index Specialist')).toBe(false);
+    expect(search('postgresql optimization').jobs.some((item) => item.title === 'FTS Search Index Specialist')).toBe(true);
+  });
+});
+
+describe('reference currency rates', () => {
+  it('validates and caches the USD conversion factors from reference rates', async () => {
+    const codes = ['AED','AUD','BGN','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD',
+      'HUF','IDR','ILS','INR','ISK','JPY','KRW','MXN','NOK','NZD','PLN','RON','SEK'];
+    const payload = codes.map((quote) => ({
+      date: '2026-11-13',
+      base: 'USD',
+      quote,
+      rate: quote === 'CAD' ? 0.74 : quote === 'EUR' ? 0.92 : 1.1
+    }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    })));
+
+    const status = await refreshExchangeRates(true);
+    const rates = getUsdRates();
+    expect(status.stale).toBe(false);
+    expect(status.source).toContain('Frankfurter');
+    expect(status.currencyCount).toBeGreaterThanOrEqual(26);
+    expect(rates.USD).toBe(1);
+    expect(rates.CAD).toBeCloseTo(1 / 0.74);
+    expect(rates.EUR).toBeCloseTo(1 / 0.92);
   });
 });
