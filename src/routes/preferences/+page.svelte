@@ -79,6 +79,18 @@
   let preferredKeywordsText = data.preferences.preferredKeywords.join('\n');
   let excludedKeywordsText = data.preferences.excludedKeywords.join('\n');
   let maxPostingAgeDays = data.preferences.maxPostingAgeDays;
+  let softRequiredKeywordsText = (data.preferences.softRequiredKeywords ?? []).join('\\n');
+  let softExcludedKeywordsText = (data.preferences.softExcludedKeywords ?? []).join('\\n');
+  let allowedCompaniesText = (data.preferences.allowedCompanies ?? []).join('\\n');
+  let preferredCompaniesText = (data.preferences.preferredCompanies ?? []).join('\\n');
+  let blockedCompaniesText = (data.preferences.blockedCompanies ?? []).join('\\n');
+  let preferredIndustries = [...(data.preferences.preferredIndustries ?? [])];
+  let preferredShifts = [...(data.preferences.preferredShifts ?? [])];
+  let maxCommuteMinutes = data.preferences.maxCommuteMinutes ?? 45;
+  let currencyRateNotice = '';
+  let currencyRateError = '';
+  let currencyRateSaving = false;
+  let currencyRateStatus = data.currencyRateStatus;
   function splitTerms(value: string): string[] {
     return [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim()).filter(Boolean))].slice(0, 30);
   }
@@ -119,18 +131,43 @@
           requiredKeywords: splitTerms(requiredKeywordsText),
           preferredKeywords: splitTerms(preferredKeywordsText),
           excludedKeywords: splitTerms(excludedKeywordsText),
-          maxPostingAgeDays
+          maxPostingAgeDays,
+          softRequiredKeywords: splitTerms(softRequiredKeywordsText),
+          softExcludedKeywords: splitTerms(softExcludedKeywordsText),
+          allowedCompanies: splitTerms(allowedCompaniesText),
+          preferredCompanies: splitTerms(preferredCompaniesText),
+          blockedCompanies: splitTerms(blockedCompaniesText),
+          preferredIndustries,
+          preferredShifts,
+          maxCommuteMinutes
         })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
-      notice = 'Preferences saved. Existing matches were recalculated.';
+      notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Preferences could not be saved.';
     } finally {
       saving = false;
     }
   }
+  async function refreshCurrencyRates() {
+    currencyRateSaving = true;
+    currencyRateNotice = '';
+    currencyRateError = '';
+    try {
+      const response = await fetch('/api/exchange-rates', { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok || !result.status) throw new Error(result.error ?? 'Exchange rates could not be refreshed.');
+      currencyRateStatus = result.status;
+      currencyRateNotice = 'Currency reference rates refreshed. Existing job matches will use them during their next scoring pass.';
+    } catch (error) {
+      currencyRateError = error instanceof Error ? error.message : 'Exchange rates could not be refreshed.';
+    } finally {
+      currencyRateSaving = false;
+    }
+  }
+
   async function saveSchedule(event: SubmitEvent) {
     event.preventDefault();
     scheduleNotice = '';
@@ -688,6 +725,59 @@
           <option value={90}>Past 90 days</option>
         </select>
       </label>
+      <h3>Hard and soft filters</h3>
+      <p class="muted">Must-have and excluded keywords above remain hard filters. Soft requirements and soft exclusions affect ranking but never automatically remove a listing.</p>
+      <div class="form-grid">
+        <label>Soft requirements (ranking penalty when missing)
+          <textarea bind:value={softRequiredKeywordsText} rows="3" placeholder="customer support experience&#10;Excel"></textarea>
+        </label>
+        <label>Soft exclusions (ranking penalty when present)
+          <textarea bind:value={softExcludedKeywordsText} rows="3" placeholder="commission-based&#10;weekend work"></textarea>
+        </label>
+      </div>
+      <h3>Company preferences</h3>
+      <div class="form-grid">
+        <label>Allowed companies (hard allow-list; leave blank for any employer)
+          <textarea bind:value={allowedCompaniesText} rows="2" placeholder="Company A&#10;Company B"></textarea>
+        </label>
+        <label>Preferred companies (ranking boost)
+          <textarea bind:value={preferredCompaniesText} rows="2" placeholder="Company C&#10;Company D"></textarea>
+        </label>
+        <label>Blocked companies (hard exclusion)
+          <textarea bind:value={blockedCompaniesText} rows="2" placeholder="Company E"></textarea>
+        </label>
+      </div>
+      <h3>Preferred industries</h3>
+      <div class="check-grid">
+        {#each [
+          ['healthcare','Healthcare'],['technology','Technology'],['finance','Finance'],
+          ['education','Education'],['retail','Retail'],['logistics','Logistics'],
+          ['manufacturing','Manufacturing'],['hospitality','Hospitality'],['construction','Construction'],
+          ['government','Government'],['professional_services','Professional services'],
+          ['cleaning_facilities','Cleaning and facilities']
+        ] as industry}
+          <label class="check-option"><input type="checkbox" bind:group={preferredIndustries} value={industry[0]} /> {industry[1]}</label>
+        {/each}
+      </div>
+      <h3>Preferred shifts</h3>
+      <div class="check-grid">
+        <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="day" /> Day</label>
+        <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="evening" /> Evening</label>
+        <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="overnight" /> Overnight</label>
+        <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="weekend" /> Weekend</label>
+        <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="flexible" /> Flexible / rotating</label>
+      </div>
+      <label>Maximum estimated one-way commute
+        <select bind:value={maxCommuteMinutes}>
+          <option value={15}>15 minutes</option>
+          <option value={30}>30 minutes</option>
+          <option value={45}>45 minutes</option>
+          <option value={60}>60 minutes</option>
+          <option value={90}>90 minutes</option>
+          <option value={120}>120 minutes</option>
+          <option value={180}>No practical limit (180 minutes)</option>
+        </select>
+      </label>
     </section>
 </DisclosureSection>
     <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
@@ -737,6 +827,18 @@
       <label>Minimum hourly pay (USD)
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>
+      <div class="job-actions">
+        <button class="secondary" type="button" onclick={refreshCurrencyRates} disabled={currencyRateSaving}>
+          {currencyRateSaving ? 'Refreshing rates…' : 'Refresh international currency rates'}
+        </button>
+        {#if currencyRateStatus?.rateDate}
+          <span class="fine-print">{currencyRateStatus.currencyCount} currencies · reference date {currencyRateStatus.rateDate}{currencyRateStatus.stale ? ' · stale' : ''}</span>
+        {:else}
+          <span class="fine-print">International salary conversion has not been initialized yet.</span>
+        {/if}
+      </div>
+      {#if currencyRateNotice}<p class="notice" role="status">{currencyRateNotice}</p>{/if}
+      {#if currencyRateError}<p class="error" role="alert">{currencyRateError}</p>{/if}
     </section>
 </DisclosureSection>
     <button class="primary" type="submit" disabled={saving || employmentTypes.length === 0}>{saving ? 'Saving…' : 'Save preferences'}</button>
