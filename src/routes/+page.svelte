@@ -763,17 +763,51 @@
               <div class="job-detail-body">
                 <DisclosureSection id={ 'job-requirements-' + selectedJob.id } title="Requirements summary" summary={jobRequirements.required.length + ' required · ' + jobRequirements.preferred.length + ' preferred · ' + (jobRequirements.experience.length + jobRequirements.education.length + jobRequirements.skills.length + jobRequirements.certifications.length) + ' other requirements'} tier="more">
 <section class="job-requirements-section" aria-label="Job requirements summary">
-                  <h3><Icon iconKey="requirements" name="fact_check" size={20}/>Requirements at a glance</h3>
-                  <p class="fine-print">Extracted from the employer’s description. Review the original posting for definitive eligibility requirements.</p>
-                  <div class="job-requirements-grid">
-                    <article><h4>Required qualifications</h4>{#if jobRequirements.required.length}<ul>{#each jobRequirements.required as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No clearly labeled required qualifications were detected.</p>{/if}</article>
-                    <article><h4>Preferred qualifications</h4>{#if jobRequirements.preferred.length}<ul>{#each jobRequirements.preferred as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No preferred qualifications were detected.</p>{/if}</article>
-                    <article><h4>Experience and education</h4>{#if jobRequirements.experience.length || jobRequirements.education.length}<ul>{#each [...jobRequirements.experience, ...jobRequirements.education] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No experience or education threshold was identified.</p>{/if}</article>
-                    <article><h4>Skills and credentials</h4>{#if jobRequirements.skills.length || jobRequirements.certifications.length}<ul>{#each [...jobRequirements.skills, ...jobRequirements.certifications] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="muted">No specific skills or credentials were identified.</p>{/if}</article>
+                  <div class="job-requirements-intro">
+                    <span class="job-requirements-heading-icon"><Icon iconKey="requirements" name="fact_check" size={21}/></span>
+                    <div>
+                      <h3>Requirements at a glance</h3>
+                      <p>Extracted from the employer’s description. Review the original posting for definitive eligibility requirements.</p>
+                    </div>
                   </div>
-                  {#if jobRequirements.responsibilities.length}<details><summary>Responsibilities ({jobRequirements.responsibilities.length})</summary><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></details>{/if}
-                  {#if jobRequirements.compensation.length}<details open><summary>Compensation ({jobRequirements.compensation.length})</summary><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></details>{/if}
-                  {#if jobRequirements.benefits.length}<details><summary>Benefits ({jobRequirements.benefits.length})</summary><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></details>{/if}
+                  <div class="job-requirements-grid">
+                    <article class="requirement-card requirement-card--required">
+                      <div class="requirement-card-heading"><h4>Required qualifications</h4><span class="requirement-count">{jobRequirements.required.length}</span></div>
+                      {#if jobRequirements.required.length}<ul>{#each jobRequirements.required as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="requirement-empty">No clearly labeled required qualifications were detected.</p>{/if}
+                    </article>
+                    <article class="requirement-card requirement-card--preferred">
+                      <div class="requirement-card-heading"><h4>Preferred qualifications</h4><span class="requirement-count">{jobRequirements.preferred.length}</span></div>
+                      {#if jobRequirements.preferred.length}<ul>{#each jobRequirements.preferred as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="requirement-empty">No preferred qualifications were detected.</p>{/if}
+                    </article>
+                    <article class="requirement-card requirement-card--experience">
+                      <div class="requirement-card-heading"><h4>Experience and education</h4><span class="requirement-count">{jobRequirements.experience.length + jobRequirements.education.length}</span></div>
+                      {#if jobRequirements.experience.length || jobRequirements.education.length}<ul>{#each [...jobRequirements.experience, ...jobRequirements.education] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="requirement-empty">No experience or education threshold was identified.</p>{/if}
+                    </article>
+                    <article class="requirement-card requirement-card--skills">
+                      <div class="requirement-card-heading"><h4>Skills and credentials</h4><span class="requirement-count">{jobRequirements.skills.length + jobRequirements.certifications.length}</span></div>
+                      {#if jobRequirements.skills.length || jobRequirements.certifications.length}<ul>{#each [...jobRequirements.skills, ...jobRequirements.certifications] as requirement}<li>{requirement}</li>{/each}</ul>{:else}<p class="requirement-empty">No specific skills or credentials were identified.</p>{/if}
+                    </article>
+                  </div>
+                  <div class="job-requirements-extras" aria-label="Additional job information">
+                    {#if jobRequirements.responsibilities.length}
+                      <details class="requirement-accordion">
+                        <summary><span class="requirement-accordion-copy"><strong>Responsibilities</strong><small>Key duties and expectations</small></span><span class="requirement-accordion-meta">{jobRequirements.responsibilities.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <div class="requirement-accordion-content"><ul>{#each jobRequirements.responsibilities as requirement}<li>{requirement}</li>{/each}</ul></div>
+                      </details>
+                    {/if}
+                    {#if jobRequirements.compensation.length}
+                      <details class="requirement-accordion" open>
+                        <summary><span class="requirement-accordion-copy"><strong>Compensation</strong><small>Pay, bonuses, and other rewards</small></span><span class="requirement-accordion-meta">{jobRequirements.compensation.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <div class="requirement-accordion-content"><ul>{#each jobRequirements.compensation as value}<li>{value}</li>{/each}</ul></div>
+                      </details>
+                    {/if}
+                    {#if jobRequirements.benefits.length}
+                      <details class="requirement-accordion">
+                        <summary><span class="requirement-accordion-copy"><strong>Benefits</strong><small>Perks and employee benefits</small></span><span class="requirement-accordion-meta">{jobRequirements.benefits.length}</span><span class="requirement-accordion-chevron" aria-hidden="true">⌄</span></summary>
+                        <div class="requirement-accordion-content"><ul>{#each jobRequirements.benefits as benefit}<li>{benefit}</li>{/each}</ul></div>
+                      </details>
+                    {/if}
+                  </div>
                 </section>
 </DisclosureSection>
                 <DisclosureSection id={ 'job-description-' + selectedJob.id } title="Full job description" summary={selectedJob.descriptionText ? 'Read the complete employer-provided description' : 'No description was provided by the employer'} tier="more">
