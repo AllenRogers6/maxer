@@ -92,10 +92,15 @@ const MAX_POINTS = {
   behavior: 6
 } as const;
 
+export type BehaviorState =
+  | 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested'
+  | 'interview_scheduled' | 'offer' | 'rejected' | 'withdrawn';
+
 export interface BehaviorExample {
   title: string;
   descriptionText: string | null;
-  state: 'saved' | 'applied' | 'hidden';
+  state: BehaviorState;
+  ageDays?: number;
 }
 
 export interface BehaviorProfile {
@@ -113,13 +118,25 @@ export function createBehaviorProfile(examples: BehaviorExample[]): BehaviorProf
   const stopWords = new Set(['about', 'after', 'against', 'assistant', 'associate', 'based', 'career', 'company',
     'experience', 'experienced', 'full', 'fulltime', 'general', 'including', 'level', 'looking', 'manager',
     'new', 'position', 'professional', 'role', 'senior', 'specialist', 'support', 'team', 'the', 'with', 'worker']);
+  const weights: Record<BehaviorState, number> = {
+    saved: 1.6,
+    applied: 2.2,
+    hidden: 2,
+    assessment: 2.5,
+    interview_requested: 3,
+    interview_scheduled: 3.2,
+    offer: 3.8,
+    rejected: 1.2,
+    withdrawn: 0.8
+  };
 
-  for (const example of examples.slice(0, 300)) {
-    const positiveSignal = example.state === 'saved' || example.state === 'applied';
-    if (positiveSignal) positiveExamples += 1;
-    else negativeExamples += 1;
-    const weight = example.state === 'applied' ? 2.2 : example.state === 'saved' ? 1.6 : 2;
-    const target = positiveSignal ? positive : negative;
+  for (const example of examples.slice(0, 400)) {
+    const negativeSignal = example.state === 'hidden' || example.state === 'withdrawn';
+    if (negativeSignal) negativeExamples += 1;
+    else positiveExamples += 1;
+    const decay = Math.pow(0.5, Math.max(0, example.ageDays ?? 0) / 120);
+    const weight = weights[example.state] * decay;
+    const target = negativeSignal ? negative : positive;
     const terms = new Set(tokens(example.title).filter((token) => token.length > 2 && !stopWords.has(token)));
     if (example.descriptionText) {
       const parsed = parseJobContent(example.descriptionText, { title: example.title });
@@ -127,7 +144,7 @@ export function createBehaviorProfile(examples: BehaviorExample[]): BehaviorProf
         for (const token of tokens(skill.name)) if (token.length > 2 && !stopWords.has(token)) terms.add(token);
       }
     }
-    for (const term of terms) target[term] = Math.min(12, (target[term] ?? 0) + weight);
+    for (const term of terms) target[term] = Math.min(24, (target[term] ?? 0) + weight);
   }
 
   return { positive, negative, positiveExamples, negativeExamples };
