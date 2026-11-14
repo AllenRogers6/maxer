@@ -825,7 +825,7 @@ function parseSalary(value: string): JobSalary[] {
   const ranges: JobSalary[] = [];
   const occupied: Array<{ start: number; end: number }> = [];
   const rangePattern = new RegExp(
-    String.raw`(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)\\s*(?:-|–|—|to)\\s*(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)(?:\\s*(${CURRENCY_CODE_PATTERN}))?(?:\\s*(?:per|\\/)\\s*(hour|hr|month|year|annum|annual))?`,
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(${CURRENCY_CODE_PATTERN}))?(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?`,
     'gi'
   );
   let match: RegExpExecArray | null;
@@ -857,7 +857,7 @@ function parseSalary(value: string): JobSalary[] {
   }
 
   const singlePattern = new RegExp(
-    String.raw`(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)(?:\\s*(?:per|\\/)\\s*(hour|hr|month|year|annum|annual))?`,
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?`,
     'gi'
   );
   while ((match = singlePattern.exec(value))) {
