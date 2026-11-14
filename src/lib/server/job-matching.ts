@@ -12,6 +12,7 @@ export interface MatchingPreferences {
   radiusMiles: number;
   employmentTypes: string[];
   includeRemote: boolean;
+  preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
   includeContract: boolean;
   minimumPayCents: number | null;
   searchQuery: string;
@@ -423,17 +424,37 @@ export function scoreStructuredJobMatch(input: {
     if (relationship === 'permanent') reasons.push('Regular or permanent employment is identified');
   }
 
+  const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement)
+    .toLowerCase().replace(/[\s_-]/g, '');
+  const arrangementPreference = preferences.preferredWorkArrangement ?? 'any';
   if (remote && preferences.includeRemote) {
-    addFactor(breakdown, 'location', 9);
-    reasons.push('Remote work is allowed by your preferences');
+    const score = arrangementPreference === 'remote' ? 10
+      : arrangementPreference === 'hybrid' ? 7.5
+        : arrangementPreference === 'onsite' ? 2 : 9;
+    addFactor(breakdown, 'location', score);
+    reasons.push(arrangementPreference === 'remote' ? 'Remote work matches your preferred arrangement'
+      : arrangementPreference === 'onsite' ? 'Remote work is allowed but differs from your preferred on-site arrangement'
+      : 'Remote work is allowed by your preferences');
+  } else if (arrangement === 'hybrid' && originAvailable && distanceMiles === null) {
+    const score = arrangementPreference === 'hybrid' ? 9.5
+      : arrangementPreference === 'remote' ? 7
+        : arrangementPreference === 'onsite' ? 6 : 8;
+    addFactor(breakdown, 'location', score);
+    reasons.push('Hybrid work is available; office distance could not be verified');
   } else if (originAvailable && distanceMiles !== null) {
     const radius = Math.max(1, preferences.radiusMiles);
-    const score = distanceMiles > radius
+    const distanceScore = distanceMiles > radius
       ? Math.max(0, 3 * (1 - (distanceMiles - radius) / 3))
       : 10 * Math.exp(-0.35 * distanceMiles / radius);
+    const score = arrangement === 'hybrid'
+      ? distanceScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
+      : distanceScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
     addFactor(breakdown, 'location', score);
-    if (distanceMiles <= radius) reasons.push(`About ${Math.round(distanceMiles)} miles from your search location`);
+    if (distanceMiles <= radius) reasons.push(\`About \${Math.round(distanceMiles)} miles from your search location\`);
     else if (distanceMiles <= radius + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
+    if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) {
+      reasons.push('Work arrangement differs from your preference');
+    }
   } else if (originAvailable && !remote) {
     addFactor(breakdown, 'location', 2);
     reasons.push('Location could not be verified; match confidence is lower');
