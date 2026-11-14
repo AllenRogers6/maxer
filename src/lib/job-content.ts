@@ -792,23 +792,42 @@ function extractEducation(value: string): JobEducationRequirement[] {
   return result;
 }
 
+const KNOWN_CURRENCY_CODES = [
+  'USD','CAD','AUD','NZD','EUR','GBP','INR','MXN','JPY','CNY','CHF','SEK','NOK','DKK','PLN',
+  'CZK','HUF','RON','BGN','TRY','ZAR','BRL','ARS','CLP','COP','PEN','KRW','SGD','HKD','IDR',
+  'MYR','THB','PHP','VND','ILS','AED','SAR','QAR','KWD','BHD','OMR','EGP','MAD','NGN','KES',
+  'GHS','UGX','TZS','XAF','XOF','XPF','XCD','JMD','TTD','BBD','BSD','BZD','DOP','GTQ','HNL',
+  'NIO','PAB','UYU','PYG','BOB','CRC','ISK','RSD','UAH','GEL','AMD','AZN','KZT','UZS','BDT',
+  'PKR','LKR','NPR','MUR','MVR','SCR','ETB','RWF','BWP','NAD','ZMW','MZN','AOA','CDF','XOF'
+];
+const SUPPORTED_CURRENCY_CODES = (() => {
+  const runtimeCodes = typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function'
+    ? Intl.supportedValuesOf('currency')
+    : [];
+  return [...new Set([...KNOWN_CURRENCY_CODES, ...runtimeCodes])].filter((code) => /^[A-Z]{3}$/.test(code));
+})();
+const CURRENCY_CODE_PATTERN = [...SUPPORTED_CURRENCY_CODES]
+  .sort((left, right) => right.length - left.length || left.localeCompare(right))
+  .join('|');
+
 function currencyCode(token: string): string {
-  const normalized = token.toUpperCase();
+  const normalized = token.trim().toUpperCase();
   if (normalized.includes('£') || normalized === 'GBP') return 'GBP';
   if (normalized.includes('€') || normalized === 'EUR') return 'EUR';
   if (normalized.includes('US$') || normalized === '$' || normalized === 'USD') return 'USD';
-  if (normalized.includes('CA') || normalized === 'CAD') return 'CAD';
-  if (normalized.includes('AU') || normalized === 'AUD') return 'AUD';
-  if (normalized.includes('NZ') || normalized === 'NZD') return 'NZD';
-  if (normalized === 'INR') return 'INR';
-  if (normalized === 'MXN') return 'MXN';
-  return normalized || 'USD';
+  if (normalized.includes('CA$') || normalized === 'CAD') return 'CAD';
+  if (normalized.includes('AU$') || normalized === 'AUD') return 'AUD';
+  if (normalized.includes('NZ$') || normalized === 'NZD') return 'NZD';
+  return SUPPORTED_CURRENCY_CODES.includes(normalized) ? normalized : normalized || 'USD';
 }
 
 function parseSalary(value: string): JobSalary[] {
   const ranges: JobSalary[] = [];
   const occupied: Array<{ start: number; end: number }> = [];
-  const rangePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN))?(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
+  const rangePattern = new RegExp(
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)\\s*(?:-|–|—|to)\\s*(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)(?:\\s*(${CURRENCY_CODE_PATTERN}))?(?:\\s*(?:per|\\/)\\s*(hour|hr|month|year|annum|annual))?`,
+    'gi'
+  );
   let match: RegExpExecArray | null;
   while ((match = rangePattern.exec(value))) {
     const token = match[1] ?? match[2] ?? match[4] ?? match[5] ?? match[7] ?? '';
@@ -837,7 +856,10 @@ function parseSalary(value: string): JobSalary[] {
     occupied.push({ start: match.index, end: rangePattern.lastIndex });
   }
 
-  const singlePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
+  const singlePattern = new RegExp(
+    String.raw`(?:(${CURRENCY_CODE_PATTERN})\\s*)?(US\\$|CA\\$|AU\\$|NZ\\$|[$£€])?\\s*(\\d[\\d,]*(?:\\.\\d+)?\\s*[kK]?)(?:\\s*(?:per|\\/)\\s*(hour|hr|month|year|annum|annual))?`,
+    'gi'
+  );
   while ((match = singlePattern.exec(value))) {
     if (occupied.some((range) => match!.index >= range.start && singlePattern.lastIndex <= range.end)) continue;
     const token = match[1] ?? match[2] ?? '';
