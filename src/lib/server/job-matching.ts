@@ -791,11 +791,12 @@ export function scoreStructuredJobMatch(input: {
     }
     const positive = [...jobTerms].reduce((sum, term) => sum + (behavior.positive[term] ?? 0), 0);
     const negative = [...jobTerms].reduce((sum, term) => sum + (behavior.negative[term] ?? 0), 0);
-    const total = Math.max(1, positive + negative);
-    const affinity = Math.max(-1, Math.min(1, (positive - negative) / total));
-    addFactor(breakdown, 'behavior', 3 + affinity * 3);
-    if (positive > negative && positive > 0) reasons.push('Similar to roles you have saved or applied to');
-    else if (negative > positive && negative > 0) reasons.push('Similar to roles you have hidden');
+    if (positive + negative > 0) {
+      const affinity = Math.max(-1, Math.min(1, (positive - negative) / (positive + negative)));
+      addFactor(breakdown, 'behavior', 3 + affinity * 3);
+      if (positive > negative) reasons.push('Similar to roles you have saved or applied to');
+      else if (negative > positive) reasons.push('Similar to roles you have hidden');
+    }
   }
 
   const includedMax = Object.entries(breakdown).reduce((sum, [key]) =>
