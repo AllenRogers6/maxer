@@ -1,4 +1,4 @@
-import type { ParsedJobContent, JobRequirementImportance } from '../job-content.js';
+import type { ParsedJobContent, RequirementImportance } from '../job-content.js';
 
 export interface CandidateEvidence {
   skills: string[];
