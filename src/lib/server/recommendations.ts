@@ -212,7 +212,7 @@ function titleSimilarity(title: string, targets: string[]): { score: number; mat
   const titleTokens = tokens(title);
   for (const target of targets) {
     const targetTokens = tokens(target);
-    const baseSimilarity = onetTitleSimilarity(title, target) === 1
+    const baseSimilarity = legacyOnetTitleSimilarity(title, target) === 1
       ? 1
       : Math.max(overlap(titleTokens, targetTokens), titleTokens.join(' ') === targetTokens.join(' ') ? 1 : 0);
     const levelDifference = Math.abs(seniority(title) - seniority(target));
@@ -333,6 +333,8 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const historyCompany = companyMatch(job.employerName, profile.savedEmployers);
   const companyAffinity = preferredCompany || historyCompany ? 1 : profile.preferredCompanies.length || profile.savedEmployers.length ? 0 : null;
   const qualityAssessment = assessJobQuality(job);
+  const suspiciousCount = qualityAssessment.signals.filter((signal) => ['candidate_fee','money_transfer','fake_check','equipment_purchase'].includes(signal.code)).length;
+  const verifiedAge = ageInDays(job.lastVerifiedAt, now);
   const quality = typeof job.qualityScore === 'number' ? clamp(job.qualityScore / 100) : clamp(qualityAssessment.score / 100);
   const riskLevel = job.riskLevel ?? qualityAssessment.riskLevel;
   const riskPenalty = riskLevel === 'critical' ? 0.45 : riskLevel === 'high' ? 0.22 : riskLevel === 'elevated' ? 0.06 : 0;
@@ -344,10 +346,10 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     if (item.reason === 'too_far' && commute !== null && commute < 0.55) return penalty + 0.18 * decay;
     if (item.reason === 'low_quality' && quality < 0.55) return penalty + 0.16 * decay;
     if (item.reason === 'too_senior' &&
-      (onetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.35) &&
+      (legacyOnetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.35) &&
       seniority(job.title) >= seniority(item.title)) return penalty + 0.18 * decay;
     if (['not_interested', 'wrong_industry'].includes(item.reason) &&
-      (onetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.5)) {
+      (legacyOnetTitleSimilarity(job.title, item.title) === 1 || overlap(tokens(job.title), tokens(item.title)) >= 0.5)) {
       return penalty + (item.reason === 'wrong_industry' ? 0.14 : 0.12) * decay;
     }
     return penalty;

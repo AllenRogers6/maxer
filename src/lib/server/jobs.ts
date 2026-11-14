@@ -1489,7 +1489,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     maxPerSource: preferences.recommendationMaxPerSource ?? 3,
     explorationStrategy: preferences.recommendationExplorationStrategy ?? 'balanced',
     qualityTolerance: preferences.recommendationQualityTolerance ?? 'balanced',
-    modelCoefficients: (() => { const model = getRecommendationModel(); return model.ready ? model.coefficients : undefined; })()
+    ...(() => { const model = getRecommendationModel(); return model.ready ? { modelCoefficients: model.coefficients } : {}; })()
   };
 }
 
@@ -1540,7 +1540,7 @@ export function getSearchSuggestions(): {
     fitLabel: item.fitLabel,
     reasons: item.reasons,
     sectionId: section.id,
-    featureVector: item.featureVector
+    ...(item.featureVector ? { featureVector: item.featureVector } : {})
   })));
   const value = {
     searches: searchSuggestions.slice(0, 8),

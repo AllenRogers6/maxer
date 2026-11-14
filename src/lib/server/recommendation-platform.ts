@@ -275,6 +275,7 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     FROM labeled_outcomes WHERE outcome_rank=1
     ORDER BY occurredAt,id
   `).all(behaviorResetAt,behaviorResetAt,feedbackResetAt,feedbackResetAt) as Array<{ id: string; sessionId: string; features: string; label: number; weight: number; occurredAt: string }>;
+  const state = client.prepare('SELECT model_version,trained_at,evaluation_json,training_samples FROM recommendation_model_state WHERE id=1').get() as { model_version: number; trained_at: string | null; evaluation_json: string; training_samples: number };
   const positiveSamples = rows.filter((row) => row.label === 1).length;
   const negativeSamples = rows.filter((row) => row.label === -1).length;
   const newestOutcomeAt = rows[rows.length - 1]?.occurredAt ?? null;
@@ -292,7 +293,6 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
       reason: 'The current model already includes every eligible attributed outcome.'
     };
   }
-  const state = client.prepare('SELECT model_version,trained_at,evaluation_json,training_samples FROM recommendation_model_state WHERE id=1').get() as { model_version: number; trained_at: string | null; evaluation_json: string; training_samples: number };
   const empty = { precisionAtK: null, recallAtK: null, ndcgAtK: null, mrr: null, brierScore: null, expectedCalibrationError: null };
   if (rows.length < 50 || positiveSamples < 10 || negativeSamples < 10) return {
     ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: 0,
@@ -337,11 +337,11 @@ export function trainRecommendationRankingModel(): RankingTrainingResult {
     for (const sample of samples) {
       const probability = sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0));
       const error = (probability - sample.y) * sample.weight;
-      gradient[0] += error;
-      for (let index = 0; index < sample.x.length; index += 1) gradient[index + 1] += error * sample.x[index]!;
+      gradient[0] = (gradient[0] ?? 0) + error;
+      for (let index = 0; index < sample.x.length; index += 1) gradient[index + 1] = (gradient[index + 1] ?? 0) + error * sample.x[index]!;
       weightSum += sample.weight;
     }
-    for (let index = 1; index < coefficients.length; index += 1) gradient[index] += 0.06 * coefficients[index]!;
+    for (let index = 1; index < coefficients.length; index += 1) gradient[index] = (gradient[index] ?? 0) + 0.06 * coefficients[index]!;
     coefficients = coefficients.map((value, index) => clamp(value - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6));
   }
   const predictions = held.map((sample) => ({
@@ -460,6 +460,19 @@ export function getRecommendationCache<T>(key:string):T|null {
   const row=getDatabase().sqlite.prepare('SELECT payload_json FROM recommendation_cache WHERE cache_key=? AND expires_at>?').get(key,isoNow()) as {payload_json:string}|undefined;
   if(!row)return null; try{return JSON.parse(row.payload_json) as T;}catch{return null;}
 }
+export function cosineSimilarity(left: Float32Array, right: Float32Array): number {
+  if (left.length !== right.length || !left.length) return 0;
+  let dot = 0, leftNorm = 0, rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index]!, b = right[index]!;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  const denominator = Math.sqrt(leftNorm * rightNorm);
+  return denominator > 0 ? clamp(dot / denominator, -1, 1) : 0;
+}
+
 export function setRecommendationCache(key:string,value:unknown,ttlMs=60000):void {
   if(!key||key.length>160)return; const payload=JSON.stringify(value); if(payload.length>4*1024*1024)return;
   const now=Date.now(),timestamp=new Date(now).toISOString();
