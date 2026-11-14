@@ -13,6 +13,15 @@ import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, typ
 import { createUserNotification } from './notifications.js';
 import { applyPluginsToStoredJobs, evaluateJobPlugins } from './plugins.js';
 import { classifyStoredJobs, getJobCategoryIds } from './categories.js';
+import {
+  rankRecommendations,
+  type RecommendationFeedback,
+  type RecommendationFocus,
+  type RecommendationJob,
+  type RecommendationProfile,
+  type RecommendationSection,
+  type RecommendationFeedbackReason
+} from './recommendations.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -43,6 +52,9 @@ export interface SearchPreferences {
   workArrangementHard?: boolean;
   preferredIndustriesHard?: boolean;
   preferredShiftsHard?: boolean;
+  recommendationFocus?: RecommendationFocus;
+  includeStretchRoles?: boolean;
+  recommendationExplorationPercent?: number;
 }
 
 export interface StoredPreferences extends SearchPreferences {}
@@ -210,7 +222,8 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 11;
+const SCORING_VERSION = 12;
+let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -267,11 +280,25 @@ interface ScoringContext {
 
 function createScoringContext(): ScoringContext {
   const client = getDatabase().sqlite;
-  const examples = client.prepare(
-    "SELECT j.title, j.description_text AS descriptionText, d.state " +
-    "FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id " +
-    "WHERE d.state IN ('saved','applied','hidden') ORDER BY d.updated_at DESC LIMIT 300"
-  ).all() as Array<{ title: string; descriptionText: string | null; state: 'saved' | 'applied' | 'hidden' }>;
+  const examples = client.prepare(`
+    SELECT j.title, j.description_text AS descriptionText, a.status AS state,
+      MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
+    FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
+    UNION ALL
+    SELECT j.title, j.description_text AS descriptionText, d.state,
+      MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
+    FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
+    WHERE d.state IN ('saved','hidden')
+      AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_posting_id = d.job_posting_id)
+    ORDER BY ageDays ASC LIMIT 400
+  `).all() as Array<{
+    title: string;
+    descriptionText: string | null;
+    state: 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested' |
+      'interview_scheduled' | 'offer' | 'rejected' | 'withdrawn';
+    ageDays: number;
+  }>;
   return {
     candidate: confirmedCandidateEvidence(),
     behaviorProfile: createBehaviorProfile(examples),
@@ -334,7 +361,7 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
     include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
@@ -343,6 +370,7 @@ export function getSearchPreferences(): StoredPreferences {
     soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
     preferred_companies_json: string; blocked_companies_json: string; preferred_industries_json: string;
     preferred_shifts_json: string; max_commute_minutes: number; minimum_pay_hard: number; max_posting_age_hard: number; max_commute_hard: number; work_arrangement_hard: number; preferred_industries_hard: number; preferred_shifts_hard: number;
+    recommendation_focus: string; include_stretch_roles: number; recommendation_exploration_percent: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -377,7 +405,11 @@ export function getSearchPreferences(): StoredPreferences {
     maxCommuteHard: Boolean(row?.max_commute_hard),
     workArrangementHard: Boolean(row?.work_arrangement_hard),
     preferredIndustriesHard: Boolean(row?.preferred_industries_hard),
-    preferredShiftsHard: Boolean(row?.preferred_shifts_hard)
+    preferredShiftsHard: Boolean(row?.preferred_shifts_hard),
+    recommendationFocus: ['pay', 'commute', 'relevance'].includes(row?.recommendation_focus ?? '')
+      ? row!.recommendation_focus as RecommendationFocus : 'balanced',
+    includeStretchRoles: row?.include_stretch_roles !== 0,
+    recommendationExplorationPercent: Math.max(0, Math.min(30, row?.recommendation_exploration_percent ?? 10))
   };
 }
 
@@ -385,7 +417,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, updated_at = ? WHERE id = 1'
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, updated_at = ? WHERE id = 1'
   ).run(
     input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
     input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
@@ -394,9 +426,12 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
     JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
     JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
-    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0, now
+    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
+    input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
+    Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))), now
   );
   client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  recommendationCache = null;
 }
 
 function rescoreStaleJobMatches(limit = 100): void {
@@ -793,6 +828,7 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
   if (state === 'saved' || state === 'applied' || state === 'hidden') {
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   }
+  recommendationCache = null;
   return true;
 }
 
@@ -1082,7 +1118,196 @@ export interface SearchSuggestion {
   reason: string;
   searches: number;
 }
-export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: SuggestedJob[] } {
+export interface SuggestedJob {
+  job: JobListItem;
+  reason: string;
+  recommendationScore: number;
+  relevanceScore: number | null;
+  qualificationScore: number | null;
+  fitLabel: 'Strong fit' | 'Stretch' | 'Long shot' | 'Profile incomplete';
+  reasons: string[];
+  sectionId: string;
+}
+
+export interface SearchSuggestion {
+  query: string;
+  reason: string;
+  searches: number;
+}
+
+function recommendationCandidatePool(preferences: SearchPreferences): JobListItem[] {
+  const client = getDatabase().sqlite;
+  rescoreStaleJobMatches(500);
+  const rows = client.prepare(`
+    WITH top_match AS (
+      SELECT j.id
+      FROM job_postings j
+      JOIN job_matches m ON m.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+      ORDER BY m.score DESC, j.last_seen_at DESC
+      LIMIT 250
+    ),
+    recent AS (
+      SELECT j.id
+      FROM job_postings j
+      JOIN job_matches m ON m.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+        AND j.first_seen_at >= datetime('now','-90 days')
+      ORDER BY j.first_seen_at DESC, j.last_seen_at DESC
+      LIMIT 250
+    ),
+    saved_company AS (
+      SELECT j.id
+      FROM job_postings j
+      JOIN job_matches m ON m.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+        AND lower(j.employer_name) IN (
+          SELECT lower(j2.employer_name)
+          FROM job_postings j2 JOIN job_dispositions d2 ON d2.job_posting_id = j2.id
+          WHERE d2.state IN ('saved','applied')
+          UNION
+          SELECT lower(j3.employer_name)
+          FROM applications a JOIN job_postings j3 ON j3.id = a.job_posting_id
+          WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
+        )
+      ORDER BY j.last_seen_at DESC
+      LIMIT 120
+    ),
+    saved_category AS (
+      SELECT j.id
+      FROM job_postings j
+      JOIN job_matches m ON m.job_posting_id = j.id
+      JOIN job_category_assignments candidate_category ON candidate_category.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+        AND candidate_category.category_id IN (
+          SELECT DISTINCT saved_category.category_id
+          FROM job_category_assignments saved_category
+          JOIN job_dispositions saved_disposition ON saved_disposition.job_posting_id = saved_category.job_posting_id
+          WHERE saved_disposition.state IN ('saved','applied')
+        )
+      ORDER BY m.score DESC
+      LIMIT 120
+    ),
+    candidate_ids AS (
+      SELECT id FROM top_match
+      UNION SELECT id FROM recent
+      UNION SELECT id FROM saved_company
+      UNION SELECT id FROM saved_category
+    )
+    SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
+      j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
+      j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
+      j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
+      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
+      j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
+      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson,
+      m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
+      COALESCE(
+        j.manual_url,
+        (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+      ) AS sourceUrl,
+      COALESCE(
+        (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        j.manual_url
+      ) AS applyUrl,
+      (SELECT group_concat(DISTINCT source_name) FROM (
+        SELECT s.display_name AS source_name FROM job_source_records r
+          JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        UNION
+        SELECT f.display_name AS source_name FROM custom_feed_job_records r
+          JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
+      )) AS sourceNames
+    FROM job_postings j
+    JOIN candidate_ids picked ON picked.id = j.id
+    JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE m.scoring_version = ? AND m.excluded = 0
+      AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+    ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
+    LIMIT 700
+  `).all(SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, SCORING_VERSION) as JobRow[];
+  return enrichJobRows(rows, preferences);
+}
+
+function recommendationProfile(preferences: StoredPreferences): RecommendationProfile {
+  const client = getDatabase().sqlite;
+  const examples = client.prepare(`
+    SELECT j.title, j.employer_name AS employerName, d.state,
+      MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
+    FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
+    WHERE d.state IN ('saved','applied')
+    UNION ALL
+    SELECT j.title, j.employer_name AS employerName, a.status AS state,
+      MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
+    FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
+    WHERE a.status IN ('assessment','interview_requested','interview_scheduled','offer')
+  `).all() as Array<{ title: string; employerName: string; state: string; ageDays: number }>;
+  const searches = client.prepare(`
+    SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
+    FROM search_activity
+    WHERE trim(search_query) != '' AND created_at >= datetime('now','-45 days')
+    GROUP BY lower(search_query)
+    ORDER BY searches DESC, lastUsed DESC LIMIT 10
+  `).all() as Array<{ query: string; searches: number; lastUsed: string }>;
+  const behavior = createScoringContext().behaviorProfile;
+  const feedback = client.prepare(`
+    SELECT e.feedback_reason AS reason, j.title, j.employer_name AS employerName,
+      MAX(0, julianday('now') - julianday(e.created_at)) AS ageDays
+    FROM recommendation_events e JOIN job_postings j ON j.id = e.job_posting_id
+    WHERE e.event_type = 'feedback' AND e.feedback_reason IS NOT NULL
+      AND e.created_at >= datetime('now','-365 days')
+    ORDER BY e.created_at DESC LIMIT 150
+  `).all() as Array<RecommendationFeedback>;
+  const lastExposure = client.prepare(
+    "SELECT MAX(created_at) AS createdAt FROM recommendation_events WHERE event_type = 'impression'"
+  ).get() as { createdAt: string | null };
+  return {
+    targetTitles: preferences.targetTitles,
+    searchTerms: uniqueTerms([preferences.searchQuery, ...searches.map((item) => item.query)]),
+    skills: confirmedCandidateEvidence().skills,
+    preferredKeywords: preferences.preferredKeywords,
+    preferredCompanies: preferences.preferredCompanies ?? [],
+    savedEmployers: uniqueTerms(examples.map((item) => item.employerName)),
+    savedJobs: examples.map((item) => ({
+      title: item.title,
+      employerName: item.employerName,
+      strength: item.state === 'offer' ? 3.8 : item.state === 'interview_scheduled' ? 3.2 :
+        item.state === 'interview_requested' ? 3 : item.state === 'assessment' ? 2.5 : 1.8,
+      ageDays: Number(item.ageDays ?? 0)
+    })).slice(0, 100),
+    positiveTerms: behavior.positive,
+    negativeTerms: behavior.negative,
+    feedback,
+    minimumPayCents: preferences.minimumPayCents,
+    maxCommuteMinutes: preferences.maxCommuteMinutes ?? 45,
+    focus: preferences.recommendationFocus ?? 'balanced',
+    includeStretchRoles: preferences.includeStretchRoles !== false,
+    explorationPercent: Math.max(0, Math.min(30, preferences.recommendationExplorationPercent ?? 10)),
+    lastExposureAt: lastExposure.createdAt
+  };
+}
+
+export function getSearchSuggestions(): {
+  searches: SearchSuggestion[];
+  jobs: SuggestedJob[];
+  sections: RecommendationSection[];
+} {
+  const now = Date.now();
+  if (recommendationCache && recommendationCache.expiresAt > now) return recommendationCache.value;
   const client = getDatabase().sqlite;
   const searches = client.prepare(`
     SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
@@ -1092,14 +1317,6 @@ export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: Su
     ORDER BY searches DESC, lastUsed DESC
     LIMIT 8
   `).all() as Array<{ query: string; searches: number; lastUsed: string }>;
-  const savedTitles = client.prepare(`
-    SELECT j.title, COUNT(*) AS savedCount
-    FROM job_postings j JOIN job_dispositions d ON d.job_posting_id = j.id
-    WHERE d.state IN ('saved','applied')
-    GROUP BY lower(j.title)
-    ORDER BY savedCount DESC, MAX(d.updated_at) DESC
-    LIMIT 8
-  `).all() as Array<{ title: string; savedCount: number }>;
   const preferences = getSearchPreferences();
   const searchSuggestions: SearchSuggestion[] = searches.map((item) => ({
     query: item.query,
@@ -1116,41 +1333,69 @@ export function getSearchSuggestions(): { searches: SearchSuggestion[]; jobs: Su
   if (preferences.searchQuery.trim() && !suggestionLabels.has(preferences.searchQuery.trim().toLowerCase())) {
     searchSuggestions.push({ query: preferences.searchQuery.trim(), searches: 0, reason: 'Based on your saved search preferences.' });
   }
-  const interests = new Map<string, string>();
-  const stopWords = new Set(['and','the','for','with','from','into','this','that','full','time','part','entry','level','associate','specialist','representative','role']);
-  for (const saved of savedTitles) {
-    const tokens = saved.title.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length >= 3 && !stopWords.has(token));
-    for (const token of tokens) interests.set(token, 'Similar to a role you saved or applied to: ' + saved.title);
-  }
-  for (const search of searches.slice(0, 5)) {
-    for (const token of search.query.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
-      if (!interests.has(token)) interests.set(token, 'Based on your recent searches for: ' + search.query);
+
+  const profile = recommendationProfile(preferences);
+  const candidates = recommendationCandidatePool(preferences) as RecommendationJob[];
+  const sections = rankRecommendations(candidates, profile, now);
+  const suggestions = sections.flatMap((section) => section.jobs.map((item) => ({
+    job: item.job as JobListItem,
+    reason: item.reason,
+    recommendationScore: item.recommendationScore,
+    relevanceScore: item.relevanceScore,
+    qualificationScore: item.qualificationScore,
+    fitLabel: item.fitLabel,
+    reasons: item.reasons,
+    sectionId: section.id
+  })));
+  const value = {
+    searches: searchSuggestions.slice(0, 8),
+    jobs: suggestions.slice(0, 6),
+    sections
+  };
+  recommendationCache = { expiresAt: now + 60_000, value };
+  return value;
+}
+
+export interface RecommendationEventInput {
+  jobId: string;
+  eventType: 'impression' | 'click';
+  section: string;
+  position?: number;
+  recommendationScore?: number;
+}
+
+export function recordRecommendationEvents(events: RecommendationEventInput[]): void {
+  if (events.length > 100) throw new Error('Too many recommendation events.');
+  const client = getDatabase().sqlite;
+  const insert = client.prepare(`
+    INSERT INTO recommendation_events (
+      id, job_posting_id, event_type, section, position, recommendation_score, created_at
+    ) SELECT ?, id, ?, ?, ?, ?, ? FROM job_postings WHERE id = ?
+  `);
+  const time = nowIso();
+  client.transaction(() => {
+    for (const event of events) {
+      const section = event.section.trim().slice(0, 40) || 'unknown';
+      insert.run(randomUUID(), event.eventType, section,
+        event.position === undefined ? null : Math.max(1, Math.min(100, Math.floor(event.position))),
+        event.recommendationScore === undefined ? null : Math.max(0, Math.min(100, Math.round(event.recommendationScore))),
+        time, event.jobId);
     }
-  }
-  for (const title of preferences.targetTitles.slice(0, 6)) {
-    for (const token of title.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
-      if (!interests.has(token)) interests.set(token, 'Based on your saved target job title: ' + title);
-    }
-  }
-  for (const token of preferences.searchQuery.toLowerCase().split(/[^a-z0-9]+/).filter((item) => item.length >= 3 && !stopWords.has(item))) {
-    if (!interests.has(token)) interests.set(token, 'Based on your saved search preferences.');
-  }
-  const candidates = new Map<string, SuggestedJob>();
-  for (const [term, reason] of [...interests.entries()].slice(0, 12)) {
-    const result = searchJobs({
-      query: term, location: '', employmentType: '', workArrangement: '', sourceId: '',
-      postedWithinDays: 30, sort: 'relevance', page: 1, pageSize: 8
-    });
-    for (const job of result.jobs) {
-      if (job.disposition === 'saved' || job.disposition === 'applied' || job.disposition === 'hidden') continue;
-      const existing = candidates.get(job.id);
-      if (!existing || (job.score ?? 0) > (existing.job.score ?? 0)) candidates.set(job.id, { job, reason });
-    }
-  }
-  const recommendedJobs = [...candidates.values()]
-    .sort((a, b) => (b.job.score ?? 0) - (a.job.score ?? 0) || Date.parse(b.job.lastSeenAt) - Date.parse(a.job.lastSeenAt))
-    .slice(0, 6);
-  return { searches: searchSuggestions.slice(0, 8), jobs: recommendedJobs };
+    client.prepare('DELETE FROM recommendation_events WHERE created_at < ? OR id NOT IN (SELECT id FROM recommendation_events ORDER BY created_at DESC LIMIT 25000)')
+      .run(new Date(Date.now() - 365 * 86400000).toISOString());
+  })();
+}
+
+export function recordRecommendationFeedback(jobId: string, reason: RecommendationFeedbackReason): boolean {
+  if (!updateDisposition(jobId, 'hidden')) return false;
+  const client = getDatabase().sqlite;
+  client.prepare(`
+    INSERT INTO recommendation_events (
+      id, job_posting_id, event_type, section, feedback_reason, created_at
+    ) VALUES (?, ?, 'feedback', 'user-feedback', ?, ?)
+  `).run(randomUUID(), jobId, reason, nowIso());
+  recommendationCache = null;
+  return true;
 }
 
 export function listApplications(): ApplicationListItem[] {
