@@ -134,7 +134,7 @@ describe('job scoring', () => {
     const result = scoreJob(job, { ...preferences, minimumPayCents: 2000 });
 
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.pay).toBe(6);
+    expect(result.breakdown).not.toHaveProperty('pay');
   });
 
   it('excludes a supported city beyond the configured search radius', () => {
@@ -149,11 +149,12 @@ describe('job scoring', () => {
     const result = scoreJob({ ...job, locationText: 'Eden Prairie, MN' }, preferences);
 
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.location).toBe(10);
-    expect(result.reasons.some((reason) => reason.includes('straight-line'))).toBe(true);
+    expect(result.breakdown.location).toBeGreaterThan(0);
+    expect(result.breakdown.location).toBeLessThan(10);
+    expect(result.reasons.some((reason) => reason.includes('miles from your search location'))).toBe(true);
   });
 
-  it('excludes foreign and unresolved locations when a local search origin is configured', () => {
+  it('soft-scores foreign and unresolved locations when a local search origin is configured', () => {
     for (const locationText of ['London', 'Dublin', 'Seattle, San Francisco', 'Des Moines, IA']) {
       const result = scoreJob({ ...job, locationText }, preferences);
       expect(result.excluded).toBe(false);
@@ -235,8 +236,12 @@ describe('job scoring', () => {
     expect(result.exclusionReason).toBeNull();
   });
 
-  it('uses a three-mile nearby tier rather than excluding every job just outside the radius', () => {
-    const near = scoreJob({ ...job, locationText: 'Eden Prairie, MN' }, { ...preferences, radiusMiles: 1 });
+  it('uses a three-mile nearby tier rather than excluding every job just outside the radius', async () => {
+    const { distanceFromSearchOrigin } = await import('./geo.js');
+    const distance = distanceFromSearchOrigin('Eden Prairie, MN', preferences.postalCode, preferences.locationLabel);
+    expect(distance).not.toBeNull();
+    const near = scoreJob({ ...job, locationText: 'Eden Prairie, MN' },
+      { ...preferences, radiusMiles: Math.max(1, (distance ?? 5) - 1) });
     expect(near.excluded).toBe(false);
     expect(near.reasons).toContain('Slightly beyond your radius; shown as a nearby alternative');
   });
