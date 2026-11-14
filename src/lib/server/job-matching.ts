@@ -30,6 +30,12 @@ export interface MatchingPreferences {
   preferredIndustries?: string[];
   preferredShifts?: string[];
   maxCommuteMinutes?: number;
+  minimumPayHard?: boolean;
+  maxPostingAgeHard?: boolean;
+  maxCommuteHard?: boolean;
+  workArrangementHard?: boolean;
+  preferredIndustriesHard?: boolean;
+  preferredShiftsHard?: boolean;
 }
 
 export interface MatchingJob {
@@ -508,9 +514,15 @@ export function scoreStructuredJobMatch(input: {
   const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays !== null && ageDays > preferences.maxPostingAgeDays;
   const statusClosed = job.status === 'closed';
   const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
+  const commuteTooLong = !remote && distanceMiles !== null && originAvailable &&
+    (5 + distanceMiles * 1.3 * 2) > Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
+  const hardArrangementMismatch = Boolean(preferences.workArrangementHard && arrangementMismatch);
   const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) ||
-    typeNotSelected || payBelowMinimum || outsideRadius || missingRequired.length > 0 ||
-    matchedExcluded.length > 0 || tooOld || statusClosed || blockedCompany || !companyAllowed;
+    typeNotSelected || (payBelowMinimum && preferences.minimumPayHard !== false) || outsideRadius ||
+    (commuteTooLong && preferences.maxCommuteHard === true) || hardArrangementMismatch ||
+    (preferredIndustries.length > 0 && preferences.preferredIndustriesHard === true && !preferredIndustries.some((industry) => inferredIndustries.includes(industry))) ||
+    (preferredShifts.length > 0 && preferences.preferredShiftsHard === true && detectedShifts.size > 0 && !preferredShifts.some((shift) => detectedShifts.has(shift))) ||
+    missingRequired.length > 0 || matchedExcluded.length > 0 || (tooOld && preferences.maxPostingAgeHard !== false) || statusClosed || blockedCompany || !companyAllowed;
 
   const exclusionReason = statusClosed ? 'Listing is closed'
     : unpaid ? 'Unpaid work'
@@ -518,12 +530,12 @@ export function scoreStructuredJobMatch(input: {
     : temporary && !preferences.includeContract ? 'Temporary or seasonal work'
     : contract && !preferences.includeContract ? 'Contract work'
     : typeNotSelected ? 'Employment type is excluded by preferences'
-    : payBelowMinimum ? 'Hourly pay is below your minimum'
+    : payBelowMinimum && preferences.minimumPayHard !== false ? 'Hourly pay is below your minimum'
     : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
     : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
     : blockedCompany ? 'Employer is on your block list'
     : !companyAllowed ? 'Employer is outside your allow list'
-    : tooOld ? 'Posting is older than your selected limit'
+    : tooOld && preferences.maxPostingAgeHard !== false ? 'Posting is older than your selected limit'
     : outsideRadius ? 'Outside your search radius'
     : null;
 
@@ -531,8 +543,8 @@ export function scoreStructuredJobMatch(input: {
   const reasons: string[] = [];
   if (missingRequired.length) reasons.push('Missing required keywords: ' + missingRequired.join(', '));
   if (matchedExcluded.length) reasons.push('Excluded keywords found: ' + matchedExcluded.join(', '));
-  if (payBelowMinimum) reasons.push('Pay is below your configured minimum');
-  if (tooOld) reasons.push('Posting is older than your selected limit');
+  if (payBelowMinimum) reasons.push(preferences.minimumPayHard === false ? 'Pay is below your preferred minimum (soft ranking penalty)' : 'Pay is below your configured minimum');
+  if (tooOld) reasons.push(preferences.maxPostingAgeHard === false ? 'Posting is older than your preferred age (soft ranking penalty)' : 'Posting is older than your selected limit');
   if (statusClosed) reasons.push('Listing is closed');
   if (blockedCompany) reasons.push('Blocked employer: ' + job.employerName);
   if (!companyAllowed) reasons.push('Employer is not on your allow list: ' + job.employerName);
@@ -563,6 +575,7 @@ export function scoreStructuredJobMatch(input: {
   const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement)
     .toLowerCase().replace(/[\s_-]/g, '');
   const arrangementPreference = preferences.preferredWorkArrangement ?? 'any';
+  const arrangementMismatch = arrangementPreference !== 'any' && arrangement !== '' && arrangement !== arrangementPreference;
   const maxCommuteMinutes = Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
   if (remote && preferences.includeRemote) {
     const score = arrangementPreference === 'remote' ? 10
