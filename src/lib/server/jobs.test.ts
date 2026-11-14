@@ -293,4 +293,16 @@ describe('job scoring', () => {
     expect(result.exclusionReason).toBeNull();
   });
 
+  it('scores remote, hybrid, and on-site work against the preferred arrangement', () => {
+    const remote = scoreJob({ ...job, workArrangement: 'remote', locationText: 'Remote' },
+      { ...preferences, includeRemote: true, preferredWorkArrangement: 'remote' });
+    const remoteAgainstOnsite = scoreJob({ ...job, workArrangement: 'remote', locationText: 'Remote' },
+      { ...preferences, includeRemote: true, preferredWorkArrangement: 'onsite' });
+    const hybrid = scoreJob({ ...job, workArrangement: 'hybrid', locationText: null },
+      { ...preferences, preferredWorkArrangement: 'hybrid' });
+    expect(remote.breakdown.location).toBe(10);
+    expect(remoteAgainstOnsite.breakdown.location).toBe(2);
+    expect(hybrid.breakdown.location).toBe(9.5);
+  });
+
 });
