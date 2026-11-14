@@ -121,6 +121,12 @@ export interface JobLogistics {
   shift: string | null;
 }
 
+export interface JobBenefit {
+  text: string;
+  tags: Array<'health' | 'retirement' | 'paid-time-off' | 'equity' | 'leave' | 'development' | 'remote' | 'other'>;
+  confidence: number;
+}
+
 export interface JobContentDiagnostic {
   code: string;
   message: string;
@@ -135,6 +141,7 @@ export interface ParsedJobContent extends ParsedJobRequirements {
   experienceRequirements: JobExperienceRequirement[];
   educationRequirements: JobEducationRequirement[];
   extractedSkills: JobSkill[];
+  benefitDetails: JobBenefit[];
   salaries: JobSalary[];
   logistics: JobLogistics;
   seniority: 'intern' | 'junior' | 'mid' | 'senior' | 'staff' | 'principal' | 'manager' | 'director' | 'executive' | 'unknown';
@@ -372,7 +379,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     const text = raw.replace(/^@@(?:HEADING|BOLD)@@/, '').trim()
       .replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1');
     if (!text) continue;
-    if (/^[•·.\\-_–—]+$/.test(text)) continue;
+    if (/^[•·._–—-]+$/u.test(text)) continue;
     provisional.push({
       text,
       bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(text),
@@ -700,52 +707,122 @@ function extractEducation(value: string): JobEducationRequirement[] {
   return result;
 }
 
+function currencyCode(token: string): string {
+  const normalized = token.toUpperCase();
+  if (normalized.includes('£') || normalized === 'GBP') return 'GBP';
+  if (normalized.includes('€') || normalized === 'EUR') return 'EUR';
+  if (normalized.includes('CA') || normalized === 'CAD') return 'CAD';
+  if (normalized.includes('AU') || normalized === 'AUD') return 'AUD';
+  if (normalized.includes('NZ') || normalized === 'NZD') return 'NZD';
+  if (normalized === 'INR') return 'INR';
+  if (normalized === 'MXN') return 'MXN';
+  return normalized || 'USD';
+}
+
 function parseSalary(value: string): JobSalary[] {
   const ranges: JobSalary[] = [];
-  const expression = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:USD|CAD|AUD|NZD|EUR|GBP|INR|MXN))?(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
+  const occupied: Array<{ start: number; end: number }> = [];
+  const rangePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)\s*(?:-|–|—|to)\s*(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN))?(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
   let match: RegExpExecArray | null;
-  while ((match = expression.exec(value))) {
-    const currencyToken = match[1] ?? match[2] ?? match[4] ?? match[5] ?? '';
-    const currency = currencyToken.includes('£') ? 'GBP'
-      : currencyToken.includes('€') ? 'EUR'
-        : currencyToken.includes('CA') ? 'CAD'
-          : currencyToken.includes('AU') ? 'AUD'
-            : currencyToken.includes('NZ') ? 'NZD'
-              : currencyToken.includes('$') ? 'USD'
-                : currencyToken.toUpperCase() || 'USD';
+  while ((match = rangePattern.exec(value))) {
+    const token = match[1] ?? match[2] ?? match[4] ?? match[5] ?? match[7] ?? '';
     const parseAmount = (raw: string) => {
       const compact = raw.replace(/,/g, '').replace(/\s/g, '');
       return Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
     };
-    const raw = match[0].trim();
-    const periodToken = (match[7] ?? '').toLowerCase();
+    const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, rangePattern.lastIndex + 80));
+    const periodToken = (match[8] ?? '').toLowerCase();
     const period: JobSalary['period'] = /hour|hr/.test(periodToken) ? 'hour'
       : /month/.test(periodToken) ? 'month'
-        : /year|annual|annum/.test(periodToken) ? 'year'
-          : /\b(?:OTE|per annum|annually|annual salary)\b/i.test(value) ? 'year' : 'unknown';
+        : /year|annual|annum/.test(periodToken)
+          ? 'year'
+          : /\b(?:OTE|per annum|annually|annual salary|base salary)\b/i.test(context) ? 'year' : 'unknown';
     ranges.push({
       min: parseAmount(match[3]),
       max: parseAmount(match[6]),
-      currency,
+      currency: currencyCode(token),
       period,
-      raw,
-      bonus: /\b(?:bonus|commission|incentive|OTE)\b/i.test(value),
-      equity: /\b(?:equity|RSU|stock options|restricted stock)\b/i.test(value),
+      raw: match[0].trim(),
+      bonus: /\b(?:bonus|commission|incentive|OTE)\b/i.test(context),
+      equity: /\b(?:equity|RSU|stock options|restricted stock)\b/i.test(context),
       confidence: 0.94
+    });
+    occupied.push({ start: match.index, end: rangePattern.lastIndex });
+  }
+
+  const singlePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
+  while ((match = singlePattern.exec(value))) {
+    if (occupied.some((range) => match!.index >= range.start && singlePattern.lastIndex <= range.end)) continue;
+    const token = match[1] ?? match[2] ?? '';
+    const compact = match[3].replace(/,/g, '').replace(/\s/g, '');
+    const amount = Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
+    if (!Number.isFinite(amount)) continue;
+    const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, singlePattern.lastIndex + 80));
+    const periodToken = (match[4] ?? '').toLowerCase();
+    const period: JobSalary['period'] = /hour|hr/.test(periodToken) ? 'hour'
+      : /month/.test(periodToken) ? 'month'
+        : /year|annual|annum/.test(periodToken) || /\b(?:OTE|per annum|annually|annual salary|base salary)\b/i.test(context) ? 'year'
+          : 'unknown';
+    ranges.push({
+      min: amount,
+      max: amount,
+      currency: currencyCode(token),
+      period,
+      raw: match[0].trim(),
+      bonus: /\b(?:bonus|commission|incentive|OTE)\b/i.test(context),
+      equity: /\b(?:equity|RSU|stock options|restricted stock)\b/i.test(context),
+      confidence: 0.9
     });
   }
   return ranges;
 }
+function jsonLdLocations(metadata: Record<string, unknown> | null): string[] {
+  if (!metadata) return [];
+  const locations: string[] = [];
+  const append = (entry: unknown) => {
+    if (typeof entry === 'string' && entry.trim()) {
+      locations.push(entry.trim());
+      return;
+    }
+    if (!entry || typeof entry !== 'object') return;
+    const record = entry as Record<string, unknown>;
+    const address = record.address && typeof record.address === 'object'
+      ? record.address as Record<string, unknown>
+      : record;
+    const locality = [address.addressLocality, address.addressRegion, address.postalCode]
+      .filter((part): part is string => typeof part === 'string' && Boolean(part.trim()));
+    const country = typeof address.addressCountry === 'string'
+      ? address.addressCountry
+      : address.addressCountry && typeof address.addressCountry === 'object'
+        ? String((address.addressCountry as Record<string, unknown>).name ?? '')
+        : '';
+    const result = [...locality, country].filter(Boolean).join(', ');
+    if (result) locations.push(result);
+  };
+  const raw = metadata.jobLocation;
+  for (const entry of Array.isArray(raw) ? raw : [raw]) append(entry);
+  const applicantLocations = metadata.applicantLocationRequirements;
+  for (const entry of Array.isArray(applicantLocations) ? applicantLocations : [applicantLocations]) append(entry);
+  return [...new Set(locations)].slice(0, 12);
+}
 
-function extractLogistics(value: string): JobLogistics {
-  const arrangement: JobLogistics['workArrangement'] = /\bremote(?:[- ]first|[- ]only)?\b|\bwork from anywhere\b/i.test(value) ? 'remote'
-    : /\bhybrid\b/i.test(value) ? 'hybrid'
-      : /\b(?:on[- ]site|onsite|in[- ]office|office[- ]based)\b/i.test(value) ? 'onsite' : 'unspecified';
-  const employmentTypes = ['full-time', 'part-time', 'contract', 'temporary', 'internship', 'permanent', 'freelance']
-    .filter((type) => new RegExp('\\b' + type.replace('-', '[- ]') + '\\b', 'i').test(value));
-  const locations = [...new Set(
-    value.match(/\b(?:in|based in|located in|near)\s+[A-Z][A-Za-z.'’-]+(?:[\s,]+[A-Z][A-Za-z.'’-]+){0,3}/g) ?? []
-  )].map((item) => item.replace(/^(?:in|based in|located in|near)\s+/i, '').trim()).slice(0, 12);
+function extractLogistics(value: string, metadata: Record<string, unknown> | null = null): JobLogistics {
+  const arrangement: JobLogistics['workArrangement'] =
+    /\bremote(?:[- ]first|[- ]only)?\b|\bwork from anywhere\b/i.test(value) ||
+    String(metadata?.jobLocationType ?? '').toUpperCase().includes('TELECOMMUTE') ? 'remote'
+      : /\bhybrid\b/i.test(value) ? 'hybrid'
+        : /\b(?:on[- ]site|onsite|in[- ]office|office[- ]based)\b/i.test(value) ? 'onsite' : 'unspecified';
+  const employmentTypes = new Set(['full-time', 'part-time', 'contract', 'temporary', 'internship', 'permanent', 'freelance']
+    .filter((type) => new RegExp('\\b' + type.replace('-', '[- ]') + '\\b', 'i').test(value)));
+  const jsonEmploymentTypes = metadata?.employmentType;
+  for (const type of Array.isArray(jsonEmploymentTypes) ? jsonEmploymentTypes : [jsonEmploymentTypes]) {
+    if (typeof type === 'string' && type.trim()) employmentTypes.add(type.toLowerCase().replace(/_/g, '-'));
+  }
+  const locations = [...new Set([
+    ...(value.match(/\b(?:in|based in|located in|near)\s+[A-Z][A-Za-z.'’-]+(?:[\s,]+[A-Z][A-Za-z.'’-]+){0,3}/g) ?? [])
+      .map((item) => item.replace(/^(?:in|based in|located in|near)\s+/i, '').trim()),
+    ...jsonLdLocations(metadata)
+  ])].slice(0, 12);
   const travel = /\b(?:up to\s*)?(\d{1,3})\s*%\s*travel\b/i.exec(value);
   const relocation = /\brelocation (?:assistance|support) (?:is )?(?:available|provided|offered)\b/i.test(value) ? true
     : /\b(?:no relocation|relocation (?:assistance|support) (?:is )?not available)\b/i.test(value) ? false : null;
@@ -755,12 +832,32 @@ function extractLogistics(value: string): JobLogistics {
     : /\b(?:unable to|will not|cannot|can't) sponsor\b|\bno visa sponsorship\b|\bdoes not provide visa sponsorship\b/i.test(value) ? 'unavailable' : 'unspecified';
   const shift = /\b(first|second|third|day|night|overnight|rotating|swing)\s+shift\b/i.exec(value)?.[0] ?? null;
   return {
-    workArrangement: arrangement, employmentTypes, locations,
+    workArrangement: arrangement,
+    employmentTypes: [...employmentTypes],
+    locations,
     travelPercent: travel ? Number(travel[1]) : null,
-    relocation, onCall, visaSponsorship, shift
+    relocation,
+    onCall,
+    visaSponsorship,
+    shift
   };
 }
 
+function extractBenefits(items: JobRequirementItem[]): JobBenefit[] {
+  return items.filter((item) => item.category === 'benefits').map((item) => {
+    const value = item.text.toLowerCase();
+    const tags: JobBenefit['tags'] = [];
+    if (/\b(?:health|medical|dental|vision|wellness|insurance)\b/.test(value)) tags.push('health');
+    if (/\b(?:401\(?k\)?|403\(?b\)?|retirement|pension|matching contribution)\b/.test(value)) tags.push('retirement');
+    if (/\b(?:pto|paid time off|vacation|annual leave|holiday|shutdown days)\b/.test(value)) tags.push('paid-time-off');
+    if (/\b(?:equity|rsu|stock options|shares)\b/.test(value)) tags.push('equity');
+    if (/\b(?:parental|maternity|paternity|family leave|sick leave)\b/.test(value)) tags.push('leave');
+    if (/\b(?:professional development|learning|tuition|training|certification reimbursement)\b/.test(value)) tags.push('development');
+    if (/\b(?:remote|work from anywhere|flexible location)\b/.test(value)) tags.push('remote');
+    if (!tags.length) tags.push('other');
+    return { text: item.sourceText || item.text, tags, confidence: item.confidence };
+  });
+}
 function findJobPosting(value: unknown, depth = 0): Record<string, unknown> | null {
   if (depth > 8 || !value || typeof value !== 'object') return null;
   if (Array.isArray(value)) {
@@ -834,7 +931,7 @@ function splitHedgedClauses(value: string): Array<{ text: string; preferred: boo
 
 function isHardKnockout(value: string, section: PrimarySection): boolean {
   return section === 'clearance' || section === 'visaSponsorship' ||
-    /\b(?:must be authorized to work|work authorization required|eligible to work|citizenship required|active security clearance|required clearance|must hold (?:a )?(?:valid )?license|valid driver'?s license required|no visa sponsorship)\b/i.test(value);
+    /\b(?:must be authorized to work|work authorization required|eligible to work|citizenship required|active security clearance|required clearance|must hold (?:a )?(?:valid )?license|valid driver'?s license required|no visa sponsorship|must be located in|must reside in|must live in|must be based in)\b/i.test(value);
 }
 
 function inferSeniority(title: string, experience: JobExperienceRequirement[]): ParsedJobContent['seniority'] {
@@ -896,7 +993,7 @@ export function parseJobContent(
     return {
       ...emptyLegacy, parserVersion: JOB_CONTENT_PARSER_VERSION, normalizedText: '',
       items, unclassified, experienceRequirements: [], educationRequirements: [],
-      extractedSkills: [], salaries: [], logistics: extractLogistics(''),
+      extractedSkills: [], benefitDetails: [], salaries: [], logistics: extractLogistics(''),
       seniority: 'unknown', diagnostics
     };
   }
@@ -1047,8 +1144,9 @@ export function parseJobContent(
     if (metadataSalary && typeof metadataSalary === 'object') {
       const salary = metadataSalary as Record<string, unknown>;
       const value = salary.value && typeof salary.value === 'object' ? salary.value as Record<string, unknown> : {};
-      const min = Number(value.minValue ?? value.value ?? NaN);
-      const max = Number(value.maxValue ?? value.value ?? NaN);
+      const scalar = typeof salary.value === 'number' || typeof salary.value === 'string' ? salary.value : NaN;
+      const min = Number(value.minValue ?? value.value ?? scalar);
+      const max = Number(value.maxValue ?? value.value ?? scalar);
       const unit = String(value.unitText ?? 'YEAR').toUpperCase();
       const currency = String(salary.currency ?? 'USD').toUpperCase();
       if (Number.isFinite(min) || Number.isFinite(max)) {
@@ -1065,7 +1163,8 @@ export function parseJobContent(
   const dedupedSalaries = salaries.filter((salary, index) =>
     salaries.findIndex((entry) => entry.min === salary.min && entry.max === salary.max && entry.currency === salary.currency) === index
   );
-  const logistics = extractLogistics(normalizedText);
+  const logistics = extractLogistics(normalizedText, metadata);
+  const benefitDetails = extractBenefits(items);
   const seniority = inferSeniority(options.title ?? '', experienceRequirements);
 
   const legacy: ParsedJobRequirements = {
@@ -1097,7 +1196,7 @@ export function parseJobContent(
   return {
     ...legacy, parserVersion: JOB_CONTENT_PARSER_VERSION, normalizedText,
     items, unclassified: [...new Set(unclassified)], experienceRequirements,
-    educationRequirements, extractedSkills, salaries: dedupedSalaries,
+    educationRequirements, extractedSkills, benefitDetails, salaries: dedupedSalaries,
     logistics, seniority, diagnostics
   };
 }
