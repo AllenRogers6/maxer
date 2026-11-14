@@ -1,4 +1,5 @@
 import type { ParsedJobContent, RequirementImportance } from '../job-content.js';
+import { onetTitleSimilarity } from './onet-title-taxonomy.js';
 
 export interface CandidateEvidence {
   skills: string[];
@@ -21,6 +22,14 @@ export interface MatchingPreferences {
   preferredKeywords: string[];
   excludedKeywords: string[];
   maxPostingAgeDays: number | null;
+  softRequiredKeywords?: string[];
+  softExcludedKeywords?: string[];
+  allowedCompanies?: string[];
+  preferredCompanies?: string[];
+  blockedCompanies?: string[];
+  preferredIndustries?: string[];
+  preferredShifts?: string[];
+  maxCommuteMinutes?: number;
 }
 
 export interface MatchingJob {
@@ -38,6 +47,7 @@ export interface MatchingJob {
   payMaxCents?: number | null;
   payPeriod?: string | null;
   currency?: string | null;
+  currencyRatesToUsd?: Record<string, number>;
 }
 
 export interface RequirementMatch {
@@ -68,8 +78,72 @@ const MAX_POINTS = {
   freshness: 6,
   targetRole: 14,
   resumeSkills: 14,
-  preferredKeywords: 6
+  preferredKeywords: 6,
+  softPreferences: 10,
+  company: 5,
+  industry: 5,
+  schedule: 5,
+  behavior: 6
 } as const;
+
+export interface BehaviorExample {
+  title: string;
+  descriptionText: string | null;
+  state: 'saved' | 'applied' | 'hidden';
+}
+
+export interface BehaviorProfile {
+  positive: Record<string, number>;
+  negative: Record<string, number>;
+  positiveExamples: number;
+  negativeExamples: number;
+}
+
+export function createBehaviorProfile(examples: BehaviorExample[]): BehaviorProfile {
+  const positive: Record<string, number> = {};
+  const negative: Record<string, number> = {};
+  let positiveExamples = 0;
+  let negativeExamples = 0;
+  const stopWords = new Set(['about', 'after', 'against', 'assistant', 'associate', 'based', 'career', 'company',
+    'experience', 'experienced', 'full', 'fulltime', 'general', 'including', 'level', 'looking', 'manager',
+    'new', 'position', 'professional', 'role', 'senior', 'specialist', 'support', 'team', 'the', 'with', 'worker']);
+
+  for (const example of examples.slice(0, 300)) {
+    const positiveSignal = example.state === 'saved' || example.state === 'applied';
+    if (positiveSignal) positiveExamples += 1;
+    else negativeExamples += 1;
+    const weight = example.state === 'applied' ? 2.2 : example.state === 'saved' ? 1.6 : 2;
+    const target = positiveSignal ? positive : negative;
+    const terms = new Set(tokens(example.title).filter((token) => token.length > 2 && !stopWords.has(token)));
+    if (example.descriptionText) {
+      const parsed = parseJobContent(example.descriptionText, { title: example.title });
+      for (const skill of parsed.extractedSkills) {
+        for (const token of tokens(skill.name)) if (token.length > 2 && !stopWords.has(token)) terms.add(token);
+      }
+    }
+    for (const term of terms) target[term] = Math.min(12, (target[term] ?? 0) + weight);
+  }
+
+  return { positive, negative, positiveExamples, negativeExamples };
+}
+
+const INDUSTRY_TERMS: Record<string, string[]> = {
+  healthcare: ['healthcare', 'hospital', 'clinic', 'medical', 'nursing', 'patient care', 'pharmacy', 'dental'],
+  technology: ['software', 'technology', 'information technology', 'it support', 'developer', 'cybersecurity', 'cloud computing'],
+  finance: ['financial services', 'banking', 'bank', 'accounting', 'bookkeeping', 'insurance', 'investment'],
+  education: ['education', 'school', 'university', 'college', 'teacher', 'tutor', 'student services'],
+  retail: ['retail', 'store', 'cashier', 'merchandise', 'sales floor', 'point of sale'],
+  logistics: ['warehouse', 'shipping', 'receiving', 'supply chain', 'delivery', 'distribution center'],
+  manufacturing: ['manufacturing', 'production', 'assembly', 'machine operator', 'fabrication'],
+  hospitality: ['restaurant', 'hotel', 'hospitality', 'food service', 'server', 'housekeeping'],
+  construction: ['construction', 'carpentry', 'electrician', 'plumbing', 'hvac', 'jobsite'],
+  government: ['government', 'public sector', 'municipal', 'county agency', 'federal agency'],
+  professional_services: ['consulting', 'professional services', 'legal services', 'law firm', 'accounting firm'],
+  cleaning_facilities: ['janitorial', 'commercial cleaning', 'custodial', 'facilities maintenance', 'building services']
+};
+
+export const INDUSTRY_OPTIONS = Object.keys(INDUSTRY_TERMS);
+export const SHIFT_OPTIONS = ['day', 'evening', 'overnight', 'weekend', 'flexible'] as const;
 
 const TITLE_SYNONYMS = [
   ['customer service representative', 'customer support representative', 'customer support agent', 'customer service agent'],
@@ -150,17 +224,52 @@ function candidateExperienceYears(value: string): number | null {
   return valid.length ? Math.max(...valid) : null;
 }
 
-function hourlyRange(job: MatchingJob): { minCents: number; maxCents: number } | null {
+function hoursPerPeriod(period: string): number | null {
+  const normalized = period.toLowerCase().replace(/s$/, '');
+  if (normalized === 'hour' || normalized === 'hourly') return 1;
+  if (normalized === 'day' || normalized === 'daily') return 8;
+  if (normalized === 'week' || normalized === 'weekly') return 40;
+  if (normalized === 'month' || normalized === 'monthly') return 2080 / 12;
+  if (normalized === 'year' || normalized === 'annual' || normalized === 'annually') return 2080;
+  return null;
+}
+
+function hourlyRange(
+  job: MatchingJob,
+  parsed: ParsedJobContent,
+  rates: Record<string, number>
+): { minCents: number; maxCents: number; currency: string } | null {
   if (job.hourlyPayRange && Number.isSafeInteger(job.hourlyPayRange.minCents) &&
     Number.isSafeInteger(job.hourlyPayRange.maxCents) && job.hourlyPayRange.minCents >= 0 &&
-    job.hourlyPayRange.maxCents >= job.hourlyPayRange.minCents) return job.hourlyPayRange;
-  if (job.currency?.toUpperCase() !== 'USD' || !['hour', 'year', 'month'].includes(job.payPeriod ?? '') ||
-    !Number.isSafeInteger(job.payMinCents) || !Number.isSafeInteger(job.payMaxCents) ||
-    (job.payMinCents ?? -1) < 0 || (job.payMaxCents ?? -1) < (job.payMinCents ?? 0)) return null;
-  const divisor = job.payPeriod === 'year' ? 2080 : job.payPeriod === 'month' ? 2080 / 12 : 1;
+    job.hourlyPayRange.maxCents >= job.hourlyPayRange.minCents) {
+    return { ...job.hourlyPayRange, currency: 'USD' };
+  }
+
+  let min = job.payMinCents !== null && job.payMinCents !== undefined ? job.payMinCents / 100 : null;
+  let max = job.payMaxCents !== null && job.payMaxCents !== undefined ? job.payMaxCents / 100 : null;
+  let period = job.payPeriod ?? '';
+  let currency = job.currency?.toUpperCase() ?? '';
+
+  if ((min === null || max === null || !period || !currency) && parsed.salaries.length) {
+    const salary = parsed.salaries.find((item) => item.min !== null && item.max !== null && item.period !== 'unknown');
+    if (salary) {
+      min = salary.min;
+      max = salary.max;
+      period = salary.period;
+      currency = salary.currency.toUpperCase();
+    }
+  }
+
+  const divisor = hoursPerPeriod(period);
+  const exchangeRate = currency === 'USD' ? 1 : rates[currency];
+  if (min === null || max === null || divisor === null || !currency ||
+    !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min ||
+    !Number.isFinite(exchangeRate) || exchangeRate <= 0) return null;
+
   return {
-    minCents: Math.round((job.payMinCents ?? 0) / divisor),
-    maxCents: Math.round((job.payMaxCents ?? 0) / divisor)
+    minCents: Math.round(min * exchangeRate * 100 / divisor),
+    maxCents: Math.round(max * exchangeRate * 100 / divisor),
+    currency
   };
 }
 
@@ -219,6 +328,7 @@ function roleSimilarity(title: string, target: string): number {
   const normalizedTitle = normalizePhrase(title);
   const normalizedTarget = normalizePhrase(target);
   if (!normalizedTitle || !normalizedTarget) return 0;
+  if (onetTitleSimilarity(title, target) === 1) return 1;
   if (normalizedTitle === normalizedTarget || containsPhrase(normalizedTitle, normalizedTarget)) return 1;
   for (const group of TITLE_SYNONYMS) {
     if (group.some((role) => normalizedTitle === role || containsPhrase(normalizedTitle, role)) &&
@@ -351,6 +461,8 @@ export function scoreStructuredJobMatch(input: {
   distanceMiles: number | null;
   originAvailable: boolean;
   pluginAdjustment?: number;
+  behaviorProfile?: BehaviorProfile;
+  exchangeRatesToUsd?: Record<string, number>;
 }): MatchScore {
   const { job, preferences, candidate, parsed, remote, distanceMiles, originAvailable } = input;
   const title = job.title;
@@ -361,6 +473,10 @@ export function scoreStructuredJobMatch(input: {
   const excludedKeywords = terms(preferences.excludedKeywords);
   const missingRequired = requiredKeywords.filter((term) => !containsPhrase(searchableText, term));
   const matchedExcluded = excludedKeywords.filter((term) => containsPhrase(searchableText, term));
+  const allowedCompanies = terms(preferences.allowedCompanies ?? []);
+  const blockedCompanies = terms(preferences.blockedCompanies ?? []);
+  const companyAllowed = !allowedCompanies.length || allowedCompanies.some((company) => containsPhrase(job.employerName, company));
+  const blockedCompany = blockedCompanies.some((company) => containsPhrase(job.employerName, company));
   const unpaid = isUnpaid(job, parsed);
   const temporary = isTemporary(job, parsed);
   const contract = isContract(job, parsed);
@@ -368,7 +484,7 @@ export function scoreStructuredJobMatch(input: {
   const selectedTypes = new Set(preferences.employmentTypes.map(canonicalEmploymentType).filter((value): value is string => Boolean(value)));
   const jobType = canonicalEmploymentType(job.employmentType);
   const typeNotSelected = Boolean(jobType && selectedTypes.size && !selectedTypes.has(jobType) && !(preferences.includeContract && ['contract', 'temporary'].includes(jobType)));
-  const range = hourlyRange(job);
+  const range = hourlyRange(job, parsed, input.exchangeRatesToUsd ?? { USD: 1 });
   const payBelowMinimum = preferences.minimumPayCents !== null && range !== null &&
     range.maxCents < preferences.minimumPayCents;
   const ageDays = job.postedAt ? (Date.now() - Date.parse(job.postedAt)) / 86400000 : null;
@@ -378,7 +494,7 @@ export function scoreStructuredJobMatch(input: {
   const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
   const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) ||
     typeNotSelected || payBelowMinimum || outsideRadius || missingRequired.length > 0 ||
-    matchedExcluded.length > 0 || tooOld || statusClosed;
+    matchedExcluded.length > 0 || tooOld || statusClosed || blockedCompany || !companyAllowed;
 
   const exclusionReason = statusClosed ? 'Listing is closed'
     : unpaid ? 'Unpaid work'
@@ -400,6 +516,8 @@ export function scoreStructuredJobMatch(input: {
   if (payBelowMinimum) reasons.push('Pay is below your configured minimum');
   if (tooOld) reasons.push('Posting is older than your selected limit');
   if (statusClosed) reasons.push('Listing is closed');
+  if (blockedCompany) reasons.push('Blocked employer: ' + job.employerName);
+  if (!companyAllowed) reasons.push('Employer is not on your allow list: ' + job.employerName);
   const parsedRequirements = requirementMatches(parsed, candidate);
 
   const candidateYears = candidateExperienceYears(candidate.experience);
@@ -427,6 +545,7 @@ export function scoreStructuredJobMatch(input: {
   const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement)
     .toLowerCase().replace(/[\s_-]/g, '');
   const arrangementPreference = preferences.preferredWorkArrangement ?? 'any';
+  const maxCommuteMinutes = Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
   if (remote && preferences.includeRemote) {
     const score = arrangementPreference === 'remote' ? 10
       : arrangementPreference === 'hybrid' ? 7.5
@@ -442,19 +561,16 @@ export function scoreStructuredJobMatch(input: {
     addFactor(breakdown, 'location', score);
     reasons.push('Hybrid work is available; office distance could not be verified');
   } else if (originAvailable && distanceMiles !== null) {
-    const radius = Math.max(1, preferences.radiusMiles);
-    const distanceScore = distanceMiles > radius
-      ? Math.max(0, 3 * (1 - (distanceMiles - radius) / 3))
-      : 10 * Math.exp(-0.35 * distanceMiles / radius);
+    const estimatedCommuteMinutes = 5 + (distanceMiles * 1.3 * 60 / 30);
+    const commuteScore = 10 * Math.exp(-0.7 * estimatedCommuteMinutes / maxCommuteMinutes);
     const score = arrangement === 'hybrid'
-      ? distanceScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
-      : distanceScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
+      ? commuteScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
+      : commuteScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
     addFactor(breakdown, 'location', score);
-    if (distanceMiles <= radius) reasons.push('About ' + Math.round(distanceMiles) + ' miles from your search location');
-    else if (distanceMiles <= radius + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
-    if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) {
-      reasons.push('Work arrangement differs from your preference');
-    }
+    reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes) + ' minutes (approximate, based on ZIP/city distance)');
+    if (distanceMiles <= preferences.radiusMiles) reasons.push('About ' + Math.round(distanceMiles) + ' straight-line miles from your search location');
+    else if (distanceMiles <= preferences.radiusMiles + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
+    if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) reasons.push('Work arrangement differs from your preference');
   } else if (originAvailable && !remote) {
     addFactor(breakdown, 'location', 2);
     reasons.push('Location could not be verified; match confidence is lower');
@@ -540,6 +656,68 @@ export function scoreStructuredJobMatch(input: {
     addFactor(breakdown, 'preferredKeywords', quality.reduce((sum, value) => sum + value, 0) / quality.length * 6);
     const matched = preferred.filter((term, index) => (quality[index] ?? 0) > 0);
     if (matched.length) reasons.push('Preferred keywords found: ' + matched.join(', '));
+  }
+
+  const softRequired = terms(preferences.softRequiredKeywords ?? []);
+  const softExcluded = terms(preferences.softExcludedKeywords ?? []);
+  if (softRequired.length || softExcluded.length) {
+    const requiredCoverage = softRequired.length
+      ? softRequired.filter((term) => keywordMatchWeight(title, parsed, term) > 0).length / softRequired.length
+      : 1;
+    const excludedPenalty = softExcluded.length
+      ? softExcluded.filter((term) => keywordMatchWeight(title, parsed, term) > 0).length / softExcluded.length
+      : 0;
+    const softScore = 10 * Math.max(0, Math.min(1, requiredCoverage * (1 - excludedPenalty)));
+    addFactor(breakdown, 'softPreferences', softScore);
+    const missingSoft = softRequired.filter((term) => keywordMatchWeight(title, parsed, term) === 0);
+    const foundSoftExcluded = softExcluded.filter((term) => keywordMatchWeight(title, parsed, term) > 0);
+    if (missingSoft.length) reasons.push('Soft requirements not found: ' + missingSoft.join(', '));
+    if (foundSoftExcluded.length) reasons.push('Soft exclusions found: ' + foundSoftExcluded.join(', '));
+  }
+
+  const preferredCompanies = terms(preferences.preferredCompanies ?? []);
+  if (preferredCompanies.length) {
+    const matchedCompany = preferredCompanies.find((company) => containsPhrase(job.employerName, company));
+    addFactor(breakdown, 'company', matchedCompany ? 5 : 0);
+    if (matchedCompany) reasons.push('Preferred employer: ' + matchedCompany);
+  }
+
+  const inferredIndustries = Object.entries(INDUSTRY_TERMS)
+    .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
+    .map(([industry]) => industry);
+  const preferredIndustries = terms(preferences.preferredIndustries ?? []);
+  if (preferredIndustries.length) {
+    const matchedIndustry = preferredIndustries.find((industry) => inferredIndustries.includes(industry));
+    addFactor(breakdown, 'industry', matchedIndustry ? 5 : 0);
+    if (matchedIndustry) reasons.push('Preferred industry match: ' + matchedIndustry.replaceAll('_', ' '));
+  }
+
+  const shiftText = [title, description, ...parsed.items.filter((item) => item.category === 'schedule').map((item) => item.text)].join('\n');
+  const detectedShifts = new Set<string>();
+  if (/\b(?:day|daytime|morning|first shift|1st shift)\b/i.test(shiftText)) detectedShifts.add('day');
+  if (/\b(?:evening|afternoon|second shift|2nd shift|swing shift)\b/i.test(shiftText)) detectedShifts.add('evening');
+  if (/\b(?:overnight|night shift|third shift|3rd shift|graveyard)\b/i.test(shiftText)) detectedShifts.add('overnight');
+  if (/\b(?:weekend|saturday|sunday)\b/i.test(shiftText)) detectedShifts.add('weekend');
+  if (/\b(?:flexible schedule|flexible hours|rotating shift|multiple shifts)\b/i.test(shiftText)) detectedShifts.add('flexible');
+  const preferredShifts = terms(preferences.preferredShifts ?? []);
+  if (preferredShifts.length && detectedShifts.size) {
+    const matchedShift = preferredShifts.some((shift) => detectedShifts.has(shift));
+    addFactor(breakdown, 'schedule', matchedShift ? 5 : 0);
+    reasons.push(matchedShift ? 'Schedule matches your shift preferences'
+      : 'Detected schedule differs from your shift preferences');
+  }
+
+  const behavior = input.behaviorProfile;
+  if (behavior && (behavior.positiveExamples > 0 || behavior.negativeExamples > 0)) {
+    const jobTerms = new Set(tokens(title).filter((token) => token.length > 2));
+    for (const skill of parsed.extractedSkills) for (const token of tokens(skill.name)) if (token.length > 2) jobTerms.add(token);
+    const positive = [...jobTerms].reduce((sum, term) => sum + (behavior.positive[term] ?? 0), 0);
+    const negative = [...jobTerms].reduce((sum, term) => sum + (behavior.negative[term] ?? 0), 0);
+    const total = Math.max(1, positive + negative);
+    const affinity = Math.max(-1, Math.min(1, (positive - negative) / total));
+    addFactor(breakdown, 'behavior', 3 + affinity * 3);
+    if (positive > negative && positive > 0) reasons.push('Similar to roles you have saved or applied to');
+    else if (negative > positive && negative > 0) reasons.push('Similar to roles you have hidden');
   }
 
   const includedMax = Object.entries(breakdown).reduce((sum, [key]) =>
