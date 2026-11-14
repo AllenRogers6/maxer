@@ -49,6 +49,7 @@ export interface RecommendationProfile {
   preferredCompanies: string[];
   savedEmployers: string[];
   savedJobs: Array<{ title: string; employerName: string; strength: number; ageDays: number }>;
+  savedPayBaselineCents: number | null;
   positiveTerms: Record<string, number>;
   negativeTerms: Record<string, number>;
   feedback: RecommendationFeedback[];
@@ -166,9 +167,11 @@ function titleSimilarity(title: string, targets: string[]): { score: number; mat
   const titleTokens = tokens(title);
   for (const target of targets) {
     const targetTokens = tokens(target);
-    const similarity = onetTitleSimilarity(title, target) === 1
+    const baseSimilarity = onetTitleSimilarity(title, target) === 1
       ? 1
       : Math.max(overlap(titleTokens, targetTokens), titleTokens.join(' ') === targetTokens.join(' ') ? 1 : 0);
+    const levelDifference = Math.abs(seniority(title) - seniority(target));
+    const similarity = baseSimilarity * Math.max(0.55, 1 - levelDifference * 0.16);
     if (similarity > score) {
       score = similarity;
       matchedTitle = target;
@@ -204,15 +207,14 @@ function qualificationScore(job: RecommendationJob, breakdown: Record<string, nu
     sum + (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1), 0);
   const matched = requirements.filter((item) => item.status === 'matched').reduce((sum, item) =>
     sum + (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1), 0);
-  const resumeEvidence = judged > 0 ? matched / judged : null;
-  const resumeScore = typeof breakdown.resumeSkills === 'number'
-    ? clamp(breakdown.resumeSkills / 14) : null;
-  const baseMatch = typeof job.score === 'number' ? clamp(job.score / 100) : null;
-  const evidence = [resumeEvidence, resumeScore].filter((value): value is number => value !== null);
-  if (evidence.length && baseMatch !== null) return clamp(evidence.reduce((sum, value) => sum + value, 0) / evidence.length * 0.75 + baseMatch * 0.25);
-  if (evidence.length) return clamp(evidence.reduce((sum, value) => sum + value, 0) / evidence.length);
-  if (baseMatch !== null && typeof breakdown.confidence === 'number' && breakdown.confidence >= 35) return baseMatch;
-  return null;
+  const evidence: Array<{ score: number; weight: number }> = [];
+  if (judged > 0) evidence.push({ score: matched / judged, weight: 0.60 });
+  if (typeof breakdown.resumeSkills === 'number') evidence.push({ score: clamp(breakdown.resumeSkills / 14), weight: 0.60 });
+  if (typeof breakdown.entryLevel === 'number') evidence.push({ score: clamp(breakdown.entryLevel / 14), weight: 0.25 });
+  if (typeof breakdown.education === 'number') evidence.push({ score: clamp(breakdown.education / 8), weight: 0.15 });
+  if (!evidence.length) return null;
+  const weightTotal = evidence.reduce((sum, item) => sum + item.weight, 0);
+  return clamp(evidence.reduce((sum, item) => sum + item.score * item.weight, 0) / weightTotal);
 }
 
 function companyMatch(employer: string, companies: string[]): boolean {
@@ -227,7 +229,14 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const breakdown = featureBreakdown(job);
   const title = titleSimilarity(job.title, profile.targetTitles);
   const savedTitle = titleSimilarity(job.title, profile.savedJobs.map((item) => item.title));
-  const searchSimilarity = overlap(tokens(job.title), tokens(profile.searchTerms.join(' ')));
+  const searchTerms = tokens(profile.searchTerms.join(' '));
+  const searchSimilarity = Math.max(overlap(tokens(job.title), searchTerms),
+    overlap(tokens((job.descriptionText ?? '').slice(0, 12000)), searchTerms));
+  const preferredKeywordSimilarity = profile.preferredKeywords.length
+    ? profile.preferredKeywords.filter((keyword) =>
+      tokens((job.title + ' ' + (job.descriptionText ?? '').slice(0, 12000)).toLocaleLowerCase('en-US'))
+        .some((token) => tokens(keyword).includes(token))).length / profile.preferredKeywords.length
+    : null;
   const behaviorSimilarity = weightedTextSimilarity(job, profile.positiveTerms, profile.negativeTerms);
   const skillTokens = unique(profile.skills.flatMap(tokens));
   const jobTokens = unique([...tokens(job.title), ...tokens((job.descriptionText ?? '').slice(0, 12000))]);
@@ -235,8 +244,9 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const relevanceParts = [
     { score: title.score, weight: 0.42, present: profile.targetTitles.length > 0 },
     { score: behaviorSimilarity ?? 0, weight: 0.32, present: behaviorSimilarity !== null },
-    { score: searchSimilarity, weight: 0.16, present: profile.searchTerms.length > 0 },
-    { score: skillSimilarity, weight: 0.10, present: profile.skills.length > 0 }
+    { score: searchSimilarity, weight: 0.14, present: profile.searchTerms.length > 0 },
+    { score: skillSimilarity, weight: 0.10, present: profile.skills.length > 0 },
+    { score: preferredKeywordSimilarity ?? 0, weight: 0.12, present: preferredKeywordSimilarity !== null }
   ].filter((part) => part.present);
   const relevanceScore = relevanceParts.length
     ? relevanceParts.reduce((sum, part) => sum + part.score * part.weight, 0) /
@@ -254,13 +264,26 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const historyCompany = companyMatch(job.employerName, profile.savedEmployers);
   const companyAffinity = preferredCompany || historyCompany ? 1 : profile.preferredCompanies.length || profile.savedEmployers.length ? 0 : null;
   const hasDescription = Boolean(job.descriptionText?.trim());
+  const description = (job.descriptionText ?? '').toLocaleLowerCase('en-US');
+  const suspiciousSignals = [
+    /\bpay\s+to\s+apply\b/,
+    /\bapplication\s+fee\b/,
+    /\bupfront\s+(?:fee|payment|deposit)\b/,
+    /\bwire\s+(?:money|funds)\b/,
+    /\bcash\s+(?:this|a)\s+check\b/,
+    /\bbuy\s+(?:your\s+own\s+)?equipment\s+from\s+us\b/
+  ];
+  const suspiciousCount = suspiciousSignals.filter((pattern) => pattern.test(description)).length;
+  const verifiedAge = ageInDays(job.lastVerifiedAt, now);
   const quality = clamp(
     (hasDescription ? 0.35 : 0) +
     (hasDescription && (job.descriptionText?.length ?? 0) >= 700 ? 0.10 : 0) +
     (job.applyUrl ? 0.25 : 0) +
     (job.locationText ? 0.12 : 0) +
     (job.payMinCents !== null || job.payMaxCents !== null ? 0.12 : 0) +
-    (job.postedAt ? 0.06 : 0)
+    (job.postedAt ? 0.06 : 0) -
+    Math.min(0.35, suspiciousCount * 0.18) -
+    (verifiedAge !== null && verifiedAge > 30 ? 0.10 : 0)
   );
 
   const feedbackPenalty = profile.feedback.reduce((penalty, item) => {
@@ -279,14 +302,19 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     return penalty;
   }, 0);
 
+  const focusWeights = profile.focus === 'pay'
+    ? { relevance: 0.20, qualification: 0.20, freshness: 0.08, pay: 0.34, commute: 0.08, company: 0.05, quality: 0.05 }
+    : profile.focus === 'commute'
+      ? { relevance: 0.20, qualification: 0.20, freshness: 0.08, pay: 0.08, commute: 0.34, company: 0.05, quality: 0.05 }
+      : { relevance: profile.focus === 'relevance' ? 0.42 : 0.30, qualification: 0.25, freshness: 0.12, pay: 0.12, commute: 0.12, company: 0.08, quality: 0.08 };
   const features = [
-    { name: 'relevance', score: relevanceScore, weight: profile.focus === 'relevance' ? 0.42 : 0.30 },
-    { name: 'qualification', score: qualification, weight: 0.25 },
-    { name: 'freshness', score: freshness, weight: 0.12 },
-    { name: 'pay', score: pay, weight: profile.focus === 'pay' ? 0.22 : 0.12 },
-    { name: 'commute', score: commute, weight: profile.focus === 'commute' ? 0.22 : 0.12 },
-    { name: 'company', score: companyAffinity, weight: 0.08 },
-    { name: 'quality', score: quality, weight: 0.08 }
+    { name: 'relevance', score: relevanceScore, weight: focusWeights.relevance },
+    { name: 'qualification', score: qualification, weight: focusWeights.qualification },
+    { name: 'freshness', score: freshness, weight: focusWeights.freshness },
+    { name: 'pay', score: pay, weight: focusWeights.pay },
+    { name: 'commute', score: commute, weight: focusWeights.commute },
+    { name: 'company', score: companyAffinity, weight: focusWeights.company },
+    { name: 'quality', score: quality, weight: focusWeights.quality }
   ].filter((feature): feature is { name: string; score: number; weight: number } => feature.score !== null);
   const weightTotal = features.reduce((sum, feature) => sum + feature.weight, 0);
   let score = weightTotal > 0
@@ -302,7 +330,16 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const isNew = postedAge !== null && postedAge <= 7 &&
     (!profile.lastExposureAt || Date.parse(job.firstSeenAt) > Date.parse(profile.lastExposureAt));
   const payMeetsMinimum = profile.minimumPayCents !== null && pay !== null && pay >= 0.7;
-  const hasHigherPay = pay !== null && pay >= 0.78;
+  const hourlyPay = job.currency?.toUpperCase() === 'USD' && job.payMinCents !== null && job.payMinCents >= 0
+    ? job.payPeriod === 'hour' ? job.payMinCents
+      : job.payPeriod === 'day' ? Math.round(job.payMinCents / 8)
+        : job.payPeriod === 'week' ? Math.round(job.payMinCents / 40)
+          : job.payPeriod === 'month' ? Math.round(job.payMinCents * 12 / 2080)
+            : job.payPeriod === 'year' ? Math.round(job.payMinCents / 2080) : null
+    : null;
+  const hasHigherPay = hourlyPay !== null && profile.savedPayBaselineCents !== null
+    ? hourlyPay >= profile.savedPayBaselineCents * 1.1
+    : pay !== null && pay >= 0.78;
   const relatedSaved = savedTitle.score >= 0.28 ? savedTitle.matchedTitle : null;
   const reasons: string[] = [];
 
@@ -316,6 +353,8 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   if (isNew) reasons.push('New since your last recommendations view');
   if (companyAffinity === 1) reasons.push('Employer matches a company you prefer or have saved jobs with');
   if (quality >= 0.75) reasons.push('Includes a detailed description and a direct application link');
+  if (suspiciousCount > 0) reasons.push('Listing contains an unusual payment or application-fee signal; verify the employer before proceeding');
+  if (verifiedAge !== null && verifiedAge > 30) reasons.push('Listing has not been verified recently');
   if (feedbackPenalty > 0.2) reasons.push('Adjusted using your recommendation feedback');
   if (!reasons.length) reasons.push('Ranked from your profile, preferences, and current job data');
 
