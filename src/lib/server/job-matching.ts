@@ -1,4 +1,4 @@
-import type { ParsedJobContent, RequirementImportance } from '../job-content.js';
+import { parseJobContent, type ParsedJobContent, type RequirementImportance } from '../job-content.js';
 import { onetTitleSimilarity } from './onet-title-taxonomy.js';
 
 export interface CandidateEvidence {
@@ -264,7 +264,7 @@ function hourlyRange(
   const exchangeRate = currency === 'USD' ? 1 : rates[currency];
   if (min === null || max === null || divisor === null || !currency ||
     !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min ||
-    !Number.isFinite(exchangeRate) || exchangeRate <= 0) return null;
+    typeof exchangeRate !== 'number' || !Number.isFinite(exchangeRate) || exchangeRate <= 0) return null;
 
   return {
     minCents: Math.round(min * exchangeRate * 100 / divisor),
