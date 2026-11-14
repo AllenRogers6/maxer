@@ -70,7 +70,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     preferences: authenticated ? getSearchPreferences() : null,
     categories,
     presets: authenticated ? listSearchPresets() : [],
-    suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [] },
+    suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [], sections: [] },
     jobs: searchResults.jobs,
     searchResults: {
       total: searchResults.total,
