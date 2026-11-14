@@ -97,6 +97,35 @@ function tokens(value: string): string[] {
     .filter((token) => token.length > 2 && !STOP_WORDS.has(token));
 }
 
+const SKILL_GRAPH: Record<string, string[]> = {
+  python: ['sql', 'pandas', 'numpy', 'data analysis', 'automation'],
+  sql: ['python', 'data analysis', 'excel', 'power bi', 'database administration'],
+  javascript: ['typescript', 'react', 'nodejs', 'web development'],
+  typescript: ['javascript', 'react', 'nodejs', 'web development'],
+  'active directory': ['windows server', 'powershell', 'group policy', 'microsoft 365'],
+  windows: ['active directory', 'powershell', 'windows server', 'microsoft 365'],
+  'microsoft excel': ['data analysis', 'pivot tables', 'power bi', 'sql'],
+  excel: ['data analysis', 'pivot tables', 'power bi', 'sql'],
+  aws: ['cloud computing', 'terraform', 'docker', 'linux', 'iam'],
+  azure: ['cloud computing', 'powershell', 'active directory', 'microsoft 365'],
+  kubernetes: ['docker', 'helm', 'terraform', 'linux', 'ci cd'],
+  docker: ['kubernetes', 'linux', 'ci cd', 'terraform'],
+  linux: ['bash', 'docker', 'networking', 'cloud computing'],
+  'customer service': ['customer support', 'crm', 'conflict resolution', 'communication'],
+  'customer support': ['customer service', 'crm', 'technical support', 'troubleshooting'],
+  'project management': ['agile', 'scrum', 'risk management', 'stakeholder management'],
+  bookkeeping: ['accounting', 'accounts payable', 'accounts receivable', 'excel']
+};
+
+export function adjacentSkillTerms(skills: string[]): string[] {
+  const output = new Set<string>();
+  for (const skill of skills) {
+    const normalized = skill.normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g, ' ').trim();
+    for (const related of SKILL_GRAPH[normalized] ?? []) output.add(related);
+  }
+  return [...output];
+}
+
 function unique(values: string[]): string[] {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
@@ -246,8 +275,9 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     : null;
   const behaviorSimilarity = weightedTextSimilarity(job, profile.positiveTerms, profile.negativeTerms);
   const skillTokens = unique(profile.skills.flatMap(tokens));
+  const adjacentTokens = unique(adjacentSkillTerms(profile.skills).flatMap(tokens));
   const jobTokens = unique([...tokens(job.title), ...tokens((job.descriptionText ?? '').slice(0, 12000))]);
-  const skillSimilarity = overlap(skillTokens, jobTokens);
+  const skillSimilarity = clamp(overlap(skillTokens, jobTokens) + overlap(adjacentTokens, jobTokens) * 0.35);
   const relevanceParts = [
     { score: title.score, weight: 0.42, present: profile.targetTitles.length > 0 },
     { score: behaviorSimilarity ?? 0, weight: 0.32, present: behaviorSimilarity !== null },
