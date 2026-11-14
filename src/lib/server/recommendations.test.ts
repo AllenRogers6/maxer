@@ -142,6 +142,7 @@ describe('recommendation ranking', () => {
       isNew: false,
       hasHigherPay: false,
       companyAffinity: false,
+      skillsMatch: false,
       exploration: false
     });
     const selected = diversifyRecommendations([
