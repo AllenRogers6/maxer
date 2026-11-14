@@ -84,19 +84,67 @@
 
   let employerBoardBusy = '';
   let employerBoardNotice = '';
+  let employerBoardQuery = '';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' = 'all';
+  let employerBoardResults = data.employerBoards;
+  let employerBoardTotal = data.employerBoardTotal;
+  let employerBoardPage = 1;
+  let employerBoardPageCount = data.employerBoardPageCount;
+  let employerBoardSearchBusy = false;
+  let employerBoardSearchError = '';
+
+  async function loadEmployerBoards(page: number) {
+    employerBoardSearchBusy = true;
+    employerBoardSearchError = '';
+    const params = new URLSearchParams({
+      provider: employerBoardProvider,
+      page: String(page),
+      pageSize: String(data.employerBoardPageSize)
+    });
+    if (employerBoardQuery.trim()) params.set('q', employerBoardQuery.trim());
+    try {
+      const response = await fetch('/api/employer-boards?' + params.toString());
+      const result = await response.json() as {
+        boards?: PageData['employerBoards'];
+        total?: number;
+        page?: number;
+        pageCount?: number;
+        error?: string;
+      };
+      if (!response.ok || !result.boards) throw new Error(result.error ?? 'Employer boards could not be loaded.');
+      employerBoardResults = result.boards;
+      employerBoardTotal = result.total ?? 0;
+      employerBoardPage = result.page ?? page;
+      employerBoardPageCount = result.pageCount ?? 0;
+    } catch (error) {
+      employerBoardSearchError = error instanceof Error ? error.message : 'Employer boards could not be loaded.';
+    } finally {
+      employerBoardSearchBusy = false;
+    }
+  }
+
+  async function searchEmployerBoards(event: SubmitEvent) {
+    event.preventDefault();
+    await loadEmployerBoards(1);
+  }
+
+  async function changeEmployerBoardPage(page: number) {
+    if (page < 1 || page > employerBoardPageCount || employerBoardSearchBusy) return;
+    await loadEmployerBoards(page);
+  }
 
   async function setEmployerBoardEnabled(id: string, enabled: boolean) {
     employerBoardBusy = id;
     employerBoardNotice = '';
     try {
-      const response = await fetch('/api/employer-boards/' + id, {
+      const response = await fetch('/api/employer-boards/' + encodeURIComponent(id), {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled })
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be updated.');
-      location.reload();
+      await loadEmployerBoards(employerBoardPage);
     } catch (error) {
       employerBoardNotice = error instanceof Error ? error.message : 'Employer board could not be updated.';
     } finally { employerBoardBusy = ''; }
@@ -480,23 +528,49 @@
   <section class="panel">
     <div class="section-heading">
       <div>
-        <h2>Popular employer boards</h2>
-        <p class="fine-print">Enable a company with one switch. Maxer already knows its Greenhouse or Lever board identifier; no slug lookup or manual setup is needed.</p>
+        <h2>Employer board directory</h2>
+        <p class="fine-print">Search {employerBoardTotal.toLocaleString()} employer boards across Greenhouse, Lever, and Ashby. The first 3,000 are ranked by reported open postings.</p>
       </div>
     </div>
+    <form class="compact-form" onsubmit={searchEmployerBoards}>
+      <label for="employer-board-search">Search employer or board identifier
+        <input id="employer-board-search" type="search" bind:value={employerBoardQuery} maxlength="100" placeholder="Company name, e.g. Stripe" />
+      </label>
+      <label for="employer-board-provider">ATS provider
+        <select id="employer-board-provider" bind:value={employerBoardProvider}>
+          <option value="all">All providers</option>
+          <option value="greenhouse">Greenhouse</option>
+          <option value="lever">Lever</option>
+          <option value="ashby">Ashby</option>
+        </select>
+      </label>
+      <button class="secondary" type="submit" disabled={employerBoardSearchBusy}>{employerBoardSearchBusy ? 'Searching…' : 'Search boards'}</button>
+    </form>
     {#if employerBoardNotice}<p class="error" role="alert">{employerBoardNotice}</p>{/if}
-    <div class="check-grid">
-      {#each data.employerBoards as board (board.id)}
-        <label class="check-option">
-          <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
-          <span>
-            <strong>{board.name}</strong>
-            <small>{board.kind === 'greenhouse' ? 'Greenhouse' : 'Lever'} · {board.category} · Public job-postings API</small>
-          </span>
-        </label>
-      {/each}
+    {#if employerBoardSearchError}<p class="error" role="alert">{employerBoardSearchError}</p>{/if}
+    <p class="fine-print" aria-live="polite">{employerBoardTotal.toLocaleString()} matching boards · Page {employerBoardPage} of {Math.max(1, employerBoardPageCount)}</p>
+    {#if employerBoardResults.length}
+      <div class="check-grid">
+        {#each employerBoardResults as board (board.id)}
+          <label class="check-option">
+            <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
+            <span>
+              <strong>{board.name}</strong>
+              <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : 'Ashby'} · {board.openJobs === null ? 'Curated listing' : board.openJobs.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
+              <small>{board.lastVerifiedAt ? 'Board last verified ' + board.lastVerifiedAt : 'Previously curated employer board'}</small>
+            </span>
+          </label>
+        {/each}
+      </div>
+    {:else}
+      <p class="fine-print">No employer boards match this search.</p>
+    {/if}
+    <div class="job-actions">
+      <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage <= 1} onclick={() => changeEmployerBoardPage(employerBoardPage - 1)}>Previous</button>
+      <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage >= employerBoardPageCount} onclick={() => changeEmployerBoardPage(employerBoardPage + 1)}>Next</button>
     </div>
-    <p class="fine-print">Built-in Greenhouse and Lever connectors use their documented public job-postings APIs. They do not require per-employer scraping approval. Custom career-page collection and external feeds remain separately permission-reviewed. Browser assistance and application-form actions require their own permissions.</p>
+    <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. Open-posting counts are a dated ranking signal, not a guarantee that every board still has openings. Board names and identifiers are from the <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI ATS directory</a> (CC BY 4.0); live posting counts are from the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a>. Verify access when the first search runs.</p>
+    <p class="fine-print">Enabling a board connects its documented public job-postings API. This does not grant permission to automate applications.</p>
   </section>
 
   <DisclosureSection id="sources-add-ats" title="More options" summary="Connect another supported public job board" tier="more">
