@@ -15,6 +15,7 @@ const profile: RecommendationProfile = {
   preferredCompanies: [],
   savedEmployers: ['Northstar Health'],
   savedJobs: [{ title: 'Help Desk Technician', employerName: 'Northstar Health', strength: 2, ageDays: 5 }],
+  savedPayBaselineCents: 2200,
   positiveTerms: { help: 2, desk: 2, windows: 3, troubleshooting: 2 },
   negativeTerms: {},
   feedback: [],
@@ -58,28 +59,30 @@ function job(overrides: Partial<RecommendationJob> = {}): RecommendationJob {
 
 describe('recommendation ranking', () => {
   it('generates separate recommendation sections with specific reasons and fit labels', () => {
-    const sections = rankRecommendations([
+    const candidates = [
       job(),
+      ...Array.from({ length: 7 }, (_, index) => job({
+        id: 'related-' + index,
+        title: index % 2 === 0 ? 'Help Desk Technician' : 'IT Support Associate',
+        employerName: 'Employer ' + index,
+        score: 88 - index * 5,
+        firstSeenAt: '2026-11-13T10:00:00.000Z',
+        breakdownJson: JSON.stringify({ targetRole: 11, resumeSkills: 11, pay: 9, location: 8, confidence: 85 })
+      })),
       job({
-        id: 'job-2',
-        title: 'Help Desk Technician',
-        employerName: 'Metro Systems',
-        firstSeenAt: '2026-11-13T10:00:00.000Z'
-      }),
-      job({
-        id: 'job-3',
+        id: 'stretch-role',
         title: 'IT Support Associate',
         employerName: 'Lakeside Services',
-        score: 55,
-        breakdownJson: JSON.stringify({ targetRole: 8, resumeSkills: 7, pay: 8, location: 8, confidence: 80 }),
+        score: 48,
+        breakdownJson: JSON.stringify({ targetRole: 8, resumeSkills: 4, pay: 8, location: 8, confidence: 70 }),
         requirementMatchesJson: JSON.stringify([
           { category: 'skills', importance: 'must', status: 'matched' },
           { category: 'skills', importance: 'must', status: 'not_matched' },
-          { category: 'skills', importance: 'should', status: 'matched' }
+          { category: 'skills', importance: 'should', status: 'not_matched' }
         ])
-      }),
-      job({ id: 'job-4', title: 'Senior IT Support Specialist', employerName: 'Other Employer', score: 42 })
-    ], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+      })
+    ];
+    const sections = rankRecommendations(candidates, profile, Date.parse('2026-11-13T18:00:00.000Z'));
 
     expect(sections.map((section) => section.id)).toEqual(expect.arrayContaining([
       'top-picks', 'new-since-visit', 'because-saved', 'stretch-roles'
