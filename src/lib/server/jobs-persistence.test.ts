@@ -277,6 +277,26 @@ describe('persisted job dispositions', () => {
 
 });
 
+  it('updates an application to applied and records positive job feedback', () => {
+    const job = addManualJob({
+      title: 'Applied Status Persistence',
+      employerName: 'Application Status Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/applied-status-persistence'
+    });
+    const application = createApplication(job.id);
+
+    expect(updateApplication(application.id, { status: 'applied' })).toBe(true);
+
+    const stored = listApplications().find((item) => item.id === application.id);
+    expect(stored?.status).toBe('applied');
+    expect(stored?.history.at(-1)).toMatchObject({ fromStatus: 'saved', toStatus: 'applied' });
+    const disposition = getDatabase().sqlite.prepare(
+      'SELECT state FROM job_dispositions WHERE job_posting_id = ?'
+    ).get(job.id) as { state: string } | undefined;
+    expect(disposition?.state).toBe('applied');
+  });
+
 describe('source health history', () => {
   it('persists every successful and failed fetch and pages through older attempts', async () => {
     const previousSources = listSources();
