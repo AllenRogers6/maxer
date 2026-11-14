@@ -450,7 +450,7 @@ export function scoreStructuredJobMatch(input: {
       ? distanceScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
       : distanceScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
     addFactor(breakdown, 'location', score);
-    if (distanceMiles <= radius) reasons.push(\`About \${Math.round(distanceMiles)} miles from your search location\`);
+    if (distanceMiles <= radius) reasons.push('About ' + Math.round(distanceMiles) + ' miles from your search location');
     else if (distanceMiles <= radius + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
     if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) {
       reasons.push('Work arrangement differs from your preference');
