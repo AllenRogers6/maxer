@@ -621,7 +621,8 @@ const SKILL_TAXONOMY: Array<{ name: string; aliases: string[]; kind: JobSkill['k
   { name: 'Redis', aliases: ['Redis'], kind: 'hard' },
   { name: 'Linux', aliases: ['Linux'], kind: 'hard' },
   { name: 'Git', aliases: ['Git'], kind: 'tool' },
-  { name: 'Excel', aliases: ['Excel'], kind: 'tool', caseSensitive: true },
+  { name: 'Excel', aliases: ['Excel', 'Microsoft Excel'], kind: 'tool', caseSensitive: true,
+    context: /\b(?:Microsoft Excel|spreadsheet|workbook|pivot tables?|formulas?|VBA|Excel skills?|proficient in Excel|advanced Excel)\b/i },
   { name: 'Salesforce', aliases: ['Salesforce'], kind: 'tool' },
   { name: 'Networking', aliases: ['networking'], kind: 'hard' },
   { name: 'Machine learning', aliases: ['machine learning', 'ML'], kind: 'hard' },
@@ -669,27 +670,57 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
   return [...unique.values()].sort((a, b) => a.start - b.start);
 }
 
-function extractSkills(value: string, offset: number): JobSkill[] {
+function skillProficiency(value: string): JobSkill['proficiency'] {
   const proficiency = /\b(expert|advanced|proficient|intermediate|beginner|entry[- ]level)\b/i.exec(value)?.[1]?.toLowerCase();
-  const proficiencyLevel: JobSkill['proficiency'] = proficiency
-    ? proficiency === 'expert' ? 'expert'
-      : proficiency === 'advanced' || proficiency === 'proficient' ? 'advanced'
-        : proficiency === 'intermediate' ? 'intermediate' : 'beginner'
-    : null;
-  const experience = extractExperienceRequirements(value)[0];
-  const years = experience ? (experience.unit === 'months' ? experience.min / 12 : experience.min) : null;
-  return findSkillMatches(value).map((match) => ({
-    name: match.name,
-    canonicalKey: 'skill:' + normalizedKey(match.name),
-    kind: match.kind,
-    years,
-    proficiency: proficiencyLevel,
-    confidence: match.confidence,
-    startOffset: offset + match.start,
-    endOffset: offset + match.end
-  }));
+  if (!proficiency) return null;
+  if (proficiency === 'expert') return 'expert';
+  if (proficiency === 'advanced' || proficiency === 'proficient') return 'advanced';
+  if (proficiency === 'intermediate') return 'intermediate';
+  return 'beginner';
 }
 
+function clauseForPosition(value: string, position: number): { text: string; start: number } {
+  const delimiters = /[,;]|\s+\b(?:and|but|while)\b\s+/gi;
+  let start = 0;
+  let match: RegExpExecArray | null;
+  while ((match = delimiters.exec(value))) {
+    if (position < match.index) return { text: value.slice(start, match.index), start };
+    start = delimiters.lastIndex;
+  }
+  return { text: value.slice(start), start };
+}
+
+function extractSkills(value: string, offset: number): JobSkill[] {
+  const matches = findSkillMatches(value);
+  const allExperience = extractExperienceRequirements(value);
+  const proficiencyMatches = [...value.matchAll(/\b(?:expert|advanced|proficient|intermediate|beginner|entry[- ]level)\b/gi)];
+  const sharedProficiency = proficiencyMatches.length === 1 ? skillProficiency(value) : null;
+
+  return matches.map((match) => {
+    const clause = clauseForPosition(value, match.start);
+    const localExperience = extractExperienceRequirements(clause.text);
+    const namedExperience = allExperience.find((item) =>
+      item.subject && normalizedKey(item.subject).includes(normalizedKey(match.name))
+    );
+    const experience = localExperience[0] ?? namedExperience ??
+      (allExperience.length === 1 ? allExperience[0] : null);
+    const years = experience
+      ? (experience.unit === 'months' ? experience.min / 12 : experience.min)
+      : null;
+    const proficiency = skillProficiency(clause.text) ?? sharedProficiency;
+
+    return {
+      name: match.name,
+      canonicalKey: 'skill:' + normalizedKey(match.name),
+      kind: match.kind,
+      years,
+      proficiency,
+      confidence: match.confidence,
+      startOffset: offset + match.start,
+      endOffset: offset + match.end
+    };
+  });
+}
 const CERTIFICATIONS: Array<{ name: string; aliases: string[] }> = [
   { name: 'CISSP', aliases: ['CISSP'] },
   { name: 'CompTIA Security+', aliases: ['Security+', 'CompTIA Security+'] },
