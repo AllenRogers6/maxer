@@ -278,6 +278,10 @@ interface ScoringContext {
   exchangeRatesToUsd: Record<string, number>;
 }
 
+function uniqueTerms(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+}
+
 function createScoringContext(): ScoringContext {
   const client = getDatabase().sqlite;
   const examples = client.prepare(`
