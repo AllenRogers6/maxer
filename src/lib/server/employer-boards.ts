@@ -14,7 +14,7 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
 
 export interface EmployerBoardSearchOptions {
   query?: string;
-  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby';
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor';
   page?: number;
   pageSize?: number;
 }
