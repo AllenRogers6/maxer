@@ -1138,6 +1138,10 @@ export interface SearchSuggestion {
 function recommendationCandidatePool(preferences: SearchPreferences): JobListItem[] {
   const client = getDatabase().sqlite;
   rescoreStaleJobMatches(500);
+  const preferredCompanies = (preferences.preferredCompanies ?? []).slice(0, 30);
+  const preferredCompanyClause = preferredCompanies.length
+    ? ` OR lower(j.employer_name) IN (${preferredCompanies.map(() => '?').join(',')})`
+    : '';
   const rows = client.prepare(`
     WITH top_match AS (
       SELECT j.id
@@ -1178,7 +1182,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
           SELECT lower(j3.employer_name)
           FROM applications a JOIN job_postings j3 ON j3.id = a.job_posting_id
           WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
-        )
+        )${preferredCompanyClause}
       ORDER BY j.last_seen_at DESC
       LIMIT 120
     ),
@@ -1239,7 +1243,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
     LIMIT 700
-  `).all(SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, SCORING_VERSION) as JobRow[];
+  `).all(SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies, SCORING_VERSION, SCORING_VERSION) as JobRow[];
   return enrichJobRows(rows, preferences);
 }
 
@@ -1485,5 +1489,9 @@ export function updateApplication(id: string, input: {
     }
   })();
   if (status === 'applied') updateDisposition(current.job_posting_id, 'applied');
+  else if (status !== current.status) {
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+    recommendationCache = null;
+  }
   return true;
 }
