@@ -1,0 +1,28 @@
+import { json } from '@sveltejs/kit';
+import { z } from 'zod';
+import { recordRecommendationEvents } from '#lib/server/jobs.js';
+import type { RequestHandler } from './$types.js';
+
+const schema = z.object({
+  events: z.array(z.object({
+    jobId: z.string().uuid(),
+    eventType: z.enum(['impression', 'click']),
+    section: z.string().trim().min(1).max(40),
+    position: z.number().int().min(1).max(100).optional(),
+    recommendationScore: z.number().int().min(0).max(100).optional()
+  }).strict()).min(1).max(100)
+}).strict();
+
+export const POST: RequestHandler = async ({ locals, request }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  let body: unknown;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return json({ error: 'Invalid recommendation events.' }, { status: 400 });
+  try {
+    recordRecommendationEvents(parsed.data.events);
+    return json({ ok: true }, { status: 202 });
+  } catch {
+    return json({ error: 'Recommendation events could not be recorded.' }, { status: 400 });
+  }
+};
