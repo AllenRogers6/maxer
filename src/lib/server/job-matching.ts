@@ -550,7 +550,7 @@ export function scoreStructuredJobMatch(input: {
   const pluginAdjustment = Math.max(-5, Math.min(5, Math.round(input.pluginAdjustment ?? 0)));
   breakdown.userPlugins = pluginAdjustment + 5;
   breakdown.confidence = Math.round(includedMax);
-  if (pluginAdjustment !== 0) reasons.push(`Plugin adjustment: ${pluginAdjustment > 0 ? '+' : ''}${pluginAdjustment} points`);
+  if (pluginAdjustment !== 0) reasons.push('Plugin adjustment: ' + (pluginAdjustment > 0 ? '+' : '') + pluginAdjustment + ' points');
   const score = Math.max(0, Math.min(100, Math.round(baseScore + pluginAdjustment)));
 
   return {
