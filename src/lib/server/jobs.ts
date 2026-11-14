@@ -14,6 +14,7 @@ import { createUserNotification } from './notifications.js';
 import { applyPluginsToStoredJobs, evaluateJobPlugins } from './plugins.js';
 import { classifyStoredJobs, getJobCategoryIds } from './categories.js';
 import {
+  adjacentSkillTerms,
   rankRecommendations,
   type RecommendationFeedback,
   type RecommendationFocus,
@@ -852,6 +853,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
   classifyStoredJobs(20000);
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, time);
+  recommendationCache = null;
   return { id };
 }
 
@@ -1099,6 +1101,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     .run(new Date(Date.now() - 180 * 86400000).toISOString());
   classifyStoredJobs(20000);
   applyPluginsToStoredJobs(20000);
+  recommendationCache = null;
   if (newlyMatchedJobs.length) {
     const preview = newlyMatchedJobs.slice(0, 4).join('\n');
     createUserNotification({
@@ -1146,8 +1149,15 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
   const preferredCompanyClause = preferredCompanies.length
     ? ` OR lower(j.employer_name) IN (${preferredCompanies.map(() => '?').join(',')})`
     : '';
-  const profileTerms = [...new Set((preferences.targetTitles.join(' ') + ' ' + preferences.searchQuery)
-    .normalize('NFKC').toLocaleLowerCase('en-US').match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 12);
+  const candidateSkills = confirmedCandidateEvidence().skills;
+  const retrievalText = [
+    ...preferences.targetTitles,
+    preferences.searchQuery,
+    ...candidateSkills,
+    ...adjacentSkillTerms(candidateSkills)
+  ].join(' ');
+  const profileTerms = [...new Set(retrievalText
+    .normalize('NFKC').toLocaleLowerCase('en-US').match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 24);
   const profileFtsQuery = profileTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' OR ');
   const rows = client.prepare(`
     WITH top_match AS (
@@ -1278,7 +1288,8 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     LIMIT 700
   `).all(
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
-    profileFtsQuery || '"zzqmaxeremptyretrievaltoken"', SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
+    SCORING_VERSION, profileFtsQuery || '"zzqmaxeremptyretrievaltoken"',
+    SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
   ) as JobRow[];
   return enrichJobRows(rows, preferences);
 }
