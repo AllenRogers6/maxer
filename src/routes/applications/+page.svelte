@@ -308,6 +308,7 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this application.');
       await invalidateAll();
+      statusInputs = { ...statusInputs, [id]: status };
       showToast('Application stage updated.', {
         tone: 'success',
         actionLabel: 'Undo',
@@ -320,8 +321,8 @@
           });
           const undoResult = await undoResponse.json() as { error?: string };
           if (!undoResponse.ok) throw new Error(undoResult.error ?? 'The previous stage could not be restored.');
-          statusInputs = { ...statusInputs, [id]: previous };
           await invalidateAll();
+          statusInputs = { ...statusInputs, [id]: previous };
           showToast('Application stage restored.', { tone: 'success' });
         }
       });
