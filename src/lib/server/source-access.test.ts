@@ -33,7 +33,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).sort()).toEqual([
-      'adzuna', 'ashby', 'greenhouse', 'jobicy', 'lever', 'public_page', 'remoteok', 'smartrecruiters', 'usajobs'
+      'adzuna', 'ashby', 'breezy', 'greenhouse', 'jobicy', 'lever', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
