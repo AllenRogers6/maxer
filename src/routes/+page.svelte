@@ -555,11 +555,13 @@
         </form>
 
         <DisclosureSection id="jobs-saved-presets" title="Saved search presets" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save and reuse common search settings'} tier="more">
-          <div class="form-grid">
-            <label>Save current filters as a preset
-              <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
-            </label>
-            <div class="job-actions"><button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button></div>
+          <div class="saved-presets-grid">
+            <div class="preset-save-row">
+              <label>Save current filters as a preset
+                <input bind:value={presetName} maxlength="80" placeholder="Entry-level remote support" />
+              </label>
+              <div class="job-actions"><button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button></div>
+            </div>
             {#if data.presets.length}
               <div class="preset-load-row">
                 <label>Load a saved preset
