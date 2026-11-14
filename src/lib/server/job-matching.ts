@@ -80,7 +80,7 @@ const TITLE_SYNONYMS = [
 ];
 
 const SKILL_ALIASES = new Map<string, string>([
-  ['js', 'javascript'], ['node js', 'nodejs'], ['node.js', 'nodejs'],
+  ['js', 'javascript'], ['node js', 'nodejs'], ['node.js', 'nodejs'], ['node.js', 'nodejs'],
   ['ts', 'typescript'], ['postgres', 'postgresql'], ['postgres sql', 'postgresql'],
   ['k8s', 'kubernetes'], ['amazon web services', 'aws'], ['google cloud platform', 'gcp'],
   ['microsoft excel', 'excel'], ['ms excel', 'excel'], ['c sharp', 'c#'],
@@ -158,28 +158,48 @@ function hourlyRange(job: MatchingJob): { minCents: number; maxCents: number } |
   };
 }
 
-function isUnpaid(job: MatchingJob, description: string): boolean {
-  const relationship = (job.employmentRelationship ?? '').toLowerCase();
-  const type = canonicalEmploymentType(job.employmentType);
-  return relationship === 'unpaid' || type === 'unpaid' || type === 'volunteer' ||
-    /\b(?:unpaid|volunteer)\s+(?:internship|position|role)\b/i.test(job.title) ||
-    /\b(?:unpaid internship|unpaid position|unpaid role|volunteer position|volunteer role)\b/i.test(description);
+function hasNegatedSignal(value: string, pattern: RegExp): boolean {
+  const expression = new RegExp(pattern.source, pattern.flags.replace('g', ''));
+  const match = expression.exec(value);
+  if (!match || match.index === undefined) return false;
+  const context = value.slice(Math.max(0, match.index - 70), Math.min(value.length, match.index + match[0].length + 70));
+  return /\b(?:not|no|never|without|isn'?t|aren'?t|doesn'?t|does not|will not|won't|cannot|can't)\b/i.test(context);
 }
 
-function isTemporary(job: MatchingJob, description: string): boolean {
+function isUnpaid(job: MatchingJob, parsed: ParsedJobContent): boolean {
   const relationship = (job.employmentRelationship ?? '').toLowerCase();
   const type = canonicalEmploymentType(job.employmentType);
-  return relationship === 'temporary' || type === 'temporary' ||
-    /\b(?:temporary|seasonal|temp-to-hire)\b/i.test(job.title) ||
-    /\b(?:temporary(?:\s+seasonal)?|seasonal(?:\s+temporary)?)\s+(?:role|position|assignment|employment)\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i.test(description);
+  if (relationship === 'unpaid' || type === 'unpaid' || type === 'volunteer') return true;
+  const signal = /\b(?:unpaid|volunteer)\s+(?:internship|position|role)\b/i;
+  if (signal.test(job.title)) return true;
+  return parsed.normalizedText.split(/[\n.!?;]+/).some((clause) => {
+    if (!signal.test(clause) || hasNegatedSignal(clause, signal)) return false;
+    return !parsed.items.some((item) => item.section === 'benefits' && containsPhrase(item.text, clause.trim()));
+  });
 }
 
-function isContract(job: MatchingJob, description: string): boolean {
+function isTemporary(job: MatchingJob, parsed: ParsedJobContent): boolean {
   const relationship = (job.employmentRelationship ?? '').toLowerCase();
   const type = canonicalEmploymentType(job.employmentType);
-  return relationship === 'contract' || type === 'contract' ||
-    /\bcontract\s+(?:role|position|assignment)\b/i.test(job.title) ||
-    /\b(?:this|the)\s+(?:role|position)\s+is\s+(?:a\s+)?contract\b|\b1099\s+(?:contract|position|role)\b/i.test(description);
+  if (relationship === 'temporary' || type === 'temporary') return true;
+  const titleSignal = /\b(?:temporary|seasonal|temp-to-hire)\b/i;
+  if (titleSignal.test(job.title)) return true;
+  const descriptionSignal = /\b(?:temporary(?:\s+seasonal)?|seasonal(?:\s+temporary)?)\s+(?:role|position|assignment|employment)\b|\btemp-to-hire\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i;
+  return parsed.normalizedText.split(/[\n.!?;]+/).some((clause) =>
+    descriptionSignal.test(clause) && !hasNegatedSignal(clause, descriptionSignal)
+  );
+}
+
+function isContract(job: MatchingJob, parsed: ParsedJobContent): boolean {
+  const relationship = (job.employmentRelationship ?? '').toLowerCase();
+  const type = canonicalEmploymentType(job.employmentType);
+  if (relationship === 'contract' || type === 'contract') return true;
+  const titleSignal = /\b(?:contract|1099)\s+(?:role|position|assignment)\b/i;
+  if (titleSignal.test(job.title)) return true;
+  const descriptionSignal = /\b(?:contract|1099)\s+(?:role|position|assignment)\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:a\s+)?contract\b/i;
+  return parsed.normalizedText.split(/[\n.!?;]+/).some((clause) =>
+    descriptionSignal.test(clause) && !hasNegatedSignal(clause, descriptionSignal)
+  );
 }
 
 function keywordMatchWeight(title: string, parsed: ParsedJobContent, term: string): number {
@@ -284,9 +304,9 @@ export function scoreStructuredJobMatch(input: {
   const excludedKeywords = terms(preferences.excludedKeywords);
   const missingRequired = requiredKeywords.filter((term) => !containsPhrase(searchableText, term));
   const matchedExcluded = excludedKeywords.filter((term) => containsPhrase(searchableText, term));
-  const unpaid = isUnpaid(job, description);
-  const temporary = isTemporary(job, description);
-  const contract = isContract(job, description);
+  const unpaid = isUnpaid(job, parsed);
+  const temporary = isTemporary(job, parsed);
+  const contract = isContract(job, parsed);
   const remoteExcluded = remote && !preferences.includeRemote;
   const selectedTypes = new Set(preferences.employmentTypes.map(canonicalEmploymentType).filter((value): value is string => Boolean(value)));
   const jobType = canonicalEmploymentType(job.employmentType);
