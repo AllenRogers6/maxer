@@ -29,7 +29,10 @@
     let result = -1;
     let largestGap = 1;
     for (let index = 1; index < pages.length; index += 1) {
-      const gap = pages[index] - pages[index - 1];
+      const current = pages[index];
+      const previous = pages[index - 1];
+      if (current === undefined || previous === undefined) continue;
+      const gap = current - previous;
       if (gap > largestGap) {
         largestGap = gap;
         result = index - 1;
