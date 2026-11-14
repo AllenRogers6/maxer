@@ -321,9 +321,9 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   }, 0);
 
   const focusWeights = profile.focus === 'pay'
-    ? { relevance: 0.20, qualification: 0.20, freshness: 0.08, pay: 0.34, commute: 0.08, company: 0.05, quality: 0.05 }
+    ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.50, commute: 0.05, company: 0.04, quality: 0.09 }
     : profile.focus === 'commute'
-      ? { relevance: 0.20, qualification: 0.20, freshness: 0.08, pay: 0.08, commute: 0.34, company: 0.05, quality: 0.05 }
+      ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.05, commute: 0.50, company: 0.04, quality: 0.09 }
       : { relevance: profile.focus === 'relevance' ? 0.42 : 0.30, qualification: 0.25, freshness: 0.12, pay: 0.12, commute: 0.12, company: 0.08, quality: 0.08 };
   const features = [
     { name: 'relevance', score: relevanceScore, weight: focusWeights.relevance },
