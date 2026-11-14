@@ -44,6 +44,32 @@
     <p class="fine-print">{analytics.matchingCalibration.note}</p>
   </Card>
 
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Recommendation engagement</h2><p class="fine-print">Locally recorded recommendation exposures, clicks, and feedback. Jobs that were never shown are not treated as dislikes.</p></div>
+      <Badge tone="info">Last 30 days</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Impressions</span><strong class="metric-number">{analytics.recommendationEngagement.impressions30.toLocaleString()}</strong><span class="fine-print">Recommendation cards shown</span></div>
+      <div class="insight-metric"><span class="metric-label">Clicks</span><strong class="metric-number">{analytics.recommendationEngagement.clicks30.toLocaleString()}</strong><span class="fine-print">Posting and role opens</span></div>
+      <div class="insight-metric"><span class="metric-label">Click-through rate</span><strong class="metric-number">{analytics.recommendationEngagement.clickThroughRate === null ? '—' : (analytics.recommendationEngagement.clickThroughRate * 100).toFixed(1) + '%'}</strong><span class="fine-print">Clicks divided by impressions</span></div>
+      <div class="insight-metric"><span class="metric-label">Feedback</span><strong class="metric-number">{analytics.recommendationEngagement.feedback30.toLocaleString()}</strong><span class="fine-print">Reason-coded adjustments</span></div>
+    </div>
+    {#if analytics.recommendationEngagement.sections.length}
+      <h3 class="subsection-title">Performance by recommendation section</h3>
+      <div class="trend-role-list">
+        {#each analytics.recommendationEngagement.sections as section (section.section)}
+          <div class="trend-role-row">
+            <div><strong>{section.section.replaceAll('-', ' ')}</strong><p class="fine-print">{section.impressions} impressions · {section.clicks} clicks · {section.feedback} feedback</p></div>
+            <Badge>{section.clickThroughRate === null ? '—' : (section.clickThroughRate * 100).toFixed(1) + '% CTR'}</Badge>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="empty-hint">Recommendation engagement appears after you open the suggestions panel and interact with suggested jobs.</p>
+    {/if}
+  </Card>
+
   <section class="insight-chart-grid">
     <Card padding="lg">
       <div class="insight-card-heading"><div><h2>Jobs collected</h2><p class="fine-print">New job postings first seen each day · last 30 days</p></div><Badge tone="info">30 days</Badge></div>
