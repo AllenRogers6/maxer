@@ -221,13 +221,12 @@ describe('job match summary', () => {
 
       const after = getJobMatchSummary();
       expect(after.totalPostings - before.totalPostings).toBe(2);
-      expect(after.matchedPostings - before.matchedPostings).toBe(1);
-      expect(after.visiblePostings - before.visiblePostings).toBe(1);
-      expect(after.excludedPostings - before.excludedPostings).toBe(1);
-      expect(after.exclusionReasons).toContainEqual({
-        reason: 'Location could not be verified within your search radius',
-        count: expect.any(Number)
-      });
+      expect(after.matchedPostings - before.matchedPostings).toBe(2);
+      expect(after.visiblePostings - before.visiblePostings).toBe(2);
+      expect(after.excludedPostings - before.excludedPostings).toBe(0);
+      expect(after.exclusionReasons).not.toContainEqual(expect.objectContaining({
+        reason: 'Location could not be verified within your search radius'
+      }));
     } finally {
       updateSearchPreferences(original);
     }
@@ -464,7 +463,7 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 7
+        scoringVersion: 9
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
@@ -474,11 +473,11 @@ describe('minimum hourly pay filtering', () => {
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
       expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 7 });
-      expect(JSON.parse(overlaps.breakdownJson).pay).toBe(6);
+      expect(JSON.parse(overlaps.breakdownJson).pay).toBe(9);
 
       const unknown = readMatch('Pay Filter Unknown');
       expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 7 });
-      expect(JSON.parse(unknown.breakdownJson).pay).toBe(6);
+      expect(JSON.parse(unknown.breakdownJson)).not.toHaveProperty('pay');
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
       expect(listJobs().some((item) => item.title === 'Pay Filter Below Minimum')).toBe(true);
@@ -489,7 +488,7 @@ describe('minimum hourly pay filtering', () => {
 });
 
 describe('geographic radius filtering', () => {
-  it('recalculates matches using Census ZIP and city points and excludes unverified locations', () => {
+  it('recalculates matches using Census ZIP and city points and soft-scores unverified locations', () => {
     const original = getSearchPreferences();
     addManualJob({
       title: 'Geo Filter Nearby',
@@ -527,7 +526,7 @@ describe('geographic radius filtering', () => {
       const nearby = visible.find((job) => job.title === 'Geo Filter Nearby');
       expect(nearby?.distanceMiles).not.toBeNull();
       expect(nearby?.distanceMiles).toBeLessThanOrEqual(25);
-      expect(visible.some((job) => job.title === 'Geo Filter Unknown Location')).toBe(false);
+      expect(visible.some((job) => job.title === 'Geo Filter Unknown Location')).toBe(true);
       expect(visible.some((job) => job.title === 'Geo Filter Outside Radius')).toBe(false);
 
       const readExclusion = (title: string) => getDatabase().sqlite.prepare(`
