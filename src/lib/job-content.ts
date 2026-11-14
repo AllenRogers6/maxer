@@ -979,7 +979,7 @@ function sentenceSegments(value: string): string[] {
 function splitHedgedClauses(value: string): Array<{ text: string; preferred: boolean }> {
   const parts = value.split(/(?<=[,;])\s+(?=(?:ideally|preferably|a plus|bonus(?: points)?|familiarity with|nice to have|would be an advantage)\b)/i);
   return parts.map((part) => {
-    const text = part.trim().replace(/^[,;]\s*/, '');
+    const text = part.trim().replace(/^[,;]\s*|[,;]\s*$/g, '');
     return {
       text,
       preferred: /^(?:ideally|preferably|a plus|bonus(?: points)?|familiarity with|nice to have|would be an advantage)\b/i.test(text) ||
