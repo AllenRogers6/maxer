@@ -84,7 +84,25 @@ describe('personal job-search analytics',()=>{
       .run(applicationId,jobId,'interview_scheduled',timestamp,timestamp,timestamp);
     client.prepare('INSERT INTO application_status_events(id,application_id,from_status,to_status,occurred_at) VALUES(?,?,?,?,?)')
       .run(randomUUID(),applicationId,'applied','interview_scheduled',timestamp);
+    client.prepare(`
+      INSERT INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,feedback_reason,created_at)
+      VALUES(?,?,?, ?,1,80,?,?)
+    `).run(randomUUID(),jobId,'impression','top-picks',null,timestamp);
+    client.prepare(`
+      INSERT INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,feedback_reason,created_at)
+      VALUES(?,?,?, ?,1,80,?,?)
+    `).run(randomUUID(),jobId,'click','top-picks',null,timestamp);
+    client.prepare(`
+      INSERT INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,feedback_reason,created_at)
+      VALUES(?,?,?, ?,NULL,NULL,?,?)
+    `).run(randomUUID(),jobId,'feedback','top-picks','too_far',timestamp);
     const report=getAnalyticsSnapshot();
+    expect(report.recommendationEngagement).toMatchObject({
+      impressions30:1,clicks30:1,feedback30:1,clickThroughRate:1
+    });
+    expect(report.recommendationEngagement.sections[0]).toMatchObject({
+      section:'top-picks',impressions:1,clicks:1,feedback:1
+    });
     expect(report.metrics.totalJobs).toBe(1);
     expect(report.metrics.totalSearches).toBe(1);
     expect(report.metrics.views30).toBe(1);
