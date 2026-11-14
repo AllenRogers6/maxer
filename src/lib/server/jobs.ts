@@ -1119,15 +1119,6 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
 export interface SuggestedJob {
   job: JobListItem;
   reason: string;
-}
-export interface SearchSuggestion {
-  query: string;
-  reason: string;
-  searches: number;
-}
-export interface SuggestedJob {
-  job: JobListItem;
-  reason: string;
   recommendationScore: number;
   relevanceScore: number | null;
   qualificationScore: number | null;
