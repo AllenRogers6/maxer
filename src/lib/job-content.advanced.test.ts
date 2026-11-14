@@ -72,7 +72,7 @@ describe('structured job content parser', () => {
     const parsed = parseJobContent([
       '### Skills',
       '- 5+ years of Python and 2+ years of Java; advanced SQL and beginner Kubernetes.'
-    ].join('\\n'));
+    ].join('\n'));
 
     expect(parsed.extractedSkills).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'Python', years: 5 }),
