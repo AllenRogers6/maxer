@@ -168,15 +168,15 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   };
   const eventCounts=client.prepare(`
     SELECT
-      SUM(CASE WHEN event_type='impression' THEN 1 ELSE 0 END) AS impressions,
-      SUM(CASE WHEN event_type='click' THEN 1 ELSE 0 END) AS clicks,
+      COUNT(DISTINCT CASE WHEN event_type='impression' THEN job_posting_id END) AS impressions,
+      COUNT(DISTINCT CASE WHEN event_type='click' THEN job_posting_id END) AS clicks,
       SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
     FROM recommendation_events WHERE created_at>=?
   `).get(startIso) as {impressions:number|null;clicks:number|null;feedback:number|null};
   const recommendationSections=client.prepare(`
     SELECT section,
-      SUM(CASE WHEN event_type='impression' THEN 1 ELSE 0 END) AS impressions,
-      SUM(CASE WHEN event_type='click' THEN 1 ELSE 0 END) AS clicks,
+      COUNT(DISTINCT CASE WHEN event_type='impression' THEN job_posting_id END) AS impressions,
+      COUNT(DISTINCT CASE WHEN event_type='click' THEN job_posting_id END) AS clicks,
       SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
     FROM recommendation_events WHERE created_at>=?
     GROUP BY section ORDER BY impressions DESC,clicks DESC,section COLLATE NOCASE LIMIT 8
