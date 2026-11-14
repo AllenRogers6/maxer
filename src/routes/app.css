@@ -902,3 +902,62 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
 .preset-save-row>.job-actions button,.preset-load-row>.job-actions button{height:42px;min-height:42px;white-space:nowrap}
 @media(max-width:760px){.saved-presets-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.preset-save-row,.preset-load-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.preset-save-row>.job-actions button,.preset-load-row>.job-actions button{padding-inline:11px}}
+
+
+/* Job requirements summary */
+.mx-disclosure[id^="job-requirements-"]{border-color:color-mix(in srgb,var(--mx-accent) 24%,var(--mx-border));box-shadow:0 8px 26px rgb(16 40 44 / 5%)}
+.mx-disclosure[id^="job-requirements-"]>summary{padding:16px 18px;background:linear-gradient(110deg,var(--mx-accent-soft),var(--mx-surface) 72%);transition:background .18s ease}
+.mx-disclosure[id^="job-requirements-"]>summary:hover{background:linear-gradient(110deg,color-mix(in srgb,var(--mx-accent-soft) 78%,var(--mx-surface)),var(--mx-surface) 78%)}
+.mx-disclosure[id^="job-requirements-"] .mx-disclosure-title{font-size:14px;letter-spacing:-.015em}
+.mx-disclosure[id^="job-requirements-"] .mx-disclosure-summary{margin-top:2px;font-size:11px}
+.mx-disclosure[id^="job-requirements-"][open]{border-color:color-mix(in srgb,var(--mx-accent) 44%,var(--mx-border))}
+.mx-disclosure[id^="job-requirements-"] .mx-disclosure-content{padding:12px 16px 16px}
+.mx-disclosure[id^="job-requirements-"] .mx-disclosure-content>.job-requirements-section{display:grid;gap:15px;padding:4px 2px;border:0;border-radius:0;background:transparent}
+.job-requirements-intro{display:flex;align-items:center;gap:12px;min-width:0}
+.job-requirements-heading-icon{display:grid;flex:0 0 42px;width:42px;height:42px;place-items:center;border:1px solid color-mix(in srgb,var(--mx-accent) 24%,var(--mx-border));border-radius:12px;background:var(--mx-accent-soft);color:var(--mx-accent)}
+.job-requirements-intro>div{display:grid;gap:4px;min-width:0}
+.job-requirements-intro h3{margin:0;color:var(--mx-text);font-size:13px;font-weight:800;letter-spacing:-.01em}
+.job-requirements-intro p{margin:0;color:var(--mx-muted);font-size:10px;line-height:1.5}
+.job-requirements-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.job-requirements-grid>.requirement-card{position:relative;display:grid;align-content:start;gap:10px;min-width:0;overflow:hidden;padding:13px;border:1px solid var(--mx-border);border-radius:12px;background:var(--mx-surface);transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.job-requirements-grid>.requirement-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--mx-accent) 38%,var(--mx-border));box-shadow:0 5px 16px rgb(16 40 44 / 5%)}
+.requirement-card--required{border-top:2px solid color-mix(in srgb,var(--mx-accent) 82%,var(--mx-border))!important}
+.requirement-card--preferred{border-top:2px solid #B7791F!important}
+.requirement-card--experience{border-top:2px solid #4B7DBB!important}
+.requirement-card--skills{border-top:2px solid #8565BD!important}
+.requirement-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.requirement-card-heading h4{margin:0;color:var(--mx-text);font-size:11px;font-weight:800;line-height:1.4}
+.requirement-count{display:grid;flex:0 0 25px;width:25px;height:25px;place-items:center;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface-muted);color:var(--mx-muted);font-size:10px;font-weight:800;font-variant-numeric:tabular-nums}
+.requirement-card ul,.requirement-accordion-content ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.requirement-card li,.requirement-accordion-content li{position:relative;margin:0;padding-left:14px;color:var(--mx-text);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.requirement-card li::before,.requirement-accordion-content li::before{position:absolute;top:.58em;left:1px;width:5px;height:5px;border-radius:50%;background:var(--mx-accent);content:""}
+.requirement-empty{margin:0;color:var(--mx-muted);font-size:10px;line-height:1.5}
+.job-requirements-extras{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:9px}
+.requirement-accordion{min-width:0;overflow:hidden;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface);transition:border-color .16s ease,box-shadow .16s ease}
+.requirement-accordion[open]{grid-column:1/-1;border-color:color-mix(in srgb,var(--mx-accent) 38%,var(--mx-border));box-shadow:0 5px 16px rgb(16 40 44 / 4%)}
+.requirement-accordion>summary{display:flex;min-height:58px;align-items:center;gap:9px;padding:10px 11px;cursor:pointer;list-style:none}
+.requirement-accordion>summary::-webkit-details-marker{display:none}
+.requirement-accordion>summary::marker{content:""}
+.requirement-accordion>summary:hover{background:var(--mx-surface-muted)}
+.requirement-accordion-copy{display:grid;flex:1 1 auto;gap:3px;min-width:0}
+.requirement-accordion-copy>strong{color:var(--mx-text);font-size:11px;font-weight:800}
+.requirement-accordion-copy>small{color:var(--mx-muted);font-size:9px;line-height:1.35}
+.requirement-accordion-meta{display:grid;flex:0 0 23px;width:23px;height:23px;place-items:center;border:1px solid var(--mx-border);border-radius:7px;background:var(--mx-surface-muted);color:var(--mx-muted);font-size:9px;font-weight:800;font-variant-numeric:tabular-nums}
+.requirement-accordion-chevron{flex:0 0 auto;color:var(--mx-muted);font-size:17px;line-height:1;transition:transform .18s ease}
+.requirement-accordion[open] .requirement-accordion-chevron{transform:rotate(180deg);color:var(--mx-accent)}
+.requirement-accordion[open]>summary{border-bottom:1px solid var(--mx-border);background:var(--mx-surface-muted)}
+.requirement-accordion-content{padding:12px 13px 13px;animation:requirement-content-in .18s ease-out}
+@keyframes requirement-content-in{from{opacity:.65;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:560px){
+ .mx-disclosure[id^="job-requirements-"]>summary{padding:13px}
+ .mx-disclosure[id^="job-requirements-"] .mx-disclosure-content{padding:10px 12px 13px}
+ .job-requirements-grid{grid-template-columns:1fr}
+ .job-requirements-grid>.requirement-card{padding:12px}
+ .job-requirements-extras{grid-template-columns:1fr}
+ .requirement-accordion[open]{grid-column:auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .job-requirements-grid>.requirement-card,.requirement-accordion,.requirement-accordion-chevron{transition:none}
+ .job-requirements-grid>.requirement-card:hover{transform:none}
+ .requirement-accordion-content{animation:none}
+}
