@@ -1168,7 +1168,9 @@ export function parseJobContent(
         let category: JobRequirementCategory | null = null;
         const negatedDegreeOnly = hasEducationNegation(candidateText) && /\b(?:degree|diploma|bachelor|master)\b/i.test(candidateText);
         if (negatedDegreeOnly && !preferred) continue;
-        if (section === 'required' || section === 'preferred') category = preferred ? 'preferred' : 'required';
+        if (/\b(?:work authorization|visa sponsorship|right to work|citizenship required)\b/i.test(candidateText)) category = 'visaSponsorship';
+        else if (/\b(?:security clearance|clearance required|active clearance)\b/i.test(candidateText)) category = 'clearance';
+        else if (section === 'required' || section === 'preferred') category = preferred ? 'preferred' : 'required';
         else if (section !== 'general') category = section;
         else if (/\b(?:[$£€]\s?\d|(?:USD|CAD|EUR|GBP)\s?\d)/i.test(candidateText)) category = 'compensation';
         else if (/\b(?:remote|hybrid|on[- ]site|onsite)\b/i.test(candidateText)) category = 'workArrangement';
@@ -1191,7 +1193,7 @@ export function parseJobContent(
         const shouldKeep = category !== null && (
           bullet || (isQualification && sectionIsExplicitRequirement) || sectionHasContentSignal ||
           /\b(?:required|must have|minimum|at least|eligible to|work authorization|clearance)\b/i.test(candidateText) ||
-          category === 'compensation' || category === 'workArrangement' || category === 'travel'
+          category === 'compensation' || category === 'workArrangement' || category === 'travel' || category === 'visaSponsorship' || category === 'clearance'
         );
 
         if (shouldKeep && category) {
