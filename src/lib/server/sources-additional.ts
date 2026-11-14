@@ -345,3 +345,136 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
   }
   return jobs;
 }
+
+
+function boardIdentifier(value: string, provider: string): string {
+  if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(value)) {
+    throw new Error('Invalid ' + provider + ' board identifier.');
+  }
+  return value;
+}
+
+function publishedDate(value: unknown): string | null {
+  const raw = stringValue(value);
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function workplaceFromText(value: string): string | null {
+  if (/\bhybrid\b/i.test(value)) return 'hybrid';
+  if (/\b(remote|work from home|wfh|distributed|anywhere)\b/i.test(value)) return 'remote';
+  return null;
+}
+
+function locationText(value: unknown): string | null {
+  const location = record(value);
+  if (!location) return stringValue(value);
+  const name = stringValue(location.name);
+  if (name) return name;
+  const country = record(location.country);
+  return [
+    stringValue(location.city),
+    stringValue(location.region),
+    stringValue(country?.name) ?? stringValue(location.country_code)
+  ].filter(Boolean).join(', ') || null;
+}
+
+export async function fetchBreezy(config: SourceConfig): Promise<RemoteJob[]> {
+  const identifier = boardIdentifier(config.identifier, 'Breezy');
+  const payload = z.array(z.unknown()).max(5000).safeParse(
+    await fetchJson(new URL('https://' + encodeURIComponent(identifier) + '.breezy.hr/json'))
+  );
+  if (!payload.success) throw new Error('Breezy response did not match the expected format.');
+  return payload.data.flatMap((item) => {
+    const job = record(item);
+    const id = stringValue(job?.id) ?? stringValue(job?.friendly_id);
+    const title = stringValue(job?.name);
+    if (!id || !title) return [];
+    const location = locationText(job?.location);
+    const type = stringValue(record(job?.type)?.name);
+    const url = safeUrl(job?.url);
+    return [{
+      sourceJobId: id,
+      title,
+      employerName: config.displayName,
+      locationText: location,
+      employmentType: employmentType(type),
+      employmentRelationship: relationship(type),
+      workArrangement: workplaceFromText([location, title].filter(Boolean).join(' ')),
+      descriptionText: textValue(job?.description),
+      postedAt: publishedDate(job?.published_date),
+      sourceUrl: url,
+      applyUrl: url
+    }];
+  });
+}
+
+export async function fetchRecruitee(config: SourceConfig): Promise<RemoteJob[]> {
+  const identifier = boardIdentifier(config.identifier, 'Recruitee');
+  const payload = z.object({ offers: z.array(z.unknown()).max(5000) }).passthrough().safeParse(
+    await fetchJson(new URL('https://' + encodeURIComponent(identifier) + '.recruitee.com/api/offers/'))
+  );
+  if (!payload.success) throw new Error('Recruitee response did not match the expected format.');
+  return payload.data.offers.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id === undefined || job.id === null ? stringValue(job?.slug) : String(job.id);
+    const title = stringValue(job?.title);
+    if (!id || !title) return [];
+    const location = locationText(job?.location) ??
+      [stringValue(job?.city), stringValue(job?.country_code)].filter(Boolean).join(', ') || null;
+    const type = stringValue(job?.employment_type_code);
+    const url = safeUrl(job?.careers_url) ?? safeUrl(job?.url);
+    return [{
+      sourceJobId: id,
+      title,
+      employerName: config.displayName,
+      locationText: location,
+      employmentType: employmentType(type),
+      employmentRelationship: relationship(type),
+      workArrangement: workplaceFromText([location, title].filter(Boolean).join(' ')),
+      descriptionText: textValue(job?.description),
+      postedAt: publishedDate(job?.published_at),
+      sourceUrl: url,
+      applyUrl: url
+    }];
+  });
+}
+
+export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]> {
+  const identifier = boardIdentifier(config.identifier, 'Teamtailor');
+  const payload = z.object({ items: z.array(z.unknown()).max(5000) }).passthrough().safeParse(
+    await fetchJson(new URL('https://' + encodeURIComponent(identifier) + '.teamtailor.com/jobs.json'))
+  );
+  if (!payload.success) throw new Error('Teamtailor response did not match the expected format.');
+  return payload.data.items.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id === undefined || job?.id === null ? null : String(job.id);
+    const title = stringValue(job?.title);
+    if (!id || !title) return [];
+    const jobPosting = record(job?._jobposting);
+    const jobLocations = Array.isArray(jobPosting?.jobLocation) ? jobPosting.jobLocation : [];
+    const firstLocation = record(jobLocations[0]);
+    const address = record(firstLocation?.address);
+    const location = [
+      stringValue(address?.addressLocality),
+      stringValue(address?.addressRegion),
+      stringValue(address?.addressCountry)
+    ].filter(Boolean).join(', ') || null;
+    const url = safeUrl(job?.url);
+    const type = stringValue(jobPosting?.employmentType);
+    return [{
+      sourceJobId: id,
+      title,
+      employerName: config.displayName,
+      locationText: location,
+      employmentType: employmentType(type),
+      employmentRelationship: relationship(type),
+      workArrangement: workplaceFromText([location, title].filter(Boolean).join(' ')),
+      descriptionText: textValue(job?.content_html),
+      postedAt: publishedDate(job?.date_published) ?? publishedDate(jobPosting?.datePosted),
+      sourceUrl: url,
+      applyUrl: url
+    }];
+  });
+}
