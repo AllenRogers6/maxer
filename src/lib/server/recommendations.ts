@@ -1,4 +1,5 @@
-import { onetTitleSimilarity } from './onet-title-taxonomy.js';
+import { onetTitleSimilarity as legacyOnetTitleSimilarity } from './onet-title-taxonomy.js';
+import { assessJobQuality, onetSimilarity } from './recommendation-platform.js';
 
 export type RecommendationFocus = 'balanced' | 'pay' | 'commute' | 'relevance';
 export type RecommendationFeedbackReason =
@@ -32,6 +33,11 @@ export interface RecommendationJob {
   requirementMatchesJson: string | null;
   applyUrl: string | null;
   sourceUrl: string | null;
+  qualityScore?: number | null;
+  riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
+  semanticSimilarity?: number | null;
+  occupationSimilarity?: number | null;
+  candidateSources?: string | null;
 }
 
 export interface RecommendationFeedback {
@@ -59,6 +65,13 @@ export interface RecommendationProfile {
   includeStretchRoles: boolean;
   explorationPercent: number;
   lastExposureAt: string | null;
+  featureWeights?: { relevance: number; qualification: number; freshness: number; pay: number; commute: number; company: number; quality: number };
+  feedbackDecayDays?: number;
+  maxPerCompany?: number;
+  maxPerSource?: number;
+  explorationStrategy?: 'balanced' | 'adjacent-careers' | 'new-employers' | 'skill-expansion';
+  modelCoefficients?: Record<string, number>;
+  qualityTolerance?: 'strict' | 'balanced' | 'inclusive';
 }
 
 export interface RankedRecommendation {
@@ -75,6 +88,8 @@ export interface RankedRecommendation {
   companyAffinity: boolean;
   skillsMatch: boolean;
   exploration: boolean;
+  featureVector?: Record<string, number>;
+  qualityRisk?: 'low' | 'elevated' | 'high' | 'critical';
 }
 
 export interface RecommendationSection {
@@ -317,31 +332,13 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   const preferredCompany = companyMatch(job.employerName, profile.preferredCompanies);
   const historyCompany = companyMatch(job.employerName, profile.savedEmployers);
   const companyAffinity = preferredCompany || historyCompany ? 1 : profile.preferredCompanies.length || profile.savedEmployers.length ? 0 : null;
-  const hasDescription = Boolean(job.descriptionText?.trim());
-  const description = (job.descriptionText ?? '').toLocaleLowerCase('en-US');
-  const suspiciousSignals = [
-    /\bpay\s+to\s+apply\b/,
-    /\bapplication\s+fee\b/,
-    /\bupfront\s+(?:fee|payment|deposit)\b/,
-    /\bwire\s+(?:money|funds)\b/,
-    /\bcash\s+(?:this|a)\s+check\b/,
-    /\bbuy\s+(?:your\s+own\s+)?equipment\s+from\s+us\b/
-  ];
-  const suspiciousCount = suspiciousSignals.filter((pattern) => pattern.test(description)).length;
-  const verifiedAge = ageInDays(job.lastVerifiedAt, now);
-  const quality = clamp(
-    (hasDescription ? 0.35 : 0) +
-    (hasDescription && (job.descriptionText?.length ?? 0) >= 700 ? 0.10 : 0) +
-    (job.applyUrl ? 0.25 : 0) +
-    (job.locationText ? 0.12 : 0) +
-    (job.payMinCents !== null || job.payMaxCents !== null ? 0.12 : 0) +
-    (job.postedAt ? 0.06 : 0) -
-    Math.min(0.35, suspiciousCount * 0.18) -
-    (verifiedAge !== null && verifiedAge > 30 ? 0.10 : 0)
-  );
+  const qualityAssessment = assessJobQuality(job);
+  const quality = typeof job.qualityScore === 'number' ? clamp(job.qualityScore / 100) : clamp(qualityAssessment.score / 100);
+  const riskLevel = job.riskLevel ?? qualityAssessment.riskLevel;
+  const riskPenalty = riskLevel === 'critical' ? 0.45 : riskLevel === 'high' ? 0.22 : riskLevel === 'elevated' ? 0.06 : 0;
 
   const feedbackPenalty = profile.feedback.reduce((penalty, item) => {
-    const decay = Math.pow(0.5, item.ageDays / 120);
+    const decay = Math.pow(0.5, item.ageDays / Math.max(7, profile.feedbackDecayDays ?? 120));
     if (item.reason === 'wrong_company' && companyMatch(job.employerName, [item.employerName])) return penalty + 0.35 * decay;
     if (item.reason === 'pay_too_low' && pay !== null && pay < 0.65) return penalty + 0.18 * decay;
     if (item.reason === 'too_far' && commute !== null && commute < 0.55) return penalty + 0.18 * decay;
@@ -356,25 +353,46 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     return penalty;
   }, 0);
 
-  const focusWeights = profile.focus === 'pay'
-    ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.50, commute: 0.05, company: 0.04, quality: 0.09 }
+  const focusScale = profile.focus === 'pay'
+    ? { relevance: 0.65, qualification: 0.85, freshness: 0.9, pay: 1.8, commute: 0.7, company: 0.9, quality: 1 }
     : profile.focus === 'commute'
-      ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.05, commute: 0.50, company: 0.04, quality: 0.09 }
+      ? { relevance: 0.75, qualification: 0.85, freshness: 0.9, pay: 0.7, commute: 1.8, company: 0.9, quality: 1 }
+      : profile.focus === 'relevance'
+        ? { relevance: 1.5, qualification: 1.2, freshness: 0.9, pay: 0.8, commute: 0.8, company: 0.8, quality: 1 }
+        : { relevance: 1, qualification: 1, freshness: 1, pay: 1, commute: 1, company: 1, quality: 1 };
+  const defaults = profile.focus === 'pay'
+    ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.5, commute: 0.05, company: 0.04, quality: 0.09 }
+    : profile.focus === 'commute'
+      ? { relevance: 0.14, qualification: 0.13, freshness: 0.05, pay: 0.05, commute: 0.5, company: 0.04, quality: 0.09 }
       : { relevance: profile.focus === 'relevance' ? 0.42 : 0.30, qualification: 0.25, freshness: 0.12, pay: 0.12, commute: 0.12, company: 0.08, quality: 0.08 };
+  const selectedWeights = profile.featureWeights ?? defaults;
+  const base = Object.values(selectedWeights).some((weight) => weight > 0) ? selectedWeights : defaults;
+  const semanticSimilarity = clamp(job.semanticSimilarity ?? 0);
+  const occupationSimilarity = Math.max(job.occupationSimilarity ?? 0,
+    ...profile.targetTitles.map((target) => Math.max(legacyOnetTitleSimilarity(job.title, target), onetSimilarity(job.title, target))));
   const features = [
-    { name: 'relevance', score: relevanceScore, weight: focusWeights.relevance },
-    { name: 'qualification', score: qualification, weight: focusWeights.qualification },
-    { name: 'freshness', score: freshness, weight: focusWeights.freshness },
-    { name: 'pay', score: pay, weight: focusWeights.pay },
-    { name: 'commute', score: commute, weight: focusWeights.commute },
-    { name: 'company', score: companyAffinity, weight: focusWeights.company },
-    { name: 'quality', score: quality, weight: focusWeights.quality }
+    { name: 'relevance', score: relevanceScore, weight: base.relevance * focusScale.relevance },
+    { name: 'qualification', score: qualification, weight: base.qualification * focusScale.qualification },
+    { name: 'freshness', score: freshness, weight: base.freshness * focusScale.freshness },
+    { name: 'pay', score: pay, weight: base.pay * focusScale.pay },
+    { name: 'commute', score: commute, weight: base.commute * focusScale.commute },
+    { name: 'company', score: companyAffinity, weight: base.company * focusScale.company },
+    { name: 'quality', score: quality, weight: base.quality * focusScale.quality },
+    { name: 'semantic', score: semanticSimilarity || null, weight: 0.14 },
+    { name: 'occupation', score: occupationSimilarity || null, weight: 0.12 }
   ].filter((feature): feature is { name: string; score: number; weight: number } => feature.score !== null);
   const weightTotal = features.reduce((sum, feature) => sum + feature.weight, 0);
-  let score = weightTotal > 0
-    ? features.reduce((sum, feature) => sum + feature.score * feature.weight, 0) / weightTotal
-    : 0;
-  score = clamp(score - Math.min(0.45, feedbackPenalty)) * 100;
+  let score = weightTotal > 0 ? features.reduce((sum, feature) => sum + feature.score * feature.weight, 0) / weightTotal : 0;
+  const featureVector = Object.fromEntries(features.map((feature) => [feature.name, feature.score]));
+  if (profile.modelCoefficients && Object.keys(profile.modelCoefficients).length) {
+    const linear = (profile.modelCoefficients.intercept ?? 0) +
+      Object.entries(featureVector).reduce((sum, [name, value]) => sum + value * (profile.modelCoefficients?.[name] ?? 0), 0);
+    const probability = 1 / (1 + Math.exp(-Math.max(-35, Math.min(35, linear))));
+    score = score * 0.7 + probability * 0.3;
+  }
+  const tolerance = profile.qualityTolerance ?? 'balanced';
+  const adjustedRiskPenalty = tolerance === 'strict' ? riskPenalty * 1.5 : tolerance === 'inclusive' ? riskPenalty * 0.5 : riskPenalty;
+  score = clamp(score - Math.min(0.45, feedbackPenalty) - adjustedRiskPenalty) * 100;
 
   const fitLabel: RankedRecommendation['fitLabel'] = qualification === null
     ? 'Profile incomplete'
@@ -402,6 +420,9 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   if (feedbackPenalty > 0.2) reasons.push('Adjusted using your recommendation feedback');
   if (!reasons.length) reasons.push('Ranked from your profile, preferences, and current job data');
 
+  if (semanticSimilarity >= 0.62) reasons.push('Semantically similar to your target roles and experience');
+  if (occupationSimilarity >= 0.65 && occupationSimilarity < 1) reasons.push('Related occupation identified using O*NET career relationships');
+  if (riskLevel === 'critical' || riskLevel === 'high') reasons.push('High-risk listing signals detected; verify the employer and application destination before sharing information');
   const reason = reasons[0] ?? 'Matches your current job preferences';
   const exploration = (relevanceScore ?? 0) >= 0.12 && (relevanceScore ?? 0) < 0.58 &&
     (qualification ?? 0) >= 0.42 && quality >= 0.45;
@@ -418,13 +439,15 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     hasHigherPay,
     companyAffinity: companyAffinity === 1,
     skillsMatch: skillSimilarity >= 0.18 && profile.skills.length > 0,
-    exploration
+    exploration,
+    featureVector,
+    qualityRisk: riskLevel
   };
 }
 
 function titleRedundancy(left: RecommendationJob, right: RecommendationJob): number {
   if (companyMatch(left.employerName, [right.employerName])) return 1;
-  const onet = onetTitleSimilarity(left.title, right.title) === 1 ? 1 : 0;
+  const onet = Math.max(legacyOnetTitleSimilarity(left.title, right.title), onetSimilarity(left.title, right.title));
   return Math.max(onet, overlap(tokens(left.title), tokens(right.title)) * 0.75,
     left.sourceNames && right.sourceNames && left.sourceNames === right.sourceNames ? 0.3 : 0);
 }
@@ -432,7 +455,8 @@ function titleRedundancy(left: RecommendationJob, right: RecommendationJob): num
 export function diversifyRecommendations(
   jobs: RankedRecommendation[],
   limit: number,
-  maxPerCompany = 2
+  maxPerCompany = 2,
+  maxPerSource = 3
 ): RankedRecommendation[] {
   const remaining = [...jobs];
   const selected: RankedRecommendation[] = [];
@@ -446,10 +470,12 @@ export function diversifyRecommendations(
       if (!candidate) continue;
       const company = candidate.job.employerName.toLocaleLowerCase('en-US');
       const source = (candidate.job.sourceNames ?? 'unknown').split(',')[0]?.trim().toLocaleLowerCase('en-US') ?? 'unknown';
-      if ((companyCounts.get(company) ?? 0) >= maxPerCompany || (sourceCounts.get(source) ?? 0) >= 3) continue;
+      if ((companyCounts.get(company) ?? 0) >= maxPerCompany || (sourceCounts.get(source) ?? 0) >= maxPerSource) continue;
       const redundancy = selected.reduce((maximum, item) =>
         Math.max(maximum, titleRedundancy(candidate.job, item.job)), 0);
-      const mmr = candidate.recommendationScore * 0.78 - redundancy * 22;
+      const occupationRedundancy = selected.reduce((maximum, item) => Math.max(maximum, onetSimilarity(candidate.job.title, item.job.title) * 0.6), 0);
+      const sourcePenalty = Math.max(0, (sourceCounts.get(source) ?? 0) - 1) * 4;
+      const mmr = candidate.recommendationScore * 0.74 - Math.max(redundancy, occupationRedundancy) * 24 - sourcePenalty;
       if (mmr > bestValue) {
         bestValue = mmr;
         bestIndex = index;
@@ -476,21 +502,17 @@ export function buildRecommendationSections(
     .filter((job) => job.status !== 'closed')
     .map((job) => rankOne(job, profile, now))
     .sort((left, right) => right.recommendationScore - left.recommendationScore);
-  const used = new Set<string>();
   const sections: RecommendationSection[] = [];
   const add = (id: string, title: string, description: string, candidates: RankedRecommendation[], limit: number) => {
-    const available = candidates.filter((item) => !used.has(item.job.id));
-    const selected = diversifyRecommendations(available, limit, 2);
-    if (!selected.length) return;
-    for (const item of selected) used.add(item.job.id);
-    sections.push({ id, title, description, jobs: selected });
+    const selected = diversifyRecommendations(candidates, limit, profile.maxPerCompany ?? 2, profile.maxPerSource ?? 3);
+    if (selected.length) sections.push({ id, title, description, jobs: selected });
   };
 
   add('top-picks', 'Top picks today', 'Best overall balance of role relevance, qualification fit, freshness, and listing quality.', ranked, 5);
   add('new-since-visit', 'New since your last visit', 'Recently added listings you have not already seen in recommendations.',
-    ranked.filter((item) => item.isNew), 4);
+    ranked.filter((item) => item.isNew || item.job.candidateSources?.includes('recent')), 4);
   add('because-saved', 'Because you saved similar roles', 'Related roles based on jobs you saved, applied to, or advanced in your application pipeline.',
-    ranked.filter((item) => item.relatedSavedTitle !== null), 4);
+    ranked.filter((item) => item.relatedSavedTitle !== null || item.job.candidateSources?.includes('saved-company') || item.job.candidateSources?.includes('saved-category')), 4);
   if (profile.includeStretchRoles) {
     add('stretch-roles', 'Stretch roles worth a look', 'Adjacent roles where your interests align but some qualifications may be a stretch.',
       ranked.filter((item) => item.fitLabel === 'Stretch' && (item.relevanceScore ?? 0) >= 25), 3);
@@ -500,11 +522,25 @@ export function buildRecommendationSections(
   add('company-matches', 'Companies connected to your interests', 'Open roles from employers you prefer or have saved or applied-to positions with.',
     ranked.filter((item) => item.companyAffinity), 3);
   add('skills-match', 'Companies hiring for your skills', 'Employers with active listings that overlap with skills in your confirmed resume and adjacent skill paths.',
-    ranked.filter((item) => item.skillsMatch), 4);
-  const explorationCount = Math.min(3, Math.max(1, Math.round(5 * profile.explorationPercent / 100)));
+    ranked.filter((item) => item.skillsMatch || item.job.candidateSources?.includes('skills-match')), 4);
+  add('new-employers', 'New employers to explore', 'Recent listings from employers not present in your saved or applied job history.',
+    ranked.filter((item) => !item.companyAffinity && item.qualityRisk !== 'critical' && item.qualityRisk !== 'high'), 3);
+  add('high-quality', 'Higher-confidence listings', 'Listings with fewer completeness and risk signals. A known job platform is not proof of employer identity.',
+    ranked.filter((item) => item.qualityRisk === 'low' && (item.featureVector?.quality ?? 0) >= 0.75), 3);
+  add('adjacent-careers', 'Related career paths', 'Roles connected to your target occupations through O*NET related-occupation data.',
+    ranked.filter((item) => (item.featureVector?.occupation ?? 0) >= 0.35 && (item.featureVector?.occupation ?? 0) < 1), 4);
+  add('semantic-matches', 'Similar work, different titles', 'Opportunities found through local semantic similarity, not only title keywords.',
+    ranked.filter((item) => (item.featureVector?.semantic ?? 0) >= 0.55 || item.job.candidateSources?.includes('semantic')), 4);
+  const explorationCount = Math.min(5, Math.max(1, Math.round(5 * profile.explorationPercent / 100)));
   if (profile.explorationPercent > 0) {
-    add('explore-adjacent', 'Explore adjacent roles', 'A small exploration group surfaces qualified roles outside your usual title patterns.',
-      ranked.filter((item) => item.exploration && item.fitLabel !== 'Long shot'), explorationCount);
+    const explore = profile.explorationStrategy === 'new-employers'
+      ? ranked.filter((item) => !item.companyAffinity && item.exploration)
+      : profile.explorationStrategy === 'skill-expansion'
+        ? ranked.filter((item) => item.skillsMatch && item.exploration)
+        : profile.explorationStrategy === 'adjacent-careers'
+          ? ranked.filter((item) => (item.featureVector?.occupation ?? 0) >= 0.35 && (item.featureVector?.occupation ?? 0) < 1)
+          : ranked.filter((item) => item.exploration && item.fitLabel !== 'Long shot');
+    add('explore-adjacent', 'Explore adjacent roles', 'A configurable exploration group surfaces qualified roles beyond your usual title patterns.', explore, explorationCount);
   }
   return sections;
 }

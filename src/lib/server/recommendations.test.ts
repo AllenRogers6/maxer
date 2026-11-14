@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBehaviorProfile } from './job-matching.js';
+import { assessJobQuality, cosineSimilarity } from './recommendation-platform.js';
 import {
   diversifyRecommendations,
   rankRecommendations,
@@ -199,5 +200,43 @@ describe('recommendation ranking', () => {
       sections.flatMap((section) => section.jobs).find((item) => item.job.id === id)?.recommendationScore ?? 0;
     expect(score(adjusted, 'same-company')).toBeLessThan(score(baseline, 'same-company'));
     expect(score(adjusted, 'other-company')).toBeGreaterThan(score(adjusted, 'same-company'));
+  });
+});
+
+
+describe('recommendation quality and learning safeguards', () => {
+  it('does not interpret employer rejection or withdrawal as evidence of preferred role keywords', () => {
+    const profile = createBehaviorProfile([
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'rejected', ageDays: 0 },
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'withdrawn', ageDays: 0 },
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 180 }
+    ], 180);
+    expect(profile.positiveExamples).toBe(1);
+    expect(profile.negativeExamples).toBe(0);
+    expect(profile.positive.analyst).toBeCloseTo(0.8);
+    expect(profile.negative.analyst).toBeUndefined();
+  });
+
+  it('detects high-severity payment and fake-check patterns without claiming certainty', () => {
+    const result = assessJobQuality({
+      id: 'quality-job',
+      title: 'Remote Assistant',
+      employerName: 'Unknown Recruiter',
+      descriptionText: 'Pay to apply. Application fee required. After the interview, cash this check and refund the difference.',
+      locationText: null,
+      payMinCents: null,
+      payMaxCents: null,
+      sourceUrl: 'https://jobs.example.com/posting',
+      applyUrl: 'https://apply.example.net/job'
+    });
+    expect(result.riskLevel).toBe('critical');
+    expect(result.signals.map((item) => item.code)).toEqual(expect.arrayContaining(['candidate_fee', 'fake_check', 'source_apply_domain_mismatch']));
+    expect(result.score).toBeLessThan(30);
+  });
+
+  it('calculates cosine similarity and rejects vectors with incompatible dimensions', () => {
+    expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([1, 0]))).toBeCloseTo(1);
+    expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([0, 1]))).toBeCloseTo(0);
+    expect(cosineSimilarity(new Float32Array([1]), new Float32Array([1, 0]))).toBe(0);
   });
 });

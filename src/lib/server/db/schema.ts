@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { blob, check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const owners = sqliteTable('owners', {
   id: integer('id').primaryKey(),
@@ -48,6 +48,20 @@ export const preferences = sqliteTable('preferences', {
   recommendationFocus: text('recommendation_focus').notNull().default('balanced'),
   includeStretchRoles: integer('include_stretch_roles', { mode: 'boolean' }).notNull().default(true),
   recommendationExplorationPercent: integer('recommendation_exploration_percent').notNull().default(10),
+  recommendationRelevanceWeight: integer('recommendation_relevance_weight').notNull().default(34),
+  recommendationQualificationWeight: integer('recommendation_qualification_weight').notNull().default(22),
+  recommendationPayWeight: integer('recommendation_pay_weight').notNull().default(14),
+  recommendationCommuteWeight: integer('recommendation_commute_weight').notNull().default(8),
+  recommendationFreshnessWeight: integer('recommendation_freshness_weight').notNull().default(8),
+  recommendationCompanyWeight: integer('recommendation_company_weight').notNull().default(6),
+  recommendationQualityWeight: integer('recommendation_quality_weight').notNull().default(8),
+  recommendationBehaviorDecayDays: integer('recommendation_behavior_decay_days').notNull().default(180),
+  recommendationFeedbackDecayDays: integer('recommendation_feedback_decay_days').notNull().default(120),
+  recommendationMaxPerCompany: integer('recommendation_max_per_company').notNull().default(2),
+  recommendationMaxPerSource: integer('recommendation_max_per_source').notNull().default(3),
+  recommendationExplorationStrategy: text('recommendation_exploration_strategy').notNull().default('balanced'),
+  recommendationSemanticEnabled: integer('recommendation_semantic_enabled', { mode: 'boolean' }).notNull().default(true),
+  recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
@@ -629,6 +643,10 @@ export const recommendationEvents = sqliteTable('recommendation_events', {
   position: integer('position'),
   recommendationScore: integer('recommendation_score'),
   feedbackReason: text('feedback_reason'),
+  sessionId: text('session_id'),
+  impressionId: text('impression_id'),
+  featureVectorJson: text('feature_vector_json').notNull().default('{}'),
+  dwellSeconds: integer('dwell_seconds'),
   createdAt: text('created_at').notNull()
 }, (table) => [
   check('recommendation_event_type_check', sql`${table.eventType} in ('impression','click','feedback')`),
@@ -638,8 +656,106 @@ export const recommendationEvents = sqliteTable('recommendation_events', {
   check('recommendation_feedback_reason_check', sql`${table.feedbackReason} is null or ${table.feedbackReason} in ('not_interested','pay_too_low','too_far','too_senior','wrong_industry','wrong_company','low_quality')`),
   index('recommendation_events_created_idx').on(table.createdAt),
   index('recommendation_events_job_idx').on(table.jobPostingId, table.createdAt),
-  index('recommendation_events_type_idx').on(table.eventType, table.createdAt)
+  index('recommendation_events_type_idx').on(table.eventType, table.createdAt),
+  index('recommendation_events_session_idx').on(table.sessionId, table.section, table.eventType),
+  uniqueIndex('recommendation_events_impression_id_unique').on(table.impressionId).where(sql.raw('impression_id is not null')),
+  check('recommendation_event_dwell_check', sql.raw('dwell_seconds is null or dwell_seconds between 0 and 86400'))
 ]);
+
+
+export const recommendationSessions = sqliteTable('recommendation_sessions', {
+  id: text('id').primaryKey(), profileHash: text('profile_hash').notNull(), modelVersion: integer('model_version').notNull().default(1),
+  createdAt: text('created_at').notNull(), expiresAt: text('expires_at').notNull()
+}, (table) => [index('recommendation_sessions_created_idx').on(table.createdAt)]);
+
+export const recommendationOutcomes = sqliteTable('recommendation_outcomes', {
+  id: text('id').primaryKey(), recommendationEventId: text('recommendation_event_id').references(() => recommendationEvents.id, { onDelete: 'set null' }),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').references(() => applications.id, { onDelete: 'set null' }),
+  outcomeType: text('outcome_type').notNull(), label: integer('label'), weight: real('weight').notNull().default(1), occurredAt: text('occurred_at').notNull()
+}, (table) => [
+  check('recommendation_outcome_type_check', sql.raw("outcome_type in ('clicked','saved','applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn','closed','not_interested','low_quality')")),
+  check('recommendation_outcome_label_check', sql.raw('label is null or label in (-1,0,1)')),
+  check('recommendation_outcome_weight_check', sql.raw('weight > 0 and weight <= 10')),
+  index('recommendation_outcomes_event_idx').on(table.recommendationEventId, table.occurredAt),
+  index('recommendation_outcomes_job_idx').on(table.jobPostingId, table.occurredAt),
+  index('recommendation_outcomes_date_idx').on(table.occurredAt, table.label)
+]);
+
+export const recommendationSignalState = sqliteTable('recommendation_signal_state', {
+  id: integer('id').primaryKey(), behaviorResetAt: text('behavior_reset_at'), feedbackResetAt: text('feedback_reset_at'), updatedAt: text('updated_at').notNull()
+}, (table) => [check('recommendation_signal_state_singleton', sql.raw('id = 1'))]);
+
+export const recommendationTasks = sqliteTable('recommendation_tasks', {
+  id: text('id').primaryKey(), taskType: text('task_type').notNull(), dedupeKey: text('dedupe_key').notNull().unique(),
+  payloadJson: text('payload_json').notNull().default('{}'), priority: integer('priority').notNull().default(0), availableAt: text('available_at').notNull(),
+  leaseOwner: text('lease_owner'), leaseExpiresAt: text('lease_expires_at'), attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(5), lastError: text('last_error'), completedAt: text('completed_at'),
+  createdAt: text('created_at').notNull(), updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('recommendation_task_type_check', sql.raw("task_type in ('onet_sync','quality_batch','job_embedding_batch','profile_embedding','recommendation_precompute','model_training')")),
+  check('recommendation_task_attempts_check', sql.raw('attempts >= 0 and max_attempts between 1 and 20')),
+  index('recommendation_tasks_due_idx').on(table.completedAt, table.availableAt, table.priority),
+  index('recommendation_tasks_lease_idx').on(table.leaseExpiresAt)
+]);
+
+export const recommendationJobQuality = sqliteTable('recommendation_job_quality', {
+  jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  qualityScore: integer('quality_score').notNull(), riskLevel: text('risk_level').notNull(), sourceAssurance: text('source_assurance').notNull(),
+  signalsJson: text('signals_json').notNull().default('[]'), contentHash: text('content_hash').notNull(), assessedAt: text('assessed_at').notNull()
+}, (table) => [
+  check('recommendation_quality_score_check', sql.raw('quality_score between 0 and 100')),
+  check('recommendation_quality_risk_check', sql.raw("risk_level in ('low','elevated','high','critical')")),
+  check('recommendation_quality_source_check', sql.raw("source_assurance in ('platform_host','domain_consistent','unverified','domain_mismatch')")),
+  index('recommendation_job_quality_risk_idx').on(table.riskLevel, table.qualityScore)
+]);
+
+export const onetOccupations = sqliteTable('onet_occupations', {
+  code: text('code').primaryKey(), title: text('title').notNull(), description: text('description').notNull().default('')
+});
+export const onetJobTitles = sqliteTable('onet_job_titles', {
+  normalizedTitle: text('normalized_title').primaryKey(), title: text('title').notNull(),
+  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' })
+}, (table) => [index('onet_job_titles_code_idx').on(table.occupationCode)]);
+export const onetRelatedOccupations = sqliteTable('onet_related_occupations', {
+  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  relatedCode: text('related_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  relatedTitle: text('related_title').notNull(), relatednessTier: text('relatedness_tier').notNull(), position: integer('position').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.occupationCode, table.relatedCode] }),
+  check('onet_related_position_check', sql.raw('position between 1 and 20')),
+  index('onet_related_reverse_idx').on(table.relatedCode, table.occupationCode)
+]);
+
+export const recommendationJobEmbeddings = sqliteTable('recommendation_job_embeddings', {
+  jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  modelId: text('model_id').notNull(), dimensions: integer('dimensions').notNull(),
+  embedding: blob('embedding', { mode: 'buffer' }).notNull(), contentHash: text('content_hash').notNull(), embeddedAt: text('embedded_at').notNull()
+}, (table) => [
+  check('recommendation_job_embedding_dimensions_check', sql.raw('dimensions between 1 and 4096')),
+  index('recommendation_job_embeddings_model_idx').on(table.modelId, table.embeddedAt)
+]);
+export const recommendationProfileEmbeddings = sqliteTable('recommendation_profile_embeddings', {
+  id: integer('id').primaryKey(), modelId: text('model_id').notNull(), dimensions: integer('dimensions').notNull(),
+  embedding: blob('embedding', { mode: 'buffer' }).notNull(), profileHash: text('profile_hash').notNull(), embeddedAt: text('embedded_at').notNull()
+}, (table) => [
+  check('recommendation_profile_embedding_singleton', sql.raw('id = 1')),
+  check('recommendation_profile_embedding_dimensions_check', sql.raw('dimensions between 1 and 4096'))
+]);
+
+export const recommendationModelState = sqliteTable('recommendation_model_state', {
+  id: integer('id').primaryKey(), modelVersion: integer('model_version').notNull().default(1),
+  coefficientsJson: text('coefficients_json').notNull().default('{}'), trainingSamples: integer('training_samples').notNull().default(0),
+  positiveSamples: integer('positive_samples').notNull().default(0), negativeSamples: integer('negative_samples').notNull().default(0),
+  evaluationJson: text('evaluation_json').notNull().default('{}'), trainedAt: text('trained_at'), updatedAt: text('updated_at').notNull()
+}, (table) => [check('recommendation_model_state_singleton', sql.raw('id = 1'))]);
+export const recommendationModelEvaluations = sqliteTable('recommendation_model_evaluations', {
+  id: text('id').primaryKey(), modelVersion: integer('model_version').notNull(), trainingSamples: integer('training_samples').notNull(),
+  validationSamples: integer('validation_samples').notNull(), metricsJson: text('metrics_json').notNull(), createdAt: text('created_at').notNull()
+}, (table) => [index('recommendation_model_evaluations_date_idx').on(table.createdAt)]);
+export const recommendationCache = sqliteTable('recommendation_cache', {
+  cacheKey: text('cache_key').primaryKey(), payloadJson: text('payload_json').notNull(), expiresAt: text('expires_at').notNull(), createdAt: text('created_at').notNull()
+}, (table) => [index('recommendation_cache_expiry_idx').on(table.expiresAt)]);
 
 export const jobCategories = sqliteTable('job_categories', {
   id: text('id').primaryKey(),
@@ -713,4 +829,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

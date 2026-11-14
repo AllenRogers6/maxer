@@ -9,7 +9,11 @@ const schema = z.object({
     eventType: z.enum(['impression', 'click']),
     section: z.string().trim().min(1).max(40),
     position: z.number().int().min(1).max(100).optional(),
-    recommendationScore: z.number().int().min(0).max(100).optional()
+    recommendationScore: z.number().int().min(0).max(100).optional(),
+    sessionId: z.string().uuid().optional(),
+    impressionId: z.string().uuid().optional(),
+    featureVector: z.record(z.string().max(32), z.number().min(0).max(1)).optional(),
+    dwellSeconds: z.number().int().min(0).max(86400).optional()
   }).strict()).min(1).max(100)
 }).strict();
 
@@ -25,7 +29,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       eventType: event.eventType,
       section: event.section,
       ...(event.position === undefined ? {} : { position: event.position }),
-      ...(event.recommendationScore === undefined ? {} : { recommendationScore: event.recommendationScore })
+      ...(event.recommendationScore === undefined ? {} : { recommendationScore: event.recommendationScore }),
+      ...(event.sessionId === undefined ? {} : { sessionId: event.sessionId }),
+      ...(event.impressionId === undefined ? {} : { impressionId: event.impressionId }),
+      ...(event.featureVector === undefined ? {} : { featureVector: event.featureVector }),
+      ...(event.dwellSeconds === undefined ? {} : { dwellSeconds: event.dwellSeconds })
     })));
     return json({ ok: true }, { status: 202 });
   } catch {

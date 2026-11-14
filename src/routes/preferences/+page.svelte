@@ -96,6 +96,30 @@
   let recommendationFocus = data.preferences.recommendationFocus ?? 'balanced';
   let includeStretchRoles = data.preferences.includeStretchRoles ?? true;
   let recommendationExplorationPercent = data.preferences.recommendationExplorationPercent ?? 10;
+  let recommendationRelevanceWeight = data.preferences.recommendationRelevanceWeight ?? 34;
+  let recommendationQualificationWeight = data.preferences.recommendationQualificationWeight ?? 22;
+  let recommendationPayWeight = data.preferences.recommendationPayWeight ?? 14;
+  let recommendationCommuteWeight = data.preferences.recommendationCommuteWeight ?? 8;
+  let recommendationFreshnessWeight = data.preferences.recommendationFreshnessWeight ?? 8;
+  let recommendationCompanyWeight = data.preferences.recommendationCompanyWeight ?? 6;
+  let recommendationQualityWeight = data.preferences.recommendationQualityWeight ?? 8;
+  let recommendationBehaviorDecayDays = data.preferences.recommendationBehaviorDecayDays ?? 180;
+  let recommendationFeedbackDecayDays = data.preferences.recommendationFeedbackDecayDays ?? 120;
+  let recommendationMaxPerCompany = data.preferences.recommendationMaxPerCompany ?? 2;
+  let recommendationMaxPerSource = data.preferences.recommendationMaxPerSource ?? 3;
+  let recommendationExplorationStrategy = data.preferences.recommendationExplorationStrategy ?? 'balanced';
+  let recommendationSemanticEnabled = data.preferences.recommendationSemanticEnabled ?? true;
+  let recommendationQualityTolerance = data.preferences.recommendationQualityTolerance ?? 'balanced';
+  let recommendationSemanticStatus: {
+    enabled: boolean; runtimeInstalled: boolean; modelInstalled: boolean; running: boolean;
+    indexedJobs: number; totalJobs: number; pendingTasks: number; modelId: string; dimensions: number;
+  } | null = null;
+  let recommendationSemanticBusy = false;
+  let recommendationSemanticNotice = '';
+  let recommendationSemanticError = '';
+  let recommendationSignalResetBusy = false;
+  let recommendationSignalResetNotice = '';
+  let recommendationSignalResetError = '';
   let currencyRateNotice = '';
   let currencyRateError = '';
   let currencyRateSaving = false;
@@ -157,7 +181,21 @@
           preferredShiftsHard,
           recommendationFocus,
           includeStretchRoles,
-          recommendationExplorationPercent
+          recommendationExplorationPercent,
+          recommendationRelevanceWeight,
+          recommendationQualificationWeight,
+          recommendationPayWeight,
+          recommendationCommuteWeight,
+          recommendationFreshnessWeight,
+          recommendationCompanyWeight,
+          recommendationQualityWeight,
+          recommendationBehaviorDecayDays,
+          recommendationFeedbackDecayDays,
+          recommendationMaxPerCompany,
+          recommendationMaxPerSource,
+          recommendationExplorationStrategy,
+          recommendationSemanticEnabled,
+          recommendationQualityTolerance
         })
       });
       const result = await response.json();
@@ -169,6 +207,64 @@
       saving = false;
     }
   }
+
+  async function refreshRecommendationSemanticStatus() {
+    try {
+      const response = await fetch('/api/recommendations/semantic');
+      const result = await response.json();
+      if (response.ok) recommendationSemanticStatus = result.semantic;
+    } catch {
+      recommendationSemanticError = 'Semantic search status could not be loaded.';
+    }
+  }
+
+  async function configureRecommendationSemantic(action: 'install' | 'index') {
+    recommendationSemanticBusy = true;
+    recommendationSemanticNotice = '';
+    recommendationSemanticError = '';
+    try {
+      const response = await fetch('/api/recommendations/semantic', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Semantic search could not be configured.');
+      recommendationSemanticStatus = result.semantic;
+      recommendationSemanticEnabled = true;
+      recommendationSemanticNotice = action === 'install'
+        ? 'The local embedding model is installed. Indexing and profile embedding are queued for the background worker.'
+        : 'Semantic indexing has been queued for the background worker.';
+      await refreshRecommendationSemanticStatus();
+    } catch (error) {
+      recommendationSemanticError = error instanceof Error ? error.message : 'Semantic search could not be configured.';
+    } finally {
+      recommendationSemanticBusy = false;
+    }
+  }
+
+  async function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all') {
+    const label = scope === 'all' ? 'all learned behavior and feedback signals' : scope === 'behavior' ? 'saved-job and application behavior history' : 'recommendation feedback history';
+    if (!window.confirm('Reset ' + label + '? Existing jobs and applications will remain unchanged.')) return;
+    recommendationSignalResetBusy = true;
+    recommendationSignalResetNotice = '';
+    recommendationSignalResetError = '';
+    try {
+      const response = await fetch('/api/recommendations/signals/reset', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ scope })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Recommendation signals could not be reset.');
+      recommendationSignalResetNotice = 'Selected recommendation signals were reset. New behavior will be learned from this point forward.';
+    } catch (error) {
+      recommendationSignalResetError = error instanceof Error ? error.message : 'Recommendation signals could not be reset.';
+    } finally {
+      recommendationSignalResetBusy = false;
+    }
+  }
+
   async function refreshCurrencyRates() {
     currencyRateSaving = true;
     currencyRateNotice = '';
@@ -816,6 +912,109 @@
         <input type="range" min="0" max="30" step="5" bind:value={recommendationExplorationPercent} />
       </label>
       <p class="fine-print">Exploration reserves a small part of recommendations for qualified roles outside your usual title patterns. Set it to 0% to turn exploration off.</p>
+
+      <h3>Ranking weights</h3>
+      <p class="muted">Adjust how much each signal contributes to the recommendation score. Available signals are normalized automatically when a listing has missing data.</p>
+      <div class="form-grid">
+        <label>Role relevance · {recommendationRelevanceWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationRelevanceWeight} />
+        </label>
+        <label>Qualification fit · {recommendationQualificationWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationQualificationWeight} />
+        </label>
+        <label>Pay · {recommendationPayWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationPayWeight} />
+        </label>
+        <label>Commute · {recommendationCommuteWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationCommuteWeight} />
+        </label>
+        <label>Freshness · {recommendationFreshnessWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationFreshnessWeight} />
+        </label>
+        <label>Employer affinity · {recommendationCompanyWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationCompanyWeight} />
+        </label>
+        <label>Listing quality · {recommendationQualityWeight}
+          <input type="range" min="0" max="100" step="1" bind:value={recommendationQualityWeight} />
+        </label>
+      </div>
+      <h3>Diversity and exploration</h3>
+      <div class="form-grid">
+        <label>Maximum jobs per employer
+          <select bind:value={recommendationMaxPerCompany}>
+            {#each [1,2,3,4,5] as count}<option value={count}>{count}</option>{/each}
+          </select>
+        </label>
+        <label>Maximum jobs per source
+          <select bind:value={recommendationMaxPerSource}>
+            {#each [1,2,3,4,5,6,8,10] as count}<option value={count}>{count}</option>{/each}
+          </select>
+        </label>
+        <label>Exploration strategy
+          <select bind:value={recommendationExplorationStrategy}>
+            <option value="balanced">Balanced discovery</option>
+            <option value="adjacent-careers">Related careers first</option>
+            <option value="new-employers">New employers first</option>
+            <option value="skill-expansion">Transferable skills first</option>
+          </select>
+        </label>
+        <label>Listing risk tolerance
+          <select bind:value={recommendationQualityTolerance}>
+            <option value="strict">Strict · stronger risk penalty</option>
+            <option value="balanced">Balanced</option>
+            <option value="inclusive">Inclusive · softer risk penalty</option>
+          </select>
+        </label>
+      </div>
+      <h3>Learning and history</h3>
+      <div class="form-grid">
+        <label>Behavior influence half-life
+          <select bind:value={recommendationBehaviorDecayDays}>
+            <option value={30}>30 days</option><option value={90}>90 days</option>
+            <option value={180}>180 days</option><option value={365}>365 days</option><option value={730}>730 days</option>
+          </select>
+        </label>
+        <label>Feedback influence half-life
+          <select bind:value={recommendationFeedbackDecayDays}>
+            <option value={7}>7 days</option><option value={30}>30 days</option>
+            <option value={60}>60 days</option><option value={120}>120 days</option>
+            <option value={365}>365 days</option><option value={730}>730 days</option>
+          </select>
+        </label>
+      </div>
+      <p class="fine-print">Behavior decay controls how quickly saved and advanced application history loses influence. Feedback decay independently controls how long explicit dismissal reasons affect future ranking.</p>
+      <div class="job-actions">
+        <button class="secondary" type="button" disabled={recommendationSignalResetBusy} onclick={() => resetRecommendationSignals('behavior')}>Reset behavior signals</button>
+        <button class="secondary" type="button" disabled={recommendationSignalResetBusy} onclick={() => resetRecommendationSignals('feedback')}>Reset feedback signals</button>
+        <button class="danger-button" type="button" disabled={recommendationSignalResetBusy} onclick={() => resetRecommendationSignals('all')}>Reset all learning signals</button>
+      </div>
+      {#if recommendationSignalResetNotice}<p class="notice" role="status">{recommendationSignalResetNotice}</p>{/if}
+      {#if recommendationSignalResetError}<p class="error" role="alert">{recommendationSignalResetError}</p>{/if}
+      <h3>Local semantic search</h3>
+      <p class="muted">Semantic retrieval uses a dedicated Nomic embedding model on this device. It compares role descriptions and your confirmed resume/profile locally; vectors remain in Maxer’s SQLite database.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Include local semantic matches in recommendations</label>
+      {#if recommendationSemanticStatus}
+        <p class="fine-print">
+          Runtime {recommendationSemanticStatus.runtimeInstalled ? 'installed' : 'not installed'} ·
+          embedding model {recommendationSemanticStatus.modelInstalled ? 'installed' : 'not installed'} ·
+          {recommendationSemanticStatus.indexedJobs.toLocaleString()} / {recommendationSemanticStatus.totalJobs.toLocaleString()} jobs indexed ·
+          {recommendationSemanticStatus.pendingTasks} tasks pending
+        </p>
+      {:else}
+        <p class="fine-print">Checking local semantic-search readiness…</p>
+      {/if}
+      <div class="job-actions">
+        <button class="secondary" type="button" onclick={() => configureRecommendationSemantic('install')} disabled={recommendationSemanticBusy}>
+          {recommendationSemanticBusy ? 'Setting up…' : 'Install local embedding model'}
+        </button>
+        <button class="secondary" type="button" onclick={() => configureRecommendationSemantic('index')} disabled={recommendationSemanticBusy || !recommendationSemanticStatus?.modelInstalled}>
+          Queue indexing
+        </button>
+        <button class="quiet-button" type="button" onclick={refreshRecommendationSemanticStatus}>Refresh status</button>
+      </div>
+      {#if recommendationSemanticNotice}<p class="notice" role="status">{recommendationSemanticNotice}</p>{/if}
+      {#if recommendationSemanticError}<p class="error" role="alert">{recommendationSemanticError}</p>{/if}
+
     </section>
 </DisclosureSection>
     <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">

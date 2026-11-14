@@ -1,0 +1,469 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+
+export type RecommendationTaskType = 'onet_sync' | 'quality_batch' | 'job_embedding_batch' | 'profile_embedding' | 'recommendation_precompute' | 'model_training';
+export interface RecommendationTask { id: string; taskType: RecommendationTaskType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; }
+export interface JobQualityInput {
+  id: string; title: string; employerName: string; descriptionText: string | null;
+  locationText?: string | null; payMinCents?: number | null; payMaxCents?: number | null;
+  currency?: string | null; postedAt?: string | null; firstSeenAt?: string | null;
+  lastSeenAt?: string | null; lastVerifiedAt?: string | null; status?: string | null;
+  sourceUrl?: string | null; applyUrl?: string | null;
+}
+export interface JobQualityAssessment {
+  score: number; riskLevel: 'low' | 'elevated' | 'high' | 'critical';
+  sourceAssurance: 'platform_host' | 'domain_consistent' | 'unverified' | 'domain_mismatch';
+  signals: Array<{ code: string; severity: 'info' | 'warning' | 'high' | 'critical'; message: string }>;
+  contentHash: string;
+}
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const isoNow = () => new Date().toISOString();
+const normalizeTitle = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}+#]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+
+export function enqueueRecommendationTask(type: RecommendationTaskType, dedupeKey: string, payload: Record<string, unknown> = {}, priority = 0, delayMs = 0): string {
+  if (!dedupeKey.trim() || dedupeKey.length > 180) throw new Error('A valid recommendation task key is required.');
+  const client = getDatabase().sqlite;
+  const now = Date.now(), timestamp = new Date(now).toISOString(), available = new Date(now + clamp(delayMs, 0, 604800000)).toISOString();
+  client.prepare('INSERT INTO recommendation_tasks(id,task_type,dedupe_key,payload_json,priority,available_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(dedupe_key) DO UPDATE SET payload_json=excluded.payload_json,priority=MAX(recommendation_tasks.priority,excluded.priority),available_at=MIN(recommendation_tasks.available_at,excluded.available_at),completed_at=NULL,updated_at=excluded.updated_at')
+    .run(randomUUID(), type, dedupeKey, JSON.stringify(payload), Math.trunc(priority), available, timestamp, timestamp);
+  return (client.prepare('SELECT id FROM recommendation_tasks WHERE dedupe_key=?').get(dedupeKey) as { id: string }).id;
+}
+
+export function claimRecommendationTask(workerId: string, leaseMs = 120000): RecommendationTask | null {
+  const client = getDatabase().sqlite, now = isoNow(), until = new Date(Date.now() + clamp(leaseMs, 10000, 900000)).toISOString();
+  return client.transaction(() => {
+    const row = client.prepare('SELECT id,task_type,payload_json,attempts,max_attempts FROM recommendation_tasks WHERE completed_at IS NULL AND available_at<=? AND attempts<max_attempts AND (lease_expires_at IS NULL OR lease_expires_at<=?) ORDER BY priority DESC,available_at,created_at LIMIT 1')
+      .get(now, now) as { id: string; task_type: RecommendationTaskType; payload_json: string; attempts: number; max_attempts: number } | undefined;
+    if (!row) return null;
+    const updated = client.prepare('UPDATE recommendation_tasks SET lease_owner=?,lease_expires_at=?,attempts=attempts+1,updated_at=? WHERE id=? AND completed_at IS NULL AND (lease_expires_at IS NULL OR lease_expires_at<=?)')
+      .run(workerId, until, now, row.id, now);
+    if (updated.changes !== 1) return null;
+    let payload: Record<string, unknown> = {};
+    try { const parsed: unknown = JSON.parse(row.payload_json); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) payload = parsed as Record<string, unknown>; } catch { /* Invalid payloads are treated as empty. */ }
+    return { id: row.id, taskType: row.task_type, payload, attempts: row.attempts + 1, maxAttempts: row.max_attempts };
+  }).immediate();
+}
+
+export function completeRecommendationTask(id: string, workerId: string): void {
+  const now = isoNow();
+  getDatabase().sqlite.prepare('UPDATE recommendation_tasks SET completed_at=?,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,updated_at=? WHERE id=? AND lease_owner=? AND completed_at IS NULL').run(now, now, id, workerId);
+}
+
+export function failRecommendationTask(task: RecommendationTask, workerId: string, failure: unknown): void {
+  const now = isoNow(), delay = Math.min(60, 2 ** Math.min(task.attempts, 6)), retryAt = new Date(Date.now() + delay * 60000).toISOString();
+  const message = failure instanceof Error ? failure.message.slice(0, 400) : 'Recommendation task failed.';
+  getDatabase().sqlite.prepare('UPDATE recommendation_tasks SET lease_owner=NULL,lease_expires_at=NULL,last_error=?,completed_at=CASE WHEN attempts>=max_attempts THEN ? ELSE NULL END,available_at=?,updated_at=? WHERE id=? AND lease_owner=? AND completed_at IS NULL')
+    .run(message, task.attempts >= task.maxAttempts ? now : null, retryAt, now, task.id, workerId);
+}
+
+export function getRecommendationTaskStatus() {
+  const client = getDatabase().sqlite, now = isoNow();
+  const row = client.prepare('SELECT SUM(CASE WHEN completed_at IS NULL AND attempts<max_attempts AND (lease_expires_at IS NULL OR lease_expires_at<=?) THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN completed_at IS NULL AND lease_expires_at>? THEN 1 ELSE 0 END) AS running,SUM(CASE WHEN completed_at IS NOT NULL AND last_error IS NOT NULL AND attempts>=max_attempts THEN 1 ELSE 0 END) AS failed,SUM(CASE WHEN completed_at IS NOT NULL AND last_error IS NULL THEN 1 ELSE 0 END) AS completed FROM recommendation_tasks').get(now, now) as Record<string, number | null>;
+  const latest = client.prepare('SELECT last_error,completed_at FROM recommendation_tasks ORDER BY updated_at DESC LIMIT 1').get() as { last_error: string | null; completed_at: string | null } | undefined;
+  return { pending: Number(row.pending ?? 0), running: Number(row.running ?? 0), failed: Number(row.failed ?? 0), completed: Number(row.completed ?? 0), lastError: latest?.last_error ?? null, lastCompletedAt: latest?.completed_at ?? null };
+}
+
+const ONET_FILES = [
+  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/occupation_data.csv',
+  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/job_titles.csv',
+  'https://www.onetcenter.org/dl_files/database/db_31_0_csv/related_occupations.csv'
+] as const;
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { field += '"'; i += 1; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field.replace(/\r$/, '')); if (row.some((v) => v.trim())) rows.push(row); row = []; field = ''; }
+    else field += ch;
+  }
+  if (quoted) throw new Error('O*NET CSV contains an unterminated quoted field.');
+  if (field || row.length) { row.push(field.replace(/\r$/, '')); if (row.some((v) => v.trim())) rows.push(row); }
+  return rows;
+}
+
+function records(text: string): Array<Record<string, string>> {
+  const rows = parseCsv(text), headers = (rows.shift() ?? []).map((value) => value.trim().toLowerCase());
+  if (!headers.length) throw new Error('O*NET CSV has no headers.');
+  return rows.map((row) => Object.fromEntries(headers.map((key, index) => [key, row[index] ?? ''])));
+}
+const getField = (row: Record<string, string>, keys: string[]) => keys.map((key) => row[key]).find((value) => value?.trim())?.trim() ?? '';
+
+async function downloadOnet(url: string): Promise<string> {
+  if (!ONET_FILES.includes(url as never)) throw new Error('Unknown O*NET download URL.');
+  const response = await fetch(url, { headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(45000), redirect: 'error' });
+  if (!response.ok) throw new Error('O*NET download failed with HTTP ' + response.status + '.');
+  const length = Number(response.headers.get('content-length'));
+  if (Number.isFinite(length) && length > 24 * 1024 * 1024) throw new Error('O*NET file exceeds the configured import limit.');
+  const value = await response.text();
+  if (value.length > 24 * 1024 * 1024) throw new Error('O*NET file exceeds the configured import limit.');
+  return value;
+}
+
+export async function syncOnetDatabase(): Promise<{ occupations: number; titles: number; related: number }> {
+  const [occupationCsv, titleCsv, relatedCsv] = await Promise.all(ONET_FILES.map(downloadOnet));
+  const occupations = records(occupationCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['title']), description: getField(row, ['description']) })).filter((row) => row.code && row.title);
+  const titles = records(titleCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['job title', 'title']), primary: getField(row, ['title']), short: getField(row, ['short title']) })).filter((row) => row.code && row.title);
+  const related = records(relatedCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), related: getField(row, ['related o*net-soc code', 'related onet-soc code']), relatedTitle: getField(row, ['related title']), tier: getField(row, ['relatedness tier']).toLowerCase(), position: Number(getField(row, ['index'])) })).filter((row) => row.code && row.related);
+  if (occupations.length < 800 || titles.length < 10000 || related.length < 5000) throw new Error('O*NET row-count validation failed; existing taxonomy data was not changed.');
+  const codes = new Set(occupations.map((item) => item.code)), validRelated = related.filter((item) => codes.has(item.code) && codes.has(item.related));
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    client.prepare('DELETE FROM onet_related_occupations').run(); client.prepare('DELETE FROM onet_job_titles').run(); client.prepare('DELETE FROM onet_occupations').run();
+    const addOccupation = client.prepare('INSERT INTO onet_occupations(code,title,description) VALUES(?,?,?)');
+    for (const item of occupations) addOccupation.run(item.code, item.title, item.description);
+    const addTitle = client.prepare('INSERT OR IGNORE INTO onet_job_titles(normalized_title,title,occupation_code) VALUES(?,?,?)');
+    for (const item of titles) {
+      const normalized = normalizeTitle(item.title); if (normalized) addTitle.run(normalized, item.title.slice(0, 250), item.code);
+      const primary = normalizeTitle(item.primary); if (primary) addTitle.run(primary, item.primary.slice(0, 250), item.code);
+      const short = normalizeTitle(item.short); if (short) addTitle.run(short, item.short.slice(0, 250), item.code);
+    }
+    const addRelated = client.prepare('INSERT OR IGNORE INTO onet_related_occupations(occupation_code,related_code,related_title,relatedness_tier,position) VALUES(?,?,?,?,?)');
+    const positions = new Map<string, number>(), titleByCode = new Map(occupations.map((item) => [item.code, item.title]));
+    for (const item of validRelated) {
+      const fallbackPosition = (positions.get(item.code) ?? 0) + 1;
+      positions.set(item.code, Math.max(fallbackPosition, Number.isFinite(item.position) ? item.position : 0));
+      const position = Number.isInteger(item.position) && item.position > 0 ? item.position : fallbackPosition;
+      if (position <= 20) addRelated.run(item.code, item.related, item.relatedTitle || titleByCode.get(item.related) || item.related, item.tier || 'supplemental', position);
+    }
+  })();
+  client.prepare('DELETE FROM recommendation_cache').run();
+  enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:onet-sync:' + randomUUID(),{},6);
+  return { occupations: occupations.length, titles: titles.length, related: validRelated.length };
+}
+
+export function getOnetOccupation(title: string): { code: string; title: string } | null {
+  const normalized = normalizeTitle(title); if (!normalized) return null;
+  const client = getDatabase().sqlite;
+  const exact = client.prepare('SELECT o.code,o.title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title=? LIMIT 1').get(normalized) as { code: string; title: string } | undefined;
+  if (exact) return exact;
+  const parts = normalized.split(' ').filter((part) => part.length > 2); if (parts.length < 2) return null;
+  const candidates = client.prepare('SELECT o.code,o.title,t.normalized_title FROM onet_job_titles t JOIN onet_occupations o ON o.code=t.occupation_code WHERE t.normalized_title LIKE ? LIMIT 40').all(parts.slice(0, 2).join(' ') + '%') as Array<{ code: string; title: string; normalized_title: string }>;
+  let best: { code: string; title: string; score: number } | null = null; const set = new Set(parts);
+  for (const item of candidates) { const other = item.normalized_title.split(' ').filter((part) => part.length > 2); const score = other.filter((part) => set.has(part)).length / Math.max(1, new Set([...set, ...other]).size); if (score > (best?.score ?? 0)) best = { code: item.code, title: item.title, score }; }
+  return best && best.score >= 0.55 ? { code: best.code, title: best.title } : null;
+}
+
+export function getOnetRelatedOccupations(title: string, limit = 12) {
+  const occupation = getOnetOccupation(title); if (!occupation) return [];
+  return getDatabase().sqlite.prepare("SELECT related_code AS code,related_title AS title,relatedness_tier AS tier,position FROM onet_related_occupations WHERE occupation_code=? ORDER BY CASE lower(relatedness_tier) WHEN 'primary-short' THEN 0 WHEN 'primary-long' THEN 1 ELSE 2 END,position LIMIT ?")
+    .all(occupation.code, clamp(Math.floor(limit), 1, 20)) as Array<{ code: string; title: string; tier: string; position: number }>;
+}
+
+export function onetSimilarity(left: string, right: string): number {
+  const a = getOnetOccupation(left), b = getOnetOccupation(right); if (!a || !b) return 0; if (a.code === b.code) return 1;
+  const match = getDatabase().sqlite.prepare('SELECT relatedness_tier AS tier,position FROM onet_related_occupations WHERE occupation_code=? AND related_code=? LIMIT 1').get(a.code, b.code) as { tier: string; position: number } | undefined;
+  if (!match) return 0;
+  return match.tier.toLowerCase() === 'primary-short' ? Math.max(0.78, 0.94 - match.position * 0.025) : match.tier.toLowerCase() === 'primary-long' ? Math.max(0.62, 0.78 - (match.position - 5) * 0.025) : Math.max(0.35, 0.6 - (match.position - 10) * 0.02);
+}
+
+function host(value: string | null | undefined): string | null {
+  if (!value) return null; try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.hostname.toLowerCase().replace(/^www\./, '') : null; } catch { return null; }
+}
+const PLATFORM_DOMAINS = ['greenhouse.io','lever.co','ashbyhq.com','smartrecruiters.com','workable.com','jobvite.com','icims.com','myworkdayjobs.com','bamboohr.com','successfactors.com'];
+
+export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
+  const description = (job.descriptionText ?? '').normalize('NFKC').toLowerCase(), signals: JobQualityAssessment['signals'] = [];
+  const add = (code: string, severity: JobQualityAssessment['signals'][number]['severity'], message: string) => signals.push({ code, severity, message });
+  const redFlags: Array<[RegExp, string, string]> = [
+    [/\b(pay|payment)\s+to\s+(apply|interview|get hired)\b|\bapplication\s+fee\b|\brecruitment\s+fee\b/, 'candidate_fee', 'Applicant payment is requested.'],
+    [/\b(wire|send|transfer)\s+(money|funds|payment)\b|\bwestern union\b|\bgift cards?\b/, 'money_transfer', 'The listing requests a money transfer or gift card.'],
+    [/\b(cash|deposit)\s+(this|the|a)\s+check\b|\boverpayment\b|\brefund the difference\b/, 'fake_check', 'The listing contains a fake-check or overpayment pattern.'],
+    [/\b(buy|purchase)\s+(your own|the required|our)\s+(equipment|laptop|computer)\s+from\s+us\b/, 'equipment_purchase', 'Applicants are directed to buy equipment from the recruiter.']
+  ];
+  for (const [pattern, code, message] of redFlags) if (pattern.test(description)) add(code, 'critical', message);
+  if (/\b(telegram|signal|whatsapp)\b/.test(description) && /\b(interview|application|recruiter|hiring)\b/.test(description)) add('off_platform_messaging','warning','Hiring communication is directed to an off-platform messaging account.');
+  if (/\b(no experience required|no experience needed)\b/.test(description) && /\b(earn|salary|pay|income)\b/.test(description) && /\$\s?\d{4,}\s*(?:per|\/)\s*(?:day|week)\b/.test(description)) add('unrealistic_compensation','high','No-experience claims are paired with unusually high advertised earnings.');
+  if (!job.descriptionText?.trim()) add('missing_description','warning','No usable job description is available.');
+  else if (job.descriptionText.trim().length < 180) add('short_description','info','The description is unusually short.');
+  if (!job.locationText?.trim()) add('missing_location','info','No work location is specified.');
+  if (job.payMinCents == null && job.payMaxCents == null) add('missing_pay','info','Compensation is not disclosed.');
+  if (job.status === 'stale') add('stale_status','warning','The source marks this posting as stale.');
+  if (job.lastVerifiedAt && Date.now() - Date.parse(job.lastVerifiedAt) > 45 * 86400000) add('old_verification','warning','The posting has not been checked recently.');
+  if (job.postedAt && Date.now() - Date.parse(job.postedAt) > 90 * 86400000) add('old_posting','warning','The posting date is more than 90 days old.');
+  if (/\b(independent contractor|1099)\b/.test(description) && /\b(employee benefits|paid vacation|health insurance)\b/.test(description)) add('worker_classification_conflict','warning','Confirm worker classification and the advertised benefits.');
+  const sourceHost = host(job.sourceUrl), applyHost = host(job.applyUrl);
+  const platform = [sourceHost, applyHost].some((value) => value && PLATFORM_DOMAINS.some((domain) => value === domain || value.endsWith('.' + domain)));
+  let sourceAssurance: JobQualityAssessment['sourceAssurance'] = platform ? 'platform_host' : 'unverified';
+  if (!platform && sourceHost && applyHost) {
+    sourceAssurance = sourceHost === applyHost || sourceHost.endsWith('.' + applyHost) || applyHost.endsWith('.' + sourceHost) ? 'domain_consistent' : 'domain_mismatch';
+    if (sourceAssurance === 'domain_mismatch') add('source_apply_domain_mismatch','warning','The posting and application links use different registrable domains.');
+  }
+  if (!applyHost) add('missing_apply_url','warning','A direct application destination is not available.');
+  const critical = signals.some((item) => item.severity === 'critical'), high = signals.some((item) => item.severity === 'high');
+  const warnings = signals.filter((item) => item.severity === 'warning').length, info = signals.filter((item) => item.severity === 'info').length;
+  const score = clamp(100 - signals.reduce((sum, item) => sum + (item.severity === 'critical' ? 38 : item.severity === 'high' ? 24 : item.severity === 'warning' ? 11 : 3), 0) + (platform ? 4 : sourceAssurance === 'domain_consistent' ? 3 : 0), 0, 100);
+  const riskLevel = critical ? 'critical' : high || warnings >= 3 ? 'high' : warnings || info >= 3 ? 'elevated' : 'low';
+  const contentHash = digest([job.title,job.employerName,job.descriptionText ?? '',job.locationText ?? '',job.applyUrl ?? '',job.sourceUrl ?? '',String(job.payMinCents ?? ''),String(job.payMaxCents ?? '')].join('\n'));
+  return { score, riskLevel, sourceAssurance, signals, contentHash };
+}
+
+export function assessStoredJobQuality(jobId: string): JobQualityAssessment | null {
+  const client = getDatabase().sqlite;
+  const job = client.prepare("SELECT j.id,j.title,j.employer_name AS employerName,j.description_text AS descriptionText,j.location_text AS locationText,j.pay_min_cents AS payMinCents,j.pay_max_cents AS payMaxCents,j.currency,j.posted_at AS postedAt,j.first_seen_at AS firstSeenAt,j.last_seen_at AS lastSeenAt,j.last_verified_at AS lastVerifiedAt,j.status,COALESCE(j.manual_url,(SELECT source_url FROM job_source_records WHERE job_posting_id=j.id ORDER BY retrieved_at DESC LIMIT 1),(SELECT source_url FROM custom_feed_job_records WHERE job_posting_id=j.id ORDER BY retrieved_at DESC LIMIT 1)) AS sourceUrl,COALESCE((SELECT apply_url FROM job_source_records WHERE job_posting_id=j.id ORDER BY retrieved_at DESC LIMIT 1),(SELECT apply_url FROM custom_feed_job_records WHERE job_posting_id=j.id ORDER BY retrieved_at DESC LIMIT 1),j.manual_url) AS applyUrl FROM job_postings j WHERE j.id=?").get(jobId) as JobQualityInput | undefined;
+  if (!job) return null;
+  const assessment = assessJobQuality(job), now = isoNow();
+  client.prepare('INSERT INTO recommendation_job_quality(job_posting_id,quality_score,risk_level,source_assurance,signals_json,content_hash,assessed_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(job_posting_id) DO UPDATE SET quality_score=excluded.quality_score,risk_level=excluded.risk_level,source_assurance=excluded.source_assurance,signals_json=excluded.signals_json,content_hash=excluded.content_hash,assessed_at=excluded.assessed_at')
+    .run(jobId, assessment.score, assessment.riskLevel, assessment.sourceAssurance, JSON.stringify(assessment.signals), assessment.contentHash, now);
+  return assessment;
+}
+
+export function assessJobQualityBatch(limit = 100) {
+  const candidates = getDatabase().sqlite.prepare("SELECT j.id FROM job_postings j LEFT JOIN recommendation_job_quality q ON q.job_posting_id=j.id WHERE q.job_posting_id IS NULL OR q.assessed_at<j.last_seen_at ORDER BY COALESCE(q.assessed_at,'') LIMIT ?").all(clamp(Math.floor(limit), 1, 500)) as Array<{ id: string }>;
+  const counts = { scanned: candidates.length, critical: 0, high: 0, elevated: 0, low: 0 };
+  for (const item of candidates) { const result = assessStoredJobQuality(item.id); if (result) counts[result.riskLevel] += 1; }
+  if (counts.scanned) {
+    getDatabase().sqlite.prepare('DELETE FROM recommendation_cache').run();
+    enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:quality:' + randomUUID(),{},4);
+  }
+  return counts;
+}
+
+export function resetRecommendationSignals(scope: 'behavior' | 'feedback' | 'all'): void {
+  const client = getDatabase().sqlite;
+  const now = isoNow();
+  client.prepare("UPDATE recommendation_signal_state SET behavior_reset_at=CASE WHEN ? IN ('behavior','all') THEN ? ELSE behavior_reset_at END,feedback_reset_at=CASE WHEN ? IN ('feedback','all') THEN ? ELSE feedback_reset_at END,updated_at=? WHERE id=1").run(scope, now, scope, now, now);
+  client.prepare("UPDATE recommendation_model_state SET coefficients_json='{}',training_samples=0,positive_samples=0,negative_samples=0,evaluation_json='{}',trained_at=NULL,updated_at=? WHERE id=1").run(now);
+  client.prepare('UPDATE job_matches SET scoring_version=0').run();
+  client.prepare('DELETE FROM recommendation_cache').run();
+  enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:reset:' + now,{},10);
+}
+
+export function getRecommendationSignalState() {
+  const row = getDatabase().sqlite.prepare('SELECT behavior_reset_at,feedback_reset_at FROM recommendation_signal_state WHERE id=1').get() as { behavior_reset_at: string | null; feedback_reset_at: string | null } | undefined;
+  return { behaviorResetAt: row?.behavior_reset_at ?? null, feedbackResetAt: row?.feedback_reset_at ?? null };
+}
+
+const FEATURE_KEYS = ['relevance','qualification','freshness','pay','commute','company','quality','semantic','occupation'] as const;
+const sigmoid = (value: number) => value >= 0 ? 1 / (1 + Math.exp(-Math.min(35,value))) : Math.exp(Math.max(-35,value)) / (1 + Math.exp(Math.max(-35,value)));
+
+export interface RankingTrainingResult {
+  ready: boolean; modelVersion: number; trainingSamples: number; validationSamples: number;
+  positiveSamples: number; negativeSamples: number;
+  metrics: { precisionAtK: number | null; recallAtK: number | null; ndcgAtK: number | null; mrr: number | null; brierScore: number | null; expectedCalibrationError: number | null };
+  reason: string;
+}
+
+export function trainRecommendationRankingModel(): RankingTrainingResult {
+  const client = getDatabase().sqlite;
+  const signalState = getRecommendationSignalState();
+  const behaviorResetAt = signalState.behaviorResetAt ?? '0000-01-01T00:00:00.000Z';
+  const feedbackResetAt = signalState.feedbackResetAt ?? '0000-01-01T00:00:00.000Z';
+  const rows = client.prepare(`
+    WITH labeled_outcomes AS (
+      SELECT e.id,COALESCE(e.session_id,e.id) AS sessionId,e.feature_vector_json AS features,
+        o.label,o.weight,o.occurred_at AS occurredAt,
+        ROW_NUMBER() OVER(PARTITION BY e.id ORDER BY o.occurred_at DESC) AS outcome_rank
+      FROM recommendation_events e
+      JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id
+      WHERE e.event_type='impression' AND e.feature_vector_json<>'{}' AND o.label IN (-1,1)
+        AND (
+          (o.outcome_type IN ('clicked','saved','applied','assessment','interview_requested','interview_scheduled','offer')
+            AND o.occurred_at>=? AND e.created_at>=?)
+          OR
+          (o.outcome_type IN ('not_interested','low_quality')
+            AND o.occurred_at>=? AND e.created_at>=?)
+        )
+    )
+    SELECT id,sessionId,features,label,weight,occurredAt
+    FROM labeled_outcomes WHERE outcome_rank=1
+    ORDER BY occurredAt,id
+  `).all(behaviorResetAt,behaviorResetAt,feedbackResetAt,feedbackResetAt) as Array<{ id: string; sessionId: string; features: string; label: number; weight: number; occurredAt: string }>;
+  const positiveSamples = rows.filter((row) => row.label === 1).length;
+  const negativeSamples = rows.filter((row) => row.label === -1).length;
+  const newestOutcomeAt = rows[rows.length - 1]?.occurredAt ?? null;
+  if (state.trained_at && newestOutcomeAt && state.trained_at > newestOutcomeAt) {
+    let metrics = { precisionAtK: null as number | null, recallAtK: null as number | null, ndcgAtK: null as number | null, mrr: null as number | null, brierScore: null as number | null, expectedCalibrationError: null as number | null };
+    try { metrics = { ...metrics, ...JSON.parse(state.evaluation_json) as typeof metrics }; } catch { /* Return empty stored evaluation if it is malformed. */ }
+    return {
+      ready: state.training_samples >= 50,
+      modelVersion: state.model_version,
+      trainingSamples: state.training_samples,
+      validationSamples: 0,
+      positiveSamples,
+      negativeSamples,
+      metrics,
+      reason: 'The current model already includes every eligible attributed outcome.'
+    };
+  }
+  const state = client.prepare('SELECT model_version,trained_at,evaluation_json,training_samples FROM recommendation_model_state WHERE id=1').get() as { model_version: number; trained_at: string | null; evaluation_json: string; training_samples: number };
+  const empty = { precisionAtK: null, recallAtK: null, ndcgAtK: null, mrr: null, brierScore: null, expectedCalibrationError: null };
+  if (rows.length < 50 || positiveSamples < 10 || negativeSamples < 10) return {
+    ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: 0,
+    positiveSamples, negativeSamples, metrics: empty,
+    reason: 'Training needs at least 50 attributed impressions, including 10 positive and 10 negative labels.'
+  };
+  const sessions = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const group = sessions.get(row.sessionId) ?? [];
+    group.push(row);
+    sessions.set(row.sessionId, group);
+  }
+  const orderedSessions = [...sessions.values()].sort((a, b) => (a[a.length - 1]?.occurredAt ?? '').localeCompare(b[b.length - 1]?.occurredAt ?? ''));
+  if (orderedSessions.length < 5) return {
+    ready: false, modelVersion: state.model_version, trainingSamples: rows.length, validationSamples: 0,
+    positiveSamples, negativeSamples, metrics: empty,
+    reason: 'At least five distinct recommendation sessions are required for a leakage-safe temporal holdout.'
+  };
+  const split = clamp(Math.floor(orderedSessions.length * 0.8), 1, orderedSessions.length - 1);
+  const train = orderedSessions.slice(0, split).flat();
+  const validation = orderedSessions.slice(split).flat();
+  const parse = (row: typeof rows[number]) => {
+    let data: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(row.features);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>;
+    } catch { /* Invalid historical vectors are parsed as zero-valued samples. */ }
+    return {
+      sessionId: row.sessionId,
+      x: FEATURE_KEYS.map((key) => clamp(Number(data[key] ?? 0), 0, 1)),
+      y: row.label === 1 ? 1 : 0,
+      weight: clamp(row.weight, 0.1, 10),
+      date: row.occurredAt
+    };
+  };
+  const samples = train.map(parse);
+  const held = validation.map(parse);
+  let coefficients = Array(FEATURE_KEYS.length + 1).fill(0) as number[];
+  for (let epoch = 0; epoch < 1200; epoch += 1) {
+    const gradient = Array(coefficients.length).fill(0) as number[];
+    let weightSum = 0;
+    for (const sample of samples) {
+      const probability = sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0));
+      const error = (probability - sample.y) * sample.weight;
+      gradient[0] += error;
+      for (let index = 0; index < sample.x.length; index += 1) gradient[index + 1] += error * sample.x[index]!;
+      weightSum += sample.weight;
+    }
+    for (let index = 1; index < coefficients.length; index += 1) gradient[index] += 0.06 * coefficients[index]!;
+    coefficients = coefficients.map((value, index) => clamp(value - 0.08 * gradient[index]! / Math.max(1, weightSum), -6, 6));
+  }
+  const predictions = held.map((sample) => ({
+    sessionId: sample.sessionId,
+    probability: sigmoid(coefficients[0]! + sample.x.reduce((sum, value, index) => sum + value * coefficients[index + 1]!, 0)),
+    actual: sample.y
+  }));
+  const sessionGroups = new Map<string, typeof predictions>();
+  for (const prediction of predictions) {
+    const group = sessionGroups.get(prediction.sessionId) ?? [];
+    group.push(prediction);
+    sessionGroups.set(prediction.sessionId, group);
+  }
+  const sessionMetrics = [...sessionGroups.values()].map((group) => {
+    const ranked = [...group].sort((a, b) => b.probability - a.probability);
+    const k = Math.min(10, ranked.length);
+    const positives = ranked.filter((item) => item.actual === 1).length;
+    const relevant = ranked.slice(0, k).filter((item) => item.actual === 1).length;
+    const dcg = ranked.slice(0, k).reduce((sum, item, index) => sum + item.actual / Math.log2(index + 2), 0);
+    const ideal = Array.from({ length: Math.min(k, positives) }, (_, index) => 1 / Math.log2(index + 2)).reduce((sum, value) => sum + value, 0);
+    const firstRelevant = ranked.findIndex((item) => item.actual === 1);
+    return {
+      precisionAtK: k ? relevant / k : 0,
+      recallAtK: positives ? relevant / positives : null,
+      ndcgAtK: ideal ? dcg / ideal : null,
+      mrr: firstRelevant >= 0 ? 1 / (firstRelevant + 1) : 0
+    };
+  });
+  const average = (values: Array<number | null>) => {
+    const valid = values.filter((value): value is number => value !== null && Number.isFinite(value));
+    return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+  };
+  const brierScore = predictions.length
+    ? predictions.reduce((sum, item) => sum + (item.probability - item.actual) ** 2, 0) / predictions.length
+    : null;
+  const calibrationBins = Array.from({ length: 10 }, () => ({ count: 0, predicted: 0, observed: 0 }));
+  for (const item of predictions) {
+    const index = Math.min(9, Math.floor(item.probability * 10));
+    const bin = calibrationBins[index]!;
+    bin.count += 1;
+    bin.predicted += item.probability;
+    bin.observed += item.actual;
+  }
+  const expectedCalibrationError = predictions.length
+    ? calibrationBins.reduce((sum, bin) => {
+      if (!bin.count) return sum;
+      return sum + (bin.count / predictions.length) * Math.abs(bin.predicted / bin.count - bin.observed / bin.count);
+    }, 0)
+    : null;
+  const metrics = {
+    precisionAtK: average(sessionMetrics.map((item) => item.precisionAtK)),
+    recallAtK: average(sessionMetrics.map((item) => item.recallAtK)),
+    ndcgAtK: average(sessionMetrics.map((item) => item.ndcgAtK)),
+    mrr: average(sessionMetrics.map((item) => item.mrr)),
+    brierScore,
+    expectedCalibrationError
+  };
+  const version = state.model_version + 1;
+  const now = isoNow();
+  const model = JSON.stringify({ keys: FEATURE_KEYS, values: coefficients, intercept: coefficients[0], l2: 0.06, trainedAt: now });
+  const evaluation = JSON.stringify({
+    ...metrics,
+    sessions: sessionGroups.size,
+    calibrationBins: calibrationBins.map((bin, index) => ({
+      lower: index / 10,
+      upper: (index + 1) / 10,
+      count: bin.count,
+      predicted: bin.count ? bin.predicted / bin.count : null,
+      observed: bin.count ? bin.observed / bin.count : null
+    })),
+    temporalSplitAt: validation[0]?.occurredAt ?? null
+  });
+  client.transaction(() => {
+    client.prepare('UPDATE recommendation_model_state SET model_version=?,coefficients_json=?,training_samples=?,positive_samples=?,negative_samples=?,evaluation_json=?,trained_at=?,updated_at=? WHERE id=1')
+      .run(version, model, rows.length, positiveSamples, negativeSamples, evaluation, now, now);
+    client.prepare('INSERT INTO recommendation_model_evaluations(id,model_version,training_samples,validation_samples,metrics_json,created_at) VALUES(?,?,?,?,?,?)')
+      .run(randomUUID(), version, train.length, validation.length, evaluation, now);
+  })();
+  client.prepare('DELETE FROM recommendation_cache').run();
+  return {
+    ready: true, modelVersion: version, trainingSamples: train.length, validationSamples: validation.length,
+    positiveSamples, negativeSamples, metrics,
+    reason: 'L2-regularized logistic regression trained on earlier outcomes and evaluated on later sessions using per-session ranking metrics and probability calibration.'
+  };
+}
+
+export function getRecommendationModel() {
+  const row = getDatabase().sqlite.prepare('SELECT model_version,coefficients_json,training_samples,trained_at FROM recommendation_model_state WHERE id=1').get() as { model_version: number; coefficients_json: string; training_samples: number; trained_at: string | null };
+  let parsed: { keys?: string[]; values?: number[] } = {};
+  try { parsed = JSON.parse(row.coefficients_json) as typeof parsed; } catch { /* Deterministic scoring remains active. */ }
+  const coefficients: Record<string,number> = {};
+  for (let index=0; index<(parsed.keys?.length ?? 0); index+=1) { const key=parsed.keys?.[index], value=parsed.values?.[index+1]; if (key && typeof value==='number' && Number.isFinite(value)) coefficients[key]=value; }
+  let evaluation: Record<string, number | null> = {};
+  try { evaluation = JSON.parse((getDatabase().sqlite.prepare('SELECT evaluation_json FROM recommendation_model_state WHERE id=1').get() as { evaluation_json: string }).evaluation_json) as Record<string, number | null>; } catch { /* No offline evaluation is available yet. */ }
+  return { version: row.model_version, coefficients: { ...coefficients, intercept: Number(parsed.values?.[0] ?? 0) }, ready: Boolean(row.trained_at) && row.training_samples>=50, samples: row.training_samples, trainedAt: row.trained_at, evaluation };
+}
+
+export function getRecommendationPlatformAnalytics(days = 30) {
+  const client = getDatabase().sqlite;
+  const start = new Date(Date.now() - clamp(days, 1, 365) * 86400000).toISOString();
+  const totals = client.prepare("SELECT (SELECT COUNT(*) FROM recommendation_events WHERE event_type='impression' AND created_at>=?) AS impressions,(SELECT COUNT(*) FROM recommendation_events WHERE event_type='click' AND created_at>=?) AS clicks,(SELECT COUNT(*) FROM recommendation_outcomes WHERE outcome_type='saved' AND occurred_at>=?) AS saves,(SELECT COUNT(*) FROM recommendation_outcomes WHERE outcome_type='applied' AND occurred_at>=?) AS applications,(SELECT COUNT(*) FROM recommendation_outcomes WHERE outcome_type IN ('assessment','interview_requested','interview_scheduled') AND occurred_at>=?) AS interviews,(SELECT COUNT(*) FROM recommendation_outcomes WHERE outcome_type='offer' AND occurred_at>=?) AS offers,(SELECT COUNT(*) FROM recommendation_outcomes WHERE outcome_type IN ('not_interested','low_quality') AND occurred_at>=?) AS negatives").get(start,start,start,start,start,start,start) as Record<string,number|null>;
+  const sections = client.prepare("SELECT e.section,COUNT(DISTINCT CASE WHEN e.event_type='impression' THEN e.id END) AS impressions,COUNT(DISTINCT CASE WHEN e.event_type='click' THEN e.id END) AS clicks,COUNT(DISTINCT CASE WHEN o.outcome_type='saved' THEN o.id END) AS saves,COUNT(DISTINCT CASE WHEN o.outcome_type='applied' THEN o.id END) AS applications FROM recommendation_events e LEFT JOIN recommendation_outcomes o ON o.recommendation_event_id=e.id AND o.occurred_at>=? WHERE e.created_at>=? GROUP BY e.section ORDER BY impressions DESC,clicks DESC LIMIT 20").all(start,start) as Array<{section:string;impressions:number;clicks:number;saves:number;applications:number}>;
+  const impressions=Number(totals.impressions??0), clicks=Number(totals.clicks??0), saves=Number(totals.saves??0), applications=Number(totals.applications??0);
+  return {
+    windowDays:clamp(days,1,365),impressions,clicks,saves,applications,
+    interviews:Number(totals.interviews??0),offers:Number(totals.offers??0),negativeFeedback:Number(totals.negatives??0),
+    clickThroughRate:impressions?clicks/impressions:null,saveRate:impressions?saves/impressions:null,
+    applicationRate:impressions?applications/impressions:null,
+    interviewRate:impressions?Number(totals.interviews??0)/impressions:null,
+    offerRate:impressions?Number(totals.offers??0)/impressions:null,
+    sections:sections.map((item)=>({section:item.section,impressions:Number(item.impressions),clicks:Number(item.clicks),saves:Number(item.saves),applications:Number(item.applications),ctr:item.impressions?item.clicks/item.impressions:null,applicationRate:item.impressions?item.applications/item.impressions:null}))
+  };
+}
+
+export function getRecommendationCache<T>(key:string):T|null {
+  const row=getDatabase().sqlite.prepare('SELECT payload_json FROM recommendation_cache WHERE cache_key=? AND expires_at>?').get(key,isoNow()) as {payload_json:string}|undefined;
+  if(!row)return null; try{return JSON.parse(row.payload_json) as T;}catch{return null;}
+}
+export function setRecommendationCache(key:string,value:unknown,ttlMs=60000):void {
+  if(!key||key.length>160)return; const payload=JSON.stringify(value); if(payload.length>4*1024*1024)return;
+  const now=Date.now(),timestamp=new Date(now).toISOString();
+  const db=getDatabase().sqlite;
+  db.prepare('INSERT INTO recommendation_cache(cache_key,payload_json,expires_at,created_at) VALUES(?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json,expires_at=excluded.expires_at,created_at=excluded.created_at').run(key,payload,new Date(now+clamp(ttlMs,1000,86400000)).toISOString(),timestamp);
+  db.prepare('DELETE FROM recommendation_cache WHERE expires_at<?').run(timestamp);
+}

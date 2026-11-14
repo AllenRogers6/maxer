@@ -110,7 +110,7 @@ export interface BehaviorProfile {
   negativeExamples: number;
 }
 
-export function createBehaviorProfile(examples: BehaviorExample[]): BehaviorProfile {
+export function createBehaviorProfile(examples: BehaviorExample[], decayDays = 120): BehaviorProfile {
   const positive: Record<string, number> = {};
   const negative: Record<string, number> = {};
   let positiveExamples = 0;
@@ -126,15 +126,17 @@ export function createBehaviorProfile(examples: BehaviorExample[]): BehaviorProf
     interview_requested: 3,
     interview_scheduled: 3.2,
     offer: 3.8,
-    rejected: 1.2,
-    withdrawn: 0.8
+    rejected: 0,
+    withdrawn: 0
   };
 
   for (const example of examples.slice(0, 400)) {
-    const negativeSignal = example.state === 'hidden' || example.state === 'withdrawn';
+    const negativeSignal = example.state === 'hidden';
+    const positiveSignal = !negativeSignal && !['rejected', 'withdrawn'].includes(example.state);
+    if (!negativeSignal && !positiveSignal) continue;
     if (negativeSignal) negativeExamples += 1;
     else positiveExamples += 1;
-    const decay = Math.pow(0.5, Math.max(0, example.ageDays ?? 0) / 120);
+    const decay = Math.pow(0.5, Math.max(0, example.ageDays ?? 0) / Math.max(7, Math.min(730, decayDays)));
     const weight = weights[example.state] * decay;
     const target = negativeSignal ? negative : positive;
     const terms = new Set(tokens(example.title).filter((token) => token.length > 2 && !stopWords.has(token)));

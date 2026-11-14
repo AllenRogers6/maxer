@@ -34,7 +34,21 @@ const schema = z.object({
   preferredShiftsHard: z.boolean().default(false),
   recommendationFocus: z.enum(['balanced', 'pay', 'commute', 'relevance']).default('balanced'),
   includeStretchRoles: z.boolean().default(true),
-  recommendationExplorationPercent: z.number().int().min(0).max(30).default(10)
+  recommendationExplorationPercent: z.number().int().min(0).max(30).default(10),
+  recommendationRelevanceWeight: z.number().int().min(0).max(100).default(34),
+  recommendationQualificationWeight: z.number().int().min(0).max(100).default(22),
+  recommendationPayWeight: z.number().int().min(0).max(100).default(14),
+  recommendationCommuteWeight: z.number().int().min(0).max(100).default(8),
+  recommendationFreshnessWeight: z.number().int().min(0).max(100).default(8),
+  recommendationCompanyWeight: z.number().int().min(0).max(100).default(6),
+  recommendationQualityWeight: z.number().int().min(0).max(100).default(8),
+  recommendationBehaviorDecayDays: z.number().int().min(30).max(730).default(180),
+  recommendationFeedbackDecayDays: z.number().int().min(7).max(730).default(120),
+  recommendationMaxPerCompany: z.number().int().min(1).max(5).default(2),
+  recommendationMaxPerSource: z.number().int().min(1).max(10).default(3),
+  recommendationExplorationStrategy: z.enum(['balanced','adjacent-careers','new-employers','skill-expansion']).default('balanced'),
+  recommendationSemanticEnabled: z.boolean().default(true),
+  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced')
 });
 
 export const GET: RequestHandler = ({ locals }) => {

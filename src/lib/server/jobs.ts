@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { normalizeJobDescription, parseJobContent } from '#lib/job-content.js';
 import { createBehaviorProfile, scoreStructuredJobMatch, type BehaviorProfile, type CandidateEvidence, type RequirementMatch } from './job-matching.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
@@ -23,6 +23,8 @@ import {
   type RecommendationSection,
   type RecommendationFeedbackReason
 } from './recommendations.js';
+import { enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations } from './recommendation-platform.js';
+import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -56,6 +58,20 @@ export interface SearchPreferences {
   recommendationFocus?: RecommendationFocus;
   includeStretchRoles?: boolean;
   recommendationExplorationPercent?: number;
+  recommendationRelevanceWeight?: number;
+  recommendationQualificationWeight?: number;
+  recommendationPayWeight?: number;
+  recommendationCommuteWeight?: number;
+  recommendationFreshnessWeight?: number;
+  recommendationCompanyWeight?: number;
+  recommendationQualityWeight?: number;
+  recommendationBehaviorDecayDays?: number;
+  recommendationFeedbackDecayDays?: number;
+  recommendationMaxPerCompany?: number;
+  recommendationMaxPerSource?: number;
+  recommendationExplorationStrategy?: 'balanced' | 'adjacent-careers' | 'new-employers' | 'skill-expansion';
+  recommendationSemanticEnabled?: boolean;
+  recommendationQualityTolerance?: 'strict' | 'balanced' | 'inclusive';
 }
 
 export interface StoredPreferences extends SearchPreferences {}
@@ -145,6 +161,10 @@ export interface JobListItem {
   applyUrl: string | null;
   sourceNames: string | null;
   categoryIds: string[];
+  qualityScore?: number | null;
+  riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
+  semanticSimilarity?: number;
+  occupationSimilarity?: number;
 }
 
 export interface JobSearchFilters {
@@ -223,8 +243,13 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 12;
+const SCORING_VERSION = 13;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
+
+function invalidateRecommendationCache(): void {
+  recommendationCache = null;
+  try { getDatabase().sqlite.prepare('DELETE FROM recommendation_cache').run(); } catch { /* Database initialization may not have completed yet. */ }
+}
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -285,19 +310,22 @@ function uniqueTerms(values: string[]): string[] {
 
 function createScoringContext(): ScoringContext {
   const client = getDatabase().sqlite;
+  const signalState = getRecommendationSignalState();
+  const behaviorResetAt = signalState.behaviorResetAt ?? '0000-01-01T00:00:00.000Z';
+  const behaviorDecayDays = getSearchPreferences().recommendationBehaviorDecayDays ?? 180;
   const examples = client.prepare(`
     SELECT j.title, j.description_text AS descriptionText, a.status AS state,
       MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn') AND a.updated_at >= ?
     UNION ALL
     SELECT j.title, j.description_text AS descriptionText, d.state,
       MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
     FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
-    WHERE d.state IN ('saved','hidden')
+    WHERE d.state IN ('saved','hidden') AND d.updated_at >= ?
       AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_posting_id = d.job_posting_id)
     ORDER BY ageDays ASC LIMIT 400
-  `).all() as Array<{
+  `).all(behaviorResetAt, behaviorResetAt) as Array<{
     title: string;
     descriptionText: string | null;
     state: 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested' |
@@ -306,7 +334,7 @@ function createScoringContext(): ScoringContext {
   }>;
   return {
     candidate: confirmedCandidateEvidence(),
-    behaviorProfile: createBehaviorProfile(examples),
+    behaviorProfile: createBehaviorProfile(examples, behaviorDecayDays),
     exchangeRatesToUsd: getUsdRates()
   };
 }
@@ -366,7 +394,7 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
     include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
@@ -376,6 +404,11 @@ export function getSearchPreferences(): StoredPreferences {
     preferred_companies_json: string; blocked_companies_json: string; preferred_industries_json: string;
     preferred_shifts_json: string; max_commute_minutes: number; minimum_pay_hard: number; max_posting_age_hard: number; max_commute_hard: number; work_arrangement_hard: number; preferred_industries_hard: number; preferred_shifts_hard: number;
     recommendation_focus: string; include_stretch_roles: number; recommendation_exploration_percent: number;
+    recommendation_relevance_weight: number; recommendation_qualification_weight: number; recommendation_pay_weight: number;
+    recommendation_commute_weight: number; recommendation_freshness_weight: number; recommendation_company_weight: number;
+    recommendation_quality_weight: number; recommendation_behavior_decay_days: number; recommendation_feedback_decay_days: number;
+    recommendation_max_per_company: number; recommendation_max_per_source: number; recommendation_exploration_strategy: string;
+    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -414,7 +447,21 @@ export function getSearchPreferences(): StoredPreferences {
     recommendationFocus: ['pay', 'commute', 'relevance'].includes(row?.recommendation_focus ?? '')
       ? row!.recommendation_focus as RecommendationFocus : 'balanced',
     includeStretchRoles: row?.include_stretch_roles !== 0,
-    recommendationExplorationPercent: Math.max(0, Math.min(30, row?.recommendation_exploration_percent ?? 10))
+    recommendationExplorationPercent: Math.max(0, Math.min(30, row?.recommendation_exploration_percent ?? 10)),
+    recommendationRelevanceWeight: Math.max(0, Math.min(100, row?.recommendation_relevance_weight ?? 34)),
+    recommendationQualificationWeight: Math.max(0, Math.min(100, row?.recommendation_qualification_weight ?? 22)),
+    recommendationPayWeight: Math.max(0, Math.min(100, row?.recommendation_pay_weight ?? 14)),
+    recommendationCommuteWeight: Math.max(0, Math.min(100, row?.recommendation_commute_weight ?? 8)),
+    recommendationFreshnessWeight: Math.max(0, Math.min(100, row?.recommendation_freshness_weight ?? 8)),
+    recommendationCompanyWeight: Math.max(0, Math.min(100, row?.recommendation_company_weight ?? 6)),
+    recommendationQualityWeight: Math.max(0, Math.min(100, row?.recommendation_quality_weight ?? 8)),
+    recommendationBehaviorDecayDays: Math.max(30, Math.min(730, row?.recommendation_behavior_decay_days ?? 180)),
+    recommendationFeedbackDecayDays: Math.max(7, Math.min(730, row?.recommendation_feedback_decay_days ?? 120)),
+    recommendationMaxPerCompany: Math.max(1, Math.min(5, row?.recommendation_max_per_company ?? 2)),
+    recommendationMaxPerSource: Math.max(1, Math.min(10, row?.recommendation_max_per_source ?? 3)),
+    recommendationExplorationStrategy: ['adjacent-careers','new-employers','skill-expansion'].includes(row?.recommendation_exploration_strategy ?? '') ? row!.recommendation_exploration_strategy as 'adjacent-careers' | 'new-employers' | 'skill-expansion' : 'balanced',
+    recommendationSemanticEnabled: row?.recommendation_semantic_enabled !== 0,
+    recommendationQualityTolerance: ['strict','inclusive'].includes(row?.recommendation_quality_tolerance ?? '') ? row!.recommendation_quality_tolerance as 'strict' | 'inclusive' : 'balanced'
   };
 }
 
@@ -422,7 +469,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, updated_at = ? WHERE id = 1'
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, updated_at = ? WHERE id = 1'
   ).run(
     input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
     input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
@@ -433,10 +480,29 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
     JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
     input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
-    Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))), now
+    Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationRelevanceWeight ?? 34))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationQualificationWeight ?? 22))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationPayWeight ?? 14))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationCommuteWeight ?? 8))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationFreshnessWeight ?? 8))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationCompanyWeight ?? 6))),
+    Math.max(0, Math.min(100, Math.round(input.recommendationQualityWeight ?? 8))),
+    Math.max(30, Math.min(730, Math.round(input.recommendationBehaviorDecayDays ?? 180))),
+    Math.max(7, Math.min(730, Math.round(input.recommendationFeedbackDecayDays ?? 120))),
+    Math.max(1, Math.min(5, Math.round(input.recommendationMaxPerCompany ?? 2))),
+    Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
+    ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
+    input.recommendationSemanticEnabled === false ? 0 : 1,
+    ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', now
   );
   client.prepare('UPDATE job_matches SET scoring_version = 0').run();
-  recommendationCache = null;
+  invalidateRecommendationCache();
+  enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:preferences', {}, 8);
+  if (input.recommendationSemanticEnabled !== false) {
+    enqueueRecommendationTask('profile_embedding', 'recommendation-profile:preferences', {}, 5);
+    enqueueRecommendationTask('job_embedding_batch', 'recommendation-jobs:preferences:' + new Date().toISOString().slice(0, 16), {}, 3);
+  }
 }
 
 function rescoreStaleJobMatches(limit = 100): void {
@@ -826,14 +892,22 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
 export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'seen' | 'applied') {
   const client = getDatabase().sqlite;
   if (!client.prepare('SELECT 1 FROM job_postings WHERE id = ?').get(jobId)) return false;
+  const previous = client.prepare('SELECT state FROM job_dispositions WHERE job_posting_id=?').get(jobId) as { state: string } | undefined;
+  const application = client.prepare('SELECT id,status FROM applications WHERE job_posting_id=?').get(jobId) as { id: string; status: string } | undefined;
+  const time = nowIso();
   client.prepare(
     'INSERT INTO job_dispositions (id, job_posting_id, state, updated_at) VALUES (?, ?, ?, ?) ' +
     'ON CONFLICT(job_posting_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at'
-  ).run(randomUUID(), jobId, state, nowIso());
+  ).run(randomUUID(), jobId, state, time);
+  if (state === 'saved' && previous?.state !== 'saved') {
+    recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
+  } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
+    recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
+  }
   if (state === 'saved' || state === 'applied' || state === 'hidden') {
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   }
-  recommendationCache = null;
+  invalidateRecommendationCache();
   return true;
 }
 
@@ -853,7 +927,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
   classifyStoredJobs(20000);
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, time);
-  recommendationCache = null;
+  invalidateRecommendationCache();
   return { id };
 }
 
@@ -1101,7 +1175,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     .run(new Date(Date.now() - 180 * 86400000).toISOString());
   classifyStoredJobs(20000);
   applyPluginsToStoredJobs(20000);
-  recommendationCache = null;
+  invalidateRecommendationCache();
   if (newlyMatchedJobs.length) {
     const preview = newlyMatchedJobs.slice(0, 4).join('\n');
     createUserNotification({
@@ -1125,6 +1199,8 @@ export interface SuggestedJob {
   fitLabel: 'Strong fit' | 'Stretch' | 'Long shot' | 'Profile incomplete';
   reasons: string[];
   sectionId: string;
+  impressionId?: string;
+  featureVector?: Record<string, number>;
 }
 
 export interface SearchSuggestion {
@@ -1144,8 +1220,16 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     ? ` OR lower(j.employer_name) IN (${preferredCompanies.map(() => '?').join(',')})`
     : '';
   const candidateSkills = confirmedCandidateEvidence().skills;
+  const relatedCareerTitles = uniqueTerms(preferences.targetTitles.flatMap((title) => getOnetRelatedOccupations(title, 10).map((item) => item.title)));
+  const semanticCandidates = preferences.recommendationSemanticEnabled === false ? [] : getSemanticRecommendationCandidates(180);
+  const semanticCandidateIds = semanticCandidates.map((item) => item.id);
+  const semanticSimilarityById = new Map(semanticCandidates.map((item) => [item.id, item.similarity]));
+  const semanticCte = semanticCandidateIds.length
+    ? 'semantic_candidates(id) AS (VALUES ' + semanticCandidateIds.map(() => '(?)').join(',') + ')'
+    : 'semantic_candidates AS (SELECT id FROM job_postings WHERE 0)';
   const retrievalText = [
     ...preferences.targetTitles,
+    ...relatedCareerTitles,
     preferences.searchQuery,
     ...preferences.requiredKeywords,
     ...preferences.preferredKeywords,
@@ -1242,14 +1326,17 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       ORDER BY json_extract(m.breakdown_json, '$.resumeSkills') DESC, m.score DESC
       LIMIT 180
     ),
-    candidate_ids AS (
-      SELECT id FROM top_match
-      UNION SELECT id FROM recent
-      UNION SELECT id FROM saved_company
-      UNION SELECT id FROM saved_category
-      UNION SELECT id FROM profile_fts
-      UNION SELECT id FROM skills_match
-    )
+    ${semanticCte},
+    candidate_sources AS (
+      SELECT id, 'top-match' AS source FROM top_match
+      UNION ALL SELECT id, 'recent' FROM recent
+      UNION ALL SELECT id, 'saved-company' FROM saved_company
+      UNION ALL SELECT id, 'saved-category' FROM saved_category
+      UNION ALL SELECT id, 'profile-fts' FROM profile_fts
+      UNION ALL SELECT id, 'skills-match' FROM skills_match
+      UNION ALL SELECT id, 'semantic' FROM semantic_candidates
+    ),
+    candidate_ids AS (SELECT DISTINCT id FROM candidate_sources)
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
@@ -1258,6 +1345,8 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson,
       m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
+      q.quality_score AS qualityScore, q.risk_level AS riskLevel,
+      (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -1279,6 +1368,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     JOIN candidate_ids picked ON picked.id = j.id
     JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    LEFT JOIN recommendation_job_quality q ON q.job_posting_id = j.id
     WHERE m.scoring_version = ? AND m.excluded = 0
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
@@ -1286,24 +1376,27 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
   `).all(
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
     SCORING_VERSION, profileFtsQuery || '"zzqmaxeremptyretrievaltoken"',
-    SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
+    SCORING_VERSION, SCORING_VERSION, ...semanticCandidateIds, SCORING_VERSION
   ) as JobRow[];
-  return enrichJobRows(rows, preferences);
+  return enrichJobRows(rows, preferences).map((job) => ({ ...job, semanticSimilarity: semanticSimilarityById.get(job.id) ?? 0 }));
 }
 
 function recommendationProfile(preferences: StoredPreferences): RecommendationProfile {
   const client = getDatabase().sqlite;
+  const signalState = getRecommendationSignalState();
+  const behaviorResetAt = signalState.behaviorResetAt ?? '0000-01-01T00:00:00.000Z';
+  const feedbackResetAt = signalState.feedbackResetAt ?? '0000-01-01T00:00:00.000Z';
   const examples = client.prepare(`
     SELECT j.title, j.employer_name AS employerName, d.state,
       MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
     FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
-    WHERE d.state = 'saved'
+    WHERE d.state = 'saved' AND d.updated_at >= ?
     UNION ALL
     SELECT j.title, j.employer_name AS employerName, a.status AS state,
       MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
-  `).all() as Array<{ title: string; employerName: string; state: string; ageDays: number }>;
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer') AND a.updated_at >= ?
+  `).all(behaviorResetAt, behaviorResetAt) as Array<{ title: string; employerName: string; state: string; ageDays: number }>;
   const searches = client.prepare(`
     SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
     FROM search_activity
@@ -1315,33 +1408,33 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     SELECT j.title, j.description_text AS descriptionText, a.status AS state,
       MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn') AND a.updated_at >= ?
     UNION ALL
     SELECT j.title, j.description_text AS descriptionText, d.state,
       MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
     FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
-    WHERE d.state IN ('saved','hidden')
+    WHERE d.state IN ('saved','hidden') AND d.updated_at >= ?
       AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_posting_id = d.job_posting_id)
     ORDER BY ageDays ASC LIMIT 400
-  `).all() as Array<{
+  `).all(behaviorResetAt, behaviorResetAt) as Array<{
     title: string;
     descriptionText: string | null;
     state: 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested' |
       'interview_scheduled' | 'offer' | 'rejected' | 'withdrawn';
     ageDays: number;
   }>;
-  const behavior = createBehaviorProfile(behaviorExamples);
+  const behavior = createBehaviorProfile(behaviorExamples, preferences.recommendationBehaviorDecayDays ?? 180);
   const savedPaySamples = client.prepare(`
     SELECT j.pay_min_cents AS payMinCents
     FROM job_postings j JOIN job_dispositions d ON d.job_posting_id = j.id
-    WHERE d.state = 'saved' AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
+    WHERE d.state = 'saved' AND d.updated_at >= ? AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
     UNION ALL
     SELECT j.pay_min_cents AS payMinCents
     FROM job_postings j JOIN applications a ON a.job_posting_id = j.id
-    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer') AND a.updated_at >= ?
       AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
     ORDER BY payMinCents
-  `).all() as Array<{ payMinCents: number }>;
+  `).all(behaviorResetAt, behaviorResetAt) as Array<{ payMinCents: number }>;
   const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).sort((a, b) => a - b);
   const savedPayBaselineCents = sortedSavedPay.length
     ? sortedSavedPay[Math.floor(sortedSavedPay.length / 2)] ?? null
@@ -1351,9 +1444,9 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
       MAX(0, julianday('now') - julianday(e.created_at)) AS ageDays
     FROM recommendation_events e JOIN job_postings j ON j.id = e.job_posting_id
     WHERE e.event_type = 'feedback' AND e.feedback_reason IS NOT NULL
-      AND e.created_at >= datetime('now','-365 days')
+      AND e.created_at >= ?
     ORDER BY e.created_at DESC LIMIT 150
-  `).all() as Array<RecommendationFeedback>;
+  `).all(new Date(Math.max(Date.parse(feedbackResetAt), Date.now() - (preferences.recommendationFeedbackDecayDays ?? 120) * 86400000)).toISOString()) as Array<RecommendationFeedback>;
   const lastExposure = client.prepare(
     "SELECT MAX(created_at) AS createdAt FROM recommendation_events WHERE event_type = 'impression'"
   ).get() as { createdAt: string | null };
@@ -1381,7 +1474,22 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     focus: preferences.recommendationFocus ?? 'balanced',
     includeStretchRoles: preferences.includeStretchRoles !== false,
     explorationPercent: Math.max(0, Math.min(30, preferences.recommendationExplorationPercent ?? 10)),
-    lastExposureAt: lastExposure.createdAt
+    lastExposureAt: lastExposure.createdAt,
+    featureWeights: {
+      relevance: (preferences.recommendationRelevanceWeight ?? 34) / 100,
+      qualification: (preferences.recommendationQualificationWeight ?? 22) / 100,
+      pay: (preferences.recommendationPayWeight ?? 14) / 100,
+      commute: (preferences.recommendationCommuteWeight ?? 8) / 100,
+      freshness: (preferences.recommendationFreshnessWeight ?? 8) / 100,
+      company: (preferences.recommendationCompanyWeight ?? 6) / 100,
+      quality: (preferences.recommendationQualityWeight ?? 8) / 100
+    },
+    feedbackDecayDays: preferences.recommendationFeedbackDecayDays ?? 120,
+    maxPerCompany: preferences.recommendationMaxPerCompany ?? 2,
+    maxPerSource: preferences.recommendationMaxPerSource ?? 3,
+    explorationStrategy: preferences.recommendationExplorationStrategy ?? 'balanced',
+    qualityTolerance: preferences.recommendationQualityTolerance ?? 'balanced',
+    modelCoefficients: (() => { const model = getRecommendationModel(); return model.ready ? model.coefficients : undefined; })()
   };
 }
 
@@ -1392,6 +1500,8 @@ export function getSearchSuggestions(): {
 } {
   const now = Date.now();
   if (recommendationCache && recommendationCache.expiresAt > now) return recommendationCache.value;
+  const persisted = getRecommendationCache<{ searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] }>('recommendations:home:v2');
+  if (persisted) { recommendationCache = { expiresAt: now + 60_000, value: persisted }; return persisted; }
   const client = getDatabase().sqlite;
   const searches = client.prepare(`
     SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
@@ -1429,7 +1539,8 @@ export function getSearchSuggestions(): {
     qualificationScore: item.qualificationScore,
     fitLabel: item.fitLabel,
     reasons: item.reasons,
-    sectionId: section.id
+    sectionId: section.id,
+    featureVector: item.featureVector
   })));
   const value = {
     searches: searchSuggestions.slice(0, 8),
@@ -1437,6 +1548,7 @@ export function getSearchSuggestions(): {
     sections
   };
   recommendationCache = { expiresAt: now + 60_000, value };
+  setRecommendationCache('recommendations:home:v2', value, 60_000);
   return value;
 }
 
@@ -1446,46 +1558,80 @@ export interface RecommendationEventInput {
   section: string;
   position?: number;
   recommendationScore?: number;
+  sessionId?: string;
+  impressionId?: string;
+  featureVector?: Record<string, number>;
+  dwellSeconds?: number;
+}
+
+function findRecentRecommendationImpression(jobId: string, sessionId?: string, impressionId?: string): string | null {
+  const row = getDatabase().sqlite.prepare("SELECT id FROM recommendation_events WHERE job_posting_id=? AND event_type='impression' AND created_at>=datetime('now','-30 days') AND ((? IS NOT NULL AND impression_id=?) OR (? IS NULL AND (? IS NULL OR session_id=?))) ORDER BY created_at DESC LIMIT 1")
+    .get(jobId, impressionId ?? null, impressionId ?? null, impressionId ?? null, sessionId ?? null, sessionId ?? null) as { id: string } | undefined;
+  return row?.id ?? null;
+}
+
+function recordRecommendationOutcome(jobId: string, outcomeType: string, label: -1 | 0 | 1 | null, weight: number, applicationId?: string | null, sessionId?: string, impressionId?: string): void {
+  const prior = applicationId ? getDatabase().sqlite.prepare('SELECT recommendation_event_id AS eventId FROM recommendation_outcomes WHERE application_id=? AND job_posting_id=? AND recommendation_event_id IS NOT NULL ORDER BY occurred_at DESC LIMIT 1').get(applicationId, jobId) as { eventId: string } | undefined : undefined;
+  const eventId = prior?.eventId ?? findRecentRecommendationImpression(jobId, sessionId, impressionId);
+  getDatabase().sqlite.prepare('INSERT INTO recommendation_outcomes(id,recommendation_event_id,job_posting_id,application_id,outcome_type,label,weight,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(randomUUID(), eventId, jobId, applicationId ?? null, outcomeType, label, Math.max(0.1, Math.min(10, weight)), nowIso());
+  if (eventId && label !== null) enqueueRecommendationTask('model_training', 'recommendation-model-training:' + randomUUID(), {}, 2, 30000);
 }
 
 export function recordRecommendationEvents(events: RecommendationEventInput[]): void {
   if (events.length > 100) throw new Error('Too many recommendation events.');
   const client = getDatabase().sqlite;
-  const insert = client.prepare(`
-    INSERT INTO recommendation_events (
-      id, job_posting_id, event_type, section, position, recommendation_score, created_at
-    ) SELECT ?, j.id, ?, ?, ?, ?, ?
-    FROM job_postings j
-    WHERE j.id = ?
-      AND (? != 'impression' OR NOT EXISTS (
-        SELECT 1 FROM recommendation_events prior
-        WHERE prior.job_posting_id = j.id AND prior.section = ?
-          AND prior.event_type = 'impression' AND julianday(prior.created_at) >= julianday('now','-1 day')
-      ))
-  `);
   const time = nowIso();
+  const preferences = getSearchPreferences();
+  const profileHash = createHash('sha256').update(JSON.stringify([preferences.targetTitles, preferences.preferredKeywords, preferences.preferredCompanies])).digest('hex');
+  const insert = client.prepare('INSERT OR IGNORE INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,session_id,impression_id,feature_vector_json,dwell_seconds,created_at) SELECT ?,j.id,?,?,?,?,?,?,?,?,? FROM job_postings j WHERE j.id=?');
   client.transaction(() => {
     for (const event of events) {
       const section = event.section.trim().slice(0, 40) || 'unknown';
-      insert.run(randomUUID(), event.eventType, section,
+      const sessionId = event.sessionId?.slice(0, 80) ?? null;
+      const impressionId = event.impressionId?.slice(0, 80) ?? null;
+      if (sessionId) client.prepare('INSERT OR IGNORE INTO recommendation_sessions(id,profile_hash,model_version,created_at,expires_at) VALUES(?,?,?,?,?)')
+        .run(sessionId, profileHash, 1, time, new Date(Date.now() + 12 * 60 * 60_000).toISOString());
+      const eventId = randomUUID();
+      const inserted = insert.run(
+        eventId, event.eventType, section,
         event.position === undefined ? null : Math.max(1, Math.min(100, Math.floor(event.position))),
         event.recommendationScore === undefined ? null : Math.max(0, Math.min(100, Math.round(event.recommendationScore))),
-        time, event.jobId, event.eventType, section);
+        sessionId, event.eventType === 'impression' ? impressionId : null,
+        event.featureVector ? JSON.stringify(Object.fromEntries(Object.entries(event.featureVector).filter(([,value]) => Number.isFinite(value)).map(([key,value]) => [key,Math.max(0,Math.min(1,value))]).slice(0,20))) : '{}',
+        event.dwellSeconds === undefined ? null : Math.max(0, Math.min(86400, Math.floor(event.dwellSeconds))),
+        time, event.jobId
+      );
+      if (inserted.changes && event.eventType === 'click') {
+        const impressionEventId = findRecentRecommendationImpression(event.jobId, sessionId ?? undefined, impressionId ?? undefined);
+        if (impressionEventId) {
+          client.prepare('INSERT INTO recommendation_outcomes(id,recommendation_event_id,job_posting_id,outcome_type,label,weight,occurred_at) VALUES(?,?,?,?,?,?,?)')
+            .run(randomUUID(), impressionEventId, event.jobId, 'clicked', 1, 0.25, time);
+          enqueueRecommendationTask('model_training', 'recommendation-model-training:' + randomUUID(), {}, 1, 60000);
+        }
+      }
     }
-    client.prepare('DELETE FROM recommendation_events WHERE created_at < ? OR id NOT IN (SELECT id FROM recommendation_events ORDER BY created_at DESC LIMIT 25000)')
+    client.prepare('DELETE FROM recommendation_sessions WHERE expires_at<?').run(time);
+    client.prepare('DELETE FROM recommendation_outcomes WHERE occurred_at<?').run(new Date(Date.now() - 730 * 86400000).toISOString());
+    client.prepare('DELETE FROM recommendation_events WHERE created_at < ? OR id NOT IN (SELECT id FROM recommendation_events ORDER BY created_at DESC LIMIT 50000)')
       .run(new Date(Date.now() - 365 * 86400000).toISOString());
   })();
+  invalidateRecommendationCache();
 }
 
-export function recordRecommendationFeedback(jobId: string, reason: RecommendationFeedbackReason): boolean {
+export function recordRecommendationFeedback(jobId: string, reason: RecommendationFeedbackReason, sessionId?: string, recommendationImpressionId?: string): boolean {
   if (!updateDisposition(jobId, 'hidden')) return false;
   const client = getDatabase().sqlite;
-  client.prepare(`
-    INSERT INTO recommendation_events (
-      id, job_posting_id, event_type, section, feedback_reason, created_at
-    ) VALUES (?, ?, 'feedback', 'user-feedback', ?, ?)
-  `).run(randomUUID(), jobId, reason, nowIso());
-  recommendationCache = null;
+  const impressionId = findRecentRecommendationImpression(jobId, sessionId, recommendationImpressionId);
+  const time = nowIso();
+  const feedbackEventId = randomUUID();
+  client.prepare(`INSERT INTO recommendation_events(id,job_posting_id,event_type,section,feedback_reason,created_at) VALUES(?,?,'feedback','user-feedback',?,?)`).run(feedbackEventId, jobId, reason, time);
+  if (impressionId) {
+    client.prepare('INSERT INTO recommendation_outcomes(id,recommendation_event_id,job_posting_id,outcome_type,label,weight,occurred_at) VALUES(?,?,?,?,?,?,?)')
+      .run(randomUUID(), impressionId, jobId, reason === 'low_quality' ? 'low_quality' : 'not_interested', -1, reason === 'low_quality' ? 2 : 1, time);
+    enqueueRecommendationTask('model_training', 'recommendation-model-training:' + randomUUID(), {}, 3, 30000);
+  }
+  invalidateRecommendationCache();
   return true;
 }
 
@@ -1521,6 +1667,7 @@ export function createApplication(jobId: string) {
   client.transaction(() => {
     client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, jobId, 'saved', time, time);
     client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, NULL, ?, ?)').run(randomUUID(), id, 'saved', time);
+    client.prepare("UPDATE recommendation_outcomes SET application_id=? WHERE id=(SELECT id FROM recommendation_outcomes WHERE job_posting_id=? AND outcome_type='saved' AND application_id IS NULL AND recommendation_event_id IS NOT NULL ORDER BY occurred_at DESC LIMIT 1)").run(id, jobId);
     updateDisposition(jobId, 'saved');
   })();
   return { id, existing: false };
@@ -1573,12 +1720,15 @@ export function updateApplication(id: string, input: {
     if (status !== current.status) {
       client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?)')
         .run(randomUUID(), id, current.status, status, time);
+      const outcomeWeights: Record<string, number> = { applied: 2.2, assessment: 2.6, interview_requested: 3, interview_scheduled: 3.2, offer: 4 };
+      if (status in outcomeWeights) recordRecommendationOutcome(current.job_posting_id, status, 1, outcomeWeights[status]!, id);
+      else if (status === 'rejected' || status === 'withdrawn' || status === 'closed') recordRecommendationOutcome(current.job_posting_id, status, 0, 0.5, id);
     }
   })();
   if (status === 'applied') updateDisposition(current.job_posting_id, 'applied');
   else if (status !== current.status) {
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
-    recommendationCache = null;
+    invalidateRecommendationCache();
   }
   return true;
 }

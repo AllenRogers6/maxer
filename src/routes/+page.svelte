@@ -37,6 +37,9 @@
   let presetNotice = '';
   let suggestionsEnabled = true;
   let hiddenRecommendationIds: string[] = [];
+  let recommendationSessionId = '';
+  const exposedRecommendationImpressions = new Set<string>();
+  const recommendationImpressionIds = new Map<string, string>();
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
   let dismissDialogOpen = false;
@@ -50,18 +53,41 @@
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     suggestionsEnabled = loadInterfacePreferences(window.localStorage, reducedMotion).suggestedSearches;
     if (!data.jobs.some((job) => job.id === selectedJobId)) selectedJobId = data.jobs[0]?.id ?? '';
+    recommendationSessionId = window.crypto.randomUUID();
   });
+
+  function recommendationExposureKey(section: string, jobId: string): string {
+    return section + ':' + jobId;
+  }
+
+  function recommendationImpressionForJob(jobId: string): string | undefined {
+    let found: string | undefined;
+    for (const [key, impressionId] of recommendationImpressionIds) {
+      if (key.endsWith(':' + jobId)) found = impressionId;
+    }
+    return found;
+  }
 
   function trackSuggestionExposure(event: Event) {
     const details = event.currentTarget as HTMLDetailsElement;
-    if (!details.open) return;
-    const events = data.suggestions.sections.flatMap((section) => section.jobs.map((item, index) => ({
-      jobId: item.job.id,
-      eventType: 'impression' as const,
-      section: section.id,
-      position: index + 1,
-      recommendationScore: item.recommendationScore
-    })));
+    if (!details.open || !recommendationSessionId) return;
+    const events = data.suggestions.sections.flatMap((section) => section.jobs.flatMap((item, index) => {
+      const key = recommendationExposureKey(section.id, item.job.id);
+      if (exposedRecommendationImpressions.has(key)) return [];
+      exposedRecommendationImpressions.add(key);
+      const impressionId = window.crypto.randomUUID();
+      recommendationImpressionIds.set(key, impressionId);
+      return [{
+        jobId: item.job.id,
+        eventType: 'impression' as const,
+        section: section.id,
+        position: index + 1,
+        recommendationScore: item.recommendationScore,
+        sessionId: recommendationSessionId,
+        impressionId,
+        ...(item.featureVector ? { featureVector: item.featureVector } : {})
+      }];
+    }));
     if (events.length) {
       void fetch('/api/recommendations/events', {
         method: 'POST',
@@ -72,11 +98,16 @@
   }
 
   function trackRecommendationClick(jobId: string, section: string, score: number, position: number) {
+    const impressionId = recommendationImpressionIds.get(recommendationExposureKey(section, jobId));
     void fetch('/api/recommendations/events', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        events: [{ jobId, eventType: 'click', section, position, recommendationScore: score }]
+        events: [{
+          jobId, eventType: 'click', section, position, recommendationScore: score,
+          ...(recommendationSessionId ? { sessionId: recommendationSessionId } : {}),
+          ...(impressionId ? { impressionId } : {})
+        }]
       }),
       keepalive: true
     }).catch(() => undefined);
@@ -89,7 +120,7 @@
     const response = await fetch('/api/recommendations/feedback', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jobId, reason })
+      body: JSON.stringify({ jobId, reason, ...(recommendationSessionId ? { sessionId: recommendationSessionId } : {}), ...(recommendationImpressionForJob(jobId) ? { impressionId: recommendationImpressionForJob(jobId) } : {}) })
     });
     const result = await response.json() as { error?: string };
     if (!response.ok) {

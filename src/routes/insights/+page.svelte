@@ -6,6 +6,10 @@
   import Badge from '#lib/components/ui/Badge.svelte';
   export let data:PageData;
   $: analytics=data.analytics;
+  $: recommendationPlatform=data.recommendationPlatform;
+  $: recommendationModel=data.recommendationModel;
+  $: recommendationTasks=data.recommendationTasks;
+  $: recommendationSemantic=data.recommendationSemantic;
   $: maxDaily=Math.max(1,...analytics.daily.map(day=>day.jobsAdded));
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
@@ -68,6 +72,71 @@
     {:else}
       <p class="empty-hint">Recommendation engagement appears after you open the suggestions panel and interact with suggested jobs.</p>
     {/if}
+  </Card>
+
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Recommendation conversion funnel</h2><p class="fine-print">Attribution is linked to recommendation impressions and the application pipeline. Conversion rates use impressions as the denominator.</p></div>
+      <Badge tone="info">Last {recommendationPlatform.windowDays} days</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Saves</span><strong class="metric-number">{recommendationPlatform.saves.toLocaleString()}</strong><span class="fine-print">{recommendationPlatform.saveRate === null ? '—' : (recommendationPlatform.saveRate * 100).toFixed(1) + '% of impressions'}</span></div>
+      <div class="insight-metric"><span class="metric-label">Applications</span><strong class="metric-number">{recommendationPlatform.applications.toLocaleString()}</strong><span class="fine-print">{recommendationPlatform.applicationRate === null ? '—' : (recommendationPlatform.applicationRate * 100).toFixed(1) + '% of impressions'}</span></div>
+      <div class="insight-metric"><span class="metric-label">Interviews / assessments</span><strong class="metric-number">{recommendationPlatform.interviews.toLocaleString()}</strong><span class="fine-print">{recommendationPlatform.interviewRate === null ? '—' : (recommendationPlatform.interviewRate * 100).toFixed(1) + '% of impressions'}</span></div>
+      <div class="insight-metric"><span class="metric-label">Offers</span><strong class="metric-number">{recommendationPlatform.offers.toLocaleString()}</strong><span class="fine-print">{recommendationPlatform.offerRate === null ? '—' : (recommendationPlatform.offerRate * 100).toFixed(1) + '% of impressions'}</span></div>
+      <div class="insight-metric"><span class="metric-label">Negative feedback</span><strong class="metric-number">{recommendationPlatform.negativeFeedback.toLocaleString()}</strong><span class="fine-print">Explicit feedback only</span></div>
+    </div>
+    {#if recommendationPlatform.sections.length}
+      <h3 class="subsection-title">Section-level conversion</h3>
+      <div class="trend-role-list">
+        {#each recommendationPlatform.sections as section (section.section)}
+          <div class="trend-role-row">
+            <div>
+              <strong>{section.section.replaceAll('-', ' ')}</strong>
+              <p class="fine-print">{section.impressions} impressions · {section.clicks} clicks · {section.saves} saves · {section.applications} applications</p>
+            </div>
+            <div class="trend-row-metrics">
+              <Badge>{section.ctr === null ? '—' : (section.ctr * 100).toFixed(1) + '% CTR'}</Badge>
+              <Badge tone="success">{section.applicationRate === null ? '—' : (section.applicationRate * 100).toFixed(1) + '% apply'}</Badge>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <p class="empty-hint">Section conversion appears after recommendation impressions are recorded.</p>
+    {/if}
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Learned ranking model</h2><p class="fine-print">L2-regularized logistic regression trained only on recommendation impressions with explicit positive or negative feedback, then evaluated on a later-time holdout.</p></div>
+      <Badge tone={recommendationModel.ready ? 'success' : 'warning'}>{recommendationModel.ready ? 'Model active' : 'Collecting labels'}</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Attributed training samples</span><strong class="metric-number">{recommendationModel.samples.toLocaleString()}</strong><span class="fine-print">Minimum 50 labels with at least 10 positive and 10 negative</span></div>
+      <div class="insight-metric"><span class="metric-label">Holdout Precision@10</span><strong class="metric-number">{recommendationModel.evaluation.precisionAtK == null ? '—' : (recommendationModel.evaluation.precisionAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Temporal holdout</span></div>
+      <div class="insight-metric"><span class="metric-label">Holdout NDCG@10</span><strong class="metric-number">{recommendationModel.evaluation.ndcgAtK == null ? '—' : (recommendationModel.evaluation.ndcgAtK * 100).toFixed(1) + '%'}</strong><span class="fine-print">Ranking quality</span></div>
+      <div class="insight-metric"><span class="metric-label">Brier score</span><strong class="metric-number">{recommendationModel.evaluation.brierScore == null ? '—' : recommendationModel.evaluation.brierScore.toFixed(3)}</strong><span class="fine-print">Lower is better</span></div>
+      <div class="insight-metric"><span class="metric-label">Expected calibration error</span><strong class="metric-number">{recommendationModel.evaluation.expectedCalibrationError == null ? '—' : (recommendationModel.evaluation.expectedCalibrationError * 100).toFixed(1) + '%'}</strong><span class="fine-print">Lower probability calibration error is better</span></div>
+      <div class="insight-metric"><span class="metric-label">MRR</span><strong class="metric-number">{recommendationModel.evaluation.mrr == null ? '—' : recommendationModel.evaluation.mrr.toFixed(3)}</strong><span class="fine-print">Mean reciprocal rank</span></div>
+    </div>
+    <p class="fine-print">{recommendationModel.trainedAt ? 'Last trained ' + new Date(recommendationModel.trainedAt).toLocaleString() : 'The deterministic content ranker remains active until enough attributed labels exist.'}</p>
+  </Card>
+
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Recommendation background processing</h2><p class="fine-print">Durable SQLite tasks are leased to the local worker and retried after recoverable errors.</p></div>
+      <Badge tone={recommendationTasks.failed ? 'warning' : 'success'}>{recommendationTasks.failed ? recommendationTasks.failed + ' failed' : 'Queue healthy'}</Badge>
+    </div>
+    <div class="insight-metric-grid">
+      <div class="insight-metric"><span class="metric-label">Pending</span><strong class="metric-number">{recommendationTasks.pending}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Running</span><strong class="metric-number">{recommendationTasks.running}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Completed</span><strong class="metric-number">{recommendationTasks.completed.toLocaleString()}</strong></div>
+      <div class="insight-metric"><span class="metric-label">Failed</span><strong class="metric-number">{recommendationTasks.failed}</strong></div>
+    </div>
+    {#if recommendationTasks.lastError}<p class="error" role="status">Latest task error: {recommendationTasks.lastError}</p>{/if}
+    <p class="fine-print">Semantic index: {recommendationSemantic.indexedJobs.toLocaleString()} / {recommendationSemantic.totalJobs.toLocaleString()} jobs · runtime {recommendationSemantic.runtimeInstalled ? 'installed' : 'not installed'} · model {recommendationSemantic.modelInstalled ? 'installed' : 'not installed'}.</p>
   </Card>
 
   <section class="insight-chart-grid">

@@ -423,6 +423,53 @@ function runtimeFilePath(settings = getLocalAiSettings()): string | null {
   } catch { return null; }
 }
 
+
+const RECOMMENDATION_EMBEDDING_MODEL: LocalAiModel = {
+  id: 'nomic-embed-text-v1.5',
+  name: 'Nomic Embed Text v1.5 · Recommendations',
+  description: 'Dedicated local embedding model for semantic job and career matching.',
+  repository: 'nomic-ai/nomic-embed-text-v1.5-GGUF',
+  filename: 'nomic-embed-text-v1.5.Q4_K_M.gguf',
+  sizeBytes: 85 * 1024 * 1024,
+  estimatedRuntimeMemoryBytes: 700 * 1024 * 1024,
+  minimumMemoryBytes: 2 * GIB,
+  license: 'Apache-2.0',
+  tasks: ['Semantic job retrieval', 'Career similarity'],
+  specialist: true
+};
+
+export function getLocalAiRuntimePath(): string | null {
+  return runtimeFilePath(getLocalAiSettings());
+}
+
+export function getRecommendationEmbeddingModelPath(): string | null {
+  const path = join(getDataDirectory(), 'local-ai', 'models', 'recommendation-embeddings', RECOMMENDATION_EMBEDDING_MODEL.filename);
+  try {
+    const info = lstatSync(path);
+    return info.isFile() && !info.isSymbolicLink() ? path : null;
+  } catch { return null; }
+}
+
+export async function installRecommendationEmbeddingModel(): Promise<string> {
+  const existing = getRecommendationEmbeddingModelPath();
+  if (existing) return existing;
+  const resolved = await resolveModelFile(RECOMMENDATION_EMBEDDING_MODEL);
+  const directory = privateDirectory('models', 'recommendation-embeddings');
+  const destination = join(directory, resolved.filename);
+  const temporary = join(directory, randomUUID() + '.download');
+  try {
+    await downloadVerified(resolved.url, temporary, resolved.sha256, MAX_MODEL_BYTES, () => undefined);
+    const header = await import('node:fs/promises').then((fs) => fs.open(temporary, 'r'));
+    try {
+      const magic = Buffer.alloc(4);
+      await header.read(magic, 0, 4, 0);
+      if (magic.toString('ascii') !== 'GGUF') throw new Error('The embedding model download is not a valid GGUF file.');
+    } finally { await header.close(); }
+    renameSync(temporary, destination);
+    return destination;
+  } finally { rmSync(temporary, { force: true }); }
+}
+
 export function isLocalAiReady(): boolean {
   const settings = getLocalAiSettings();
   const model = MODELS.find((item) => item.id === settings.modelId);
