@@ -499,6 +499,11 @@ export function scoreStructuredJobMatch(input: {
   const blockedCompanies = terms(preferences.blockedCompanies ?? []);
   const companyAllowed = !allowedCompanies.length || allowedCompanies.some((company) => containsPhrase(job.employerName, company));
   const blockedCompany = blockedCompanies.some((company) => containsPhrase(job.employerName, company));
+  const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement)
+    .toLowerCase().replace(/[\\s_-]/g, '');
+  const arrangementPreference = preferences.preferredWorkArrangement ?? 'any';
+  const arrangementMismatch = arrangementPreference !== 'any' && arrangement !== '' && arrangement !== arrangementPreference;
+  const maxCommuteMinutes = Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
   if (remote && preferences.includeRemote) {
     const score = arrangementPreference === 'remote' ? 10
       : arrangementPreference === 'hybrid' ? 7.5
