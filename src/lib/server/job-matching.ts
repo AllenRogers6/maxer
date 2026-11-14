@@ -458,7 +458,7 @@ export function scoreStructuredJobMatch(input: {
       : difference > 1 ? 8 * Math.max(0.6, 1 - (difference - 1) * 0.08) : 8;
     addFactor(breakdown, 'education', educationScore);
     reasons.push(difference < 0
-      ? \`Education may not meet the stated \${educationToScore.find((item) => item.level === highestRequirement)?.level ?? 'degree'} requirement\`
+      ? 'Education may not meet the stated ' + (educationToScore.find((item) => item.level === highestRequirement)?.level ?? 'degree') + ' requirement'
       : difference > 1 ? 'Your listed education is above the stated minimum'
       : 'Your listed education meets the stated requirement');
   }
