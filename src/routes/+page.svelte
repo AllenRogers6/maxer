@@ -240,7 +240,7 @@
       .replace(/&ndash;/gi, '–')
       .replace(/&bull;/gi, '•')
       .replace(/&#(x[0-9a-f]+|\d+);/gi, (_match, entity: string) => {
-        const codePoint = entity[0].toLowerCase() === 'x'
+        const codePoint = entity.charAt(0).toLowerCase() === 'x'
           ? Number.parseInt(entity.slice(1), 16)
           : Number(entity);
         return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
@@ -331,23 +331,26 @@
       }
 
       const inlineHeading = line.match(/^([^:]{2,64}):\s+(.+)$/);
-      if (inlineHeading && (headingPattern.test(inlineHeading[1].trim()) || (
-        inlineHeading[1].trim().length <= 64
-        && inlineHeading[1].trim().split(/\s+/).length <= 8
-        && /^[A-Z]/.test(inlineHeading[1].trim())
-        && !/[.!?;]/.test(inlineHeading[1].trim())
+      const inlineHeadingTitle = inlineHeading?.[1]?.trim();
+      const inlineHeadingBody = inlineHeading?.[2]?.trim();
+      if (inlineHeadingTitle && inlineHeadingBody && (headingPattern.test(inlineHeadingTitle) || (
+        inlineHeadingTitle.length <= 64
+        && inlineHeadingTitle.split(/\s+/).length <= 8
+        && /^[A-Z]/.test(inlineHeadingTitle)
+        && !/[.!?;]/.test(inlineHeadingTitle)
       ))) {
         pushSection();
-        current = { heading: inlineHeading[1].trim(), blocks: [] };
+        current = { heading: inlineHeadingTitle, blocks: [] };
         recognizedHeading = true;
-        paragraphLines.push(inlineHeading[2].trim());
+        paragraphLines.push(inlineHeadingBody);
         continue;
       }
 
       const bullet = line.match(/^(?:[-*•▪‣]|\d+[.)])\s+(.+)$/);
-      if (bullet) {
+      const bulletText = bullet?.[1]?.trim();
+      if (bulletText) {
         flushParagraph();
-        listItems.push(bullet[1].trim());
+        listItems.push(bulletText);
         continue;
       }
 
@@ -356,7 +359,8 @@
     }
 
     pushSection();
-    if (!recognizedHeading && sections.length === 1) sections[0].heading = '';
+    const firstSection = sections[0];
+    if (!recognizedHeading && firstSection) firstSection.heading = '';
     return sections;
   }
   const MATCH_FACTORS = [
