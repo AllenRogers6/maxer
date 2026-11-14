@@ -427,6 +427,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   const sourceLines = value.split('\n');
   const expanded: string[] = [];
   for (const sourceLine of sourceLines) {
+    const leadingIndent = sourceLine.match(/^\s*/)?.[0] ?? '';
     const trimmed = sourceLine.trim();
     if (!trimmed) {
       expanded.push('');
@@ -446,7 +447,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       expanded.push('@@BOLD@@' + markdownBoldHeading[1].trim().replace(/:$/, ''));
       continue;
     }
-    expanded.push(...splitInlineBullets(trimmed));
+    const parts = splitInlineBullets(trimmed);
+    const isListLine = /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(trimmed);
+    expanded.push(...parts.map((part) => isListLine ? leadingIndent + part : part));
   }
 
   const joined: string[] = [];
@@ -479,7 +482,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     provisional.push({
       text,
       bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(text),
-      depth: Math.max(0, Math.floor((text.match(/^\s+/)?.[0].length ?? 0) / 2)),
+      depth: Math.max(0, Math.floor((raw.match(/^\s+/)?.[0].length ?? 0) / 2)),
       bold,
       heading,
       startOffset: 0,
@@ -596,11 +599,12 @@ const NUMBER_WORDS: Record<string, number> = {
 function numberValue(value: string): number | null {
   const normalized = value.toLowerCase().trim();
   if (normalized in NUMBER_WORDS) return NUMBER_WORDS[normalized];
+  if (normalized === 'a decade') return 10;
   const number = Number(normalized);
   return Number.isFinite(number) ? number : null;
 }
 
-const EXPERIENCE_PATTERN = /\b(?:(?:minimum of|at least|no less than|more than|over)\s+)?(a decade|decades|decade|\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|a|an|half)(?:\s*\(\s*(\d+(?:\.\d+)?)\s*\))?(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty))?\s*(years?|yrs?|months?|mos?)\b/gi;
+const EXPERIENCE_PATTERN = /\b(?:(?:minimum of|at least|no less than|more than|over)\s+)?(a decade|decades|decade|\d+(?:\.\d+)?\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|a|an|half)(?:\s*\(\s*(\d+(?:\.\d+)?)\s*\))?(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty))?\s*(years?|yrs?|months?|mos?)\b/gi;
 
 function extractExperienceRequirements(value: string): JobExperienceRequirement[] {
   const result: JobExperienceRequirement[] = [];
@@ -826,7 +830,7 @@ function extractLogistics(value: string): JobLogistics {
   const onCall = /\bon[- ]call\b/i.test(value) && !/\bno on[- ]call\b/i.test(value) ? true
     : /\bno on[- ]call\b/i.test(value) ? false : null;
   const visaSponsorship: JobLogistics['visaSponsorship'] = /\b(?:will|can|may) sponsor (?:a )?visa\b|\bvisa sponsorship (?:is )?(?:available|provided)\b/i.test(value) ? 'available'
-    : /\b(?:unable to|will not|cannot|can't) sponsor\b|\bno visa sponsorship\b/i.test(value) ? 'unavailable' : 'unspecified';
+    : /\b(?:unable to|will not|cannot|can't) sponsor\b|\bno visa sponsorship\b|\bdoes not provide visa sponsorship\b/i.test(value) ? 'unavailable' : 'unspecified';
   const shift = /\b(first|second|third|day|night|overnight|rotating|swing)\s+shift\b/i.exec(value)?.[0] ?? null;
   return {
     workArrangement: arrangement, employmentTypes, locations,
@@ -1017,7 +1021,9 @@ export function parseJobContent(
         const candidateText = clause.text.replace(/\s+/g, ' ').trim();
         if (candidateText.length < 4) continue;
 
-        const experience = extractExperienceRequirements(candidateText);
+        const canExtractQualification = ['required', 'preferred', 'experience', 'education', 'certifications', 'skills', 'techStack'].includes(section)
+          || (section === 'general' && (bullet || /\b(?:required|minimum|at least|years? of experience)\b/i.test(candidateText)));
+        const experience = canExtractQualification ? extractExperienceRequirements(candidateText) : [];
         for (const item of experience) {
           const key = item.raw.toLowerCase() + ':' + (item.subject ?? '');
           if (!seenExperience.has(key)) {
@@ -1026,7 +1032,7 @@ export function parseJobContent(
           }
         }
 
-        const education = extractEducation(candidateText);
+        const education = canExtractQualification ? extractEducation(candidateText) : [];
         for (const item of education) {
           const key = item.level + ':' + (item.field ?? '').toLowerCase();
           if (!seenEducation.has(key)) {
@@ -1036,7 +1042,8 @@ export function parseJobContent(
         }
 
         const skillOffset = parsedLine.startOffset + Math.max(0, parsedLine.text.indexOf(candidateText));
-        const skills = extractSkills(candidateText, skillOffset);
+        const canExtractSkills = ['required', 'preferred', 'skills', 'techStack'].includes(section) || (section === 'general' && bullet);
+        const skills = canExtractSkills ? extractSkills(candidateText, skillOffset) : [];
         for (const item of skills) {
           const key = item.canonicalKey + ':' + item.startOffset;
           if (!seenSkills.has(key)) {
@@ -1048,6 +1055,8 @@ export function parseJobContent(
         const certifications = extractCertifications(candidateText);
         const preferred = section === 'preferred' || clause.preferred;
         let category: JobRequirementCategory | null = null;
+        const negatedDegreeOnly = hasEducationNegation(candidateText) && /\b(?:degree|diploma|bachelor|master)\b/i.test(candidateText);
+        if (negatedDegreeOnly && !preferred) continue;
         if (section === 'required' || section === 'preferred') category = preferred ? 'preferred' : 'required';
         else if (section !== 'general' && section !== 'ignore') category = section;
         else if (/\b(?:[$£€]\s?\d|(?:USD|CAD|EUR|GBP)\s?\d)/i.test(candidateText)) category = 'compensation';
@@ -1088,7 +1097,7 @@ export function parseJobContent(
           addItem(items, parsedLine, candidateText, section, 'education', preferred ? 'should' : 'must', 0.9);
         }
         if (skills.length && (section === 'skills' || section === 'required' || section === 'preferred' ||
-            section === 'techStack' || bullet)) {
+            section === 'techStack' || (section === 'general' && bullet))) {
           for (const skill of skills) {
             addItem(items, parsedLine, skill.name, section, 'skills',
               preferred ? 'should' : 'must', skill.confidence, 'all', [], false);
@@ -1137,14 +1146,6 @@ export function parseJobContent(
   for (const item of items) {
     const target = legacy[item.category as keyof ParsedJobRequirements];
     if (target) addUnique(target, item.text);
-  }
-  for (const line of parsedLines) {
-    const value = cleanLine(line);
-    if (!value) continue;
-    if (extractExperienceRequirements(value).length) addUnique(legacy.experience, value);
-    if (extractEducation(value).length) addUnique(legacy.education, value);
-    if (extractCertifications(value).length) addUnique(legacy.certifications, value);
-    if (extractSkills(value, line.startOffset).length && line.bullet) addUnique(legacy.skills, value);
   }
 
   if (!items.length && unclassified.length) diagnostics.push({
