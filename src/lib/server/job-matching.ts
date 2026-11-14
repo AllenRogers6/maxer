@@ -499,6 +499,21 @@ export function scoreStructuredJobMatch(input: {
   const blockedCompanies = terms(preferences.blockedCompanies ?? []);
   const companyAllowed = !allowedCompanies.length || allowedCompanies.some((company) => containsPhrase(job.employerName, company));
   const blockedCompany = blockedCompanies.some((company) => containsPhrase(job.employerName, company));
+  const estimatedCommuteMinutes = !remote && distanceMiles !== null && originAvailable
+    ? 5 + (distanceMiles * 1.3 * 60 / 30)
+    : null;
+  const inferredIndustries = Object.entries(INDUSTRY_TERMS)
+    .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
+    .map(([industry]) => industry);
+  const preferredIndustries = terms(preferences.preferredIndustries ?? []);
+  const shiftText = [title, description, ...parsed.items.filter((item) => item.category === 'schedule').map((item) => item.text)].join('\n');
+  const detectedShifts = new Set<string>();
+  if (/\b(?:day|daytime|morning|first shift|1st shift)\b/i.test(shiftText)) detectedShifts.add('day');
+  if (/\b(?:evening|afternoon|second shift|2nd shift|swing shift)\b/i.test(shiftText)) detectedShifts.add('evening');
+  if (/\b(?:overnight|night shift|third shift|3rd shift|graveyard)\b/i.test(shiftText)) detectedShifts.add('overnight');
+  if (/\b(?:weekend|saturday|sunday)\b/i.test(shiftText)) detectedShifts.add('weekend');
+  if (/\b(?:flexible schedule|flexible hours|rotating shift|multiple shifts)\b/i.test(shiftText)) detectedShifts.add('flexible');
+  const preferredShifts = terms(preferences.preferredShifts ?? []);
   const unpaid = isUnpaid(job, parsed);
   const temporary = isTemporary(job, parsed);
   const contract = isContract(job, parsed);
@@ -514,8 +529,8 @@ export function scoreStructuredJobMatch(input: {
   const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays !== null && ageDays > preferences.maxPostingAgeDays;
   const statusClosed = job.status === 'closed';
   const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
-  const commuteTooLong = !remote && distanceMiles !== null && originAvailable &&
-    (5 + distanceMiles * 1.3 * 2) > Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
+  const commuteTooLong = estimatedCommuteMinutes !== null &&
+    estimatedCommuteMinutes > maxCommuteMinutes;
   const hardArrangementMismatch = Boolean(preferences.workArrangementHard && arrangementMismatch);
   const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) ||
     typeNotSelected || (payBelowMinimum && preferences.minimumPayHard !== false) || outsideRadius ||
@@ -533,6 +548,10 @@ export function scoreStructuredJobMatch(input: {
     : payBelowMinimum && preferences.minimumPayHard !== false ? 'Hourly pay is below your minimum'
     : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
     : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
+    : hardArrangementMismatch ? 'Work arrangement does not match your required preference'
+    : commuteTooLong && preferences.maxCommuteHard ? 'Estimated commute exceeds your hard limit'
+    : preferredIndustries.length && preferences.preferredIndustriesHard && !preferredIndustries.some((industry) => inferredIndustries.includes(industry)) ? 'Industry does not match your hard filter'
+    : preferredShifts.length && preferences.preferredShiftsHard && detectedShifts.size > 0 && !preferredShifts.some((shift) => detectedShifts.has(shift)) ? 'Schedule does not match your hard filter'
     : blockedCompany ? 'Employer is on your block list'
     : !companyAllowed ? 'Employer is outside your allow list'
     : tooOld && preferences.maxPostingAgeHard !== false ? 'Posting is older than your selected limit'
@@ -546,8 +565,12 @@ export function scoreStructuredJobMatch(input: {
   if (payBelowMinimum) reasons.push(preferences.minimumPayHard === false ? 'Pay is below your preferred minimum (soft ranking penalty)' : 'Pay is below your configured minimum');
   if (tooOld) reasons.push(preferences.maxPostingAgeHard === false ? 'Posting is older than your preferred age (soft ranking penalty)' : 'Posting is older than your selected limit');
   if (statusClosed) reasons.push('Listing is closed');
+  if (preferredShifts.length > 0 && preferences.preferredShiftsHard && detectedShifts.size > 0 && !preferredShifts.some((shift) => detectedShifts.has(shift))) reasons.push('Detected schedule misses your required shift filter');
   if (blockedCompany) reasons.push('Blocked employer: ' + job.employerName);
   if (!companyAllowed) reasons.push('Employer is not on your allow list: ' + job.employerName);
+  if (hardArrangementMismatch) reasons.push('Work arrangement differs from your hard preference');
+  if (commuteTooLong) reasons.push(preferences.maxCommuteHard ? 'Estimated commute exceeds your hard limit' : 'Estimated commute exceeds your preferred limit (soft ranking penalty)');
+  if ((preferredIndustries.length > 0 && preferences.preferredIndustriesHard === true && !preferredIndustries.some((industry) => inferredIndustries.includes(industry)))) reasons.push('No preferred industry detected for this job');
   const parsedRequirements = requirementMatches(parsed, candidate);
 
   const candidateYears = candidateExperienceYears(candidate.experience);
@@ -592,13 +615,12 @@ export function scoreStructuredJobMatch(input: {
     addFactor(breakdown, 'location', score);
     reasons.push('Hybrid work is available; office distance could not be verified');
   } else if (originAvailable && distanceMiles !== null) {
-    const estimatedCommuteMinutes = 5 + (distanceMiles * 1.3 * 60 / 30);
-    const commuteScore = 10 * Math.exp(-0.7 * estimatedCommuteMinutes / maxCommuteMinutes);
+    const commuteScore = 10 * Math.exp(-0.7 * (estimatedCommuteMinutes ?? 0) / maxCommuteMinutes);
     const score = arrangement === 'hybrid'
       ? commuteScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
       : commuteScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
     addFactor(breakdown, 'location', score);
-    reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes) + ' minutes (approximate, based on ZIP/city distance)');
+    reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes ?? 0) + ' minutes (approximate, based on ZIP/city distance)');
     if (distanceMiles <= preferences.radiusMiles) reasons.push('About ' + Math.round(distanceMiles) + ' straight-line miles from your search location');
     else if (distanceMiles <= preferences.radiusMiles + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
     if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) reasons.push('Work arrangement differs from your preference');
@@ -713,24 +735,12 @@ export function scoreStructuredJobMatch(input: {
     if (matchedCompany) reasons.push('Preferred employer: ' + matchedCompany);
   }
 
-  const inferredIndustries = Object.entries(INDUSTRY_TERMS)
-    .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
-    .map(([industry]) => industry);
-  const preferredIndustries = terms(preferences.preferredIndustries ?? []);
   if (preferredIndustries.length) {
     const matchedIndustry = preferredIndustries.find((industry) => inferredIndustries.includes(industry));
     addFactor(breakdown, 'industry', matchedIndustry ? 5 : 0);
     if (matchedIndustry) reasons.push('Preferred industry match: ' + matchedIndustry.replaceAll('_', ' '));
   }
 
-  const shiftText = [title, description, ...parsed.items.filter((item) => item.category === 'schedule').map((item) => item.text)].join('\n');
-  const detectedShifts = new Set<string>();
-  if (/\b(?:day|daytime|morning|first shift|1st shift)\b/i.test(shiftText)) detectedShifts.add('day');
-  if (/\b(?:evening|afternoon|second shift|2nd shift|swing shift)\b/i.test(shiftText)) detectedShifts.add('evening');
-  if (/\b(?:overnight|night shift|third shift|3rd shift|graveyard)\b/i.test(shiftText)) detectedShifts.add('overnight');
-  if (/\b(?:weekend|saturday|sunday)\b/i.test(shiftText)) detectedShifts.add('weekend');
-  if (/\b(?:flexible schedule|flexible hours|rotating shift|multiple shifts)\b/i.test(shiftText)) detectedShifts.add('flexible');
-  const preferredShifts = terms(preferences.preferredShifts ?? []);
   if (preferredShifts.length && detectedShifts.size) {
     const matchedShift = preferredShifts.some((shift) => detectedShifts.has(shift));
     addFactor(breakdown, 'schedule', matchedShift ? 5 : 0);
