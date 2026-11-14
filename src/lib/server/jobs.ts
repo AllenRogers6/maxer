@@ -19,6 +19,7 @@ export interface SearchPreferences {
   radiusMiles: number;
   employmentTypes: string[];
   includeRemote: boolean;
+  preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
   includeContract: boolean;
   minimumPayCents: number | null;
   searchQuery: string;
@@ -194,7 +195,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 9;
+const SCORING_VERSION = 10;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -287,8 +288,8 @@ function parseStringArray(value: string | null | undefined): string[] {
 }
 
 export function getSearchPreferences(): StoredPreferences {
-  const row = getDatabase().sqlite.prepare('SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days FROM preferences WHERE id = 1').get() as {
-    location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string; include_remote: number; include_contract: number; minimum_pay_cents: number | null;
+  const row = getDatabase().sqlite.prepare('SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days FROM preferences WHERE id = 1').get() as {
+    location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string; include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
     search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string; excluded_keywords_json: string; max_posting_age_days: number | null;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
@@ -302,6 +303,7 @@ export function getSearchPreferences(): StoredPreferences {
     radiusMiles: row?.radius_miles ?? 25,
     employmentTypes,
     includeRemote: Boolean(row?.include_remote),
+    preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
     includeContract: Boolean(row?.include_contract),
     minimumPayCents: row?.minimum_pay_cents ?? null,
     searchQuery: row?.search_query ?? '',
@@ -318,8 +320,8 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const now = nowIso();
   const candidateEvidence = confirmedCandidateEvidence();
   client.transaction(() => {
-    client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, updated_at = ? WHERE id = 1')
-      .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.includeContract ? 1 : 0, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords), JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays, now);
+    client.prepare('UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, updated_at = ? WHERE id = 1')
+      .run(input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes), input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords), JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays, now);
     const postings = client.prepare(`SELECT id, title, employer_name AS employerName, location_text AS locationText,
       employment_type AS employmentType, employment_relationship AS employmentRelationship,
       work_arrangement AS workArrangement, description_text AS descriptionText, posted_at AS postedAt, status,
