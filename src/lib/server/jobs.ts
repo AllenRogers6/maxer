@@ -227,7 +227,8 @@ function confirmedCandidateEvidence(): CandidateEvidence {
     skills: splitItems(profile?.skills),
     certifications: splitItems(profile?.certifications),
     education: profile?.education ?? '',
-    experience: profile?.experience ?? ''
+    experience: profile?.experience ?? '',
+    languages: profile?.languages ?? ''
   };
 }
 
@@ -245,7 +246,7 @@ type ScorableJob = Pick<RemoteJob,
 export function scoreJob(
   job: ScorableJob,
   preferences: SearchPreferences,
-  candidate: CandidateEvidence | string[] = { skills: [], certifications: [], education: '', experience: '' }
+  candidate: CandidateEvidence | string[] = { skills: [], certifications: [], education: '', experience: '', languages: '' }
 ): ScoredJob {
   const candidateEvidence: CandidateEvidence = Array.isArray(candidate)
     ? { skills: candidate, certifications: [], education: '', experience: '' }
