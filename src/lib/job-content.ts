@@ -27,6 +27,7 @@ interface ParsedLine {
   startOffset: number;
   endOffset: number;
   blankBefore: boolean;
+  parentText: string | null;
 }
 
 type PrimarySection =
@@ -69,6 +70,8 @@ export interface JobRequirementItem {
   logic: RequirementLogic;
   alternatives: string[];
   hardKnockout: boolean;
+  depth: number;
+  parentText: string | null;
 }
 
 export interface JobExperienceRequirement {
@@ -289,8 +292,8 @@ function unescapeMarkup(input: string): string {
 }
 
 function splitInlineBullets(line: string): string[] {
-  if (!/\s[•·▪◦‣➢►●■✅✓]\s/u.test(line)) return [line];
-  return line.split(/\s+[•·▪◦‣➢►●■✅✓]\s+/u).map((part) => part.trim()).filter(Boolean);
+  if (!/\s[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤]\s/u.test(line)) return [line];
+  return line.split(/\s+[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤]\s+/u).map((part) => part.trim()).filter(Boolean);
 }
 
 function stripBoilerplate(lines: ParsedLine[]): ParsedLine[] {
@@ -348,7 +351,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const parts = splitInlineBullets(trimmed);
-    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/)?.[0] ?? '';
+    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/)?.[0] ?? '';
     expanded.push(...parts.map((part, index) => leadingIndent + (index > 0 && bulletPrefix ? bulletPrefix : '') + part));
   }
 
@@ -359,9 +362,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const previous = joined[joined.length - 1];
-    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(line);
+    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(line);
     const isHeading = /^@@(?:HEADING|BOLD)@@/.test(line);
-    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(previous) : false;
+    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(previous) : false;
     const previousIsHeading = previous ? /^@@(?:HEADING|BOLD)@@/.test(previous) : false;
     if (previous && previous !== '' && !isBullet && !isHeading && !previousIsBullet && !previousIsHeading &&
         !/[.!?:;)]$/.test(previous)) {
@@ -382,7 +385,8 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     if (/^[•·._–—-]+$/u.test(text)) continue;
     provisional.push({
       text,
-      bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(text),
+      parentText: null,
+      bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(text),
       depth: Math.max(0, Math.floor((raw.match(/^\s+/)?.[0].length ?? 0) / 2)),
       bold,
       heading,
@@ -393,7 +397,21 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   }
 
   const lines = stripBoilerplate(provisional);
-  const normalizedText = lines.map((line, index) => (index > 0 && line.blankBefore ? '\n' : '') + line.text).join('\n').replace(/[ \t]+$/gm, '').trim();
+  const normalizedText = lines.map((line, index) =>
+    (index > 0 && line.blankBefore ? '\n' : '') + '  '.repeat(line.depth) + line.text
+  ).join('\n').replace(/[ \t]+$/gm, '').trim();
+  const parentStack: string[] = [];
+  for (const line of lines) {
+    if (!line.bullet) {
+      line.parentText = null;
+      parentStack.length = 0;
+      continue;
+    }
+    line.parentText = line.depth > 0 ? parentStack[line.depth - 1] ?? null : null;
+    parentStack[line.depth] = line.text.replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u, '').trim();
+    parentStack.length = line.depth + 1;
+  }
+
   let cursor = 0;
   for (const line of lines) {
     const start = normalizedText.indexOf(line.text, cursor);
@@ -412,7 +430,7 @@ export function normalizeJobDescription(input: string | null | undefined): strin
 
 function cleanLine(line: ParsedLine): string {
   return line.text
-    .replace(/^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/, '')
+    .replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -908,7 +926,9 @@ function addItem(
     importance, confidence: Math.max(0.35, Math.min(0.99, confidence)),
     startOffset: line.startOffset + relativeStart,
     endOffset: line.startOffset + relativeStart + text.length,
-    logic, alternatives, hardKnockout
+    logic, alternatives, hardKnockout,
+    depth: line.depth,
+    parentText: line.parentText
   });
 }
 
@@ -974,7 +994,7 @@ function appendJsonLdItems(items: JobRequirementItem[], posting: Record<string, 
       if (offset === -1) continue;
       const synthetic: ParsedLine = {
         text, bullet: false, depth: 0, bold: false, heading: false,
-        startOffset: offset, endOffset: offset + text.length, blankBefore: false
+        startOffset: offset, endOffset: offset + text.length, blankBefore: false, parentText: null
       };
       addItem(items, synthetic, text, field.category as PrimarySection, field.category, 'must', 0.98);
     }
