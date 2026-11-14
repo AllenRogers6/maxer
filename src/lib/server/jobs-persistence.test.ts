@@ -776,23 +776,26 @@ describe('personalized recommendation feedback and exposure', () => {
 
   it('returns recommendation sections from the merged indexed candidate pool', () => {
     const preferences = getSearchPreferences();
-    updateSearchPreferences({
-      ...preferences,
-      searchQuery: 'Recommendation Candidate',
-      targetTitles: ['Recommendation Candidate Specialist']
-    });
-    addManualJob({
-      title: 'Recommendation Candidate Specialist',
-      employerName: 'Recommendation Candidate Employer',
-      locationText: 'Bloomington, MN',
-      url: 'https://example.com/jobs/recommendation-candidate',
-      descriptionText: 'Responsibilities include customer support, troubleshooting, and Windows administration. Full-time position.'
-    });
+    try {
+      updateSearchPreferences({
+        ...preferences,
+        searchQuery: 'Recommendation Candidate',
+        targetTitles: ['Recommendation Candidate Specialist']
+      });
+      addManualJob({
+        title: 'Recommendation Candidate Specialist',
+        employerName: 'Recommendation Candidate Employer',
+        locationText: 'Bloomington, MN',
+        url: 'https://example.com/jobs/recommendation-candidate',
+        descriptionText: 'Responsibilities include customer support, troubleshooting, and Windows administration. Full-time position.'
+      });
 
-    const suggestions = getSearchSuggestions();
-    expect(suggestions).toHaveProperty('sections');
-    expect(suggestions.sections.length).toBeGreaterThan(0);
-    expect(suggestions.sections.flatMap((section) => section.jobs).length).toBeGreaterThan(0);
-    updateSearchPreferences(preferences);
+      const suggestions = getSearchSuggestions();
+      expect(suggestions).toHaveProperty('sections');
+      expect(suggestions.sections.length).toBeGreaterThan(0);
+      expect(suggestions.sections.flatMap((section) => section.jobs).length).toBeGreaterThan(0);
+    } finally {
+      updateSearchPreferences(preferences);
+    }
   });
 });
