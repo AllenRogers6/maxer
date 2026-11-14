@@ -422,7 +422,7 @@ export async function fetchRecruitee(config: SourceConfig): Promise<RemoteJob[]>
     const title = stringValue(job?.title);
     if (!id || !title) return [];
     const location = locationText(job?.location) ??
-      [stringValue(job?.city), stringValue(job?.country_code)].filter(Boolean).join(', ') || null;
+      ([stringValue(job?.city), stringValue(job?.country_code)].filter(Boolean).join(', ') || null);
     const type = stringValue(job?.employment_type_code);
     const url = safeUrl(job?.careers_url) ?? safeUrl(job?.url);
     return [{
