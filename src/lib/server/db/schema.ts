@@ -31,6 +31,14 @@ export const preferences = sqliteTable('preferences', {
   preferredKeywordsJson: text('preferred_keywords_json').notNull().default('[]'),
   excludedKeywordsJson: text('excluded_keywords_json').notNull().default('[]'),
   maxPostingAgeDays: integer('max_posting_age_days'),
+  softRequiredKeywordsJson: text('soft_required_keywords_json').notNull().default('[]'),
+  softExcludedKeywordsJson: text('soft_excluded_keywords_json').notNull().default('[]'),
+  allowedCompaniesJson: text('allowed_companies_json').notNull().default('[]'),
+  preferredCompaniesJson: text('preferred_companies_json').notNull().default('[]'),
+  blockedCompaniesJson: text('blocked_companies_json').notNull().default('[]'),
+  preferredIndustriesJson: text('preferred_industries_json').notNull().default('[]'),
+  preferredShiftsJson: text('preferred_shifts_json').notNull().default('[]'),
+  maxCommuteMinutes: integer('max_commute_minutes').notNull().default(45),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
@@ -39,6 +47,15 @@ export const preferences = sqliteTable('preferences', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 });
+
+
+export const currencyRates = sqliteTable('currency_rates', {
+  currencyCode: text('currency_code').primaryKey(),
+  usdPerUnit: real('usd_per_unit').notNull(),
+  rateDate: text('rate_date').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+  source: text('source').notNull()
+}, (table) => [check('currency_rates_positive_check', sql`${table.usdPerUnit} > 0`)]);
 
 export const searchPresets = sqliteTable('search_presets', {
   id: text('id').primaryKey(),
@@ -667,4 +684,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
