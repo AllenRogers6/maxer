@@ -194,7 +194,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
-const SCORING_VERSION = 8;
+const SCORING_VERSION = 9;
 
 async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
@@ -344,7 +344,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
         ? { minCents: posting.payMinCents, maxCents: posting.payMaxCents }
         : null;
       const scored = scoreJob({ ...posting, hourlyPayRange }, input, candidateEvidence);
-      upsert.run(randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown), JSON.stringify(scored.reasons), scored.excluded ? 1 : 0, scored.exclusionReason, now);
+      upsert.run(randomUUID(), posting.id, scored.score, JSON.stringify(scored.breakdown), JSON.stringify(scored.reasons), JSON.stringify(scored.requirementMatches), scored.excluded ? 1 : 0, scored.exclusionReason, now);
     }
   })();
 }
@@ -694,7 +694,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   }
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), confirmedCandidateEvidence());
   classifyStoredJobs(20000);
-  client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
+  client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
 }
 
@@ -894,12 +894,12 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
           source_url = excluded.source_url, apply_url = excluded.apply_url, retrieved_at = excluded.retrieved_at`)
           .run(randomUUID(), jobId, result.source.id, job.sourceJobId, job.sourceUrl, job.applyUrl, retrievedAt);
       }
-      client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
+      client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
         ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
-        reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
+        reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
         scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`)
-        .run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, retrievedAt);
+        .run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, retrievedAt);
       resultCount++;
     }
   }
