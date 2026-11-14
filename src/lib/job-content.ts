@@ -342,12 +342,12 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     }
     const markdownHeading = trimmed.match(/^#{1,6}\s+(.+)$/);
     if (markdownHeading) {
-      expanded.push('@@HEADING@@' + markdownHeading[1].trim());
+      expanded.push('@@HEADING@@' + (markdownHeading[1] ?? '').trim());
       continue;
     }
     const markdownBoldHeading = trimmed.match(/^\*\*(.{2,100}?)\*\*:?\s*$/);
     if (markdownBoldHeading) {
-      expanded.push('@@BOLD@@' + markdownBoldHeading[1].trim().replace(/:$/, ''));
+      expanded.push('@@BOLD@@' + (markdownBoldHeading[1] ?? '').trim().replace(/:$/, ''));
       continue;
     }
     const parts = splitInlineBullets(trimmed);
@@ -377,6 +377,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   const provisional: ParsedLine[] = [];
   for (let lineIndex = 0; lineIndex < joined.length; lineIndex += 1) {
     const raw = joined[lineIndex];
+    if (raw === undefined) continue;
     const bold = raw.startsWith('@@BOLD@@');
     const heading = raw.startsWith('@@HEADING@@');
     const text = raw.replace(/^@@(?:HEADING|BOLD)@@/, '').trim()
@@ -532,7 +533,7 @@ const NUMBER_WORDS: Record<string, number> = {
 
 function numberValue(value: string): number | null {
   const normalized = value.toLowerCase().trim();
-  if (normalized in NUMBER_WORDS) return NUMBER_WORDS[normalized];
+  if (normalized in NUMBER_WORDS) return NUMBER_WORDS[normalized] ?? null;
   if (/^\d+(?:\.\d+)?\+$/.test(normalized)) return Number(normalized.slice(0, -1));
   const number = Number(normalized);
   return Number.isFinite(number) ? number : null;
@@ -558,12 +559,14 @@ function extractExperienceRequirements(value: string): JobExperienceRequirement[
   EXPERIENCE_PATTERN.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = EXPERIENCE_PATTERN.exec(value))) {
-    if (/\bdecades?\b/i.test(match[1]) && result.some((item) => item.raw.toLowerCase().includes(match![1].toLowerCase()))) continue;
-    const rawMinimum = match[2] ?? match[1];
+    const minimumToken = match[1] ?? '';
+    if (!minimumToken) continue;
+    if (/\bdecades?\b/i.test(minimumToken) && result.some((item) => item.raw.toLowerCase().includes(minimumToken.toLowerCase()))) continue;
+    const rawMinimum = match[2] ?? minimumToken;
     const minimum = numberValue(rawMinimum === 'a' || rawMinimum === 'an' ? '1' : rawMinimum);
     const maximum = match[3] ? numberValue(match[3]) : null;
     if (minimum === null) continue;
-    const unit = /^month|^mo/i.test(match[4]) ? 'months' : 'years';
+    const unit = /^month|^mo/i.test(match[4] ?? '') ? 'months' : 'years';
     const prefix = value.slice(Math.max(0, match.index - 80), match.index);
     const suffix = value.slice(EXPERIENCE_PATTERN.lastIndex, EXPERIENCE_PATTERN.lastIndex + 90);
     const subject = (prefix.match(/(?:experience|background|work)\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
@@ -635,8 +638,11 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
       const expression = new RegExp('(^|[^A-Za-z0-9+#.])(' + escapeRegExp(alias) + ')(?=$|[^A-Za-z0-9+#.])', skill.caseSensitive ? 'g' : 'gi');
       let match: RegExpExecArray | null;
       while ((match = expression.exec(value))) {
-        const start = match.index + match[1].length;
-        const end = start + match[2].length;
+        const preceding = match[1] ?? '';
+        const matchedAlias = match[2] ?? '';
+        if (!matchedAlias) continue;
+        const start = match.index + preceding.length;
+        const end = start + matchedAlias.length;
         const nearbyContext = value.slice(Math.max(0, start - 48), Math.min(value.length, end + 48));
         if (skill.context && !skill.context.test(nearbyContext)) continue;
         matches.push({ name: skill.name, kind: skill.kind, start, end, confidence: skill.context ? 0.88 : 0.94 });
@@ -764,7 +770,7 @@ function parseSalary(value: string): JobSalary[] {
   let match: RegExpExecArray | null;
   while ((match = rangePattern.exec(value))) {
     const token = match[1] ?? match[2] ?? match[4] ?? match[5] ?? match[7] ?? '';
-    if (!token) continue;
+    if (!token || !match[3] || !match[6]) continue;
     const parseAmount = (raw: string) => {
       const compact = raw.replace(/,/g, '').replace(/\s/g, '');
       return Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
@@ -794,7 +800,7 @@ function parseSalary(value: string): JobSalary[] {
     if (occupied.some((range) => match!.index >= range.start && singlePattern.lastIndex <= range.end)) continue;
     const token = match[1] ?? match[2] ?? '';
     if (!token) continue;
-    const compact = match[3].replace(/,/g, '').replace(/\s/g, '');
+    const compact = (match[3] ?? '').replace(/,/g, '').replace(/\s/g, '');
     const amount = Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
     if (!Number.isFinite(amount)) continue;
     const context = value.slice(Math.max(0, match.index - 80), Math.min(value.length, singlePattern.lastIndex + 80));
@@ -1069,10 +1075,12 @@ export function parseJobContent(
 
     const inlineLabel = line.match(/^([^:：]{2,64})[:：]\s+(.+)$/);
     if (!bullet && inlineLabel) {
-      const inlineSection = classifyHeading(inlineLabel[1]);
-      if (inlineSection !== 'general') {
+      const label = inlineLabel[1] ?? '';
+      const remainder = inlineLabel[2] ?? '';
+      const inlineSection = classifyHeading(label);
+      if (inlineSection !== 'general' && remainder) {
         section = inlineSection;
-        line = inlineLabel[2].trim();
+        line = remainder.trim();
       }
     }
     if (section === 'ignore') continue;
@@ -1119,7 +1127,7 @@ export function parseJobContent(
         const negatedDegreeOnly = hasEducationNegation(candidateText) && /\b(?:degree|diploma|bachelor|master)\b/i.test(candidateText);
         if (negatedDegreeOnly && !preferred) continue;
         if (section === 'required' || section === 'preferred') category = preferred ? 'preferred' : 'required';
-        else if (section !== 'general' && section !== 'ignore') category = section;
+        else if (section !== 'general') category = section;
         else if (/\b(?:[$£€]\s?\d|(?:USD|CAD|EUR|GBP)\s?\d)/i.test(candidateText)) category = 'compensation';
         else if (/\b(?:remote|hybrid|on[- ]site|onsite)\b/i.test(candidateText)) category = 'workArrangement';
         else if (/\b(?:travel up to|travel \d+%|\d+% travel)\b/i.test(candidateText)) category = 'travel';
