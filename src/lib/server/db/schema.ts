@@ -45,6 +45,9 @@ export const preferences = sqliteTable('preferences', {
   workArrangementHard: integer('work_arrangement_hard', { mode: 'boolean' }).notNull().default(false),
   preferredIndustriesHard: integer('preferred_industries_hard', { mode: 'boolean' }).notNull().default(false),
   preferredShiftsHard: integer('preferred_shifts_hard', { mode: 'boolean' }).notNull().default(false),
+  recommendationFocus: text('recommendation_focus').notNull().default('balanced'),
+  includeStretchRoles: integer('include_stretch_roles', { mode: 'boolean' }).notNull().default(true),
+  recommendationExplorationPercent: integer('recommendation_exploration_percent').notNull().default(10),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
@@ -618,6 +621,26 @@ export const analyticsEvents = sqliteTable('analytics_events', {
   index('analytics_events_job_idx').on(table.jobPostingId, table.createdAt)
 ]);
 
+export const recommendationEvents = sqliteTable('recommendation_events', {
+  id: text('id').primaryKey(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  eventType: text('event_type').notNull(),
+  section: text('section').notNull().default('unknown'),
+  position: integer('position'),
+  recommendationScore: integer('recommendation_score'),
+  feedbackReason: text('feedback_reason'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('recommendation_event_type_check', sql`${table.eventType} in ('impression','click','feedback')`),
+  check('recommendation_event_section_check', sql`length(${table.section}) between 1 and 40`),
+  check('recommendation_event_position_check', sql`${table.position} is null or ${table.position} between 1 and 100`),
+  check('recommendation_event_score_check', sql`${table.recommendationScore} is null or ${table.recommendationScore} between 0 and 100`),
+  check('recommendation_feedback_reason_check', sql`${table.feedbackReason} is null or ${table.feedbackReason} in ('not_interested','pay_too_low','too_far','too_senior','wrong_industry','wrong_company','low_quality')`),
+  index('recommendation_events_created_idx').on(table.createdAt),
+  index('recommendation_events_job_idx').on(table.jobPostingId, table.createdAt),
+  index('recommendation_events_type_idx').on(table.eventType, table.createdAt)
+]);
+
 export const jobCategories = sqliteTable('job_categories', {
   id: text('id').primaryKey(),
   slug: text('slug').notNull().unique(),
@@ -690,4 +713,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
