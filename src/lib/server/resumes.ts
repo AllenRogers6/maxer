@@ -297,10 +297,14 @@ export async function extractResumeProfile(id: string): Promise<ResumeTextExtrac
 
 export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile): ExtractedResumeProfile {
   if (!findResume(id)) throw new ResumeStorageError('Resume not found.', 404);
+  const client = getDatabase().sqlite;
   const confirmedAt = new Date().toISOString();
-  getDatabase().sqlite.prepare(
-    'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET source_resume_id = excluded.source_resume_id, profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
-  ).run(id, JSON.stringify(profile), confirmedAt);
+  client.transaction(() => {
+    client.prepare(
+      'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET source_resume_id = excluded.source_resume_id, profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
+    ).run(id, JSON.stringify(profile), confirmedAt);
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  })();
   return profile;
 }
 
@@ -308,8 +312,11 @@ export function updateConfirmedResumeProfile(profile: ExtractedResumeProfile): E
   const client = getDatabase().sqlite;
   const existing = client.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get() as { source_resume_id: string | null } | undefined;
   const confirmedAt = new Date().toISOString();
-  client.prepare(
-    'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
-  ).run(existing?.source_resume_id ?? null, JSON.stringify(profile), confirmedAt);
+  client.transaction(() => {
+    client.prepare(
+      'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
+    ).run(existing?.source_resume_id ?? null, JSON.stringify(profile), confirmedAt);
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  })();
   return profile;
 }
