@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { EMPLOYER_BOARD_DIRECTORY, EMPLOYER_BOARD_DIRECTORY_AS_OF } from './employer-board-directory.js';
+import {
+  EMPLOYER_BOARD_DIRECTORY,
+  EMPLOYER_BOARD_DIRECTORY_AS_OF,
+  EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT,
+  EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT,
+  EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT
+} from './employer-board-directory.js';
 
 describe('employer board directory', () => {
-  it('contains at least 3,000 ranked employer boards', () => {
-    expect(EMPLOYER_BOARD_DIRECTORY.length).toBeGreaterThanOrEqual(3000);
-    expect(EMPLOYER_BOARD_DIRECTORY.filter((entry) => entry.openJobs !== null).length).toBeGreaterThanOrEqual(3000);
-    expect(EMPLOYER_BOARD_DIRECTORY_AS_OF).toMatch(/^2026-\d{2}-\d{2}$/);
+  it('contains every verified live and empty board in the source snapshot', () => {
+    expect(EMPLOYER_BOARD_DIRECTORY.filter((entry) => !entry.curated)).toHaveLength(22122);
+    expect(EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT).toBe(18164);
+    expect(EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT).toBe(3958);
+    expect(EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT).toBe(4);
+    expect(EMPLOYER_BOARD_DIRECTORY_AS_OF).toBe('2026-09-03');
+    expect(EMPLOYER_BOARD_DIRECTORY).toHaveLength(22126);
   });
 
   it('has unique provider and board identifiers', () => {
@@ -16,25 +25,32 @@ describe('employer board directory', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => entry.name.trim() && entry.identifier.trim())).toBe(true);
   });
 
-  it('includes all connected employer-board providers', () => {
+  it('includes all six indexed public ATS providers', () => {
     expect(new Set(EMPLOYER_BOARD_DIRECTORY.map((entry) => entry.kind))).toEqual(
-      new Set(['greenhouse', 'lever', 'ashby'])
+      new Set(['greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor'])
     );
   });
 
-  it('uses valid identifiers for each supported provider', () => {
+  it('uses provider-specific valid board identifiers', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => {
-      const pattern = entry.kind === 'lever'
+      const pattern = entry.kind === 'lever' || entry.kind === 'ashby'
         ? /^[a-z0-9][a-z0-9._-]{0,79}$/i
         : /^[a-z0-9][a-z0-9_-]{0,79}$/i;
       return pattern.test(entry.identifier);
     })).toBe(true);
   });
 
-  it('ranks the data-backed boards by reported open postings', () => {
-    const ranked = EMPLOYER_BOARD_DIRECTORY.filter((entry) => entry.openJobs !== null);
-    for (let index = 1; index < ranked.length; index += 1) {
-      expect(ranked[index - 1]!.openJobs!).toBeGreaterThanOrEqual(ranked[index]!.openJobs!);
+  it('sorts live boards by current open posting count ahead of empty boards', () => {
+    for (let index = 1; index < EMPLOYER_BOARD_DIRECTORY.length; index += 1) {
+      expect(EMPLOYER_BOARD_DIRECTORY[index - 1]!.openJobs ?? -1)
+        .toBeGreaterThanOrEqual(EMPLOYER_BOARD_DIRECTORY[index]!.openJobs ?? -1);
     }
+    expect(EMPLOYER_BOARD_DIRECTORY[0]?.status).toBe('live');
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.status === 'empty')?.openJobs).toBe(0);
+  });
+
+  it('marks fallback company labels when only a board slug was available', () => {
+    expect(EMPLOYER_BOARD_DIRECTORY.some((entry) => entry.nameFromSlug)).toBe(true);
+    expect(EMPLOYER_BOARD_DIRECTORY.some((entry) => !entry.nameFromSlug && !entry.curated)).toBe(true);
   });
 });
