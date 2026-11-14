@@ -71,7 +71,6 @@ describe('job description normalization', () => {
     ].join('\n'));
 
     expect(parsed.required).toEqual([
-      'Ideally located in Atlanta, Orlando, Miami, and/or Tampa',
       '5+ years of technical pre-sales experience, ideally with Open Source technologies or in the Metrics/Monitoring space',
       'You will need first class written and oral communication skills to collaborate with our remote-first teams and worldwide customers',
       'You will love solving technical challenges and thrive on bringing creative solutions to our customers'
