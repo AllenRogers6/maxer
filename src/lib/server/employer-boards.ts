@@ -62,7 +62,23 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
 }
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
-  return searchEmployerBoardDirectory({ pageSize: EMPLOYER_BOARD_DIRECTORY.length }).boards;
+  const rows = getDatabase().sqlite.prepare(
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby')"
+  ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
+  const configured = new Map(rows.map((row) => [
+    `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
+    row
+  ]));
+  return EMPLOYER_BOARD_DIRECTORY.map((entry) => {
+    const source = configured.get(`${entry.kind}:${entry.identifier.toLocaleLowerCase()}`);
+    return {
+      ...entry,
+      configured: Boolean(source),
+      enabled: source?.enabled === 1,
+      sourceId: source?.id ?? null,
+      permissionStatus: null
+    };
+  });
 }
 
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
