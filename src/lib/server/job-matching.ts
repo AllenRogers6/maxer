@@ -41,7 +41,7 @@ export interface MatchingJob {
 export interface RequirementMatch {
   requirement: string;
   category: string;
-  importance: JobRequirementImportance;
+  importance: RequirementImportance;
   status: 'matched' | 'not_matched' | 'unknown';
   confidence: number;
 }
@@ -171,7 +171,7 @@ function isTemporary(job: MatchingJob, description: string): boolean {
   const type = canonicalEmploymentType(job.employmentType);
   return relationship === 'temporary' || type === 'temporary' ||
     /\b(?:temporary|seasonal|temp-to-hire)\b/i.test(job.title) ||
-    /\b(?:temporary|seasonal)\s+(?:role|position|assignment|employment)\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i.test(description);
+    /\b(?:temporary(?:\s+seasonal)?|seasonal(?:\s+temporary)?)\s+(?:role|position|assignment|employment)\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i.test(description);
 }
 
 function isContract(job: MatchingJob, description: string): boolean {
@@ -251,7 +251,7 @@ function requirementMatches(
 function weightedCoverage(matches: RequirementMatch[]): number | null {
   const known = matches.filter((item) => item.status !== 'unknown');
   if (!known.length) return null;
-  const weight = (importance: JobRequirementImportance) => importance === 'must' ? 1 : importance === 'should' ? 0.65 : 0.35;
+  const weight = (importance: RequirementImportance) => importance === 'must' ? 1 : importance === 'should' ? 0.65 : 0.35;
   const total = known.reduce((sum, item) => sum + weight(item.importance), 0);
   if (!total) return null;
   return known.reduce((sum, item) => sum + (item.status === 'matched' ? weight(item.importance) : 0), 0) / total;
