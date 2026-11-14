@@ -191,7 +191,8 @@ function isTemporary(job: MatchingJob, parsed: ParsedJobContent): boolean {
   if (titleSignal.test(job.title)) return true;
   const descriptionSignal = /\b(?:temporary(?:\s+seasonal)?|seasonal(?:\s+temporary)?)\s+(?:role|position|assignment|employment)\b|\btemp-to-hire\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i;
   return parsed.normalizedText.split(/[\n.!?;]+/).some((clause) =>
-    descriptionSignal.test(clause) && !hasNegatedSignal(clause, descriptionSignal)
+    descriptionSignal.test(clause) && !hasNegatedSignal(clause, descriptionSignal) &&
+    !parsed.items.some((item) => item.section === 'benefits' && containsPhrase(item.text, clause.trim()))
   );
 }
 
@@ -401,8 +402,8 @@ export function scoreStructuredJobMatch(input: {
   const parsedRequirements = requirementMatches(parsed, candidate);
 
   const candidateYears = candidateExperienceYears(candidate.experience);
-  const jobYears = parsed.experienceRequirements.filter((item) => item.unit === 'years')
-    .map((item) => item.min);
+  const jobYears = parsed.experienceRequirements
+    .map((item) => item.unit === 'months' ? item.min / 12 : item.min);
   if (candidateYears !== null && jobYears.length) {
     const requiredYears = Math.max(...jobYears);
     const difference = candidateYears - requiredYears;
@@ -464,7 +465,8 @@ export function scoreStructuredJobMatch(input: {
   }
 
   if (jobType) {
-    const matchesType = selectedTypes.size === 0 || selectedTypes.has(jobType);
+    const matchesType = selectedTypes.size === 0 || selectedTypes.has(jobType) ||
+      (preferences.includeContract && ['contract', 'temporary'].includes(jobType));
     addFactor(breakdown, 'employmentType', matchesType ? 8 : 0);
     if (matchesType) reasons.push('Employment type matches your preferences');
   }
@@ -503,8 +505,8 @@ export function scoreStructuredJobMatch(input: {
   const coverage = weightedCoverage(parsedRequirements);
   if (coverage !== null) {
     addFactor(breakdown, 'resumeSkills', coverage * 14);
-    const matched = parsedRequirements.filter((item) => item.status === 'matched');
-    const missing = parsedRequirements.filter((item) => item.status === 'not_matched' && item.importance === 'must');
+    const matched = parsedRequirements.filter((item) => ['skills', 'certifications'].includes(item.category) && item.status === 'matched');
+    const missing = parsedRequirements.filter((item) => ['skills', 'certifications'].includes(item.category) && item.status === 'not_matched' && item.importance === 'must');
     if (matched.length) reasons.push('Resume skills match: ' + matched.map((item) => item.requirement).slice(0, 5).join(', '));
     if (missing.length) reasons.push('Required qualifications not found in your resume: ' + missing.map((item) => item.requirement).slice(0, 5).join(', '));
   } else if (!candidate.skills.length && !candidate.certifications.length) {
