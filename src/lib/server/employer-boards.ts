@@ -76,8 +76,14 @@ export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerB
   } else if (enabled) {
     addSource({ kind: entry.kind, displayName: entry.name, identifier: entry.identifier });
   }
-  const updated = searchEmployerBoardDirectory({ query: entry.identifier, pageSize: 50 }).boards
-    .find((item) => item.id === id);
-  if (!updated) throw new Error('Employer board could not be loaded.');
-  return updated;
+  const updatedSource = getDatabase().sqlite.prepare(
+    'SELECT id, enabled FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
+  ).get(entry.kind, entry.identifier) as { id: string; enabled: number } | undefined;
+  return {
+    ...entry,
+    configured: Boolean(updatedSource),
+    enabled: updatedSource?.enabled === 1,
+    sourceId: updatedSource?.id ?? null,
+    permissionStatus: null
+  };
 }
