@@ -883,7 +883,7 @@ function addItem(
       (item.canonicalKey === canonicalKey || tokenSimilarity(item.normalizedValue, normalizedValue) >= 0.94))) return;
   const relativeStart = Math.max(0, line.text.indexOf(text));
   items.push({
-    text, sourceText: line.text, section, category, normalizedValue, canonicalKey,
+    text, sourceText: cleanLine(line), section, category, normalizedValue, canonicalKey,
     importance, confidence: Math.max(0.35, Math.min(0.99, confidence)),
     startOffset: line.startOffset + relativeStart,
     endOffset: line.startOffset + relativeStart + text.length,
@@ -1157,7 +1157,9 @@ export function parseJobContent(
     const target = legacy[item.category as keyof ParsedJobRequirements];
     if (!target) continue;
     if (item.category === 'required' && item.section === 'required') addUnique(target, item.sourceText);
-    else if (!(item.category === 'preferred' && item.section === 'required')) addUnique(target, item.text);
+    else if (item.category === 'skills' || item.category === 'experience' || item.category === 'education' || item.category === 'certifications') addUnique(target, item.sourceText);
+    else if (item.category === 'preferred' && item.section === 'required' && item.text !== item.sourceText) continue;
+    else addUnique(target, item.sourceText || item.text);
   }
 
   if (!items.length && unclassified.length) diagnostics.push({
