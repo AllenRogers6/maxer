@@ -391,6 +391,7 @@
     importance: 'must' | 'should' | 'nice';
     status: 'matched' | 'not_matched' | 'unknown';
     confidence: number;
+    hardKnockout?: boolean;
   };
 
   function matchRequirementResults(value: string | null): RequirementMatchView[] {
@@ -409,7 +410,8 @@
           category: typeof record.category === 'string' ? record.category : 'skills',
           importance: record.importance as RequirementMatchView['importance'],
           status: record.status as RequirementMatchView['status'],
-          confidence: Math.max(0, Math.min(1, record.confidence))
+          confidence: Math.max(0, Math.min(1, record.confidence)),
+          hardKnockout: record.hardKnockout === true
         }];
       }).slice(0, 80);
     } catch { return []; }
@@ -1023,6 +1025,7 @@
                             {requirement.requirement}
                             <small> · {requirement.importance === 'must' ? 'Required' : requirement.importance === 'should' ? 'Preferred' : 'Nice to have'}
                             · {requirement.status === 'matched' ? 'Found in confirmed resume' : requirement.status === 'not_matched' ? 'Not found in confirmed resume' : 'Not enough resume data'}
+                            {#if requirement.hardKnockout} · Critical requirement{/if}
                             · {Math.round(requirement.confidence * 100)}% extraction confidence</small>
                           </li>
                         {/each}
