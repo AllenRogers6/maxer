@@ -9,6 +9,7 @@ const schema = z.object({
   radiusMiles: z.number().int().min(1).max(150),
   employmentTypes: z.array(z.enum(['fulltime', 'parttime', 'internship', 'contract', 'temporary'])).min(1).max(5),
   includeRemote: z.boolean(),
+  preferredWorkArrangement: z.enum(['any', 'remote', 'hybrid', 'onsite']).default('any'),
   includeContract: z.boolean(),
   minimumPayCents: z.number().int().min(0).max(20000000).nullable(),
   searchQuery: z.string().trim().max(120).default(''),
