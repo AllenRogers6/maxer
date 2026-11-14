@@ -1,4 +1,7 @@
-import { EMPLOYER_BOARD_DIRECTORY, type EmployerBoardDirectoryEntry } from '../employer-board-directory.js';
+import {
+  EMPLOYER_BOARD_DIRECTORY,
+  type EmployerBoardDirectoryEntry
+} from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource, updateSourceEnabled } from './jobs.js';
 
@@ -9,12 +12,44 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
   permissionStatus: string | null;
 }
 
-export function listEmployerBoardDirectory(): EmployerBoardState[] {
-  const rows = getDatabase().sqlite.prepare(
-    'SELECT s.id, s.kind, s.identifier, s.enabled, p.status AS permissionStatus FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.kind IN (\'greenhouse\',\'lever\')'
-  ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number; permissionStatus: string | null }>;
-  return EMPLOYER_BOARD_DIRECTORY.map((entry) => {
-    const source = rows.find((row) => row.kind === entry.kind && row.identifier.toLowerCase() === entry.identifier.toLowerCase());
+export interface EmployerBoardSearchOptions {
+  query?: string;
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface EmployerBoardSearchResult {
+  boards: EmployerBoardState[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+}
+
+const directoryById = new Map(EMPLOYER_BOARD_DIRECTORY.map((entry) => [entry.id, entry]));
+
+export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions = {}): EmployerBoardSearchResult {
+  const query = options.query?.trim().toLocaleLowerCase() ?? '';
+  const provider = options.provider ?? 'all';
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
+  const client = getDatabase().sqlite;
+  const rows = client.prepare(
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby')"
+  ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
+  const configured = new Map(rows.map((row) => [
+    `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
+    row
+  ]));
+  const matching = EMPLOYER_BOARD_DIRECTORY.filter((entry) => {
+    if (provider !== 'all' && entry.kind !== provider) return false;
+    if (!query) return true;
+    return `${entry.name} ${entry.identifier} ${entry.kind}`.toLocaleLowerCase().includes(query);
+  });
+  const total = matching.length;
+  const boards = matching.slice((page - 1) * pageSize, page * pageSize).map((entry) => {
+    const source = configured.get(`${entry.kind}:${entry.identifier.toLocaleLowerCase()}`);
     return {
       ...entry,
       configured: Boolean(source),
@@ -23,18 +58,26 @@ export function listEmployerBoardDirectory(): EmployerBoardState[] {
       permissionStatus: null
     };
   });
+  return { boards, total, page, pageSize, pageCount: Math.ceil(total / pageSize) };
+}
+
+export function listEmployerBoardDirectory(): EmployerBoardState[] {
+  return searchEmployerBoardDirectory({ pageSize: EMPLOYER_BOARD_DIRECTORY.length }).boards;
 }
 
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
-  const entry = EMPLOYER_BOARD_DIRECTORY.find((item) => item.id === id);
+  const entry = directoryById.get(id);
   if (!entry) throw new Error('Choose an employer from the built-in directory.');
-  const state = listEmployerBoardDirectory().find((item) => item.id === id);
-  if (state?.sourceId) {
-    updateSourceEnabled(state.sourceId, enabled);
+  const source = getDatabase().sqlite.prepare(
+    'SELECT id FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
+  ).get(entry.kind, entry.identifier) as { id: string } | undefined;
+  if (source) {
+    if (!updateSourceEnabled(source.id, enabled)) throw new Error('Employer board could not be updated.');
   } else if (enabled) {
     addSource({ kind: entry.kind, displayName: entry.name, identifier: entry.identifier });
   }
-  const updated = listEmployerBoardDirectory().find((item) => item.id === id);
+  const updated = searchEmployerBoardDirectory({ query: entry.identifier, pageSize: 50 }).boards
+    .find((item) => item.id === id);
   if (!updated) throw new Error('Employer board could not be loaded.');
   return updated;
 }
