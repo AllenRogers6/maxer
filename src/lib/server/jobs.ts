@@ -1142,6 +1142,9 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
   const preferredCompanyClause = preferredCompanies.length
     ? ` OR lower(j.employer_name) IN (${preferredCompanies.map(() => '?').join(',')})`
     : '';
+  const profileTerms = [...new Set((preferences.targetTitles.join(' ') + ' ' + preferences.searchQuery)
+    .normalize('NFKC').toLocaleLowerCase('en-US').match(/[\\p{L}\\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 12);
+  const profileFtsQuery = profileTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' OR ');
   const rows = client.prepare(`
     WITH top_match AS (
       SELECT j.id
@@ -1174,7 +1177,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       WHERE m.scoring_version = ? AND m.excluded = 0
         AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
         AND j.status IN ('active','unknown','stale')
-        AND lower(j.employer_name) IN (
+        AND (lower(j.employer_name) IN (
           SELECT lower(j2.employer_name)
           FROM job_postings j2 JOIN job_dispositions d2 ON d2.job_posting_id = j2.id
           WHERE d2.state IN ('saved','applied')
@@ -1182,7 +1185,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
           SELECT lower(j3.employer_name)
           FROM applications a JOIN job_postings j3 ON j3.id = a.job_posting_id
           WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
-        )${preferredCompanyClause}
+        )${preferredCompanyClause})
       ORDER BY j.last_seen_at DESC
       LIMIT 120
     ),
@@ -1204,11 +1207,37 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       ORDER BY m.score DESC
       LIMIT 120
     ),
+    profile_fts AS (
+      SELECT j.id
+      FROM job_postings_fts
+      JOIN job_postings j ON j.rowid = job_postings_fts.rowid
+      JOIN job_matches m ON m.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE job_postings_fts MATCH ? AND m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+      ORDER BY bm25(job_postings_fts, 8.0, 3.0, 1.0)
+      LIMIT 180
+    ),
+    skills_match AS (
+      SELECT j.id
+      FROM job_postings j
+      JOIN job_matches m ON m.job_posting_id = j.id
+      LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+      WHERE m.scoring_version = ? AND m.excluded = 0
+        AND COALESCE(json_extract(m.breakdown_json, '$.resumeSkills'), 0) > 0
+        AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+        AND j.status IN ('active','unknown','stale')
+      ORDER BY json_extract(m.breakdown_json, '$.resumeSkills') DESC, m.score DESC
+      LIMIT 180
+    ),
     candidate_ids AS (
       SELECT id FROM top_match
       UNION SELECT id FROM recent
       UNION SELECT id FROM saved_company
       UNION SELECT id FROM saved_category
+      UNION SELECT id FROM profile_fts
+      UNION SELECT id FROM skills_match
     )
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
@@ -1243,7 +1272,10 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
     LIMIT 700
-  `).all(SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies, SCORING_VERSION, SCORING_VERSION) as JobRow[];
+  `).all(
+    SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
+    profileFtsQuery || '""', SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
+  ) as JobRow[];
   return enrichJobRows(rows, preferences);
 }
 
@@ -1253,12 +1285,12 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     SELECT j.title, j.employer_name AS employerName, d.state,
       MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
     FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
-    WHERE d.state IN ('saved','applied')
+    WHERE d.state = 'saved'
     UNION ALL
     SELECT j.title, j.employer_name AS employerName, a.status AS state,
       MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
-    WHERE a.status IN ('assessment','interview_requested','interview_scheduled','offer')
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
   `).all() as Array<{ title: string; employerName: string; state: string; ageDays: number }>;
   const searches = client.prepare(`
     SELECT search_query AS query, COUNT(*) AS searches, MAX(created_at) AS lastUsed
@@ -1267,7 +1299,41 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
     GROUP BY lower(search_query)
     ORDER BY searches DESC, lastUsed DESC LIMIT 10
   `).all() as Array<{ query: string; searches: number; lastUsed: string }>;
-  const behavior = createScoringContext().behaviorProfile;
+  const behaviorExamples = client.prepare(`
+    SELECT j.title, j.description_text AS descriptionText, a.status AS state,
+      MAX(0, julianday('now') - julianday(a.updated_at)) AS ageDays
+    FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer','rejected','withdrawn')
+    UNION ALL
+    SELECT j.title, j.description_text AS descriptionText, d.state,
+      MAX(0, julianday('now') - julianday(d.updated_at)) AS ageDays
+    FROM job_dispositions d JOIN job_postings j ON j.id = d.job_posting_id
+    WHERE d.state IN ('saved','hidden')
+      AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_posting_id = d.job_posting_id)
+    ORDER BY ageDays ASC LIMIT 400
+  `).all() as Array<{
+    title: string;
+    descriptionText: string | null;
+    state: 'saved' | 'applied' | 'hidden' | 'assessment' | 'interview_requested' |
+      'interview_scheduled' | 'offer' | 'rejected' | 'withdrawn';
+    ageDays: number;
+  }>;
+  const behavior = createBehaviorProfile(behaviorExamples);
+  const savedPaySamples = client.prepare(`
+    SELECT j.pay_min_cents AS payMinCents
+    FROM job_postings j JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE d.state = 'saved' AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
+    UNION ALL
+    SELECT j.pay_min_cents AS payMinCents
+    FROM job_postings j JOIN applications a ON a.job_posting_id = j.id
+    WHERE a.status IN ('applied','assessment','interview_requested','interview_scheduled','offer')
+      AND j.currency = 'USD' AND j.pay_period = 'hour' AND j.pay_min_cents > 0
+    ORDER BY payMinCents LIMIT 100
+  `).all() as Array<{ payMinCents: number }>;
+  const sortedSavedPay = savedPaySamples.map((item) => item.payMinCents).sort((a, b) => a - b);
+  const savedPayBaselineCents = sortedSavedPay.length
+    ? sortedSavedPay[Math.floor(sortedSavedPay.length / 2)] ?? null
+    : null;
   const feedback = client.prepare(`
     SELECT e.feedback_reason AS reason, j.title, j.employer_name AS employerName,
       MAX(0, julianday('now') - julianday(e.created_at)) AS ageDays
@@ -1290,9 +1356,11 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
       title: item.title,
       employerName: item.employerName,
       strength: item.state === 'offer' ? 3.8 : item.state === 'interview_scheduled' ? 3.2 :
-        item.state === 'interview_requested' ? 3 : item.state === 'assessment' ? 2.5 : 1.8,
+        item.state === 'interview_requested' ? 3 : item.state === 'assessment' ? 2.5 :
+          item.state === 'applied' ? 2.2 : 1.6,
       ageDays: Number(item.ageDays ?? 0)
     })).slice(0, 100),
+    savedPayBaselineCents,
     positiveTerms: behavior.positive,
     negativeTerms: behavior.negative,
     feedback,
@@ -1374,7 +1442,14 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
   const insert = client.prepare(`
     INSERT INTO recommendation_events (
       id, job_posting_id, event_type, section, position, recommendation_score, created_at
-    ) SELECT ?, id, ?, ?, ?, ?, ? FROM job_postings WHERE id = ?
+    ) SELECT ?, j.id, ?, ?, ?, ?, ?
+    FROM job_postings j
+    WHERE j.id = ?
+      AND (? != 'impression' OR NOT EXISTS (
+        SELECT 1 FROM recommendation_events prior
+        WHERE prior.job_posting_id = j.id AND prior.section = ?
+          AND prior.event_type = 'impression' AND prior.created_at >= datetime('now','-1 day')
+      ))
   `);
   const time = nowIso();
   client.transaction(() => {
@@ -1383,7 +1458,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
       insert.run(randomUUID(), event.eventType, section,
         event.position === undefined ? null : Math.max(1, Math.min(100, Math.floor(event.position))),
         event.recommendationScore === undefined ? null : Math.max(0, Math.min(100, Math.round(event.recommendationScore))),
-        time, event.jobId);
+        time, event.jobId, event.eventType, section);
     }
     client.prepare('DELETE FROM recommendation_events WHERE created_at < ? OR id NOT IN (SELECT id FROM recommendation_events ORDER BY created_at DESC LIMIT 25000)')
       .run(new Date(Date.now() - 365 * 86400000).toISOString());
