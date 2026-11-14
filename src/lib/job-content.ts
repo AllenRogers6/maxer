@@ -1020,8 +1020,8 @@ function splitHedgedClauses(value: string): Array<{ text: string; preferred: boo
 }
 
 function isHardKnockout(value: string, section: PrimarySection): boolean {
-  return section === 'clearance' || section === 'visaSponsorship' ||
-    /\b(?:must be authorized to work|work authorization required|eligible to work|citizenship required|active security clearance|required clearance|must hold (?:a )?(?:valid )?license|valid driver'?s license required|no visa sponsorship|must be located in|must reside in|must live in|must be based in)\b/i.test(value);
+  void section;
+  return /\b(?:must be authorized to work|work authorization required|eligible to work|citizenship required|active security clearance required|security clearance (?:is )?(?:required|mandatory)|clearance required|must (?:possess|hold|maintain|obtain) (?:an? )?(?:active )?(?:security )?clearance|must hold (?:a )?(?:valid )?license|valid driver'?s license required|no visa sponsorship|visa sponsorship (?:is )?(?:not available|unavailable|not provided)|must be located in|must reside in|must live in|must be based in)\b/i.test(value);
 }
 
 function inferSeniority(title: string, experience: JobExperienceRequirement[]): ParsedJobContent['seniority'] {
