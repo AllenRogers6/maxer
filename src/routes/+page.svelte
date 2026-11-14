@@ -544,10 +544,12 @@
             </label>
             <div class="job-actions"><button class="secondary" type="button" onclick={saveSearchPreset} disabled={!presetName.trim()}>Save preset</button></div>
             {#if data.presets.length}
-              <label>Load a saved preset
-                <select bind:value={selectedPresetId}>{#each data.presets as preset}<option value={preset.id}>{preset.name}</option>{/each}</select>
-              </label>
-              <div class="job-actions"><button class="secondary" type="button" onclick={loadSearchPreset} disabled={!selectedPresetId}>Load preset</button></div>
+              <div class="preset-load-row">
+                <label>Load a saved preset
+                  <select bind:value={selectedPresetId}>{#each data.presets as preset}<option value={preset.id}>{preset.name}</option>{/each}</select>
+                </label>
+                <div class="job-actions"><button class="secondary" type="button" onclick={loadSearchPreset} disabled={!selectedPresetId}>Load preset</button></div>
+              </div>
             {/if}
           </div>
           {#if presetNotice}<p class="fine-print" role="status">{presetNotice}</p>{/if}
