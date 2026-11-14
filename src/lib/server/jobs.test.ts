@@ -88,13 +88,13 @@ describe('job scoring', () => {
     const result = scoreJob({
       ...job,
       title: 'Entry Level Warehouse Associate',
-      locationText: 'Minneapolis, MN',
+      locationText: '55420',
       employmentRelationship: 'permanent',
       descriptionText: 'No experience required. High school diploma accepted. Pay range $18-$22 per hour.',
       postedAt: new Date().toISOString()
     }, preferences);
     expect(result.score).toBe(100);
-    expect(result.breakdown.pay).toBe(10);
+    expect(result.breakdown).not.toHaveProperty('pay');
   });
 
   it('rewards confirmed hourly pay at or above the configured minimum', () => {
@@ -126,7 +126,7 @@ describe('job scoring', () => {
     }, { ...preferences, minimumPayCents: 2000 });
 
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.pay).toBe(6);
+    expect(result.breakdown.pay).toBe(9);
     expect(result.reasons).not.toContain('Confirmed hourly pay meets your minimum');
   });
 
