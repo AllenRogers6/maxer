@@ -87,6 +87,12 @@
   let preferredIndustries = [...(data.preferences.preferredIndustries ?? [])];
   let preferredShifts = [...(data.preferences.preferredShifts ?? [])];
   let maxCommuteMinutes = data.preferences.maxCommuteMinutes ?? 45;
+  let minimumPayHard = data.preferences.minimumPayHard ?? true;
+  let maxPostingAgeHard = data.preferences.maxPostingAgeHard ?? true;
+  let maxCommuteHard = data.preferences.maxCommuteHard ?? false;
+  let workArrangementHard = data.preferences.workArrangementHard ?? false;
+  let preferredIndustriesHard = data.preferences.preferredIndustriesHard ?? false;
+  let preferredShiftsHard = data.preferences.preferredShiftsHard ?? false;
   let currencyRateNotice = '';
   let currencyRateError = '';
   let currencyRateSaving = false;
@@ -139,7 +145,13 @@
           blockedCompanies: splitTerms(blockedCompaniesText),
           preferredIndustries,
           preferredShifts,
-          maxCommuteMinutes
+          maxCommuteMinutes,
+          minimumPayHard,
+          maxPostingAgeHard,
+          maxCommuteHard,
+          workArrangementHard,
+          preferredIndustriesHard,
+          preferredShiftsHard
         })
       });
       const result = await response.json();
@@ -725,6 +737,7 @@
           <option value={90}>Past 90 days</option>
         </select>
       </label>
+      <label class="check-option"><input type="checkbox" bind:checked={maxPostingAgeHard} /> Exclude postings older than this limit (otherwise rank them lower)</label>
       <h3>Hard and soft filters</h3>
       <p class="muted">Must-have and excluded keywords above remain hard filters. Soft requirements and soft exclusions affect ranking but never automatically remove a listing.</p>
       <div class="form-grid">
@@ -767,6 +780,10 @@
         <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="weekend" /> Weekend</label>
         <label class="check-option"><input type="checkbox" bind:group={preferredShifts} value="flexible" /> Flexible / rotating</label>
       </div>
+      <label class="check-option"><input type="checkbox" bind:checked={maxCommuteHard} /> Exclude jobs above my commute limit</label>
+      <label class="check-option"><input type="checkbox" bind:checked={workArrangementHard} /> Require my selected work arrangement</label>
+      <label class="check-option"><input type="checkbox" bind:checked={preferredIndustriesHard} /> Require one of my preferred industries</label>
+      <label class="check-option"><input type="checkbox" bind:checked={preferredShiftsHard} /> Require one of my preferred shifts when a schedule is disclosed</label>
       <label>Maximum estimated one-way commute
         <select bind:value={maxCommuteMinutes}>
           <option value={15}>15 minutes</option>
@@ -827,6 +844,7 @@
       <label>Minimum hourly pay (USD)
         <span class="input-suffix"><span>$</span><input bind:value={minimumPay} type="number" min="0" step="0.01" placeholder="No minimum" /></span>
       </label>
+      <label class="check-option"><input type="checkbox" bind:checked={minimumPayHard} /> Exclude jobs below this pay instead of only lowering their score</label>
       <div class="job-actions">
         <button class="secondary" type="button" onclick={refreshCurrencyRates} disabled={currencyRateSaving}>
           {currencyRateSaving ? 'Refreshing rates…' : 'Refresh international currency rates'}
