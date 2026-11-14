@@ -535,12 +535,6 @@
             <a class="text-link" href="/">Clear all</a>
 
           </div>
-          <div class="external-search-links" aria-label="Search job boards in a new tab">
-            <span class="fine-print">Search these boards directly</span>
-            <a href={externalJobSearch('indeed')} target="_blank" rel="noopener noreferrer">Indeed</a>
-            <a href={externalJobSearch('linkedin')} target="_blank" rel="noopener noreferrer">LinkedIn</a>
-            <a href={externalJobSearch('ziprecruiter')} target="_blank" rel="noopener noreferrer">ZipRecruiter</a>
-          </div>
         </form>
 
         <DisclosureSection id="jobs-saved-presets" title="Saved search presets" summary={data.presets.length ? data.presets.length + ' saved presets' : 'Save and reuse common search settings'} tier="more">
