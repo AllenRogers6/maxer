@@ -351,7 +351,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const parts = splitInlineBullets(trimmed);
-    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/)?.[0] ?? '';
+    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u)?.[0] ?? '';
     expanded.push(...parts.map((part, index) => leadingIndent + (index > 0 && bulletPrefix ? bulletPrefix : '') + part));
   }
 
@@ -362,9 +362,9 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const previous = joined[joined.length - 1];
-    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(line);
+    const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u.test(line);
     const isHeading = /^@@(?:HEADING|BOLD)@@/.test(line);
-    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(previous) : false;
+    const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+u.test(previous) : false;
     const previousIsHeading = previous ? /^@@(?:HEADING|BOLD)@@/.test(previous) : false;
     if (previous && previous !== '' && !isBullet && !isHeading && !previousIsBullet && !previousIsHeading &&
         !/[.!?:;)]$/.test(previous)) {
@@ -386,7 +386,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     provisional.push({
       text,
       parentText: null,
-      bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/.test(text),
+      bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(text),
       depth: Math.max(0, Math.floor((raw.match(/^\s+/)?.[0].length ?? 0) / 2)),
       bold,
       heading,
@@ -430,7 +430,7 @@ export function normalizeJobDescription(input: string | null | undefined): strin
 
 function cleanLine(line: ParsedLine): string {
   return line.text
-    .replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/, '')
+    .replace(/^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -496,6 +496,7 @@ function headingScore(line: ParsedLine): number {
 
   const titleCaseWords = words.filter((word) => /^[A-Z][a-z]/.test(word)).length;
   if (titleCaseWords >= Math.max(2, Math.ceil(words.length * 0.6))) score += 2;
+  if (/^(?:about (?:the team|the company|the role|us)|the team|the role|additional information|other information)$/i.test(value)) score += 4;
   if (SECTION_RULES.some((rule) => rule.pattern.test(headingText(value)))) score += 4;
   return score;
 }
@@ -675,9 +676,17 @@ function extractSkills(value: string, offset: number): JobSkill[] {
 const CERTIFICATIONS: Array<{ name: string; aliases: string[] }> = [
   { name: 'CISSP', aliases: ['CISSP'] },
   { name: 'CompTIA Security+', aliases: ['Security+', 'CompTIA Security+'] },
+  { name: 'CompTIA CySA+', aliases: ['CySA+', 'CompTIA CySA+'] },
   { name: 'CompTIA Network+', aliases: ['Network+', 'CompTIA Network+'] },
   { name: 'CompTIA A+', aliases: ['CompTIA A+', 'A+ certification'] },
   { name: 'CCNA', aliases: ['CCNA', 'Cisco Certified Network Associate'] },
+  { name: 'CCNP', aliases: ['CCNP', 'Cisco Certified Network Professional'] },
+  { name: 'CCIE', aliases: ['CCIE', 'Cisco Certified Internetwork Expert'] },
+  { name: 'CKA', aliases: ['CKA', 'Certified Kubernetes Administrator'] },
+  { name: 'CKAD', aliases: ['CKAD', 'Certified Kubernetes Application Developer'] },
+  { name: 'CKS', aliases: ['CKS', 'Certified Kubernetes Security Specialist'] },
+  { name: 'CEH', aliases: ['CEH', 'Certified Ethical Hacker'] },
+  { name: 'GCIH', aliases: ['GCIH', 'GIAC Certified Incident Handler'] },
   { name: 'OSCP', aliases: ['OSCP', 'Offensive Security Certified Professional'] },
   { name: 'PMP', aliases: ['PMP', 'Project Management Professional'] },
   { name: 'CPA', aliases: ['CPA', 'Certified Public Accountant'] },
@@ -685,6 +694,10 @@ const CERTIFICATIONS: Array<{ name: string; aliases: string[] }> = [
   { name: 'Azure certification', aliases: ['Azure certification', 'Microsoft Certified'] },
   { name: 'CFA', aliases: ['CFA', 'Chartered Financial Analyst'] },
   { name: 'SHRM-CP', aliases: ['SHRM-CP'] },
+  { name: 'CSM', aliases: ['CSM', 'Certified ScrumMaster'] },
+  { name: 'ITIL Foundation', aliases: ['ITIL Foundation', 'ITIL 4 Foundation'] },
+  { name: 'PHR', aliases: ['PHR', 'Professional in Human Resources'] },
+  { name: 'SPHR', aliases: ['SPHR', 'Senior Professional in Human Resources'] },
   { name: 'PE', aliases: ['Professional Engineer', 'PE license'] },
   { name: 'CDL', aliases: ['CDL', 'commercial driver license'] },
   { name: 'LPN', aliases: ['LPN', 'Licensed Practical Nurse'] },
@@ -710,9 +723,9 @@ function extractEducation(value: string): JobEducationRequirement[] {
   if (hasEducationNegation(value)) return [];
   const patterns: Array<{ level: JobEducationRequirement['level']; pattern: RegExp }> = [
     { level: 'high-school', pattern: /\b(?:high school diploma|GED)\b/i },
-    { level: 'associate', pattern: /\b(?:associate(?:'s)?|A\.A\.|A\.S\.)\b/i },
-    { level: 'bachelor', pattern: /\b(?:bachelor(?:'s)?|B\.?S\.?|B\.?A\.?|undergraduate degree)\b/i },
-    { level: 'master', pattern: /\b(?:master(?:'s)?|M\.?S\.?|M\.?A\.?|M\.?B\.?A\.?|graduate degree)\b/i },
+    { level: 'associate', pattern: /\b(?:associate(?:'s)?(?: of (?:arts|science))?|A\.A\.|A\.S\.)\b/i },
+    { level: 'bachelor', pattern: /\b(?:bachelor(?:'s)?(?: of (?:science|arts|engineering|business administration))?|B\.?S\.?|B\.?A\.?|undergraduate degree)\b/i },
+    { level: 'master', pattern: /\b(?:master(?:'s)?(?: of (?:science|arts|business administration|engineering))?|M\.?S\.?|M\.?A\.?|M\.?B\.?A\.?|graduate degree)\b/i },
     { level: 'doctorate', pattern: /\b(?:doctoral|doctorate|Ph\.?D\.?|D\.?Sc\.?)\b/i },
     { level: 'professional', pattern: /\b(?:professional degree|J\.?D\.?|M\.?D\.?)\b/i }
   ];
@@ -720,9 +733,13 @@ function extractEducation(value: string): JobEducationRequirement[] {
   for (const item of patterns) {
     const match = item.pattern.exec(value);
     if (!match) continue;
-    const field = value.slice(match.index + match[0].length).match(/^\s+(?:degree\s+)?in\s+([^,.;]+)/i)?.[1]?.trim() ?? null;
-    const equivalency = value.match(/\bor equivalent experience\b|\bor equivalent practical experience\b/i)?.[0] ?? null;
-    result.push({ level: item.level, field, equivalency, raw: match[0], confidence: 0.92 });
+    const equivalency = value.match(/\bor equivalent(?: practical)? experience\b/i)?.[0] ?? null;
+    const field = value.slice(match.index + match[0].length)
+      .match(/^\s+(?:degree\s+)?in\s+([^,.;]+)/i)?.[1]
+      ?.replace(/\s+or related field.*$/i, '')
+      .replace(/\s+or equivalent(?: practical)? experience.*$/i, '')
+      .trim() ?? null;
+    result.push({ level: item.level, field: field || null, equivalency, raw: match[0], confidence: 0.92 });
   }
   return result;
 }
