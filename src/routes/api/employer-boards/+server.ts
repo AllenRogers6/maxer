@@ -15,7 +15,7 @@ export const GET: RequestHandler = ({ locals, url }) => {
   const parsed = querySchema.safeParse(Object.fromEntries(url.searchParams));
   if (!parsed.success) return json({ error: 'Invalid employer board search.' }, { status: 400 });
   return json(searchEmployerBoardDirectory({
-    query: parsed.data.q,
+    ...(parsed.data.q !== undefined ? { query: parsed.data.q } : {}),
     provider: parsed.data.provider,
     page: parsed.data.page,
     pageSize: parsed.data.pageSize
