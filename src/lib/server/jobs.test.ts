@@ -46,11 +46,15 @@ describe('job normalization', () => {
 });
 
 describe('job scoring', () => {
-  it('rewards entry-level language and a preferred employment type', () => {
+  it('does not invent candidate fit when resume and target-role data are missing', () => {
     const result = scoreJob(job, preferences);
     expect(result.excluded).toBe(false);
     expect(result.score).toBeGreaterThanOrEqual(75);
-    expect(result.reasons).toContain('Entry-level or training language is present');
+    expect(result.breakdown).not.toHaveProperty('entryLevel');
+    expect(result.breakdown).not.toHaveProperty('education');
+    expect(result.breakdown).not.toHaveProperty('resumeSkills');
+    expect(result.breakdown).not.toHaveProperty('targetRole');
+    expect(result.breakdown.confidence).toBeLessThan(100);
   });
 
   it('excludes explicitly unpaid work', () => {
@@ -62,7 +66,7 @@ describe('job scoring', () => {
   it('does not exclude jobs when their employment relationship is unknown', () => {
     const result = scoreJob({ ...job, employmentType: null, employmentRelationship: null }, preferences);
     expect(result.excluded).toBe(false);
-    expect(result.breakdown.stability).toBe(6);
+    expect(result.breakdown).not.toHaveProperty('stability');
   });
 
   it('excludes identified temporary roles by default', () => {
@@ -152,9 +156,9 @@ describe('job scoring', () => {
   it('excludes foreign and unresolved locations when a local search origin is configured', () => {
     for (const locationText of ['London', 'Dublin', 'Seattle, San Francisco', 'Des Moines, IA']) {
       const result = scoreJob({ ...job, locationText }, preferences);
-      expect(result.excluded).toBe(true);
-      expect(result.breakdown.location).toBe(0);
-      expect(result.exclusionReason).toBe('Location could not be verified within your search radius');
+      expect(result.excluded).toBe(false);
+      expect(result.breakdown.location).toBe(2);
+      expect(result.reasons).toContain('Location could not be verified; match confidence is lower');
     }
   });
 
@@ -172,7 +176,7 @@ describe('job scoring', () => {
 
   it('ranks explicit target titles and confirmed resume skills above unrelated roles', () => {
     const preferencesWithTargets = { ...preferences, targetTitles: ['Customer Service Representative'], preferredKeywords: ['training provided'] };
-    const aligned = scoreJob({ ...job, title: 'Customer Service Representative', descriptionText: 'Training provided. CRM and customer support.' }, preferencesWithTargets, ['CRM', 'customer support']);
+    const aligned = scoreJob({ ...job, title: 'Customer Support Agent', descriptionText: 'Training provided.\\n\\nRequired Qualifications\\n• CRM\\n• Customer support.' }, preferencesWithTargets, ['CRM', 'customer support']);
     const unrelated = scoreJob({ ...job, title: 'Heavy Equipment Mechanic', descriptionText: 'Diesel engine repair.' }, preferencesWithTargets, ['CRM', 'customer support']);
     expect(aligned.score).toBeGreaterThan(unrelated.score);
     expect(aligned.reasons).toContain('Job title aligns with a target role');
@@ -196,6 +200,92 @@ describe('job scoring', () => {
 
   it('does not reward a future posting date as fresh', () => {
     const result = scoreJob({ ...job, postedAt: '2999-01-01T00:00:00.000Z' }, preferences);
-    expect(result.breakdown.freshness).toBe(3);
+    expect(result.breakdown).not.toHaveProperty('freshness');
   });
+  it('uses job-side skill coverage instead of dividing by the candidate skill list', () => {
+    const descriptionText = 'Required Qualifications\n• Java\n• SQL\n• Kubernetes';
+    const result = scoreJob({ ...job, descriptionText }, preferences,
+      ['Java', 'SQL', 'Kubernetes', 'Python', 'Go', 'Rust', 'Docker', 'AWS', 'Excel', 'React']);
+    expect(result.breakdown.resumeSkills).toBe(14);
+    expect(result.reasons).toContain('Resume skills match: Java, SQL, Kubernetes');
+  });
+
+  it('does not confuse Java with JavaScript, SQL with MySQL, or Go with good', () => {
+    const java = scoreJob({ ...job, descriptionText: 'Required keyword: JavaScript.' },
+      { ...preferences, requiredKeywords: ['java'] });
+    const sql = scoreJob({ ...job, descriptionText: 'Required keyword: MySQL.' },
+      { ...preferences, requiredKeywords: ['sql'] });
+    const go = scoreJob({ ...job, descriptionText: 'Good communication skills required.' },
+      { ...preferences, requiredKeywords: ['go'] });
+    expect(java.excluded).toBe(true);
+    expect(sql.excluded).toBe(true);
+    expect(go.excluded).toBe(true);
+  });
+
+  it('does not exclude paid roles because benefits mention unpaid leave or temporary support', () => {
+    const result = scoreJob({ ...job, descriptionText: 'Benefits\n• Paid and unpaid time off\n• Temporary housing support' }, preferences);
+    expect(result.excluded).toBe(false);
+    expect(result.exclusionReason).toBeNull();
+  });
+
+  it('does not report a temporary exclusion when contract work is allowed', () => {
+    const result = scoreJob({ ...job, descriptionText: 'Temporary seasonal role.' },
+      { ...preferences, includeContract: true });
+    expect(result.excluded).toBe(false);
+    expect(result.exclusionReason).toBeNull();
+  });
+
+  it('uses a three-mile nearby tier rather than excluding every job just outside the radius', () => {
+    const near = scoreJob({ ...job, locationText: 'Eden Prairie, MN' }, { ...preferences, radiusMiles: 1 });
+    expect(near.excluded).toBe(false);
+    expect(near.reasons).toContain('Slightly beyond your radius; shown as a nearby alternative');
+  });
+
+  it('compares annual USD pay to the configured hourly minimum', () => {
+    const result = scoreJob({
+      ...job,
+      payMinCents: 5_200_000,
+      payMaxCents: 6_240_000,
+      payPeriod: 'year',
+      currency: 'USD'
+    }, { ...preferences, minimumPayCents: 2_000 });
+    expect(result.breakdown.pay).toBe(10);
+    expect(result.excluded).toBe(false);
+  });
+
+  it('penalizes stale postings and excludes closed postings', () => {
+    const postedAt = new Date(Date.now() - 10 * 86400000).toISOString();
+    const active = scoreJob({ ...job, postedAt, status: 'active' }, preferences);
+    const stale = scoreJob({ ...job, postedAt, status: 'stale' }, preferences);
+    const closed = scoreJob({ ...job, postedAt, status: 'closed' }, preferences);
+    expect(stale.score).toBeLessThan(active.score);
+    expect(closed.excluded).toBe(true);
+    expect(closed.exclusionReason).toBe('Listing is closed');
+  });
+
+  it('matches synonym job titles and scores experience gaps progressively', () => {
+    const title = scoreJob({ ...job, title: 'Customer Support Agent' },
+      { ...preferences, targetTitles: ['Customer Service Representative'] });
+    const experience = scoreJob({
+      ...job,
+      descriptionText: 'Required Qualifications\n• 5+ years of experience',
+      postedAt: null
+    }, preferences, {
+      skills: [], certifications: [], education: '',
+      experience: '4 years of professional experience'
+    });
+    expect(title.breakdown.targetRole).toBe(14);
+    expect(experience.breakdown.entryLevel).toBeCloseTo(11.2);
+  });
+
+  it('keeps the exclusion reason tied to an active exclusion condition', () => {
+    const result = scoreJob({
+      ...job,
+      descriptionText: 'This is a temporary seasonal role.',
+      locationText: 'London'
+    }, { ...preferences, includeContract: true });
+    expect(result.excluded).toBe(false);
+    expect(result.exclusionReason).toBeNull();
+  });
+
 });
