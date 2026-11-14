@@ -72,7 +72,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
 
   const capturedJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
-  await capturedJob.getByRole('button', { name: 'Track application' }).click();
+  await capturedJob.getByRole('button', { name: 'Auto apply' }).click();
   await page.waitForURL('**/applications**');
   await expect(page.getByRole('heading', { name: 'Applications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'E2E Customer Support Associate' })).toBeVisible();
