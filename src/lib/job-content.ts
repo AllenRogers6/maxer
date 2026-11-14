@@ -1241,9 +1241,7 @@ export function parseJobContent(
   for (const item of items) {
     const target = legacy[item.category as keyof ParsedJobRequirements];
     if (!target) continue;
-    if (item.category === 'required' && item.section === 'required') addUnique(target, item.sourceText);
-    else if (item.category === 'skills' || item.category === 'experience' || item.category === 'education' || item.category === 'certifications') addUnique(target, item.sourceText);
-    else if (item.category === 'preferred' && item.section === 'required' && item.text !== item.sourceText) continue;
+    if (item.category === 'required' || item.category === 'preferred') addUnique(target, item.text);
     else addUnique(target, item.sourceText || item.text);
   }
 
