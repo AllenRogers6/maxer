@@ -385,6 +385,36 @@
     } catch { return []; }
   }
 
+  type RequirementMatchView = {
+    requirement: string;
+    category: string;
+    importance: 'must' | 'should' | 'nice';
+    status: 'matched' | 'not_matched' | 'unknown';
+    confidence: number;
+  };
+
+  function matchRequirementResults(value: string | null): RequirementMatchView[] {
+    try {
+      const parsed: unknown = JSON.parse(value ?? '[]');
+      if (!Array.isArray(parsed)) return [];
+      return parsed.flatMap((item): RequirementMatchView[] => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+        const record = item as Record<string, unknown>;
+        if (typeof record.requirement !== 'string' || !record.requirement.trim() ||
+          !['matched', 'not_matched', 'unknown'].includes(String(record.status)) ||
+          !['must', 'should', 'nice'].includes(String(record.importance)) ||
+          typeof record.confidence !== 'number' || !Number.isFinite(record.confidence)) return [];
+        return [{
+          requirement: record.requirement.slice(0, 120),
+          category: typeof record.category === 'string' ? record.category : 'skills',
+          importance: record.importance as RequirementMatchView['importance'],
+          status: record.status as RequirementMatchView['status'],
+          confidence: Math.max(0, Math.min(1, record.confidence))
+        }];
+      }).slice(0, 80);
+    } catch { return []; }
+  }
+
   function matchFactors(value: string | null): Array<{ label: string; score: number; max: number }> {
     try {
       const parsed: unknown = JSON.parse(value ?? '{}');
@@ -853,6 +883,7 @@
           {#if selectedJob}
             {@const selectedReasons = matchReasons(selectedJob.reasonsJson)}
             {@const selectedFactors = matchFactors(selectedJob.breakdownJson)}
+            {@const selectedRequirementMatches = matchRequirementResults(selectedJob.requirementMatchesJson)}
             {@const jobRequirements = parseJobRequirements(selectedJob.descriptionText)}
             <section class="job-detail-panel" class:mobile-open={mobileDetailOpen} aria-label="Selected job details">
               <button type="button" class="mobile-detail-back" onclick={() => mobileDetailOpen = false}>← Back to results</button>
@@ -981,6 +1012,22 @@
                   {/if}
                   {#if selectedReasons.length}
                     <ul class="match-reasons">{#each selectedReasons as reason}<li>{reason}</li>{/each}</ul>
+                  {/if}
+                  {#if selectedRequirementMatches.length}
+                    <div class="match-requirements">
+                      <h4>Qualification alignment</h4>
+                      <ul class="match-reasons">
+                        {#each selectedRequirementMatches as requirement}
+                          <li>
+                            {requirement.status === 'matched' ? '✓' : requirement.status === 'not_matched' ? '×' : '?'}
+                            {requirement.requirement}
+                            <small> · {requirement.importance === 'must' ? 'Required' : requirement.importance === 'should' ? 'Preferred' : 'Nice to have'}
+                            · {requirement.status === 'matched' ? 'Found in confirmed resume' : requirement.status === 'not_matched' ? 'Not found in confirmed resume' : 'Not enough resume data'}
+                            · {Math.round(requirement.confidence * 100)}% extraction confidence</small>
+                          </li>
+                        {/each}
+                      </ul>
+                    </div>
                   {/if}
                   {#if selectedFactors.length}
                     <details class="match-details">
