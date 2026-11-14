@@ -1085,7 +1085,6 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
   color:var(--mx-accent);
   font-weight:800;
 }
-.job-select-pay::before{content:"$";font-size:10px;font-weight:900}
 .job-select-button>.job-card-categories{gap:6px;margin:0}
 .job-select-button>.job-card-categories a{
   min-height:23px;
@@ -1133,13 +1132,13 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
   border-top:1px solid var(--mx-border);
   background:color-mix(in srgb,var(--mx-surface-muted) 62%,var(--mx-surface));
 }
-.job-select-actions button{height:40px;min-height:40px}
+.job-select-actions button{height:44px;min-height:44px}
 .job-select-actions .icon-only-action{
-  flex-basis:40px;
-  width:40px;
-  min-width:40px;
-  height:40px;
-  min-height:40px;
+  flex-basis:44px;
+  width:44px;
+  min-width:44px;
+  height:44px;
+  min-height:44px;
   border-color:var(--mx-border);
   border-radius:10px;
   background:var(--mx-surface);
@@ -1159,7 +1158,7 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
   .job-select-button{gap:10px;padding:14px 13px 12px}
   .job-select-heading h3{font-size:13px}
   .job-select-heading .job-match-score{width:46px;height:46px;flex-basis:46px}
-  .job-select-actions{min-height:58px;padding:9px 12px 10px}
+  .job-select-actions{min-height:62px;padding:9px 12px 10px}
 }
 @media(prefers-reduced-motion:reduce){
   .job-select-card,.job-select-button>.job-card-categories a{transition:none}
