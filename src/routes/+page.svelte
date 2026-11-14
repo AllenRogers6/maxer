@@ -799,10 +799,14 @@
                   <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
-                        <div><h3>{job.title}</h3><p>{job.employerName}</p></div>
+                        <div class="job-select-copy"><h3>{job.title}</h3><p>{job.employerName}</p></div>
                         <span class="job-match-score" style={'--match-score:' + (job.score ?? 0)} aria-label={'Resume match score: ' + (job.score ?? 0) + ' out of 100'}><strong>{job.score ?? 0}</strong><small>/100</small></span>
                       </div>
-                      <p class="job-select-location">{job.locationText ?? 'Location not disclosed'}{job.employmentType ? ' · ' + job.employmentType : ''}</p>
+                      <div class="job-select-meta">
+                        <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
+                        {#if job.employmentType}<span class="job-select-meta-chip">{job.employmentType}</span>{/if}
+                        {#if formatHourlyPay(job)}<span class="job-select-pay">{formatHourlyPay(job)}</span>{/if}
+                      </div>
                       {#if job.categoryIds.length}
                         <div class="job-card-categories" aria-label="Job categories">
                           {#each job.categoryIds as categoryId}
@@ -811,7 +815,6 @@
                           {/each}
                         </div>
                       {/if}
-                      {#if formatHourlyPay(job)}<p class="job-select-pay">{formatHourlyPay(job)}</p>{/if}
                       <p class="job-select-snippet">{(job.descriptionText ?? 'The employer did not provide a description.').replace(/\s+/g, ' ').slice(0, 150)}{(job.descriptionText ?? '').length > 150 ? '…' : ''}</p>
                       {#if skills.length}
                         <div class="qualification-chips" aria-label="Matched resume qualifications">
