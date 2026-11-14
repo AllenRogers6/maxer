@@ -107,6 +107,7 @@ export interface JobListItem {
   lastVerifiedAt: string | null;
   score: number | null;
   reasonsJson: string | null;
+  requirementMatchesJson: string | null;
   breakdownJson: string | null;
   searchRelevance: number;
   sourceDetails: JobSourceDetail[];
@@ -330,10 +331,10 @@ export function updateSearchPreferences(input: StoredPreferences): void {
         currency: string | null;
         status: 'active' | 'stale' | 'closed' | 'unknown';
       }>;
-    const upsert = client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
+    const upsert = client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
       ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json,
-      reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
+      reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason,
       scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`);
     for (const posting of postings) {
       const hourlyPayRange = posting.payPeriod === 'hour' && posting.currency === 'USD'
@@ -523,7 +524,7 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
-      m.score, m.reasons_json AS reasonsJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
+      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -640,7 +641,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
       j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
-      m.score, m.reasons_json AS reasonsJson, m.breakdown_json AS breakdownJson, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
+      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -693,7 +694,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   }
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), confirmedCandidateEvidence());
   classifyStoredJobs(20000);
-  client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
+  client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), match.excluded ? 1 : 0, match.exclusionReason, time);
   return { id };
 }
 
