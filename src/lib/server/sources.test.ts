@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchJobicy, fetchRemoteOk, fetchSmartRecruiters, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -487,3 +487,103 @@ describe('additional job feed adapters', () => {
 });
 });
 
+describe('expanded public employer board adapters', () => {
+  it('reads Breezy public JSON feeds and normalizes published roles', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse([{
+      id: 'breezy-101',
+      name: 'Customer Support Associate',
+      url: 'https://example.breezy.hr/p/breezy-101',
+      location: { name: 'Remote - United States' },
+      type: { name: 'Full-time' },
+      published_date: '2026-11-10T12:00:00Z'
+    }]));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchBreezy({ ...greenhouse, kind: 'breezy', identifier: 'example' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://example.breezy.hr/json');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'breezy-101',
+      title: 'Customer Support Associate',
+      employerName: 'Example Employer',
+      locationText: 'Remote - United States',
+      employmentType: 'fulltime',
+      workArrangement: 'remote',
+      postedAt: '2026-11-10T12:00:00.000Z',
+      sourceUrl: 'https://example.breezy.hr/p/breezy-101'
+    });
+  });
+
+  it('reads Recruitee public offers and preserves structured location and description', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({ offers: [{
+      id: 202,
+      title: 'Operations Coordinator',
+      location: 'Minneapolis, MN',
+      employment_type_code: 'fulltime',
+      published_at: '2026-11-11T09:30:00Z',
+      description: '<p>Coordinate daily operations.</p>',
+      careers_url: 'https://example.recruitee.com/o/operations-coordinator'
+    }] }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchRecruitee({ ...greenhouse, kind: 'recruitee', identifier: 'example' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://example.recruitee.com/api/offers/');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '202',
+      title: 'Operations Coordinator',
+      employmentType: 'fulltime',
+      locationText: 'Minneapolis, MN',
+      descriptionText: 'Coordinate daily operations.',
+      sourceUrl: 'https://example.recruitee.com/o/operations-coordinator',
+      postedAt: '2026-11-11T09:30:00.000Z'
+    });
+  });
+
+  it('reads Teamtailor jobs.json and uses schema.org location fields', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({ items: [{
+      id: 'teamtailor-303',
+      title: 'Technical Support Engineer',
+      url: 'https://example.teamtailor.com/jobs/303',
+      date_published: '2026-11-12T08:00:00Z',
+      content_html: '<p>Resolve technical support issues.</p>',
+      _jobposting: {
+        employmentType: 'FULL_TIME',
+        jobLocation: [{ address: {
+          addressLocality: 'Minneapolis',
+          addressRegion: 'MN',
+          addressCountry: 'US'
+        } }]
+      }
+    }] }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchTeamtailor({ ...greenhouse, kind: 'teamtailor', identifier: 'example' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://example.teamtailor.com/jobs.json');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'teamtailor-303',
+      title: 'Technical Support Engineer',
+      employmentType: 'fulltime',
+      locationText: 'Minneapolis, MN, US',
+      descriptionText: 'Resolve technical support issues.',
+      sourceUrl: 'https://example.teamtailor.com/jobs/303'
+    });
+  });
+
+  it('accepts dotted Ashby board slugs from the complete directory', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({ jobs: [] }));
+    vi.stubGlobal('fetch', request);
+    await expect(fetchAshby({ ...greenhouse, kind: 'ashby', identifier: 'mistral.ai' })).resolves.toEqual([]);
+    expect(String(request.mock.calls[0]?.[0])).toContain('/job-board/mistral.ai?');
+  });
+
+  it('rejects invalid added-provider identifiers without network access', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    await expect(fetchBreezy({ ...greenhouse, kind: 'breezy', identifier: '../private' }))
+      .rejects.toThrow('Invalid Breezy board identifier.');
+    await expect(fetchRecruitee({ ...greenhouse, kind: 'recruitee', identifier: 'company name' }))
+      .rejects.toThrow('Invalid Recruitee board identifier.');
+    await expect(fetchTeamtailor({ ...greenhouse, kind: 'teamtailor', identifier: 'bad/url' }))
+      .rejects.toThrow('Invalid Teamtailor board identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+});
