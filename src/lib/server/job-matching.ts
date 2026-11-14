@@ -324,22 +324,38 @@ function keywordMatchWeight(title: string, parsed: ParsedJobContent, term: strin
   return containsPhrase(parsed.normalizedText, term) ? 0.55 : 0;
 }
 
+function titleSeniority(value: string): number | null {
+  const normalized = normalizePhrase(value);
+  if (/\b(?:intern|internship|trainee|apprentice)\b/.test(normalized)) return 0;
+  if (/\b(?:entry|junior|jr)\b/.test(normalized)) return 1;
+  if (/\b(?:mid|intermediate)\b/.test(normalized)) return 2;
+  if (/\b(?:senior|sr)\b/.test(normalized)) return 3;
+  if (/\b(?:lead|staff|manager|director)\b/.test(normalized)) return 4;
+  if (/\b(?:principal|chief|vp|vice president|executive)\b/.test(normalized)) return 5;
+  return null;
+}
+
 function roleSimilarity(title: string, target: string): number {
   const normalizedTitle = normalizePhrase(title);
   const normalizedTarget = normalizePhrase(target);
   if (!normalizedTitle || !normalizedTarget) return 0;
-  if (onetTitleSimilarity(title, target) === 1) return 1;
-  if (normalizedTitle === normalizedTarget || containsPhrase(normalizedTitle, normalizedTarget)) return 1;
+  const leftSeniority = titleSeniority(title);
+  const rightSeniority = titleSeniority(target);
+  const seniorityFactor = leftSeniority !== null && rightSeniority !== null
+    ? Math.max(0.55, 1 - Math.abs(leftSeniority - rightSeniority) * 0.16)
+    : 1;
+  if (onetTitleSimilarity(title, target) === 1) return seniorityFactor;
+  if (normalizedTitle === normalizedTarget || containsPhrase(normalizedTitle, normalizedTarget)) return seniorityFactor;
   for (const group of TITLE_SYNONYMS) {
     if (group.some((role) => normalizedTitle === role || containsPhrase(normalizedTitle, role)) &&
-      group.some((role) => normalizedTarget === role || containsPhrase(normalizedTarget, role))) return 1;
+      group.some((role) => normalizedTarget === role || containsPhrase(normalizedTarget, role))) return seniorityFactor;
   }
   const ignored = new Set(['senior', 'junior', 'entry', 'level', 'lead', 'staff', 'principal', 'associate', 'i', 'ii', 'iii', 'iv']);
   const left = new Set(tokens(title).filter((token) => !ignored.has(token)));
   const right = [...new Set(tokens(target).filter((token) => !ignored.has(token)))];
   if (!right.length) return 0;
   const overlap = right.filter((token) => left.has(token)).length / right.length;
-  return overlap * 0.85;
+  return overlap * 0.85 * seniorityFactor;
 }
 
 function requirementMatches(
@@ -505,6 +521,8 @@ export function scoreStructuredJobMatch(input: {
     : payBelowMinimum ? 'Hourly pay is below your minimum'
     : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
     : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
+    : blockedCompany ? 'Employer is on your block list'
+    : !companyAllowed ? 'Employer is outside your allow list'
     : tooOld ? 'Posting is older than your selected limit'
     : outsideRadius ? 'Outside your search radius'
     : null;
