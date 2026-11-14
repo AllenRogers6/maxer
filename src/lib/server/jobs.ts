@@ -249,7 +249,7 @@ export function scoreJob(
   candidate: CandidateEvidence | string[] = { skills: [], certifications: [], education: '', experience: '', languages: '' }
 ): ScoredJob {
   const candidateEvidence: CandidateEvidence = Array.isArray(candidate)
-    ? { skills: candidate, certifications: [], education: '', experience: '' }
+    ? { skills: candidate, certifications: [], education: '', experience: '', languages: '' }
     : candidate;
   const parsed = parseJobContent(job.descriptionText, { title: job.title });
   const remoteLocation = isRemoteLocation(job.locationText);
