@@ -668,14 +668,15 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const pageSize = [10, 20, 50].includes(filters.pageSize) ? filters.pageSize : 20;
   const requestedPage = Number.isSafeInteger(filters.page) ? Math.max(1, Math.min(filters.page, 10000)) : 1;
 
-  const searchTerms = query.split(/\s+/).filter(Boolean).slice(0, 8);
-  const relevanceParameters: string[] = query
-    ? [query, ...searchTerms.flatMap((term) => [term, term, term])]
-    : [];
-  const relevanceExpression = query
-    ? `(CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 12 ELSE 0 END + ${searchTerms.map(() =>
-        "(CASE WHEN instr(lower(j.title), lower(?)) > 0 THEN 6 WHEN instr(lower(j.employer_name), lower(?)) > 0 THEN 3 WHEN instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0 THEN 1 ELSE 0 END)"
-      ).join(' + ')})`
+  const searchTerms = [...new Set(query.normalize('NFKC').toLocaleLowerCase('en-US')
+    .match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
+  const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' AND ');
+  const ftsJoin = ftsQuery
+    ? 'JOIN (SELECT rowid, bm25(job_postings_fts, 8.0, 3.0, 1.0) AS rank FROM job_postings_fts WHERE job_postings_fts MATCH ?) fts ON fts.rowid = j.rowid'
+    : '';
+  const ftsParameters: string[] = ftsQuery ? [ftsQuery] : [];
+  const relevanceExpression = ftsQuery
+    ? '(10.0 + 10.0 * ABS(fts.rank) / (1.0 + ABS(fts.rank)))'
     : '0';
   const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
   const values: Array<string | number> = [];
@@ -684,10 +685,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
     values.push(...categoryIds);
   }
-  for (const term of searchTerms) {
-    conditions.push("(instr(lower(j.title), lower(?)) > 0 OR instr(lower(j.employer_name), lower(?)) > 0 OR instr(lower(COALESCE(j.description_text, '')), lower(?)) > 0)");
-    values.push(term, term, term);
-  }
+  if (ftsQuery) conditions.push('fts.rowid IS NOT NULL');
   if (location) {
     conditions.push("instr(lower(COALESCE(j.location_text, '')), lower(?)) > 0");
     values.push(location);
@@ -720,10 +718,11 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const totalRow = client.prepare(`
     SELECT COUNT(*) AS total
     FROM job_postings j
+    ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     WHERE ${where}
-  `).get(...values) as { total: number };
+  `).get(...ftsParameters, ...values) as { total: number };
   const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const ordering: Record<JobSearchFilters['sort'], string> = {
@@ -756,12 +755,13 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
       )) AS sourceNames
     FROM job_postings j
+    ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...relevanceParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  `).all(...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
   return {
     jobs: enrichJobRows(rows, getSearchPreferences()),
     total: totalRow.total,
