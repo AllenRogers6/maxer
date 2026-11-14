@@ -448,8 +448,8 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
       continue;
     }
     const parts = splitInlineBullets(trimmed);
-    const isListLine = /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(trimmed);
-    expanded.push(...parts.map((part) => isListLine ? leadingIndent + part : part));
+    const bulletPrefix = trimmed.match(/^([•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/)?.[0] ?? '';
+    expanded.push(...parts.map((part, index) => leadingIndent + (index > 0 && bulletPrefix ? bulletPrefix : '') + part));
   }
 
   const joined: string[] = [];
@@ -479,6 +479,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     const text = raw.replace(/^@@(?:HEADING|BOLD)@@/, '').trim()
       .replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1');
     if (!text) continue;
+    if (/^[•·.\\-_–—]+$/.test(text)) continue;
     provisional.push({
       text,
       bullet: /^\s*(?:[•·▪◦‣➢►●■✅✓*+]|[-–—]|\d+[.)])\s+/.test(text),
@@ -492,7 +493,7 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
   }
 
   const lines = stripBoilerplate(provisional);
-  const normalizedText = lines.map((line) => line.text).join('\n').replace(/[ \t]+$/gm, '').trim();
+  const normalizedText = lines.map((line, index) => (index > 0 && line.blankBefore ? '\n' : '') + line.text).join('\n').replace(/[ \t]+$/gm, '').trim();
   let cursor = 0;
   for (const line of lines) {
     const start = normalizedText.indexOf(line.text, cursor);
@@ -527,8 +528,8 @@ function headingText(value: string): string {
 }
 
 const SECTION_RULES: Array<{ section: PrimarySection; pattern: RegExp }> = [
-  { section: 'preferred', pattern: /\b(preferred qualifications?|desired qualifications?|nice[- ]to[- ]have|bonus points|additional qualifications?|what sets you apart)\b/i },
-  { section: 'required', pattern: /\b(required qualifications?|minimum qualifications?|basic qualifications?|must[- ]have|what makes you a great fit|what you(?:'|’)ll bring|what you bring|what you(?:'|’)ll need|what we(?:'|’)re looking for|qualifications?(?: include)?|requirements?)\b/i },
+  { section: 'preferred', pattern: /\b(preferred(?: qualifications?)?|desired(?: qualifications?)?|nice[- ]to[- ]have|bonus points|additional qualifications?|what sets you apart)\b/i },
+  { section: 'required', pattern: /\b(required(?: qualifications?)?|minimum qualifications?|basic qualifications?|must[- ]have|what makes you a great fit|what you(?:'|’)ll bring|what you bring|what you(?:'|’)ll need|what we(?:'|’)re looking for|qualifications?(?: include)?|requirements?)\b/i },
   { section: 'responsibilities', pattern: /\b(responsibilities|what you(?:'|’)ll do|what you(?:'|’)ll be doing|duties|your impact|key accountabilities)\b/i },
   { section: 'benefits', pattern: /\b(benefits|perks|what we offer|total rewards|why you(?:'|’)ll thrive|why work here|employee experience)\b/i },
   { section: 'compensation', pattern: /\b(compensation|salary|pay range|pay and benefits|compensation and rewards|compensation & rewards|on[- ]target earnings|ote)\b/i },
@@ -599,6 +600,8 @@ const NUMBER_WORDS: Record<string, number> = {
 function numberValue(value: string): number | null {
   const normalized = value.toLowerCase().trim();
   if (normalized in NUMBER_WORDS) return NUMBER_WORDS[normalized];
+  if (normalized === 'a decade') return 10;
+  if (/^\d+(?:\.\d+)?\+$/.test(normalized)) return Number(normalized.slice(0, -1));
   if (normalized === 'a decade') return 10;
   const number = Number(normalized);
   return Number.isFinite(number) ? number : null;
@@ -1071,8 +1074,15 @@ export function parseJobContent(
         const isQualification = ['required', 'preferred', 'experience', 'education', 'certifications', 'skills',
           'location', 'workArrangement', 'travel', 'schedule', 'clearance', 'visaSponsorship', 'languages',
           'techStack', 'physicalRequirements'].includes(section);
+        const sectionIsExplicitRequirement = ['required', 'preferred', 'experience', 'education', 'certifications'].includes(section);
+        const sectionHasContentSignal = section === 'skills' || section === 'techStack'
+          ? skills.length > 0 || certifications.length > 0
+          : section === 'responsibilities' || section === 'benefits' || section === 'compensation'
+            ? candidateText.length <= 360
+            : false;
         const shouldKeep = category !== null && (
-          bullet || isQualification || /\b(?:required|must have|minimum|at least|eligible to|work authorization|clearance)\b/i.test(candidateText) ||
+          bullet || (isQualification && sectionIsExplicitRequirement) || sectionHasContentSignal ||
+          /\b(?:required|must have|minimum|at least|eligible to|work authorization|clearance)\b/i.test(candidateText) ||
           category === 'compensation' || category === 'workArrangement' || category === 'travel'
         );
 
@@ -1145,7 +1155,9 @@ export function parseJobContent(
   };
   for (const item of items) {
     const target = legacy[item.category as keyof ParsedJobRequirements];
-    if (target) addUnique(target, item.text);
+    if (!target) continue;
+    if (item.category === 'required' && item.section === 'required') addUnique(target, item.sourceText);
+    else if (!(item.category === 'preferred' && item.section === 'required')) addUnique(target, item.text);
   }
 
   if (!items.length && unclassified.length) diagnostics.push({
