@@ -241,6 +241,7 @@ export const jobMatches = sqliteTable('job_matches', {
   score: integer('score').notNull(),
   breakdownJson: text('breakdown_json').notNull(),
   reasonsJson: text('reasons_json').notNull(),
+  requirementMatchesJson: text('requirement_matches_json').notNull().default('[]'),
   excluded: integer('excluded', { mode: 'boolean' }).notNull().default(false),
   exclusionReason: text('exclusion_reason'),
   scoringVersion: integer('scoring_version').notNull().default(1),
