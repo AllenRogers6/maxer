@@ -4,8 +4,11 @@ import { parseFragment } from 'parse5';
 const MAX_DESCRIPTION_LENGTH = 1_000_000;
 export const JOB_CONTENT_PARSER_VERSION = '2.0.0';
 
-const MAX_DESCRIPTION_LENGTH = 1_000_000;
-export const JOB_CONTENT_PARSER_VERSION = '2.0.0';
+const HTML_BLOCK_ELEMENTS = new Set([
+  'address', 'article', 'aside', 'blockquote', 'dd', 'details', 'div', 'dl',
+  'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'header', 'main',
+  'nav', 'ol', 'p', 'pre', 'section', 'summary', 'ul'
+]);
 
 interface HtmlNode {
   nodeName: string;
@@ -269,173 +272,6 @@ function renderHtmlNode(node: HtmlNode): string {
     return '**' + childNodes(node).map(renderHtmlNode).join('') + '**';
   }
   return childNodes(node).map(renderHtmlNode).join('');
-}
-
-function parseHtmlFragment(input: string): { root: HtmlNode; jsonLd: unknown[] } {
-  const root: HtmlNode = { tag: '#root', attributes: {}, children: [] };
-  const stack: HtmlNode[] = [root];
-  const jsonLd: unknown[] = [];
-  let index = 0;
-
-  while (index < input.length) {
-    if (input[index] !== '<') {
-      const nextTag = input.indexOf('<', index);
-      const end = nextTag === -1 ? input.length : nextTag;
-      const text = decodeRepeatedEntities(input.slice(index, end));
-      if (text) stack[stack.length - 1].children.push(text);
-      index = end;
-      continue;
-    }
-
-    if (input.startsWith('<!--', index)) {
-      const end = input.indexOf('-->', index + 4);
-      index = end === -1 ? input.length : end + 3;
-      continue;
-    }
-
-    if (input.startsWith('<!', index) || input.startsWith('<?', index)) {
-      const end = findTagEnd(input, index + 2);
-      index = end === -1 ? input.length : end + 1;
-      continue;
-    }
-
-    const end = findTagEnd(input, index + 1);
-    if (end === -1) {
-      stack[stack.length - 1].children.push(input.slice(index));
-      break;
-    }
-
-    const token = input.slice(index + 1, end);
-    const closing = /^\s*\//.test(token);
-    const tagMatch = token.match(/^\s*\/?\s*([a-z][a-z0-9:-]*)/i);
-    if (!tagMatch) {
-      stack[stack.length - 1].children.push(input.slice(index, end + 1));
-      index = end + 1;
-      continue;
-    }
-
-    const tag = tagMatch[1].toLowerCase();
-    if (closing) {
-      for (let position = stack.length - 1; position > 0; position -= 1) {
-        if (stack[position].tag === tag) {
-          stack.length = position;
-          break;
-        }
-      }
-      index = end + 1;
-      continue;
-    }
-
-    const attributes = parseAttributes(token.slice(tagMatch[0].length));
-    if (tag === 'script' || tag === 'style' || tag === 'noscript') {
-      const closingPattern = new RegExp('</' + tag + '\\s*>', 'ig');
-      closingPattern.lastIndex = end + 1;
-      const closingMatch = closingPattern.exec(input);
-      const rawText = input.slice(end + 1, closingMatch?.index ?? input.length);
-      if (tag === 'script' && /application\/ld\+json/i.test(attributes.type ?? '')) {
-        try {
-          jsonLd.push(JSON.parse(rawText.trim()));
-        } catch {
-          // Ignore malformed third-party structured data.
-        }
-      }
-      index = closingMatch ? closingPattern.lastIndex : input.length;
-      continue;
-    }
-
-    if (tag === 'svg' || tag === 'iframe' || tag === 'template') {
-      const closingPattern = new RegExp('</' + tag + '\\s*>', 'ig');
-      closingPattern.lastIndex = end + 1;
-      const closingMatch = closingPattern.exec(input);
-      index = closingMatch ? closingPattern.lastIndex : end + 1;
-      continue;
-    }
-
-    const node: HtmlNode = { tag, attributes, children: [] };
-    stack[stack.length - 1].children.push(node);
-    if (!HTML_VOID_ELEMENTS.has(tag) && !/\/\s*$/.test(token)) stack.push(node);
-    index = end + 1;
-  }
-
-  return { root, jsonLd };
-}
-
-function inlineText(node: HtmlNode | string): string {
-  if (typeof node === 'string') return node;
-  if (node.tag === 'br') return '\n';
-  if (node.tag === 'img') return node.attributes.alt ?? '';
-  return node.children.map(inlineText).join('');
-}
-
-function allContentBold(node: HtmlNode): boolean {
-  const meaningful = node.children.filter((child) => typeof child === 'string' ? child.trim() : true);
-  return meaningful.length > 0 && meaningful.every((child) =>
-    typeof child === 'string' ? !child.trim() : child.tag === 'strong' || child.tag === 'b' || allContentBold(child)
-  );
-}
-
-function listBlocks(node: HtmlNode, depth: number): string[] {
-  const result: string[] = [];
-  for (const child of node.children) {
-    if (typeof child === 'string' || child.tag !== 'li') continue;
-    const content: string[] = [];
-    const nested: HtmlNode[] = [];
-    for (const item of child.children) {
-      if (typeof item !== 'string' && (item.tag === 'ul' || item.tag === 'ol')) nested.push(item);
-      else content.push(inlineText(item));
-    }
-    const text = content.join('').replace(/\s+/g, ' ').trim();
-    if (text) result.push('  '.repeat(depth) + '• ' + text);
-    for (const list of nested) result.push(...listBlocks(list, depth + 1));
-  }
-  return result;
-}
-
-function tableRows(node: HtmlNode): string[] {
-  const rows: string[] = [];
-  const visit = (current: HtmlNode) => {
-    for (const child of current.children) {
-      if (typeof child === 'string') continue;
-      if (child.tag === 'tr') {
-        const cells = child.children
-          .filter((cell): cell is HtmlNode => typeof cell !== 'string' && (cell.tag === 'td' || cell.tag === 'th'))
-          .map((cell) => inlineText(cell).replace(/\s+/g, ' ').trim())
-          .filter(Boolean);
-        if (cells.length) rows.push(cells.join(' | '));
-      } else {
-        visit(child);
-      }
-    }
-  };
-  visit(node);
-  return rows;
-}
-
-function renderHtmlNode(node: HtmlNode | string): string {
-  if (typeof node === 'string') return node;
-  const tag = node.tag;
-  if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'svg' ||
-      tag === 'iframe' || tag === 'template') return '';
-  if (node.attributes['aria-hidden'] === 'true' || node.attributes.hidden !== undefined) return '';
-  if (tag === 'br') return '\n';
-  if (tag === 'hr') return '\n\n';
-  if (tag === 'img') return node.attributes.alt ? ' ' + node.attributes.alt + ' ' : '';
-  if (tag === 'ul' || tag === 'ol') return '\n' + listBlocks(node, 0).join('\n') + '\n';
-  if (tag === 'table') return '\n\n' + tableRows(node).join('\n') + '\n\n';
-  if (/^h[1-6]$/.test(tag)) {
-    return '\n\n@@HEADING@@' + node.children.map(inlineText).join('').trim() + '\n\n';
-  }
-  if (tag === 'p' && allContentBold(node)) {
-    return '\n\n@@BOLD@@' + node.children.map(inlineText).join('').trim() + '\n\n';
-  }
-  if (tag === 'li') return '• ' + node.children.map(renderHtmlNode).join('');
-  if (HTML_BLOCK_ELEMENTS.has(tag)) {
-    return '\n\n' + node.children.map(renderHtmlNode).join('') + '\n\n';
-  }
-  if (tag === 'strong' || tag === 'b') {
-    return '**' + node.children.map(renderHtmlNode).join('') + '**';
-  }
-  return node.children.map(renderHtmlNode).join('');
 }
 
 function unescapeMarkup(input: string): string {
