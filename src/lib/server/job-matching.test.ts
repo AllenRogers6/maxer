@@ -144,7 +144,7 @@ describe('advanced job matching preferences', () => {
   it('decays location fit as estimated commute time increases', () => {
     const short = score({}, { maxCommuteMinutes: 15 }, { distanceMiles: 20 });
     const long = score({}, { maxCommuteMinutes: 90 }, { distanceMiles: 20 });
-    expect(short.breakdown.location).toBeLessThan(long.breakdown.location);
+    expect(short.breakdown.location).toBeLessThan(long.breakdown.location ?? 0);
   });
 
   it('uses O*NET-aligned occupation aliases and reduces cross-seniority title matches', () => {
@@ -155,6 +155,6 @@ describe('advanced job matching preferences', () => {
       { targetTitles: ['Junior Customer Service Representative'] }
     );
     expect(aligned.breakdown.targetRole).toBe(14);
-    expect(seniorityMismatch.breakdown.targetRole).toBeLessThan(aligned.breakdown.targetRole);
+    expect(seniorityMismatch.breakdown.targetRole).toBeLessThan(aligned.breakdown.targetRole ?? 0);
   });
 });
