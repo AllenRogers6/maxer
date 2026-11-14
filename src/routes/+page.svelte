@@ -220,29 +220,132 @@
   }
 
 
-  function descriptionSections(value: string): Array<{ heading: string; paragraphs: string[]; bullets: string[] }> {
-    const headingPattern = /^(overview|who we are|see yourself at .+|hiring and how we work|about (?:the )?(?:role|job|company)|responsibilities|what you(?:'|’)ll do|duties|requirements|qualifications|required|desired|preferred|what we(?:'|’)re looking for|nice to have|preferred qualifications|benefits|perks|location|travel|compensation|salary|pay|equal opportunity(?: employer)?|stay alert to recruitment fraud|how to apply|application process|application deadline)\s*:?\s*$/i;
-    const lines = value.replace(/\r/g, '').split('\n').map((line) => line.trim()).filter(Boolean);
-    const sections: Array<{ heading: string; paragraphs: string[]; bullets: string[] }> = [];
-    let current = { heading: 'Overview', paragraphs: [] as string[], bullets: [] as string[] };
-    let recognized = false;
-    const push = () => { if (current.paragraphs.length || current.bullets.length) sections.push(current); };
-    for (const line of lines) {
-      const heading = line.replace(/^#+\s*/, '').replace(/:$/, '').trim();
-      if (headingPattern.test(heading)) {
-        push();
-        current = { heading: heading.replace(/\b\w/g, (letter) => letter.toUpperCase()), paragraphs: [], bullets: [] };
-        recognized = true;
-      } else if (/^(?:[-*•▪‣]|\d+[.)])\s+/.test(line)) {
-        current.bullets.push(line.replace(/^(?:[-*•▪‣]|\d+[.)])\s+/, ''));
-      } else {
-        current.paragraphs.push(line.replace(/^#+\s*/, ''));
-      }
-    }
-    push();
-    return recognized ? sections : [{ heading: 'Job description', paragraphs: lines, bullets: [] }];
-  }
+  function descriptionSections(value: string): Array<{
+    heading: string;
+    blocks: Array<{ type: 'paragraph'; text: string } | { type: 'list'; items: string[] }>;
+  }> {
+    type DescriptionBlock = { type: 'paragraph'; text: string } | { type: 'list'; items: string[] };
+    type DescriptionSection = { heading: string; blocks: DescriptionBlock[] };
 
+    const normalized = value
+      .replace(/\\(?=<|>)/g, '')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&apos;|&#39;/gi, "'")
+      .replace(/&rsquo;|&lsquo;/gi, "'")
+      .replace(/&rdquo;|&ldquo;/gi, '"')
+      .replace(/&mdash;/gi, '—')
+      .replace(/&ndash;/gi, '–')
+      .replace(/&bull;/gi, '•')
+      .replace(/&#(x[0-9a-f]+|\d+);/gi, (_match, entity: string) => {
+        const codePoint = entity[0].toLowerCase() === 'x'
+          ? Number.parseInt(entity.slice(1), 16)
+          : Number(entity);
+        return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+          ? String.fromCodePoint(codePoint)
+          : ' ';
+      })
+      .replace(/&amp;/gi, '&')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, '\n@@HEADING@@$2\n')
+      .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '**$2**')
+      .replace(/<li\b[^>]*>/gi, '\n• ')
+      .replace(/<\/li\s*>/gi, '\n')
+      .replace(/<(?:br|hr)\b[^>]*\/?>/gi, '\n')
+      .replace(/<(?:p|div|section|article|header|footer|blockquote|ul|ol|table|tr)\b[^>]*>/gi, '\n')
+      .replace(/<\/(?:p|div|section|article|header|footer|blockquote|ul|ol|table|tr)\s*>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n[ \t]+/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
+    const headingPattern = /^(?:overview|executive summary|company overview|role overview|position overview|job overview|job summary|position summary|who we are|about(?: us| the (?:company|role|job|position|team))?|see yourself at .+|hiring and how we work|the (?:role|job|position|team|company|opportunity|ideal candidate)|responsibilities|key responsibilities|what you(?:'|’)ll do|what you will do|what you(?:'|’)ll be doing|duties|day.to.day|requirements|job requirements|qualifications|required qualifications|minimum qualifications|basic qualifications|desired qualifications|preferred qualifications|what you bring|what we(?:'|’)re looking for|what we are looking for|what you(?:'|’)re looking for|what you are looking for|who you are|who you(?:'|’)ll be|nice to have|preferred|desired|skills|technical skills|experience|education|certifications|benefits|employee benefits|perks|what we offer|our offer|compensation|salary|pay|bonus|location|work location|work arrangement|schedule|work hours|travel|physical requirements|equal opportunity(?: employer)?|stay alert to recruitment fraud|how to apply|application process|application deadline|next steps|about the team|about the department|why join us)$/i;
+
+    const sections: DescriptionSection[] = [];
+    let current: DescriptionSection = { heading: 'Overview', blocks: [] };
+    let paragraphLines: string[] = [];
+    let listItems: string[] = [];
+    let recognizedHeading = false;
+
+    const flushParagraph = () => {
+      const text = paragraphLines.join(' ').replace(/\s+/g, ' ').trim();
+      if (text) current.blocks.push({
+        type: 'paragraph',
+        text: text.replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      });
+      paragraphLines = [];
+    };
+    const flushList = () => {
+      if (listItems.length) current.blocks.push({ type: 'list', items: listItems });
+      listItems = [];
+    };
+    const flushContent = () => {
+      flushParagraph();
+      flushList();
+    };
+    const pushSection = () => {
+      flushContent();
+      if (current.blocks.length) sections.push(current);
+    };
+
+    for (const rawLine of normalized.split('\n')) {
+      const line = rawLine.trim();
+      if (!line) {
+        flushContent();
+        continue;
+      }
+
+      const htmlHeading = line.match(/^@@HEADING@@\s*(.+)$/i);
+      const markdownHeading = line.match(/^#{1,6}\s+(.+)$/);
+      const boldHeading = line.match(/^\*\*(.{2,100}?)\*\*:?\s*$/);
+      const headingText = (htmlHeading?.[1] ?? markdownHeading?.[1] ?? boldHeading?.[1] ?? '')
+        .replace(/\*\*/g, '')
+        .replace(/:$/, '')
+        .trim();
+      const plainHeading = line.replace(/^#{1,6}\s*/, '').replace(/^\*\*(.*?)\*\*:?$/, '$1').replace(/:$/, '').trim();
+      const uppercaseHeading = plainHeading.length <= 64
+        && /[A-Z]/.test(plainHeading)
+        && plainHeading === plainHeading.toLocaleUpperCase()
+        && plainHeading.split(/\s+/).length <= 9;
+      const isHeading = Boolean(headingText)
+        || headingPattern.test(plainHeading)
+        || uppercaseHeading;
+
+      if (isHeading) {
+        pushSection();
+        current = { heading: (headingText || plainHeading).replace(/\s+/g, ' '), blocks: [] };
+        recognizedHeading = true;
+        continue;
+      }
+
+      const inlineHeading = line.match(/^([^:]{2,64}):\s+(.+)$/);
+      if (inlineHeading && headingPattern.test(inlineHeading[1].trim())) {
+        pushSection();
+        current = { heading: inlineHeading[1].trim(), blocks: [] };
+        recognizedHeading = true;
+        paragraphLines.push(inlineHeading[2].trim());
+        continue;
+      }
+
+      const bullet = line.match(/^(?:[-*•▪‣]|\d+[.)])\s+(.+)$/);
+      if (bullet) {
+        flushParagraph();
+        listItems.push(bullet[1].trim());
+        continue;
+      }
+
+      paragraphLines.push(line.replace(/^@@HEADING@@\s*/, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'));
+    }
+
+    pushSection();
+    if (!recognizedHeading && sections.length === 1) sections[0].heading = '';
+    return sections;
+  }
   const MATCH_FACTORS = [
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
@@ -811,22 +914,38 @@
                 </section>
 </DisclosureSection>
                 <DisclosureSection id={ 'job-description-' + selectedJob.id } title="Full job description" summary={selectedJob.descriptionText ? 'Read the complete employer-provided description' : 'No description was provided by the employer'} tier="more">
-<section>
-                  <h3>Job description</h3>
+<div class="job-description-sections">
                   {#if selectedJob.descriptionText}
                     {#each descriptionSections(selectedJob.descriptionText) as section,index}
-                      <details class="detail-description-section" open={index === 0}>
-                        <summary>{section.heading}</summary>
-                        <div class="job-description-full">
-                          {#each section.paragraphs as paragraph}<p>{paragraph}</p>{/each}
-                          {#if section.bullets.length}<ul>{#each section.bullets as bullet}<li>{bullet}</li>{/each}</ul>{/if}
+                      {#if section.heading}
+                        <details class="detail-description-section" open={index === 0}>
+                          <summary>{section.heading}</summary>
+                          <div class="job-description-full">
+                            {#each section.blocks as block}
+                              {#if block.type === 'paragraph'}
+                                <p>{block.text}</p>
+                              {:else}
+                                <ul>{#each block.items as item}<li>{item}</li>{/each}</ul>
+                              {/if}
+                            {/each}
+                          </div>
+                        </details>
+                      {:else}
+                        <div class="job-description-full job-description-overview">
+                          {#each section.blocks as block}
+                            {#if block.type === 'paragraph'}
+                              <p>{block.text}</p>
+                            {:else}
+                              <ul>{#each block.items as item}<li>{item}</li>{/each}</ul>
+                            {/if}
+                          {/each}
                         </div>
-                      </details>
+                      {/if}
                     {/each}
                   {:else}
                     <p class="muted">The employer did not provide a job description.</p>
                   {/if}
-                </section>
+                </div>
 </DisclosureSection>
                 <section>
                   <h3>Your match</h3>
