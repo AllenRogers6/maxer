@@ -1,5 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
   import { invalidateAll } from '$app/navigation';
   import JobPagination from '#lib/components/ui/JobPagination.svelte';
   import { onMount } from 'svelte';
@@ -37,6 +38,8 @@
   let suggestionsEnabled = true;
   let selectedJobId = data.jobs[0]?.id ?? '';
   let mobileDetailOpen = false;
+  let dismissDialogOpen = false;
+  let dismissJobId = '';
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
   let categorySaving = false;
@@ -418,6 +421,13 @@
     else notice = 'Could not update this job.';
   }
 
+  function confirmDismissJob() {
+    const id = dismissJobId;
+    dismissDialogOpen = false;
+    dismissJobId = '';
+    if (id) void setDisposition(id, 'hidden');
+  }
+
   async function trackApplication(id: string) {
     const response = await fetch('/api/applications', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId: id })
@@ -432,6 +442,13 @@
     location.reload();
   }
 </script>
+
+<Dialog bind:open={dismissDialogOpen} title="Dismiss this job?" description="This job will be hidden from your active results.">
+  <div slot="footer" class="dialog-actions">
+    <button type="button" class="quiet-button" onclick={() => dismissDialogOpen = false}>Cancel</button>
+    <button type="button" class="danger-button" onclick={confirmDismissJob}>Dismiss job</button>
+  </div>
+</Dialog>
 
 {#if !data.authenticated}
   <main class="auth-shell">
@@ -691,7 +708,6 @@
                     </button>
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>
-                      <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Track application</button>
 <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto apply</button>
                     </div>
                   </article>
@@ -732,10 +748,10 @@
                 </div>
                 <div class="job-detail-actions">
                   <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
-                  <a href={'/tailor/' + selectedJob.id}>Tailor resume</a>
-                  <a href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
+                  <a class="quiet-button" href={'/tailor/' + selectedJob.id}>Tailor resume</a>
+                  <a class="quiet-button" href={'/cover-letters/' + selectedJob.id}>Create cover letter</a>
                   {#if selectedJob.applyUrl || selectedJob.sourceUrl}
-                    <a class="secondary" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Open employer application</a>
+                    <a class="quiet-button" href={selectedJob.applyUrl ?? selectedJob.sourceUrl ?? '#'} target="_blank" rel="noopener noreferrer" onclick={() => trackApplyOpen(selectedJob!.id)}>Open employer application</a>
                   {/if}
                   <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'saved')}>Save</button>
                   <button type="button" class="quiet-button" onclick={() => shareJob(selectedJob!)}>Share</button>
@@ -841,7 +857,7 @@
                   {/if}
                 </section>
                 <div class="job-detail-secondary-actions">
-                  <button type="button" class="quiet-button" onclick={() => setDisposition(selectedJob!.id, 'hidden')}>Dismiss job</button>
+                  <button type="button" class="quiet-button dismiss-job-button" onclick={() => { dismissJobId = selectedJob!.id; dismissDialogOpen = true; }}>Dismiss job</button>
                 </div>
               </div>
             </section>
