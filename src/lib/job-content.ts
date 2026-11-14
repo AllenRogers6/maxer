@@ -716,7 +716,7 @@ function extractCertifications(value: string): string[] {
 
 function hasEducationNegation(value: string): boolean {
   return /\b(?:no|not|without)\s+(?:formal\s+)?(?:college\s+)?(?:degree|diploma|bachelor(?:'s)?|master(?:'s)?)\b/i.test(value) ||
-    /\b(?:degree|diploma)\b[^.]{0,40}\bnot required\b/i.test(value);
+    /\b(?:degree|diploma|bachelor(?:'s)?|master(?:'s)?)\b[^.]{0,100}\bnot required\b/i.test(value);
 }
 
 function extractEducation(value: string): JobEducationRequirement[] {
@@ -1146,12 +1146,18 @@ export function parseJobContent(
 
         if (shouldKeep && category) {
           const hardKnockout = isHardKnockout(candidateText, section);
-          const importance: RequirementImportance = preferred ? 'should'
-            : /^(?:bonus|nice to have|a plus)\b/i.test(candidateText) ? 'nice' : 'must';
+          const importance: RequirementImportance = /\b(?:bonus|nice to have|a plus)\b/i.test(candidateText) ? 'nice'
+            : preferred ? 'should' : 'must';
           const confidence = (section === 'general' ? 0.67 : 0.88) +
             (bullet ? 0.04 : 0) + (/\b(?:required|must have|minimum|at least)\b/i.test(candidateText) ? 0.03 : 0);
           const logic: RequirementLogic = /\b(?:either|or)\b|\/(?!\/)/i.test(candidateText) ? 'any' : 'all';
-          const alternatives = logic === 'any' ? skills.map((item) => item.name) : [];
+          const alternatives = logic === 'any'
+            ? [...new Set(skills.map((item) => item.name).concat(
+                candidateText.split(/\s+or\s+|(?<=[A-Za-z0-9])\/(?=[A-Za-z0-9])/i)
+                  .map((part) => part.trim())
+                  .filter((part) => part.length > 1 && part.length < 80)
+              ))]
+            : [];
           addItem(items, parsedLine, candidateText, section, category, importance, confidence,
             logic, alternatives, hardKnockout);
         } else if (bullet && section === 'general' && candidateText.length <= 360) {
