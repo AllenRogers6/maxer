@@ -645,10 +645,12 @@ export function scoreStructuredJobMatch(input: {
     addFactor(breakdown, 'location', locationScore);
     reasons.push('Hybrid work is available; office distance could not be verified');
   } else if (originAvailable && distanceMiles !== null) {
-    const commuteScore = 10 * Math.exp(-0.7 * (estimatedCommuteMinutes ?? 0) / maxCommuteMinutes);
+    const distanceScore = distanceMiles > preferences.radiusMiles
+      ? Math.max(0, 3 * (1 - (distanceMiles - preferences.radiusMiles) / 3))
+      : 10 * Math.exp(-0.7 * (estimatedCommuteMinutes ?? 0) / maxCommuteMinutes);
     const locationScore = arrangement === 'hybrid'
-      ? commuteScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
-      : commuteScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
+      ? distanceScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
+      : distanceScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
     addFactor(breakdown, 'location', locationScore);
     reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes ?? 0) +
       ' minutes (approximate, based on ZIP/city distance)');
@@ -697,7 +699,7 @@ export function scoreStructuredJobMatch(input: {
       ? 10
       : Math.max(0, Math.min(9, 7 + 2 * (range.maxCents - preferences.minimumPayCents) /
         Math.max(1, preferences.minimumPayCents - range.minCents)));
-    addFactor(breakdown, 'pay', payBelowMinimum ? Math.max(0, payScore * 0.35) : payScore);
+    addFactor(breakdown, 'pay', payBelowMinimum ? preferences.minimumPayHard === false ? Math.max(0, payScore * 0.35) : 0 : payScore);
     if (range.minCents >= preferences.minimumPayCents) reasons.push('Confirmed hourly pay meets your minimum');
     else if (!payBelowMinimum) reasons.push('The pay range overlaps your minimum');
   }
