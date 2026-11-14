@@ -22,6 +22,7 @@ export const preferences = sqliteTable('preferences', {
   radiusMiles: integer('radius_miles').notNull().default(25),
   employmentTypesJson: text('employment_types_json').notNull().default('["fulltime","parttime"]'),
   includeRemote: integer('include_remote', { mode: 'boolean' }).notNull().default(false),
+  preferredWorkArrangement: text('preferred_work_arrangement').notNull().default('any'),
   includeContract: integer('include_contract', { mode: 'boolean' }).notNull().default(false),
   minimumPayCents: integer('minimum_pay_cents'),
   searchQuery: text('search_query').notNull().default(''),
