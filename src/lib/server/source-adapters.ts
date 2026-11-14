@@ -105,6 +105,39 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     maxPages: 1,
     fetch: (config, options) => fetchUsaJobs(config, options)
   },
+  breezy: {
+    kind: 'breezy',
+    label: 'Breezy public careers feed',
+    accessType: 'public_feed',
+    endpointHost: '*.breezy.hr',
+    documentationUrl: 'https://github.com/veresk06/open-ats-feed/blob/main/actor/src/normalize.js',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config) => fetchBreezy(config)
+  },
+  recruitee: {
+    kind: 'recruitee',
+    label: 'Recruitee Careers Site API',
+    accessType: 'public_feed',
+    endpointHost: '*.recruitee.com',
+    documentationUrl: 'https://github.com/veresk06/open-ats-feed/blob/main/actor/src/normalize.js',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config) => fetchRecruitee(config)
+  },
+  teamtailor: {
+    kind: 'teamtailor',
+    label: 'Teamtailor public jobs feed',
+    accessType: 'public_feed',
+    endpointHost: '*.teamtailor.com',
+    documentationUrl: 'https://github.com/veresk06/open-ats-feed/blob/main/actor/src/normalize.js',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config) => fetchTeamtailor(config)
+  },
   public_page: {
     kind: 'public_page',
     label: 'Public career page',
