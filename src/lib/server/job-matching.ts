@@ -433,7 +433,7 @@ export function scoreStructuredJobMatch(input: {
   if (preferred.length) {
     const quality = preferred.map((term) => keywordMatchWeight(title, parsed, term));
     addFactor(breakdown, 'preferredKeywords', quality.reduce((sum, value) => sum + value, 0) / quality.length * 6);
-    const matched = preferred.filter((term, index) => quality[index] > 0);
+    const matched = preferred.filter((term, index) => (quality[index] ?? 0) > 0);
     if (matched.length) reasons.push('Preferred keywords found: ' + matched.join(', '));
   }
 
