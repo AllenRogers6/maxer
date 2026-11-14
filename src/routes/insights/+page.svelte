@@ -25,6 +25,25 @@
     <Card padding="md"><span class="metric-label">Jobs saved · all time</span><strong class="metric-number">{analytics.metrics.savedJobs.toLocaleString()}</strong><span class="fine-print">{analytics.metrics.saved30.toLocaleString()} save events in 30 days</span></Card>
   </div>
 
+  <Card padding="lg">
+    <div class="insight-card-heading">
+      <div><h2>Match-score calibration</h2><p class="fine-print">Observed precision among your highest-scored jobs with explicit saved, applied, or hidden feedback.</p></div>
+      <Badge tone={analytics.matchingCalibration.ready ? 'success' : 'warning'}>
+        {analytics.matchingCalibration.totalLabels} labeled decisions
+      </Badge>
+    </div>
+    <div class="insight-metric-grid">
+      {#each analytics.matchingCalibration.atK as item (item.k)}
+        <div class="insight-metric">
+          <span class="metric-label">Precision@{item.k}</span>
+          <strong class="metric-number">{item.precisionAtK === null ? '—' : (item.precisionAtK * 100).toFixed(0) + '%'}</strong>
+          <span class="fine-print">{item.positive} positive · {item.negative} hidden · {Math.round(item.labelCoverage * 100)}% labeled</span>
+        </div>
+      {/each}
+    </div>
+    <p class="fine-print">{analytics.matchingCalibration.note}</p>
+  </Card>
+
   <section class="insight-chart-grid">
     <Card padding="lg">
       <div class="insight-card-heading"><div><h2>Jobs collected</h2><p class="fine-print">New job postings first seen each day · last 30 days</p></div><Badge tone="info">30 days</Badge></div>
