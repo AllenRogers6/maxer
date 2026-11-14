@@ -738,7 +738,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const ordering: Record<JobSearchFilters['sort'], string> = {
-    relevance: 'searchRelevance DESC, COALESCE(m.score, 0) DESC, j.last_seen_at DESC',
+    relevance: `(${relevanceExpression} * 0.6 + COALESCE(m.score, 0) * 0.4) DESC, searchRelevance DESC, j.last_seen_at DESC`,
     newest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at DESC, j.last_seen_at DESC",
     oldest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at ASC, j.last_seen_at DESC",
     company: 'j.employer_name COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC',
