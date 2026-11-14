@@ -5,7 +5,7 @@ import type { RequestHandler } from './$types.js';
 
 const querySchema = z.object({
   q: z.string().trim().max(100).optional(),
-  provider: z.enum(['all', 'greenhouse', 'lever', 'ashby']).default('all'),
+  provider: z.enum(['all', 'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor']).default('all'),
   page: z.coerce.number().int().min(1).max(1000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(30)
 }).strict();
