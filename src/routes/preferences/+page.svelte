@@ -93,6 +93,9 @@
   let workArrangementHard = data.preferences.workArrangementHard ?? false;
   let preferredIndustriesHard = data.preferences.preferredIndustriesHard ?? false;
   let preferredShiftsHard = data.preferences.preferredShiftsHard ?? false;
+  let recommendationFocus = data.preferences.recommendationFocus ?? 'balanced';
+  let includeStretchRoles = data.preferences.includeStretchRoles ?? true;
+  let recommendationExplorationPercent = data.preferences.recommendationExplorationPercent ?? 10;
   let currencyRateNotice = '';
   let currencyRateError = '';
   let currencyRateSaving = false;
@@ -151,7 +154,10 @@
           maxCommuteHard,
           workArrangementHard,
           preferredIndustriesHard,
-          preferredShiftsHard
+          preferredShiftsHard,
+          recommendationFocus,
+          includeStretchRoles,
+          recommendationExplorationPercent
         })
       });
       const result = await response.json();
@@ -795,6 +801,21 @@
           <option value={180}>No practical limit (180 minutes)</option>
         </select>
       </label>
+      <h3>Recommendation ranking</h3>
+      <p class="muted">These controls change how Maxer orders eligible jobs. They never override your hard exclusions.</p>
+      <label>Prioritize
+        <select bind:value={recommendationFocus}>
+          <option value="balanced">Balanced match</option>
+          <option value="relevance">Role relevance</option>
+          <option value="pay">Higher pay</option>
+          <option value="commute">Shorter commute</option>
+        </select>
+      </label>
+      <label class="check-option"><input type="checkbox" bind:checked={includeStretchRoles} /> Include adjacent stretch roles</label>
+      <label>Explore adjacent roles · {recommendationExplorationPercent}%
+        <input type="range" min="0" max="30" step="5" bind:value={recommendationExplorationPercent} />
+      </label>
+      <p class="fine-print">Exploration reserves a small part of recommendations for qualified roles outside your usual title patterns. Set it to 0% to turn exploration off.</p>
     </section>
 </DisclosureSection>
     <DisclosureSection id="settings-location" title="More options" summary={(locationLabel || 'No search area') + ' · ' + radiusMiles + ' mile radius'} tier="more">
