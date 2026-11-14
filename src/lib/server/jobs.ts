@@ -37,6 +37,12 @@ export interface SearchPreferences {
   preferredIndustries?: string[];
   preferredShifts?: string[];
   maxCommuteMinutes?: number;
+  minimumPayHard?: boolean;
+  maxPostingAgeHard?: boolean;
+  maxCommuteHard?: boolean;
+  workArrangementHard?: boolean;
+  preferredIndustriesHard?: boolean;
+  preferredShiftsHard?: boolean;
 }
 
 export interface StoredPreferences extends SearchPreferences {}
@@ -328,7 +334,7 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
     include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
@@ -336,7 +342,7 @@ export function getSearchPreferences(): StoredPreferences {
     excluded_keywords_json: string; max_posting_age_days: number | null;
     soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
     preferred_companies_json: string; blocked_companies_json: string; preferred_industries_json: string;
-    preferred_shifts_json: string; max_commute_minutes: number;
+    preferred_shifts_json: string; max_commute_minutes: number; minimum_pay_hard: number; max_posting_age_hard: number; max_commute_hard: number; work_arrangement_hard: number; preferred_industries_hard: number; preferred_shifts_hard: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -365,7 +371,13 @@ export function getSearchPreferences(): StoredPreferences {
     blockedCompanies: parseStringArray(row?.blocked_companies_json),
     preferredIndustries: parseStringArray(row?.preferred_industries_json),
     preferredShifts: parseStringArray(row?.preferred_shifts_json),
-    maxCommuteMinutes: Math.max(5, Math.min(180, row?.max_commute_minutes ?? 45))
+    maxCommuteMinutes: Math.max(5, Math.min(180, row?.max_commute_minutes ?? 45)),
+    minimumPayHard: row?.minimum_pay_hard !== 0,
+    maxPostingAgeHard: row?.max_posting_age_hard !== 0,
+    maxCommuteHard: Boolean(row?.max_commute_hard),
+    workArrangementHard: Boolean(row?.work_arrangement_hard),
+    preferredIndustriesHard: Boolean(row?.preferred_industries_hard),
+    preferredShiftsHard: Boolean(row?.preferred_shifts_hard)
   };
 }
 
@@ -373,7 +385,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, updated_at = ? WHERE id = 1'
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, updated_at = ? WHERE id = 1'
   ).run(
     input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
     input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
@@ -382,7 +394,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
     JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
     JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
-    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, now
+    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0, now
   );
   client.prepare('UPDATE job_matches SET scoring_version = 0').run();
 }
