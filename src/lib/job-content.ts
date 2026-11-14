@@ -1073,7 +1073,7 @@ export function parseJobContent(
     let line = cleanLine(parsedLine);
     if (!line || isBoilerplateLine(line)) continue;
 
-    const inlineLabel = line.match(/^([^:：]{2,64})[:：]\s+(.+)$/);
+    const inlineLabel = line.match(/^(?:\*\*)?([^:*]{2,64}?)(?:\*\*)?[:：]\s+(.+)$/);
     if (!bullet && inlineLabel) {
       const label = inlineLabel[1] ?? '';
       const remainder = inlineLabel[2] ?? '';
