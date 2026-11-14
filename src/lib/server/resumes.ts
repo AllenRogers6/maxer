@@ -3,6 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, 
 import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { extractResumeText, type ExtractedResumeProfile, type ResumeTextExtraction } from './resume-parsing.js';
+import { enqueueRecommendationTask } from './recommendation-platform.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 export const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
@@ -305,6 +306,7 @@ export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile
     ).run(id, JSON.stringify(profile), confirmedAt);
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
+  enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
   return profile;
 }
 
@@ -318,5 +320,6 @@ export function updateConfirmedResumeProfile(profile: ExtractedResumeProfile): E
     ).run(existing?.source_resume_id ?? null, JSON.stringify(profile), confirmedAt);
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
+  enqueueRecommendationTask('profile_embedding', 'resume-profile:' + randomUUID(), {}, 8);
   return profile;
 }

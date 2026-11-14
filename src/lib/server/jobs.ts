@@ -928,6 +928,10 @@ export function addManualJob(input: { title: string; employerName: string; locat
   classifyStoredJobs(20000);
   client.prepare(`INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?) ON CONFLICT(job_posting_id) DO UPDATE SET score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json, requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded, exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`).run(randomUUID(), id, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, time);
   invalidateRecommendationCache();
+  enqueueRecommendationTask('quality_batch', 'quality-manual:' + id + ':' + randomUUID(), {}, 6);
+  if (getSearchPreferences().recommendationSemanticEnabled !== false) {
+    enqueueRecommendationTask('job_embedding_batch', 'job-embedding-manual:' + id + ':' + randomUUID(), {}, 6);
+  }
   return { id };
 }
 
@@ -1584,7 +1588,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
   const time = nowIso();
   const preferences = getSearchPreferences();
   const profileHash = createHash('sha256').update(JSON.stringify([preferences.targetTitles, preferences.preferredKeywords, preferences.preferredCompanies])).digest('hex');
-  const insert = client.prepare('INSERT OR IGNORE INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,session_id,impression_id,feature_vector_json,dwell_seconds,created_at) SELECT ?,j.id,?,?,?,?,?,?,?,?,? FROM job_postings j WHERE j.id=?');
+  const insert = client.prepare(`INSERT OR IGNORE INTO recommendation_events(id,job_posting_id,event_type,section,position,recommendation_score,session_id,impression_id,feature_vector_json,dwell_seconds,created_at) SELECT ?,j.id,?,?,?,?,?,?,?,?,? FROM job_postings j WHERE j.id=? AND (? != 'impression' OR ? IS NOT NULL OR NOT EXISTS (SELECT 1 FROM recommendation_events prior WHERE prior.job_posting_id=j.id AND prior.section=? AND prior.event_type='impression' AND prior.session_id IS ? AND julianday(prior.created_at)>=julianday('now','-1 day')))`);
   client.transaction(() => {
     for (const event of events) {
       const section = event.section.trim().slice(0, 40) || 'unknown';
@@ -1600,7 +1604,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
         sessionId, event.eventType === 'impression' ? impressionId : null,
         event.featureVector ? JSON.stringify(Object.fromEntries(Object.entries(event.featureVector).filter(([,value]) => Number.isFinite(value)).map(([key,value]) => [key,Math.max(0,Math.min(1,value))]).slice(0,20))) : '{}',
         event.dwellSeconds === undefined ? null : Math.max(0, Math.min(86400, Math.floor(event.dwellSeconds))),
-        time, event.jobId
+        time, event.jobId, event.eventType, impressionId, section, sessionId
       );
       if (inserted.changes && event.eventType === 'click') {
         const impressionEventId = findRecentRecommendationImpression(event.jobId, sessionId ?? undefined, impressionId ?? undefined);

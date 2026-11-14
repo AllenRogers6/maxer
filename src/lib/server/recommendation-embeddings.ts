@@ -234,10 +234,14 @@ export async function embedRecommendationProfile(): Promise<{ embedded: boolean;
     const entry = item as Record<string, unknown>;
     return [entry.degree, entry.field, entry.name].filter((part) => typeof part === 'string').join(' ');
   }).filter(Boolean).slice(0, 8) : [];
+  const resumeText = [
+    profile.summary, profile.experience, profile.education, profile.certifications,
+    profile.projects, profile.volunteerExperience, profile.awards, profile.languages
+  ].filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
   const text = [
     ...extract(preference?.target_titles_json), preference?.search_query ?? '',
     ...extract(preference?.required_keywords_json), ...extract(preference?.preferred_keywords_json),
-    ...extract(preference?.preferred_companies_json), ...skills, ...experience, ...education
+    ...extract(preference?.preferred_companies_json), ...skills, ...experience, ...education, ...resumeText
   ].join('\n').slice(0, MAX_TEXT_LENGTH);
   if (text.trim().length < 8) return { embedded: false, profileHash: '' };
   const profileHash = hash(text);
