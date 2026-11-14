@@ -231,7 +231,7 @@ function ashbyHourlyPayRange(value: unknown): { minCents: number; maxCents: numb
 }
 
 export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
-  if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) {
+  if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(config.identifier)) {
     throw new Error('Invalid Ashby job board identifier.');
   }
   const url = new URL('https://api.ashbyhq.com/posting-api/job-board/' + encodeURIComponent(config.identifier));
