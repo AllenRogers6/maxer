@@ -1,0 +1,454 @@
+import type { ParsedJobContent, JobRequirementImportance } from '../job-content.js';
+
+export interface CandidateEvidence {
+  skills: string[];
+  certifications: string[];
+  education: string;
+  experience: string;
+}
+
+export interface MatchingPreferences {
+  radiusMiles: number;
+  employmentTypes: string[];
+  includeRemote: boolean;
+  includeContract: boolean;
+  minimumPayCents: number | null;
+  searchQuery: string;
+  targetTitles: string[];
+  requiredKeywords: string[];
+  preferredKeywords: string[];
+  excludedKeywords: string[];
+  maxPostingAgeDays: number | null;
+}
+
+export interface MatchingJob {
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  employmentType: string | null;
+  employmentRelationship: string | null;
+  workArrangement: string | null;
+  descriptionText: string | null;
+  postedAt: string | null;
+  status?: 'active' | 'stale' | 'closed' | 'unknown';
+  hourlyPayRange?: { minCents: number; maxCents: number } | null;
+  payMinCents?: number | null;
+  payMaxCents?: number | null;
+  payPeriod?: string | null;
+  currency?: string | null;
+}
+
+export interface RequirementMatch {
+  requirement: string;
+  category: string;
+  importance: JobRequirementImportance;
+  status: 'matched' | 'not_matched' | 'unknown';
+  confidence: number;
+}
+
+export interface MatchScore {
+  score: number;
+  breakdown: Record<string, number>;
+  reasons: string[];
+  excluded: boolean;
+  exclusionReason: string | null;
+  requirementMatches: RequirementMatch[];
+}
+
+const MAX_POINTS = {
+  entryLevel: 14,
+  stability: 10,
+  location: 10,
+  education: 8,
+  employmentType: 8,
+  pay: 10,
+  freshness: 6,
+  targetRole: 14,
+  resumeSkills: 14,
+  preferredKeywords: 6
+} as const;
+
+const TITLE_SYNONYMS = [
+  ['customer service representative', 'customer support representative', 'customer support agent', 'customer service agent'],
+  ['software engineer', 'software developer', 'application developer'],
+  ['administrative assistant', 'admin assistant', 'office assistant'],
+  ['help desk technician', 'it support specialist', 'technical support specialist', 'service desk analyst'],
+  ['sales representative', 'sales associate', 'account representative'],
+  ['warehouse associate', 'material handler', 'warehouse worker'],
+  ['call center representative', 'contact center representative', 'customer care representative'],
+  ['front desk receptionist', 'receptionist', 'front desk associate']
+];
+
+const SKILL_ALIASES = new Map<string, string>([
+  ['js', 'javascript'], ['node js', 'nodejs'], ['node.js', 'nodejs'],
+  ['ts', 'typescript'], ['postgres', 'postgresql'], ['postgres sql', 'postgresql'],
+  ['k8s', 'kubernetes'], ['amazon web services', 'aws'], ['google cloud platform', 'gcp'],
+  ['microsoft excel', 'excel'], ['ms excel', 'excel'], ['c sharp', 'c#'],
+  ['c plus plus', 'c++'], ['dotnet', '.net'], ['customer service', 'customer support']
+]);
+
+function tokens(value: string): string[] {
+  return (value.normalize('NFKC').toLocaleLowerCase('en-US').match(/[\p{L}\p{N}]+(?:[+#]+)?/gu) ?? [])
+    .map((token) => token.length > 5 && token.endsWith('ies') ? token.slice(0, -3) + 'y'
+      : token.length > 4 && token.endsWith('s') && !/(ss|us|is)$/.test(token) ? token.slice(0, -1) : token);
+}
+
+function normalizePhrase(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}+#.]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function containsPhrase(haystack: string, needle: string): boolean {
+  const target = tokens(needle);
+  if (!target.length) return false;
+  const source = tokens(haystack);
+  if (target.length > source.length) return false;
+  for (let index = 0; index <= source.length - target.length; index += 1) {
+    if (target.every((token, offset) => token === source[index + offset])) return true;
+  }
+  return false;
+}
+
+function canonicalSkill(value: string): string {
+  const normalized = normalizePhrase(value);
+  return SKILL_ALIASES.get(normalized) ?? normalized;
+}
+
+function uniqueTerms(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter((value) => value.length >= 2 && value.length <= 100))];
+}
+
+function canonicalEmploymentType(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.toLowerCase().replace(/[^a-z]/g, '');
+  if (['fulltime', 'permanent'].includes(normalized)) return 'fulltime';
+  if (['parttime'].includes(normalized)) return 'parttime';
+  if (['contract', 'contractor', '1099', 'independentcontractor'].includes(normalized)) return 'contract';
+  if (['temporary', 'temp', 'seasonal'].includes(normalized)) return 'temporary';
+  if (['intern', 'internship'].includes(normalized)) return 'internship';
+  return normalized;
+}
+
+function candidateEducationLevel(value: string): number | null {
+  const text = value.toLowerCase();
+  if (/\b(?:ph\.?d\.?|doctorate|doctoral|doctor of)\b/.test(text)) return 5;
+  if (/\b(?:master'?s?|mba|m\.?s\.?|m\.?a\.?|graduate degree)\b/.test(text)) return 4;
+  if (/\b(?:bachelor'?s?|b\.?s\.?|b\.?a\.?|undergraduate degree)\b/.test(text)) return 3;
+  if (/\b(?:associate'?s?|a\.?s\.?|a\.?a\.?)\b/.test(text)) return 2;
+  if (/\b(?:high school|ged|diploma)\b/.test(text)) return 1;
+  return null;
+}
+
+function candidateExperienceYears(value: string): number | null {
+  const matches = [...value.matchAll(/\b(?:(?:over|more than|at least)\s+)?(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)\b/gi)];
+  const years = matches.map((match) => Number(match[1])).filter((amount) => Number.isFinite(amount) && amount >= 0 && amount <= 60);
+  return years.length ? Math.max(...years) : null;
+}
+
+function hourlyRange(job: MatchingJob): { minCents: number; maxCents: number } | null {
+  if (job.hourlyPayRange && Number.isSafeInteger(job.hourlyPayRange.minCents) &&
+    Number.isSafeInteger(job.hourlyPayRange.maxCents) && job.hourlyPayRange.minCents >= 0 &&
+    job.hourlyPayRange.maxCents >= job.hourlyPayRange.minCents) return job.hourlyPayRange;
+  if (job.currency?.toUpperCase() !== 'USD' || !['hour', 'year', 'month'].includes(job.payPeriod ?? '') ||
+    !Number.isSafeInteger(job.payMinCents) || !Number.isSafeInteger(job.payMaxCents) ||
+    (job.payMinCents ?? -1) < 0 || (job.payMaxCents ?? -1) < (job.payMinCents ?? 0)) return null;
+  const divisor = job.payPeriod === 'year' ? 2080 : job.payPeriod === 'month' ? 2080 / 12 : 1;
+  return {
+    minCents: Math.round((job.payMinCents ?? 0) / divisor),
+    maxCents: Math.round((job.payMaxCents ?? 0) / divisor)
+  };
+}
+
+function isUnpaid(job: MatchingJob, description: string): boolean {
+  const relationship = (job.employmentRelationship ?? '').toLowerCase();
+  const type = canonicalEmploymentType(job.employmentType);
+  return relationship === 'unpaid' || type === 'unpaid' || type === 'volunteer' ||
+    /\b(?:unpaid|volunteer)\s+(?:internship|position|role)\b/i.test(job.title) ||
+    /\b(?:unpaid internship|unpaid position|unpaid role|volunteer position|volunteer role)\b/i.test(description);
+}
+
+function isTemporary(job: MatchingJob, description: string): boolean {
+  const relationship = (job.employmentRelationship ?? '').toLowerCase();
+  const type = canonicalEmploymentType(job.employmentType);
+  return relationship === 'temporary' || type === 'temporary' ||
+    /\b(?:temporary|seasonal|temp-to-hire)\b/i.test(job.title) ||
+    /\b(?:temporary|seasonal)\s+(?:role|position|assignment|employment)\b|\b(?:this|the)\s+(?:role|position)\s+is\s+(?:temporary|seasonal)\b/i.test(description);
+}
+
+function isContract(job: MatchingJob, description: string): boolean {
+  const relationship = (job.employmentRelationship ?? '').toLowerCase();
+  const type = canonicalEmploymentType(job.employmentType);
+  return relationship === 'contract' || type === 'contract' ||
+    /\bcontract\s+(?:role|position|assignment)\b/i.test(job.title) ||
+    /\b(?:this|the)\s+(?:role|position)\s+is\s+(?:a\s+)?contract\b|\b1099\s+(?:contract|position|role)\b/i.test(description);
+}
+
+function keywordMatchWeight(title: string, parsed: ParsedJobContent, term: string): number {
+  if (containsPhrase(title, term)) return 1;
+  if (parsed.items.some((item) => containsPhrase(item.text, term) && item.confidence >= 0.7)) return 0.85;
+  return containsPhrase(parsed.normalizedText, term) ? 0.55 : 0;
+}
+
+function roleSimilarity(title: string, target: string): number {
+  const normalizedTitle = normalizePhrase(title);
+  const normalizedTarget = normalizePhrase(target);
+  if (!normalizedTitle || !normalizedTarget) return 0;
+  if (normalizedTitle === normalizedTarget || containsPhrase(normalizedTitle, normalizedTarget)) return 1;
+  for (const group of TITLE_SYNONYMS) {
+    if (group.some((role) => normalizedTitle === role || containsPhrase(normalizedTitle, role)) &&
+      group.some((role) => normalizedTarget === role || containsPhrase(normalizedTarget, role))) return 1;
+  }
+  const ignored = new Set(['senior', 'junior', 'entry', 'level', 'lead', 'staff', 'principal', 'associate', 'i', 'ii', 'iii', 'iv']);
+  const left = new Set(tokens(title).filter((token) => !ignored.has(token)));
+  const right = [...new Set(tokens(target).filter((token) => !ignored.has(token)))];
+  if (!right.length) return 0;
+  const overlap = right.filter((token) => left.has(token)).length / right.length;
+  return overlap * 0.85;
+}
+
+function requirementMatches(
+  parsed: ParsedJobContent,
+  candidate: CandidateEvidence
+): RequirementMatch[] {
+  const candidateSkillKeys = new Set(uniqueTerms(candidate.skills).map(canonicalSkill));
+  const candidateCertificationText = candidate.certifications.join('\n');
+  const matches: RequirementMatch[] = [];
+  const seen = new Set<string>();
+
+  for (const skill of parsed.extractedSkills) {
+    const key = canonicalSkill(skill.name);
+    const matchingItem = parsed.items.find((item) => item.category === 'skills' &&
+      canonicalSkill(item.text) === key && item.startOffset <= skill.startOffset && item.endOffset >= skill.startOffset);
+    const importance = matchingItem?.importance ?? 'must';
+    const identity = 'skills:' + key;
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    matches.push({
+      requirement: skill.name,
+      category: 'skills',
+      importance,
+      status: candidateSkillKeys.has(key) ? 'matched' : candidate.skills.length ? 'not_matched' : 'unknown',
+      confidence: skill.confidence
+    });
+  }
+
+  for (const item of parsed.items.filter((entry) => entry.category === 'certifications')) {
+    const key = 'certifications:' + canonicalSkill(item.text);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    matches.push({
+      requirement: item.text,
+      category: 'certifications',
+      importance: item.importance,
+      status: candidate.certifications.length
+        ? containsPhrase(candidateCertificationText, item.text) ? 'matched' : 'not_matched'
+        : 'unknown',
+      confidence: item.confidence
+    });
+  }
+  return matches;
+}
+
+function weightedCoverage(matches: RequirementMatch[]): number | null {
+  const known = matches.filter((item) => item.status !== 'unknown');
+  if (!known.length) return null;
+  const weight = (importance: JobRequirementImportance) => importance === 'must' ? 1 : importance === 'should' ? 0.65 : 0.35;
+  const total = known.reduce((sum, item) => sum + weight(item.importance), 0);
+  if (!total) return null;
+  return known.reduce((sum, item) => sum + (item.status === 'matched' ? weight(item.importance) : 0), 0) / total;
+}
+
+function addFactor(
+  breakdown: Record<string, number>,
+  key: keyof typeof MAX_POINTS,
+  value: number
+): void {
+  breakdown[key] = Math.round(Math.max(0, Math.min(MAX_POINTS[key], value)) * 100) / 100;
+}
+
+export function scoreStructuredJobMatch(input: {
+  job: MatchingJob;
+  preferences: MatchingPreferences;
+  candidate: CandidateEvidence;
+  parsed: ParsedJobContent;
+  remote: boolean;
+  distanceMiles: number | null;
+  originAvailable: boolean;
+  pluginAdjustment?: number;
+}): MatchScore {
+  const { job, preferences, candidate, parsed, remote, distanceMiles, originAvailable } = input;
+  const title = job.title;
+  const description = parsed.normalizedText;
+  const searchableText = [title, description].filter(Boolean).join('\n');
+  const terms = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  const requiredKeywords = terms(preferences.requiredKeywords);
+  const excludedKeywords = terms(preferences.excludedKeywords);
+  const missingRequired = requiredKeywords.filter((term) => !containsPhrase(searchableText, term));
+  const matchedExcluded = excludedKeywords.filter((term) => containsPhrase(searchableText, term));
+  const unpaid = isUnpaid(job, description);
+  const temporary = isTemporary(job, description);
+  const contract = isContract(job, description);
+  const remoteExcluded = remote && !preferences.includeRemote;
+  const selectedTypes = new Set(preferences.employmentTypes.map(canonicalEmploymentType).filter((value): value is string => Boolean(value)));
+  const jobType = canonicalEmploymentType(job.employmentType);
+  const typeNotSelected = Boolean(jobType && selectedTypes.size && !selectedTypes.has(jobType));
+  const range = hourlyRange(job);
+  const payBelowMinimum = preferences.minimumPayCents !== null && range !== null &&
+    range.maxCents < preferences.minimumPayCents;
+  const ageDays = job.postedAt ? (Date.now() - Date.parse(job.postedAt)) / 86400000 : null;
+  const validAge = ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0;
+  const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays > preferences.maxPostingAgeDays;
+  const statusClosed = job.status === 'closed';
+  const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
+  const excluded = unpaid || remoteExcluded || ((temporary || contract) && !preferences.includeContract) ||
+    typeNotSelected || payBelowMinimum || outsideRadius || missingRequired.length > 0 ||
+    matchedExcluded.length > 0 || tooOld || statusClosed;
+
+  const exclusionReason = statusClosed ? 'Listing is closed'
+    : unpaid ? 'Unpaid work'
+    : remoteExcluded ? 'Remote work is excluded by preferences'
+    : temporary && !preferences.includeContract ? 'Temporary or seasonal work'
+    : contract && !preferences.includeContract ? 'Contract work'
+    : typeNotSelected ? 'Employment type is excluded by preferences'
+    : payBelowMinimum ? 'Hourly pay is below your minimum'
+    : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
+    : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
+    : tooOld ? 'Posting is older than your selected limit'
+    : outsideRadius ? 'Outside your search radius'
+    : null;
+
+  const breakdown: Record<string, number> = {};
+  const reasons: string[] = [];
+  const parsedRequirements = requirementMatches(parsed, candidate);
+
+  const candidateYears = candidateExperienceYears(candidate.experience);
+  const jobYears = parsed.experienceRequirements.filter((item) => item.unit === 'years')
+    .map((item) => item.min);
+  if (candidateYears !== null && jobYears.length) {
+    const requiredYears = Math.max(...jobYears);
+    const difference = candidateYears - requiredYears;
+    const experienceScore = difference < 0
+      ? 14 * Math.max(0, candidateYears / Math.max(requiredYears, 1))
+      : difference > 5 ? 14 * Math.max(0.65, 1 - (difference - 5) * 0.035) : 14;
+    addFactor(breakdown, 'entryLevel', experienceScore);
+    reasons.push(difference < 0
+      ? `Experience gap: the role asks for about ${requiredYears} years; your resume indicates ${candidateYears}`
+      : difference > 5 ? 'Your listed experience is substantially above the stated minimum' : 'Your listed experience meets the stated minimum');
+  }
+
+  if (job.employmentRelationship) {
+    const relationship = job.employmentRelationship.toLowerCase();
+    addFactor(breakdown, 'stability', relationship === 'permanent' ? 10
+      : relationship === 'temporary' || relationship === 'contract' ? 3 : 6);
+    if (relationship === 'permanent') reasons.push('Regular or permanent employment is identified');
+  }
+
+  if (remote && preferences.includeRemote) {
+    addFactor(breakdown, 'location', 9);
+    reasons.push('Remote work is allowed by your preferences');
+  } else if (originAvailable && distanceMiles !== null) {
+    const radius = Math.max(1, preferences.radiusMiles);
+    const score = distanceMiles > radius
+      ? Math.max(0, 3 * (1 - (distanceMiles - radius) / 3))
+      : 10 * Math.exp(-0.35 * distanceMiles / radius);
+    addFactor(breakdown, 'location', score);
+    if (distanceMiles <= radius) reasons.push(`About ${Math.round(distanceMiles)} miles from your search location`);
+    else if (distanceMiles <= radius + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
+  } else if (originAvailable && !remote) {
+    addFactor(breakdown, 'location', 2);
+    reasons.push('Location could not be verified; match confidence is lower');
+  }
+
+  const candidateEducation = candidateEducationLevel(candidate.education);
+  const jobEducation = parsed.educationRequirements.map((item) => {
+    const values: Record<string, number> = {
+      'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0
+    };
+    return values[item.level] ?? 0;
+  }).filter((level) => level > 0);
+  if (candidateEducation !== null && jobEducation.length) {
+    const highestRequirement = Math.max(...jobEducation);
+    const matched = candidateEducation >= highestRequirement;
+    addFactor(breakdown, 'education', matched ? 8 : 8 * candidateEducation / highestRequirement);
+    reasons.push(matched ? 'Your listed education meets the stated requirement'
+      : `Education may not meet the stated ${parsed.educationRequirements.find((item) => {
+        const levels: Record<string, number> = { 'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0 };
+        return (levels[item.level] ?? 0) === highestRequirement;
+      })?.level ?? 'degree'} requirement`);
+  }
+
+  if (jobType) {
+    const matchesType = selectedTypes.size === 0 || selectedTypes.has(jobType);
+    addFactor(breakdown, 'employmentType', matchesType ? 8 : 0);
+    if (matchesType) reasons.push('Employment type matches your preferences');
+  }
+
+  if (preferences.minimumPayCents !== null && range) {
+    const payScore = range.minCents >= preferences.minimumPayCents
+      ? 10
+      : Math.max(0, Math.min(9, 7 + 2 * (range.maxCents - preferences.minimumPayCents) /
+        Math.max(1, preferences.minimumPayCents - range.minCents)));
+    addFactor(breakdown, 'pay', payBelowMinimum ? 0 : payScore);
+    if (range.minCents >= preferences.minimumPayCents) reasons.push('Confirmed pay meets your minimum');
+    else if (!payBelowMinimum) reasons.push('The pay range overlaps your minimum');
+  }
+
+  if (validAge) {
+    let freshness = 6 * Math.exp(-ageDays / 21);
+    if (job.status === 'stale') freshness *= 0.65;
+    addFactor(breakdown, 'freshness', freshness);
+    if (ageDays <= 7) reasons.push('Recently posted');
+    if (job.status === 'stale') reasons.push('Listing is stale and may no longer be active');
+  } else if (job.status === 'stale') {
+    addFactor(breakdown, 'freshness', 1);
+    reasons.push('Listing is stale and may no longer be active');
+  }
+
+  const targets = terms(preferences.targetTitles.length
+    ? preferences.targetTitles
+    : preferences.searchQuery ? [preferences.searchQuery] : []);
+  if (targets.length) {
+    const best = Math.max(...targets.map((target) => roleSimilarity(title, target)));
+    addFactor(breakdown, 'targetRole', best * 14);
+    if (best >= 0.7) reasons.push('Job title aligns with a target role');
+    else if (best > 0) reasons.push('Job title partially overlaps a target role');
+  }
+
+  const coverage = weightedCoverage(parsedRequirements);
+  if (coverage !== null) {
+    addFactor(breakdown, 'resumeSkills', coverage * 14);
+    const matched = parsedRequirements.filter((item) => item.status === 'matched');
+    const missing = parsedRequirements.filter((item) => item.status === 'not_matched' && item.importance === 'must');
+    if (matched.length) reasons.push('Resume skills match: ' + matched.map((item) => item.requirement).slice(0, 5).join(', '));
+    if (missing.length) reasons.push('Required qualifications not found in your resume: ' + missing.map((item) => item.requirement).slice(0, 5).join(', '));
+  } else if (!candidate.skills.length && !candidate.certifications.length) {
+    reasons.push('Add confirmed resume skills to evaluate job requirements');
+  }
+
+  const preferred = terms(preferences.preferredKeywords);
+  if (preferred.length) {
+    const quality = preferred.map((term) => keywordMatchWeight(title, parsed, term));
+    addFactor(breakdown, 'preferredKeywords', quality.reduce((sum, value) => sum + value, 0) / quality.length * 6);
+    const matched = preferred.filter((term, index) => quality[index] > 0);
+    if (matched.length) reasons.push('Preferred keywords found: ' + matched.join(', '));
+  }
+
+  const includedMax = Object.entries(breakdown).reduce((sum, [key]) =>
+    key in MAX_POINTS ? sum + MAX_POINTS[key as keyof typeof MAX_POINTS] : sum, 0);
+  const earned = Object.entries(breakdown).reduce((sum, [key, value]) =>
+    key in MAX_POINTS ? sum + value : sum, 0);
+  const baseScore = includedMax > 0 ? earned / includedMax * 100 : 0;
+  const pluginAdjustment = Math.max(-5, Math.min(5, Math.round(input.pluginAdjustment ?? 0)));
+  breakdown.userPlugins = pluginAdjustment + 5;
+  breakdown.confidence = Math.round(includedMax);
+  if (pluginAdjustment !== 0) reasons.push(`Plugin adjustment: ${pluginAdjustment > 0 ? '+' : ''}${pluginAdjustment} points`);
+  const score = Math.max(0, Math.min(100, Math.round(baseScore + pluginAdjustment)));
+
+  return {
+    score,
+    breakdown,
+    reasons,
+    excluded,
+    exclusionReason,
+    requirementMatches: parsedRequirements
+  };
+}
