@@ -567,6 +567,7 @@ const SKILL_TAXONOMY: Array<{ name: string; aliases: string[]; kind: JobSkill['k
   { name: 'Java', aliases: ['Java'], kind: 'hard' },
   { name: 'C++', aliases: ['C++'], kind: 'hard' },
   { name: 'C#', aliases: ['C#', 'C Sharp'], kind: 'hard' },
+  { name: 'C', aliases: ['C'], kind: 'hard', caseSensitive: true, context: /\b(?:C language|C programming|embedded C|C\/C\+\+|C and C\+\+)\b/i },
   { name: 'Go', aliases: ['Go', 'Golang'], kind: 'hard', caseSensitive: true, context: /\b(?:programming|language|golang|code|software|python|java|backend)\b/i },
   { name: 'Rust', aliases: ['Rust'], kind: 'hard', caseSensitive: true, context: /\b(?:programming|language|code|software|systems|backend)\b/i },
   { name: 'R', aliases: ['R'], kind: 'hard', caseSensitive: true, context: /\b(?:programming|language|statistics|statistical|data science|tidyverse|rstudio)\b/i },
@@ -617,7 +618,8 @@ function findSkillMatches(value: string): Array<{ name: string; kind: JobSkill['
       while ((match = expression.exec(value))) {
         const start = match.index + match[1].length;
         const end = start + match[2].length;
-        if (skill.context && !skill.context.test(value)) continue;
+        const nearbyContext = value.slice(Math.max(0, start - 48), Math.min(value.length, end + 48));
+        if (skill.context && !skill.context.test(nearbyContext)) continue;
         matches.push({ name: skill.name, kind: skill.kind, start, end, confidence: skill.context ? 0.88 : 0.94 });
       }
     }
@@ -711,6 +713,7 @@ function currencyCode(token: string): string {
   const normalized = token.toUpperCase();
   if (normalized.includes('£') || normalized === 'GBP') return 'GBP';
   if (normalized.includes('€') || normalized === 'EUR') return 'EUR';
+  if (normalized.includes('US$') || normalized === '$' || normalized === 'USD') return 'USD';
   if (normalized.includes('CA') || normalized === 'CAD') return 'CAD';
   if (normalized.includes('AU') || normalized === 'AUD') return 'AUD';
   if (normalized.includes('NZ') || normalized === 'NZD') return 'NZD';
@@ -726,6 +729,7 @@ function parseSalary(value: string): JobSalary[] {
   let match: RegExpExecArray | null;
   while ((match = rangePattern.exec(value))) {
     const token = match[1] ?? match[2] ?? match[4] ?? match[5] ?? match[7] ?? '';
+    if (!token) continue;
     const parseAmount = (raw: string) => {
       const compact = raw.replace(/,/g, '').replace(/\s/g, '');
       return Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
@@ -750,10 +754,11 @@ function parseSalary(value: string): JobSalary[] {
     occupied.push({ start: match.index, end: rangePattern.lastIndex });
   }
 
-  const singlePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
+  const singlePattern = /(?:(USD|CAD|AUD|NZD|EUR|GBP|INR|MXN)\s*)?(US\$|CA\$|AU\$|NZ\$|[$£€])?\s*(\d[\d,]*(?:\.\d+)?\s*[kK]?)(?:\s*(?:per|\/)\s*(hour|hr|month|year|annum|annual))?/gi;
   while ((match = singlePattern.exec(value))) {
     if (occupied.some((range) => match!.index >= range.start && singlePattern.lastIndex <= range.end)) continue;
     const token = match[1] ?? match[2] ?? '';
+    if (!token) continue;
     const compact = match[3].replace(/,/g, '').replace(/\s/g, '');
     const amount = Number.parseFloat(compact.replace(/k$/i, '')) * (/k$/i.test(compact) ? 1000 : 1);
     if (!Number.isFinite(amount)) continue;
