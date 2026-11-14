@@ -77,7 +77,8 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         events: [{ jobId, eventType: 'click', section, position, recommendationScore: score }]
-      })
+      }),
+      keepalive: true
     }).catch(() => undefined);
   }
 
@@ -853,6 +854,7 @@
                                   <span>{suggestion.job.employerName} · {suggestion.job.locationText ?? 'Location not disclosed'}</span>
                                   <small>{suggestion.reason}</small>
                                   <small>{suggestion.fitLabel} · {suggestion.recommendationScore}/100 recommendation score</small>
+                                  <small>Relevance: {suggestion.relevanceScore === null ? 'Not enough evidence' : suggestion.relevanceScore + '/100'} · Qualification: {suggestion.qualificationScore === null ? 'Not enough evidence' : suggestion.qualificationScore + '/100'}</small>
                                 </div>
                                 <div class="suggested-job-actions">
                                   {#if suggestion.job.sourceUrl || suggestion.job.applyUrl}
