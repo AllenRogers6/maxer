@@ -228,14 +228,21 @@ function companyMatch(employer: string, companies: string[]): boolean {
 function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: number): RankedRecommendation {
   const breakdown = featureBreakdown(job);
   const title = titleSimilarity(job.title, profile.targetTitles);
-  const savedTitle = titleSimilarity(job.title, profile.savedJobs.map((item) => item.title));
+  const savedTitle = profile.savedJobs.reduce((best, saved) => {
+    const matched = titleSimilarity(job.title, [saved.title]);
+    const decay = Math.pow(0.5, Math.max(0, saved.ageDays) / 120);
+    const weighted = matched.score * Math.min(1, saved.strength / 3.8) * decay;
+    return weighted > best.score ? { score: weighted, matchedTitle: matched.matchedTitle } : best;
+  }, { score: 0, matchedTitle: null as string | null });
   const searchTerms = tokens(profile.searchTerms.join(' '));
   const searchSimilarity = Math.max(overlap(tokens(job.title), searchTerms),
     overlap(tokens((job.descriptionText ?? '').slice(0, 12000)), searchTerms));
+  const searchableTokens = new Set(tokens(job.title + ' ' + (job.descriptionText ?? '').slice(0, 12000)));
   const preferredKeywordSimilarity = profile.preferredKeywords.length
-    ? profile.preferredKeywords.filter((keyword) =>
-      tokens((job.title + ' ' + (job.descriptionText ?? '').slice(0, 12000)).toLocaleLowerCase('en-US'))
-        .some((token) => tokens(keyword).includes(token))).length / profile.preferredKeywords.length
+    ? profile.preferredKeywords.filter((keyword) => {
+      const phraseTokens = tokens(keyword);
+      return phraseTokens.length > 0 && phraseTokens.every((token) => searchableTokens.has(token));
+    }).length / profile.preferredKeywords.length
     : null;
   const behaviorSimilarity = weightedTextSimilarity(job, profile.positiveTerms, profile.negativeTerms);
   const skillTokens = unique(profile.skills.flatMap(tokens));
@@ -259,7 +266,18 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     : clamp(Math.exp(-age / 30) * (job.status === 'stale' ? 0.55 : 1) *
       (ageInDays(job.lastVerifiedAt, now) !== null && (ageInDays(job.lastVerifiedAt, now) ?? 0) > 14 ? 0.8 : 1));
   const pay = typeof breakdown.pay === 'number' ? clamp(breakdown.pay / 10) : null;
-  const commute = typeof breakdown.location === 'number' ? clamp(breakdown.location / 10) : null;
+  const hourlyPay = job.currency?.toUpperCase() === 'USD' && job.payMinCents !== null && job.payMinCents >= 0
+    ? job.payPeriod === 'hour' ? job.payMinCents
+      : job.payPeriod === 'day' ? Math.round(job.payMinCents / 8)
+        : job.payPeriod === 'week' ? Math.round(job.payMinCents / 40)
+          : job.payPeriod === 'month' ? Math.round(job.payMinCents * 12 / 2080)
+            : job.payPeriod === 'year' ? Math.round(job.payMinCents / 2080) : null
+    : null;
+  const payMeetsMinimum = profile.minimumPayCents !== null && hourlyPay !== null &&
+    hourlyPay >= profile.minimumPayCents;
+  const hasHigherPay = hourlyPay !== null && profile.savedPayBaselineCents !== null
+    ? hourlyPay >= profile.savedPayBaselineCents * 1.1
+    : pay !== null && pay >= 0.78;
   const preferredCompany = companyMatch(job.employerName, profile.preferredCompanies);
   const historyCompany = companyMatch(job.employerName, profile.savedEmployers);
   const companyAffinity = preferredCompany || historyCompany ? 1 : profile.preferredCompanies.length || profile.savedEmployers.length ? 0 : null;
@@ -349,6 +367,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
   if (payMeetsMinimum) reasons.push('Pay aligns with your configured minimum');
   if (commute !== null && job.distanceMiles !== null && job.distanceMiles !== undefined) {
     reasons.push('Approximately ' + Math.round(job.distanceMiles) + ' miles from your search area');
+    if (estimatedCommute !== null) reasons.push('Estimated one-way commute: about ' + Math.round(estimatedCommute) + ' minutes');
   }
   if (isNew) reasons.push('New since your last recommendations view');
   if (companyAffinity === 1) reasons.push('Employer matches a company you prefer or have saved jobs with');
