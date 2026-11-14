@@ -59,30 +59,48 @@ function job(overrides: Partial<RecommendationJob> = {}): RecommendationJob {
 
 describe('recommendation ranking', () => {
   it('generates separate recommendation sections with specific reasons and fit labels', () => {
+    const recentCandidates = Array.from({ length: 5 }, (_, index) => job({
+      id: 'new-' + index,
+      title: 'IT Support Specialist',
+      employerName: 'New Employer ' + index,
+      score: 84 - index * 3,
+      firstSeenAt: '2026-11-13T10:00:00.000Z'
+    }));
+    const savedCandidates = Array.from({ length: 5 }, (_, index) => job({
+      id: 'saved-similar-' + index,
+      title: 'Help Desk Technician',
+      employerName: 'Saved Employer ' + index,
+      score: 78 - index * 3,
+      firstSeenAt: '2026-11-11T10:00:00.000Z'
+    }));
+    const stretch = job({
+      id: 'stretch-role',
+      title: 'Network Support Trainee',
+      employerName: 'Lakeside Services',
+      score: 35,
+      firstSeenAt: '2026-11-10T10:00:00.000Z',
+      breakdownJson: JSON.stringify({ targetRole: 5, resumeSkills: 7, pay: 7, location: 7, confidence: 65 }),
+      requirementMatchesJson: JSON.stringify([
+        { category: 'skills', importance: 'must', status: 'matched' },
+        { category: 'skills', importance: 'must', status: 'not_matched' }
+      ])
+    });
     const candidates = [
-      job(),
-      ...Array.from({ length: 7 }, (_, index) => job({
-        id: 'related-' + index,
-        title: index % 2 === 0 ? 'Help Desk Technician' : 'IT Support Associate',
-        employerName: 'Employer ' + index,
-        score: 88 - index * 5,
-        firstSeenAt: '2026-11-13T10:00:00.000Z',
-        breakdownJson: JSON.stringify({ targetRole: 11, resumeSkills: 11, pay: 9, location: 8, confidence: 85 })
+      ...Array.from({ length: 5 }, (_, index) => job({
+        id: 'top-' + index,
+        title: 'IT Support Specialist',
+        employerName: 'Established Employer ' + index,
+        score: 96 - index * 2,
+        firstSeenAt: '2026-11-10T10:00:00.000Z'
       })),
-      job({
-        id: 'stretch-role',
-        title: 'IT Support Associate',
-        employerName: 'Lakeside Services',
-        score: 48,
-        breakdownJson: JSON.stringify({ targetRole: 8, resumeSkills: 4, pay: 8, location: 8, confidence: 70 }),
-        requirementMatchesJson: JSON.stringify([
-          { category: 'skills', importance: 'must', status: 'matched' },
-          { category: 'skills', importance: 'must', status: 'not_matched' },
-          { category: 'skills', importance: 'should', status: 'not_matched' }
-        ])
-      })
+      ...recentCandidates,
+      ...savedCandidates,
+      stretch
     ];
-    const sections = rankRecommendations(candidates, profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    const sections = rankRecommendations(candidates, {
+      ...profile,
+      lastExposureAt: '2026-11-12T12:00:00.000Z'
+    }, Date.parse('2026-11-13T18:00:00.000Z'));
 
     expect(sections.map((section) => section.id)).toEqual(expect.arrayContaining([
       'top-picks', 'new-since-visit', 'because-saved', 'stretch-roles'
@@ -92,6 +110,7 @@ describe('recommendation ranking', () => {
     expect(top[0]?.fitLabel).toBe('Strong fit');
     expect(sections.find((section) => section.id === 'because-saved')?.jobs.length).toBeGreaterThan(0);
     expect(sections.find((section) => section.id === 'new-since-visit')?.jobs.length).toBeGreaterThan(0);
+    expect(sections.find((section) => section.id === 'stretch-roles')?.jobs.length).toBeGreaterThan(0);
   });
 
   it('diversifies repeated employers while preserving score order when options are independent', () => {
