@@ -367,7 +367,14 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     const isBullet = /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(line);
     const isHeading = /^@@(?:HEADING|BOLD)@@/.test(line);
     const previousIsBullet = previous ? /^\s*(?:[•·▪◦‣➢►●■✅✓🔹🔸⭐➡️👉➤*+]|[-–—]|\d+[.)])\s+/u.test(previous) : false;
-    const previousIsHeading = previous ? /^@@(?:HEADING|BOLD)@@/.test(previous) : false;
+    const previousHeadingCandidate: ParsedLine | null = previous ? {
+      text: previous.trim(), bullet: false, depth: 0, bold: false, heading: false,
+      startOffset: 0, endOffset: previous.trim().length, blankBefore: false, parentText: null
+    } : null;
+    const previousIsHeading = Boolean(previous && (
+      /^@@(?:HEADING|BOLD)@@/.test(previous) ||
+      (previousHeadingCandidate && isLikelyHeading(previousHeadingCandidate))
+    ));
     if (previous && previous !== '' && !isBullet && !isHeading && !previousIsBullet && !previousIsHeading &&
         !/[.!?:;)]$/.test(previous)) {
       joined[joined.length - 1] = previous + ' ' + line;
@@ -468,7 +475,7 @@ const SECTION_RULES: Array<{ section: PrimarySection; pattern: RegExp }> = [
   { section: 'techStack', pattern: /\b(tech stack|technology stack|tools and technologies|platforms and tools)\b/i },
   { section: 'application', pattern: /\b(application|application process|how to apply|application instructions|hiring process|interview process)\b/i },
   { section: 'physicalRequirements', pattern: /\b(physical requirements?|physical demands|work environment)\b/i },
-  { section: 'ignore', pattern: /\b(overview|about us|about the company|company overview|company profile|company information|who we are|the opportunity|role overview|equal opportunity employer|equal employment opportunity|eeo statement|privacy notice|data protection notice|our culture)\b/i }
+  { section: 'ignore', pattern: /\b(job description|overview|about us|about the company|company overview|company profile|company information|who we are|the opportunity|role overview|equal opportunity employer|equal employment opportunity|eeo statement|privacy notice|data protection notice|our culture)\b/i }
 ];
 
 function classifyHeading(value: string): PrimarySection {
