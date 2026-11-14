@@ -8,7 +8,8 @@ const base = {
 };
 const inputSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('lever'), identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9._-]*$/i) }).strict(),
-  z.object({ ...base, kind: z.enum(['greenhouse', 'ashby', 'smartrecruiters']), identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/i) }).strict(),
+  z.object({ ...base, kind: z.enum(['greenhouse', 'breezy', 'recruitee', 'teamtailor', 'smartrecruiters']), identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/i) }).strict(),
+  z.object({ ...base, kind: z.literal('ashby'), identifier: z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9._-]*$/i) }).strict(),
   z.object({ ...base, kind: z.literal('public_page'), identifier: z.string().trim().url().max(2048) }).strict()
 ]);
 
