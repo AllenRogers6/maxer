@@ -70,6 +70,7 @@
   let radiusMiles = data.preferences.radiusMiles;
   let employmentTypes = [...data.preferences.employmentTypes];
   let includeRemote = data.preferences.includeRemote;
+  let preferredWorkArrangement = data.preferences.preferredWorkArrangement ?? 'any';
   let includeContract = data.preferences.includeContract;
   let minimumPay = data.preferences.minimumPayCents === null ? '' : String(data.preferences.minimumPayCents / 100);
   let searchQuery = data.preferences.searchQuery;
@@ -110,6 +111,7 @@
           radiusMiles,
           employmentTypes,
           includeRemote,
+          preferredWorkArrangement,
           includeContract,
           minimumPayCents: minimum === null ? null : Math.round(minimum * 100),
           searchQuery,
@@ -718,6 +720,14 @@
       </div>
       <label class="check-option"><input type="checkbox" bind:checked={includeContract} /> Include identified contract, temporary, and seasonal roles</label>
       <label class="check-option"><input type="checkbox" bind:checked={includeRemote} /> Include remote positions</label>
+      <label>Preferred work arrangement
+        <select bind:value={preferredWorkArrangement}>
+          <option value="any">No preference</option>
+          <option value="remote">Remote</option>
+          <option value="hybrid">Hybrid</option>
+          <option value="onsite">On-site</option>
+        </select>
+      </label>
     </section>
 </DisclosureSection>
     <DisclosureSection id="settings-compensation" title="More options" summary={minimumPay ? '$' + minimumPay + ' / hour minimum' : 'No minimum pay filter'} tier="more">
