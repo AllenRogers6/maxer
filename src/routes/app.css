@@ -961,3 +961,25 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
  .job-requirements-grid>.requirement-card:hover{transform:none}
  .requirement-accordion-content{animation:none}
 }
+
+
+/* Employer job description formatting */
+.job-description-sections{display:grid;gap:9px;min-width:0}
+.detail-description-section{overflow:hidden;margin:0;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface);transition:border-color .16s ease,box-shadow .16s ease}
+.detail-description-section:last-child{margin-bottom:0}
+.detail-description-section[open]{border-color:color-mix(in srgb,var(--mx-accent) 38%,var(--mx-border));box-shadow:0 5px 16px rgb(16 40 44 / 4%)}
+.detail-description-section>summary{display:flex;min-height:45px;align-items:center;gap:12px;padding:11px 13px;background:var(--mx-surface-muted);color:var(--mx-text);cursor:pointer;font-size:11px;font-weight:800;line-height:1.4;list-style:none}
+.detail-description-section>summary::-webkit-details-marker{display:none}
+.detail-description-section>summary::marker{content:""}
+.detail-description-section>summary::after{flex:0 0 auto;margin-left:auto;color:var(--mx-accent);content:"+";font-size:17px;font-weight:500}
+.detail-description-section[open]>summary{border-bottom:1px solid var(--mx-border)}
+.detail-description-section[open]>summary::after{content:"−"}
+.detail-description-section>summary:hover{background:color-mix(in srgb,var(--mx-accent-soft) 48%,var(--mx-surface-muted))}
+.detail-description-section .job-description-full{display:grid;gap:12px;padding:14px 15px 15px;color:var(--mx-text);font-size:12px;line-height:1.7}
+.detail-description-section .job-description-full p,.job-description-overview p{margin:0;color:var(--mx-text);font-size:12px;line-height:1.7}
+.detail-description-section .job-description-full ul,.job-description-overview ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.detail-description-section .job-description-full li,.job-description-overview li{position:relative;margin:0;padding-left:17px;color:var(--mx-text);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.detail-description-section .job-description-full li::before,.job-description-overview li::before{position:absolute;top:.62em;left:2px;width:5px;height:5px;border-radius:50%;background:var(--mx-accent);content:""}
+.job-description-overview{display:grid;gap:12px;padding:2px 1px;color:var(--mx-text);font-size:12px;line-height:1.7}
+.job-description-overview:has(ul){padding:13px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface)}
+@media(prefers-reduced-motion:reduce){.detail-description-section{transition:none}}
