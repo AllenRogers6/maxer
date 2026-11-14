@@ -85,7 +85,7 @@
   let employerBoardBusy = '';
   let employerBoardNotice = '';
   let employerBoardQuery = '';
-  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' = 'all';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' = 'all';
   let employerBoardResults = data.employerBoards;
   let employerBoardTotal = data.employerBoardTotal;
   let employerBoardPage = 1;
@@ -529,7 +529,7 @@
     <div class="section-heading">
       <div>
         <h2>Employer board directory</h2>
-        <p class="fine-print">Search {employerBoardTotal.toLocaleString()} employer boards across Greenhouse, Lever, and Ashby. The first 3,000 are ranked by reported open postings.</p>
+        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across six ATS platforms: {data.employerBoardLiveCount.toLocaleString()} had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty. The {data.employerBoardCuratedCount} preserved curated entries are additional.</p>
       </div>
     </div>
     <form class="compact-form" onsubmit={searchEmployerBoards}>
@@ -542,6 +542,9 @@
           <option value="greenhouse">Greenhouse</option>
           <option value="lever">Lever</option>
           <option value="ashby">Ashby</option>
+          <option value="breezy">Breezy</option>
+          <option value="recruitee">Recruitee</option>
+          <option value="teamtailor">Teamtailor</option>
         </select>
       </label>
       <button class="secondary" type="submit" disabled={employerBoardSearchBusy}>{employerBoardSearchBusy ? 'Searching…' : 'Search boards'}</button>
@@ -556,8 +559,8 @@
             <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
             <span>
               <strong>{board.name}</strong>
-              <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : 'Ashby'} · {board.openJobs === null ? 'Curated listing' : board.openJobs.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
-              <small>{board.lastVerifiedAt ? 'Board last verified ' + board.lastVerifiedAt : 'Previously curated employer board'}</small>
+              <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : 'Teamtailor'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated listing' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
+              <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Legacy curated board'}</small>
             </span>
           </label>
         {/each}
@@ -569,7 +572,7 @@
       <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage <= 1} onclick={() => changeEmployerBoardPage(employerBoardPage - 1)}>Previous</button>
       <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage >= employerBoardPageCount} onclick={() => changeEmployerBoardPage(employerBoardPage + 1)}>Next</button>
     </div>
-    <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. Open-posting counts are a dated ranking signal, not a guarantee that every board still has openings. Company names and board identifiers are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Live posting counts are from the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a>. Verify access when the first search runs.</p>
+    <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. The catalog contains all live and empty boards in the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a> snapshot; 80 unverified Lever candidates are excluded. Company names for Greenhouse, Lever, and Ashby are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Where no company name was provided for Breezy, Recruitee, Teamtailor, or an unmatched board, the label is derived from its board identifier. Snapshot availability can change.</p>
     <p class="fine-print">Enabling a board connects its documented public job-postings API. This does not grant permission to automate applications.</p>
   </section>
 
