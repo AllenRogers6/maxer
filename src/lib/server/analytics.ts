@@ -26,6 +26,22 @@ export interface AnalyticsDay {
 export interface AnalyticsCount { label:string;count:number; }
 export interface AnalyticsJob { id:string;title:string;employerName:string;score:number;locationText:string|null;count:number; }
 export interface CategoryTrend { id:string;slug:string;name:string;color:string;recent:number;previous:number;changePercent:number; }
+export interface CalibrationAtK {
+  k: number;
+  positive: number;
+  negative: number;
+  judged: number;
+  precisionAtK: number | null;
+  labelCoverage: number;
+}
+export interface MatchingCalibration {
+  positiveLabels: number;
+  negativeLabels: number;
+  totalLabels: number;
+  ready: boolean;
+  note: string;
+  atK: CalibrationAtK[];
+}
 export interface AnalyticsSnapshot {
   generatedAt:string;
   periodDays:number;
@@ -37,6 +53,7 @@ export interface AnalyticsSnapshot {
   popularJobs:AnalyticsJob[];
   risingCategories:CategoryTrend[];
   nicheJobs:AnalyticsJob[];
+  matchingCalibration:MatchingCalibration;
   outlookNote:string;
 }
 
@@ -104,6 +121,36 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const risingCategories= risingRows.map(row=>({id:row.id,slug:row.slug,name:row.name,color:row.color,recent:Number(row.recent),previous:Number(row.previous),changePercent:row.previous?Math.round((row.recent-row.previous)/row.previous*100):100}))
     .sort((a,b)=>b.changePercent-a.changePercent||b.recent-a.recent).slice(0,8);
 
+  const labels = client.prepare(
+    "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
+    "SUM(CASE WHEN state='hidden' THEN 1 ELSE 0 END) AS negative " +
+    "FROM job_dispositions WHERE state IN ('saved','applied','hidden')"
+  ).get() as { positive: number | null; negative: number | null };
+  const positiveLabels = Number(labels.positive ?? 0);
+  const negativeLabels = Number(labels.negative ?? 0);
+  const totalLabels = positiveLabels + negativeLabels;
+  const atK = [5, 10, 20].map((k): CalibrationAtK => {
+    const result = client.prepare(
+      "WITH ranked AS ( " +
+      "SELECT d.state, ROW_NUMBER() OVER (ORDER BY m.score DESC, j.last_seen_at DESC, j.id) AS position " +
+      "FROM job_postings j JOIN job_matches m ON m.job_posting_id = j.id " +
+      "LEFT JOIN job_dispositions d ON d.job_posting_id = j.id " +
+      "WHERE m.excluded = 0 AND j.status IN ('active','unknown')) " +
+      "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
+      "SUM(CASE WHEN state='hidden' THEN 1 ELSE 0 END) AS negative " +
+      "FROM ranked WHERE position <= ?"
+    ).get(k) as { positive: number | null; negative: number | null };
+    const positive = Number(result.positive ?? 0);
+    const negative = Number(result.negative ?? 0);
+    const judged = positive + negative;
+    return { k, positive, negative, judged, precisionAtK: judged ? positive / judged : null, labelCoverage: judged / k };
+  });
+  const matchingCalibration: MatchingCalibration = {
+    positiveLabels, negativeLabels, totalLabels, ready: totalLabels >= 10, atK,
+    note: totalLabels < 10
+      ? 'Collect at least 10 saved, applied, or hidden decisions before interpreting these as a useful calibration signal. Unlabelled jobs are not counted as negative.'
+      : 'Precision is calculated only among top-ranked jobs with an explicit saved, applied, or hidden decision. Label coverage shows how much of each top-k list has been judged.'
+  };
   const nicheJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
     COALESCE(m.score,0) AS score,COALESCE(frequency.count,1) AS count
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
@@ -119,6 +166,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     topSearchCategories,activeCategories,
     popularJobs:popularJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
     risingCategories,nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
+    matchingCalibration,
     outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'
   };
 }
