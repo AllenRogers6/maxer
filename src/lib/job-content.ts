@@ -100,10 +100,10 @@ const SECTION_HEADINGS: Array<{ pattern: RegExp; section: RequirementSection }> 
     pattern: /^(?:compensation(?: and rewards| & rewards)?|salary|pay|pay range)$/i,
     section: 'compensation'
   },
-  { pattern: /^experience(?: and education)?$/i, section: 'experience' },
+  { pattern: /^experience(?: and| &) education$/i, section: 'experience' },
   { pattern: /^education$/i, section: 'education' },
   { pattern: /^(?:certifications?|licenses?|credentials)$/i, section: 'certifications' },
-  { pattern: /^(?:skills|skills and credentials|technical skills)$/i, section: 'skills' },
+  { pattern: /^(?:skills|skills(?: and| &) credentials|technical skills)$/i, section: 'skills' },
   {
     pattern: /^(?:overview|about(?: us| the company| the role| grafana labs)?|company overview|company profile|who we are|the company|the opportunity|introduction|role overview|equal opportunity(?: employer)?|equal employment opportunity|eeo statement|our culture|company culture)$/i,
     section: 'ignore'
