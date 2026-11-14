@@ -162,4 +162,14 @@ describe('structured job content parser', () => {
     expect(parsed.required).toHaveLength(24);
     expect(oversized.diagnostics).toContainEqual(expect.objectContaining({ code: 'input-truncated' }));
   });
+  it('recognizes ISO currency codes outside the common USD, CAD, EUR, and GBP set', () => {
+    const parsed = parseJobContent('Compensation: JPY 6,000,000–8,000,000 per year.');
+    expect(parsed.salaries).toContainEqual(expect.objectContaining({
+      min: 6_000_000,
+      max: 8_000_000,
+      currency: 'JPY',
+      period: 'year'
+    }));
+  });
+
 });
