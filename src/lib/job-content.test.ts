@@ -76,7 +76,7 @@ describe('job description normalization', () => {
       'You will need first class written and oral communication skills to collaborate with our remote-first teams and worldwide customers',
       'You will love solving technical challenges and thrive on bringing creative solutions to our customers'
     ]);
-    expect(parsed.preferred).toEqual([]);
+    expect(parsed.preferred).toEqual(['Ideally located in Atlanta, Orlando, Miami, and/or Tampa']);
     expect(parsed.responsibilities).toEqual([
       'Deliver product and technical presentations to potential and existing customers',
       'Proactively communicate with customers and internal teams'
