@@ -491,43 +491,170 @@ export function scoreStructuredJobMatch(input: {
   const description = parsed.normalizedText;
   const searchableText = [title, description].filter(Boolean).join('\n');
   const terms = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+
   const requiredKeywords = terms(preferences.requiredKeywords);
   const excludedKeywords = terms(preferences.excludedKeywords);
   const missingRequired = requiredKeywords.filter((term) => !containsPhrase(searchableText, term));
   const matchedExcluded = excludedKeywords.filter((term) => containsPhrase(searchableText, term));
+
   const allowedCompanies = terms(preferences.allowedCompanies ?? []);
   const blockedCompanies = terms(preferences.blockedCompanies ?? []);
+  const preferredCompanies = terms(preferences.preferredCompanies ?? []);
   const companyAllowed = !allowedCompanies.length || allowedCompanies.some((company) => containsPhrase(job.employerName, company));
   const blockedCompany = blockedCompanies.some((company) => containsPhrase(job.employerName, company));
-  const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement)
-    .toLowerCase().replace(/[\\s_-]/g, '');
+
+  const arrangement = (job.workArrangement ?? parsed.logistics.workArrangement).toLowerCase().replace(/[\s_-]/g, '');
   const arrangementPreference = preferences.preferredWorkArrangement ?? 'any';
   const arrangementMismatch = arrangementPreference !== 'any' && arrangement !== '' && arrangement !== arrangementPreference;
+  const hardArrangementMismatch = Boolean(preferences.workArrangementHard && arrangementMismatch);
   const maxCommuteMinutes = Math.max(5, Math.min(180, preferences.maxCommuteMinutes ?? 45));
+  const estimatedCommuteMinutes = !remote && distanceMiles !== null && originAvailable
+    ? 5 + distanceMiles * 1.3 * 2
+    : null;
+  const commuteTooLong = estimatedCommuteMinutes !== null && estimatedCommuteMinutes > maxCommuteMinutes;
+
+  const inferredIndustries = Object.entries(INDUSTRY_TERMS)
+    .filter(([, keywords]) => keywords.some((keyword) => containsPhrase(title, keyword) || containsPhrase(description, keyword)))
+    .map(([industry]) => industry);
+  const preferredIndustries = terms(preferences.preferredIndustries ?? []);
+  const hardIndustryMismatch = preferredIndustries.length > 0 &&
+    preferences.preferredIndustriesHard === true &&
+    !preferredIndustries.some((industry) => inferredIndustries.includes(industry));
+
+  const shiftText = [title, description, ...parsed.items.filter((item) => item.category === 'schedule').map((item) => item.text)].join('\n');
+  const detectedShifts = new Set<string>();
+  if (/\b(?:day|daytime|morning|first shift|1st shift)\b/i.test(shiftText)) detectedShifts.add('day');
+  if (/\b(?:evening|afternoon|second shift|2nd shift|swing shift)\b/i.test(shiftText)) detectedShifts.add('evening');
+  if (/\b(?:overnight|night shift|third shift|3rd shift|graveyard)\b/i.test(shiftText)) detectedShifts.add('overnight');
+  if (/\b(?:weekend|saturday|sunday)\b/i.test(shiftText)) detectedShifts.add('weekend');
+  if (/\b(?:flexible schedule|flexible hours|rotating shift|multiple shifts)\b/i.test(shiftText)) detectedShifts.add('flexible');
+  const preferredShifts = terms(preferences.preferredShifts ?? []);
+  const hardShiftMismatch = preferredShifts.length > 0 &&
+    preferences.preferredShiftsHard === true &&
+    detectedShifts.size > 0 &&
+    !preferredShifts.some((shift) => detectedShifts.has(shift));
+
+  const unpaid = isUnpaid(job, parsed);
+  const temporary = isTemporary(job, parsed);
+  const contract = isContract(job, parsed);
+  const remoteExcluded = remote && !preferences.includeRemote;
+  const selectedTypes = new Set(preferences.employmentTypes.map(canonicalEmploymentType).filter((value): value is string => Boolean(value)));
+  const jobType = canonicalEmploymentType(job.employmentType);
+  const typeNotSelected = Boolean(jobType && selectedTypes.size && !selectedTypes.has(jobType) &&
+    !(preferences.includeContract && ['contract', 'temporary'].includes(jobType)));
+  const range = hourlyRange(job, parsed, input.exchangeRatesToUsd ?? { USD: 1 });
+  const payBelowMinimum = preferences.minimumPayCents !== null && range !== null &&
+    range.maxCents < preferences.minimumPayCents;
+  const ageDays = job.postedAt ? (Date.now() - Date.parse(job.postedAt)) / 86400000 : null;
+  const validAge = ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0;
+  const tooOld = preferences.maxPostingAgeDays !== null && validAge && ageDays !== null &&
+    ageDays > preferences.maxPostingAgeDays;
+  const statusClosed = job.status === 'closed';
+  const outsideRadius = !remote && distanceMiles !== null && distanceMiles > preferences.radiusMiles + 3;
+
+  const excluded = unpaid || remoteExcluded ||
+    ((temporary || contract) && !preferences.includeContract) ||
+    typeNotSelected ||
+    (payBelowMinimum && preferences.minimumPayHard !== false) ||
+    outsideRadius ||
+    (commuteTooLong && preferences.maxCommuteHard === true) ||
+    hardArrangementMismatch ||
+    hardIndustryMismatch ||
+    hardShiftMismatch ||
+    missingRequired.length > 0 ||
+    matchedExcluded.length > 0 ||
+    (tooOld && preferences.maxPostingAgeHard !== false) ||
+    statusClosed || blockedCompany || !companyAllowed;
+
+  const exclusionReason = statusClosed ? 'Listing is closed'
+    : unpaid ? 'Unpaid work'
+    : remoteExcluded ? 'Remote work is excluded by preferences'
+    : temporary && !preferences.includeContract ? 'Temporary or seasonal work'
+    : contract && !preferences.includeContract ? 'Contract work'
+    : typeNotSelected ? 'Employment type is excluded by preferences'
+    : payBelowMinimum && preferences.minimumPayHard !== false ? 'Hourly pay is below your minimum'
+    : missingRequired.length ? 'Missing required keywords: ' + missingRequired.join(', ')
+    : matchedExcluded.length ? 'Contains excluded keywords: ' + matchedExcluded.join(', ')
+    : hardArrangementMismatch ? 'Work arrangement does not match your required preference'
+    : commuteTooLong && preferences.maxCommuteHard === true ? 'Estimated commute exceeds your hard limit'
+    : hardIndustryMismatch ? 'Industry does not match your hard filter'
+    : hardShiftMismatch ? 'Schedule does not match your hard filter'
+    : blockedCompany ? 'Employer is on your block list'
+    : !companyAllowed ? 'Employer is outside your allow list'
+    : tooOld && preferences.maxPostingAgeHard !== false ? 'Posting is older than your selected limit'
+    : outsideRadius ? 'Outside your search radius'
+    : null;
+
+  const breakdown: Record<string, number> = {};
+  const reasons: string[] = [];
+  const parsedRequirements = requirementMatches(parsed, candidate);
+
+  if (missingRequired.length) reasons.push('Missing required keywords: ' + missingRequired.join(', '));
+  if (matchedExcluded.length) reasons.push('Excluded keywords found: ' + matchedExcluded.join(', '));
+  if (payBelowMinimum) reasons.push(preferences.minimumPayHard === false
+    ? 'Pay is below your preferred minimum (soft ranking penalty)'
+    : 'Pay is below your configured minimum');
+  if (tooOld) reasons.push(preferences.maxPostingAgeHard === false
+    ? 'Posting is older than your preferred age (soft ranking penalty)'
+    : 'Posting is older than your selected limit');
+  if (statusClosed) reasons.push('Listing is closed');
+  if (blockedCompany) reasons.push('Blocked employer: ' + job.employerName);
+  if (!companyAllowed) reasons.push('Employer is not on your allow list: ' + job.employerName);
+  if (hardArrangementMismatch) reasons.push('Work arrangement differs from your hard preference');
+  if (commuteTooLong) reasons.push(preferences.maxCommuteHard
+    ? 'Estimated commute exceeds your hard limit'
+    : 'Estimated commute exceeds your preferred limit (soft ranking penalty)');
+  if (hardIndustryMismatch) reasons.push('No preferred industry detected for this job');
+  if (hardShiftMismatch) reasons.push('Detected schedule misses your required shift filter');
+
+  const candidateYears = candidateExperienceYears(candidate.experience);
+  const jobYears = parsed.experienceRequirements
+    .map((item) => item.unit === 'months' ? item.min / 12 : item.min);
+  if (candidateYears !== null && jobYears.length) {
+    const requiredYears = Math.max(...jobYears);
+    const difference = candidateYears - requiredYears;
+    const experienceScore = difference < 0
+      ? 14 * Math.max(0, candidateYears / Math.max(requiredYears, 1))
+      : difference > 5 ? 14 * Math.max(0.65, 1 - (difference - 5) * 0.035) : 14;
+    addFactor(breakdown, 'entryLevel', experienceScore);
+    reasons.push(difference < 0
+      ? 'Experience gap: the role asks for about ' + requiredYears + ' years; your resume indicates ' + candidateYears
+      : difference > 5 ? 'Your listed experience is substantially above the stated minimum'
+      : 'Your listed experience meets the stated minimum');
+  }
+
+  if (job.employmentRelationship && !preferences.includeContract) {
+    const relationship = job.employmentRelationship.toLowerCase();
+    addFactor(breakdown, 'stability', relationship === 'permanent' ? 10
+      : relationship === 'temporary' || relationship === 'contract' ? 3 : 6);
+    if (relationship === 'permanent') reasons.push('Regular or permanent employment is identified');
+  }
+
   if (remote && preferences.includeRemote) {
-    const score = arrangementPreference === 'remote' ? 10
+    const locationScore = arrangementPreference === 'remote' ? 10
       : arrangementPreference === 'hybrid' ? 7.5
         : arrangementPreference === 'onsite' ? 2 : 9;
-    addFactor(breakdown, 'location', score);
+    addFactor(breakdown, 'location', locationScore);
     reasons.push(arrangementPreference === 'remote' ? 'Remote work matches your preferred arrangement'
       : arrangementPreference === 'onsite' ? 'Remote work is allowed but differs from your preferred on-site arrangement'
       : 'Remote work is allowed by your preferences');
   } else if (arrangement === 'hybrid' && originAvailable && distanceMiles === null) {
-    const score = arrangementPreference === 'hybrid' ? 9.5
+    const locationScore = arrangementPreference === 'hybrid' ? 9.5
       : arrangementPreference === 'remote' ? 7
         : arrangementPreference === 'onsite' ? 6 : 8;
-    addFactor(breakdown, 'location', score);
+    addFactor(breakdown, 'location', locationScore);
     reasons.push('Hybrid work is available; office distance could not be verified');
   } else if (originAvailable && distanceMiles !== null) {
     const commuteScore = 10 * Math.exp(-0.7 * (estimatedCommuteMinutes ?? 0) / maxCommuteMinutes);
-    const score = arrangement === 'hybrid'
+    const locationScore = arrangement === 'hybrid'
       ? commuteScore * (arrangementPreference === 'hybrid' ? 1 : arrangementPreference === 'remote' ? 0.75 : 0.85)
       : commuteScore * (arrangementPreference === 'remote' ? 0.6 : arrangementPreference === 'hybrid' ? 0.85 : 1);
-    addFactor(breakdown, 'location', score);
-    reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes ?? 0) + ' minutes (approximate, based on ZIP/city distance)');
+    addFactor(breakdown, 'location', locationScore);
+    reasons.push('Estimated one-way drive: about ' + Math.round(estimatedCommuteMinutes ?? 0) +
+      ' minutes (approximate, based on ZIP/city distance)');
     if (distanceMiles <= preferences.radiusMiles) reasons.push('About ' + Math.round(distanceMiles) + ' straight-line miles from your search location');
     else if (distanceMiles <= preferences.radiusMiles + 3) reasons.push('Slightly beyond your radius; shown as a nearby alternative');
-    if (arrangementPreference !== 'any' && arrangement !== arrangementPreference) reasons.push('Work arrangement differs from your preference');
+    if (arrangementMismatch) reasons.push('Work arrangement differs from your preference');
   } else if (originAvailable && !remote) {
     addFactor(breakdown, 'location', 2);
     reasons.push('Location could not be verified; match confidence is lower');
@@ -570,7 +697,7 @@ export function scoreStructuredJobMatch(input: {
       ? 10
       : Math.max(0, Math.min(9, 7 + 2 * (range.maxCents - preferences.minimumPayCents) /
         Math.max(1, preferences.minimumPayCents - range.minCents)));
-    addFactor(breakdown, 'pay', payBelowMinimum ? 0 : payScore);
+    addFactor(breakdown, 'pay', payBelowMinimum ? Math.max(0, payScore * 0.35) : payScore);
     if (range.minCents >= preferences.minimumPayCents) reasons.push('Confirmed hourly pay meets your minimum');
     else if (!payBelowMinimum) reasons.push('The pay range overlaps your minimum');
   }
@@ -578,6 +705,7 @@ export function scoreStructuredJobMatch(input: {
   if (ageDays !== null && Number.isFinite(ageDays) && ageDays >= 0) {
     let freshness = 6 * Math.exp(-ageDays / 21);
     if (job.status === 'stale') freshness *= 0.65;
+    if (tooOld && preferences.maxPostingAgeHard === false) freshness *= 0.5;
     addFactor(breakdown, 'freshness', freshness);
     if (ageDays <= 7) reasons.push('Recently posted');
     if (job.status === 'stale') reasons.push('Listing is stale and may no longer be active');
@@ -599,8 +727,10 @@ export function scoreStructuredJobMatch(input: {
   const coverage = weightedCoverage(parsedRequirements);
   if (coverage !== null) {
     addFactor(breakdown, 'resumeSkills', coverage * 14);
-    const matched = parsedRequirements.filter((item) => ['skills', 'certifications'].includes(item.category) && item.status === 'matched');
-    const missing = parsedRequirements.filter((item) => ['skills', 'certifications'].includes(item.category) && item.status === 'not_matched' && item.importance === 'must');
+    const matched = parsedRequirements.filter((item) =>
+      ['skills', 'certifications'].includes(item.category) && item.status === 'matched');
+    const missing = parsedRequirements.filter((item) =>
+      ['skills', 'certifications'].includes(item.category) && item.status === 'not_matched' && item.importance === 'must');
     if (matched.length) reasons.push('Resume skills match: ' + matched.map((item) => item.requirement).slice(0, 5).join(', '));
     if (missing.length) reasons.push('Required qualifications not found in your resume: ' + missing.map((item) => item.requirement).slice(0, 5).join(', '));
   } else if (!candidate.skills.length && !candidate.certifications.length) {
@@ -632,7 +762,6 @@ export function scoreStructuredJobMatch(input: {
     if (foundSoftExcluded.length) reasons.push('Soft exclusions found: ' + foundSoftExcluded.join(', '));
   }
 
-  const preferredCompanies = terms(preferences.preferredCompanies ?? []);
   if (preferredCompanies.length) {
     const matchedCompany = preferredCompanies.find((company) => containsPhrase(job.employerName, company));
     addFactor(breakdown, 'company', matchedCompany ? 5 : 0);
@@ -655,7 +784,9 @@ export function scoreStructuredJobMatch(input: {
   const behavior = input.behaviorProfile;
   if (behavior && (behavior.positiveExamples > 0 || behavior.negativeExamples > 0)) {
     const jobTerms = new Set(tokens(title).filter((token) => token.length > 2));
-    for (const skill of parsed.extractedSkills) for (const token of tokens(skill.name)) if (token.length > 2) jobTerms.add(token);
+    for (const skill of parsed.extractedSkills) {
+      for (const token of tokens(skill.name)) if (token.length > 2) jobTerms.add(token);
+    }
     const positive = [...jobTerms].reduce((sum, term) => sum + (behavior.positive[term] ?? 0), 0);
     const negative = [...jobTerms].reduce((sum, term) => sum + (behavior.negative[term] ?? 0), 0);
     const total = Math.max(1, positive + negative);
@@ -668,7 +799,7 @@ export function scoreStructuredJobMatch(input: {
   const includedMax = Object.entries(breakdown).reduce((sum, [key]) =>
     key in MAX_POINTS ? sum + MAX_POINTS[key as keyof typeof MAX_POINTS] : sum, 0);
   const earned = Object.entries(breakdown).reduce((sum, [key, value]) =>
-    key in MAX_POINTS ? sum + value : sum, 0);
+    key in MAX_POINTS ? sum + Number(value) : sum, 0);
   const baseScore = includedMax > 0 ? earned / includedMax * 100 : 0;
   const pluginAdjustment = Math.max(-5, Math.min(5, Math.round(input.pluginAdjustment ?? 0)));
   breakdown.userPlugins = pluginAdjustment + 5;
