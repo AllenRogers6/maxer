@@ -373,7 +373,9 @@
     { key: 'freshness', label: 'Posting freshness', max: 6 },
     { key: 'targetRole', label: 'Target role', max: 14 },
     { key: 'resumeSkills', label: 'Resume skill alignment', max: 14 },
-    { key: 'preferredKeywords', label: 'Preferred keywords', max: 6 }
+    { key: 'preferredKeywords', label: 'Preferred keywords', max: 6 },
+    { key: 'userPlugins', label: 'Plugin impact (5 = neutral)', max: 10 },
+    { key: 'confidence', label: 'Match confidence', max: 100 }
   ] as const;
 
   function matchReasons(value: string | null): string[] {
