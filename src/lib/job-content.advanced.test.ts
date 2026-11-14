@@ -68,6 +68,20 @@ describe('structured job content parser', () => {
     expect(names).not.toContain('RN');
   });
 
+  it('associates years and proficiency with the relevant skill', () => {
+    const parsed = parseJobContent([
+      '### Skills',
+      '- 5+ years of Python and 2+ years of Java; advanced SQL and beginner Kubernetes.'
+    ].join('\\n'));
+
+    expect(parsed.extractedSkills).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Python', years: 5 }),
+      expect.objectContaining({ name: 'Java', years: 2 }),
+      expect.objectContaining({ name: 'SQL', proficiency: 'advanced' }),
+      expect.objectContaining({ name: 'Kubernetes', proficiency: 'beginner' })
+    ]));
+  });
+
   it('extracts salary, job logistics, and categorized benefits', () => {
     const parsed = parseJobContent([
       'Annual OTE salary range: CAD 120k–150k plus bonus and equity.',
