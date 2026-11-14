@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createBehaviorProfile } from './job-matching.js';
 import {
   diversifyRecommendations,
   rankRecommendations,
@@ -56,6 +57,21 @@ function job(overrides: Partial<RecommendationJob> = {}): RecommendationJob {
     ...overrides
   };
 }
+
+describe('recommendation behavior signals', () => {
+  it('weights positive application outcomes more strongly and decays older behavior', () => {
+    const profile = createBehaviorProfile([
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 0 },
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'offer', ageDays: 0 },
+      { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 120 },
+      { title: 'Warehouse Associate', descriptionText: 'Inventory and shipping', state: 'hidden', ageDays: 0 }
+    ]);
+    expect(profile.positive.analyst).toBeCloseTo(1.6 + 3.8 + 0.8);
+    expect(profile.negative.warehouse).toBeCloseTo(2);
+    expect(profile.positiveExamples).toBe(3);
+    expect(profile.negativeExamples).toBe(1);
+  });
+});
 
 describe('recommendation ranking', () => {
   it('generates separate recommendation sections with specific reasons and fit labels', () => {
