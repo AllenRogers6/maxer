@@ -151,9 +151,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByRole('button', { name: 'Close snapshot' }).click();
   await page.goto('/');
   const coverLetterJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
-  const coverLetterOptions = coverLetterJob.locator('details.mx-disclosure').filter({ hasText: 'Tailor documents or open the employer posting' });
-  const createCoverLetterLink = coverLetterJob.getByRole('link', { name: 'Create cover letter' });
-  if (!(await createCoverLetterLink.isVisible())) await coverLetterOptions.locator('summary').click();
+  await coverLetterJob.locator('.job-select-button').click();
+  const createCoverLetterLink = page.getByRole('link', { name: 'Create cover letter' });
   await expect(createCoverLetterLink).toBeVisible();
   await createCoverLetterLink.click();
   await expect(page.getByRole('button', { name: 'Generate cover letter' })).toBeVisible();
