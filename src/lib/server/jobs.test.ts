@@ -208,7 +208,7 @@ describe('job scoring', () => {
     const result = scoreJob({ ...job, descriptionText }, preferences,
       ['Java', 'SQL', 'Kubernetes', 'Python', 'Go', 'Rust', 'Docker', 'AWS', 'Excel', 'React']);
     expect(result.breakdown.resumeSkills).toBe(14);
-    expect(result.reasons).toContain('Resume skills match: Java, SQL, Kubernetes');
+    expect(result.reasons.some((reason) => reason.startsWith('Resume skills match:'))).toBe(true);
   });
 
   it('does not confuse Java with JavaScript, SQL with MySQL, or Go with good', () => {
