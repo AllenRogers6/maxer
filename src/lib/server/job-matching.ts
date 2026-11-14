@@ -393,7 +393,7 @@ export function scoreStructuredJobMatch(input: {
       : Math.max(0, Math.min(9, 7 + 2 * (range.maxCents - preferences.minimumPayCents) /
         Math.max(1, preferences.minimumPayCents - range.minCents)));
     addFactor(breakdown, 'pay', payBelowMinimum ? 0 : payScore);
-    if (range.minCents >= preferences.minimumPayCents) reasons.push('Confirmed pay meets your minimum');
+    if (range.minCents >= preferences.minimumPayCents) reasons.push('Confirmed hourly pay meets your minimum');
     else if (!payBelowMinimum) reasons.push('The pay range overlaps your minimum');
   }
 
