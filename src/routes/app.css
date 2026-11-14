@@ -791,6 +791,13 @@ html[data-theme=dark] .applied-bar{background:#48B17B}
 
 .job-detail-secondary-actions{align-items:center}
 .job-detail-secondary-actions>a,.job-detail-secondary-actions>button{display:inline-flex;align-items:center;justify-content:center;min-height:32px;box-sizing:border-box;line-height:1.2;vertical-align:middle}
+.job-detail-actions>a.quiet-button{height:38px;min-height:38px;box-sizing:border-box}
+.job-detail-secondary-actions .dismiss-job-button{transition:color .16s ease,border-color .16s ease,background .16s ease}
+.job-detail-secondary-actions .dismiss-job-button:hover,.job-detail-secondary-actions .dismiss-job-button:focus-visible{border-color:#B4232C;background:#FEF0F1;color:#B4232C}
+.job-dismiss-dialog-actions{display:flex;justify-content:flex-end;gap:10px;padding:0 var(--mx-space-6) var(--mx-space-5)}
+.job-dismiss-dialog-actions .danger-button,.job-dismiss-dialog-actions .quiet-button{min-width:104px}
+html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:focus-visible{border-color:#E26A72;background:#3A2226;color:#F3A3A8}
+@media(max-width:600px){.job-dismiss-dialog-actions{padding:0 var(--mx-space-4) var(--mx-space-4)}}
 .suggestions-dropdown{margin:0 0 14px;box-shadow:0 8px 24px rgb(16 36 39 / 5%)}
 .suggestions-dropdown>summary{gap:14px;padding:15px 17px}
 .suggestions-summary-copy{display:grid;gap:3px;min-width:0}
