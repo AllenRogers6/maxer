@@ -1,10 +1,23 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { listEmployerBoardDirectory, setEmployerBoardEnabled } from '#lib/server/employer-boards.js';
+import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import type { RequestHandler } from './$types.js';
 
-export const GET: RequestHandler = ({ locals }) => {
-  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ boards: listEmployerBoardDirectory() });
-};
+const querySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  provider: z.enum(['all', 'greenhouse', 'lever', 'ashby']).default('all'),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(30)
+}).strict();
 
+export const GET: RequestHandler = ({ locals, url }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const parsed = querySchema.safeParse(Object.fromEntries(url.searchParams));
+  if (!parsed.success) return json({ error: 'Invalid employer board search.' }, { status: 400 });
+  return json(searchEmployerBoardDirectory({
+    query: parsed.data.q,
+    provider: parsed.data.provider,
+    page: parsed.data.page,
+    pageSize: parsed.data.pageSize
+  }));
+};
