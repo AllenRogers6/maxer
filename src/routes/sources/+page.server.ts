@@ -4,6 +4,7 @@ import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import { getSourceAccessPolicy, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
+import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL } from '#lib/employer-board-directory.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -19,6 +20,9 @@ export const load: PageServerLoad = ({ locals }) => {
     employerBoardTotal: employerBoardDirectory.total,
     employerBoardPageCount: employerBoardDirectory.pageCount,
     employerBoardPageSize: employerBoardDirectory.pageSize,
+    employerBoardDirectoryAsOf: EMPLOYER_BOARD_DIRECTORY_AS_OF,
+    employerBoardNamesUrl: EMPLOYER_BOARD_DIRECTORY_NAMES_URL,
+    employerBoardSourceUrl: EMPLOYER_BOARD_DIRECTORY_SOURCE_URL,
     customBoards: listCustomBoards(),
     customFeeds: listCustomFeeds()
   };
