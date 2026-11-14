@@ -73,6 +73,7 @@ export interface RankedRecommendation {
   isNew: boolean;
   hasHigherPay: boolean;
   companyAffinity: boolean;
+  skillsMatch: boolean;
   exploration: boolean;
 }
 
@@ -416,6 +417,7 @@ function rankOne(job: RecommendationJob, profile: RecommendationProfile, now: nu
     isNew,
     hasHigherPay,
     companyAffinity: companyAffinity === 1,
+    skillsMatch: skillSimilarity >= 0.18 && profile.skills.length > 0,
     exploration
   };
 }
@@ -497,6 +499,8 @@ export function buildRecommendationSections(
     ranked.filter((item) => item.hasHigherPay), 3);
   add('company-matches', 'Companies connected to your interests', 'Open roles from employers you prefer or have saved or applied-to positions with.',
     ranked.filter((item) => item.companyAffinity), 3);
+  add('skills-match', 'Companies hiring for your skills', 'Employers with active listings that overlap with skills in your confirmed resume and adjacent skill paths.',
+    ranked.filter((item) => item.skillsMatch), 4);
   const explorationCount = Math.min(3, Math.max(1, Math.round(5 * profile.explorationPercent / 100)));
   if (profile.explorationPercent > 0) {
     add('explore-adjacent', 'Explore adjacent roles', 'A small exploration group surfaces qualified roles outside your usual title patterns.',
