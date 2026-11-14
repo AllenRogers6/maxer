@@ -1,29 +1,18 @@
+import { decodeHTML } from 'entities';
+import { parseFragment } from 'parse5';
+
 const MAX_DESCRIPTION_LENGTH = 1_000_000;
 export const JOB_CONTENT_PARSER_VERSION = '2.0.0';
 
-const ENTITY_MAP: Record<string, string> = {
-  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘',
-  rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', bull: '•', copy: '©', reg: '®',
-  trade: '™', hellip: '…', middot: '·', pound: '£', euro: '€', laquo: '«',
-  raquo: '»', ensp: ' ', emsp: ' ', thinsp: ' ', deg: '°', plusmn: '±',
-  times: '×', divide: '÷', cent: '¢', yen: '¥', sect: '§', para: '¶',
-  rarr: '→', larr: '←', uarr: '↑', darr: '↓', check: '✓', checkmark: '✓'
-};
-
-const HTML_VOID_ELEMENTS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta',
-  'param', 'source', 'track', 'wbr'
-]);
-const HTML_BLOCK_ELEMENTS = new Set([
-  'address', 'article', 'aside', 'blockquote', 'dd', 'details', 'div', 'dl',
-  'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'header', 'main',
-  'nav', 'ol', 'p', 'pre', 'section', 'summary', 'ul'
-]);
+const MAX_DESCRIPTION_LENGTH = 1_000_000;
+export const JOB_CONTENT_PARSER_VERSION = '2.0.0';
 
 interface HtmlNode {
-  tag: string;
-  attributes: Record<string, string>;
-  children: Array<HtmlNode | string>;
+  nodeName: string;
+  tagName?: string;
+  attrs?: Array<{ name: string; value: string }>;
+  childNodes?: HtmlNode[];
+  value?: string;
 }
 
 interface ParsedLine {
@@ -156,55 +145,130 @@ interface NormalizedDocument {
   truncated: boolean;
 }
 
-function decodeEntities(value: string): string {
-  return value.replace(/&(#x[\da-f]+|#\d+|[a-z][a-z0-9]+);/gi, (entity, token: string) => {
-    if (token[0] !== '#') return ENTITY_MAP[token.toLowerCase()] ?? entity;
-    const numeric = token[1]?.toLowerCase() === 'x'
-      ? Number.parseInt(token.slice(2), 16)
-      : Number.parseInt(token.slice(1), 10);
-    return Number.isInteger(numeric) && numeric > 0 && numeric <= 0x10ffff &&
-      !(numeric >= 0xd800 && numeric <= 0xdfff)
-      ? String.fromCodePoint(numeric)
-      : '\uFFFD';
-  });
-}
-
 function decodeRepeatedEntities(value: string): string {
   let result = value;
   for (let index = 0; index < 3; index += 1) {
-    const decoded = decodeEntities(result);
+    const decoded = decodeHTML(result);
     if (decoded === result) break;
     result = decoded;
   }
   return result;
 }
 
-function findTagEnd(value: string, start: number): number {
-  let quote = '';
-  for (let index = start; index < value.length; index += 1) {
-    const character = value[index];
-    if (quote) {
-      if (character === quote) quote = '';
-    } else if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === '>') {
-      return index;
-    }
-  }
-  return -1;
+function nodeTag(node: HtmlNode): string {
+  return node.tagName ?? node.nodeName;
 }
 
-function parseAttributes(source: string): Record<string, string> {
-  const attributes: Record<string, string> = {};
-  const expression = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-  let match: RegExpExecArray | null;
-  while ((match = expression.exec(source))) {
-    const key = match[1].toLowerCase();
-    if (key && !(key in attributes)) {
-      attributes[key] = decodeRepeatedEntities(match[2] ?? match[3] ?? match[4] ?? '');
+function nodeAttribute(node: HtmlNode, name: string): string | undefined {
+  return node.attrs?.find((attribute) => attribute.name.toLowerCase() === name)?.value;
+}
+
+function childNodes(node: HtmlNode): HtmlNode[] {
+  return node.childNodes ?? [];
+}
+
+function textContent(node: HtmlNode): string {
+  if (node.nodeName === '#text') return node.value ?? '';
+  return childNodes(node).map(textContent).join('');
+}
+
+function parseHtmlFragment(input: string): { root: HtmlNode; jsonLd: unknown[] } {
+  const root = parseFragment(input) as unknown as HtmlNode;
+  const jsonLd: unknown[] = [];
+  const visit = (node: HtmlNode) => {
+    if (nodeTag(node) === 'script' && /application\/ld\+json/i.test(nodeAttribute(node, 'type') ?? '')) {
+      try {
+        jsonLd.push(JSON.parse(textContent(node).trim()));
+      } catch {
+        // Ignore malformed third-party structured data.
+      }
     }
+    for (const child of childNodes(node)) visit(child);
+  };
+  visit(root);
+  return { root, jsonLd };
+}
+
+function inlineText(node: HtmlNode): string {
+  const tag = nodeTag(node);
+  if (node.nodeName === '#text') return node.value ?? '';
+  if (tag === 'br') return '\n';
+  if (tag === 'img') return nodeAttribute(node, 'alt') ?? '';
+  return childNodes(node).map(inlineText).join('');
+}
+
+function allContentBold(node: HtmlNode): boolean {
+  const meaningful = childNodes(node).filter((child) =>
+    child.nodeName === '#text' ? Boolean(child.value?.trim()) : true
+  );
+  return meaningful.length > 0 && meaningful.every((child) =>
+    child.nodeName === '#text'
+      ? !child.value?.trim()
+      : ['strong', 'b'].includes(nodeTag(child)) || allContentBold(child)
+  );
+}
+
+function listBlocks(node: HtmlNode, depth: number): string[] {
+  const result: string[] = [];
+  for (const child of childNodes(node)) {
+    if (nodeTag(child) !== 'li') continue;
+    const content: string[] = [];
+    const nested: HtmlNode[] = [];
+    for (const item of childNodes(child)) {
+      const tag = nodeTag(item);
+      if (item.nodeName !== '#text' && (tag === 'ul' || tag === 'ol')) nested.push(item);
+      else content.push(inlineText(item));
+    }
+    const text = content.join('').replace(/\s+/g, ' ').trim();
+    if (text) result.push('  '.repeat(depth) + '• ' + text);
+    for (const list of nested) result.push(...listBlocks(list, depth + 1));
   }
-  return attributes;
+  return result;
+}
+
+function tableRows(node: HtmlNode): string[] {
+  const rows: string[] = [];
+  const visit = (current: HtmlNode) => {
+    for (const child of childNodes(current)) {
+      if (nodeTag(child) === 'tr') {
+        const cells = childNodes(child)
+          .filter((cell) => ['td', 'th'].includes(nodeTag(cell)))
+          .map((cell) => inlineText(cell).replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+        if (cells.length) rows.push(cells.join(' | '));
+      } else if (child.nodeName !== '#text') {
+        visit(child);
+      }
+    }
+  };
+  visit(node);
+  return rows;
+}
+
+function renderHtmlNode(node: HtmlNode): string {
+  if (node.nodeName === '#text') return node.value ?? '';
+  const tag = nodeTag(node);
+  if (['script', 'style', 'noscript', 'svg', 'iframe', 'template'].includes(tag)) return '';
+  if (nodeAttribute(node, 'aria-hidden') === 'true' || node.attrs?.some((attribute) => attribute.name === 'hidden')) return '';
+  if (tag === 'br') return '\n';
+  if (tag === 'hr') return '\n\n';
+  if (tag === 'img') return nodeAttribute(node, 'alt') ? ' ' + nodeAttribute(node, 'alt') + ' ' : '';
+  if (tag === 'ul' || tag === 'ol') return '\n' + listBlocks(node, 0).join('\n') + '\n';
+  if (tag === 'table') return '\n\n' + tableRows(node).join('\n') + '\n\n';
+  if (/^h[1-6]$/.test(tag)) {
+    return '\n\n@@HEADING@@' + childNodes(node).map(inlineText).join('').trim() + '\n\n';
+  }
+  if (tag === 'p' && allContentBold(node)) {
+    return '\n\n@@BOLD@@' + childNodes(node).map(inlineText).join('').trim() + '\n\n';
+  }
+  if (tag === 'li') return '• ' + childNodes(node).map(renderHtmlNode).join('');
+  if (HTML_BLOCK_ELEMENTS.has(tag)) {
+    return '\n\n' + childNodes(node).map(renderHtmlNode).join('') + '\n\n';
+  }
+  if (tag === 'strong' || tag === 'b') {
+    return '**' + childNodes(node).map(renderHtmlNode).join('') + '**';
+  }
+  return childNodes(node).map(renderHtmlNode).join('');
 }
 
 function parseHtmlFragment(input: string): { root: HtmlNode; jsonLd: unknown[] } {
@@ -406,18 +470,11 @@ function normalizeDocument(input: string | null | undefined): NormalizedDocument
     .replace(/^\s*\*{1,2}\s*job description\s*\*{1,2}\s*/i, '')
     .replace(/\r\n?/g, '\n')
     .normalize('NFKC');
-  value = unescapeMarkup(value);
-  const hasHtml = /<\/?[a-z][^>]*>/i.test(value);
-  let jsonLd: unknown[] = [];
-
-  if (hasHtml) {
-    const parsed = parseHtmlFragment(value);
-    jsonLd = parsed.jsonLd;
-    value = parsed.root.children.map(renderHtmlNode).join('');
-  } else {
-    value = decodeRepeatedEntities(value)
-      .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]+\)/g, '$1');
-  }
+  value = decodeRepeatedEntities(unescapeMarkup(value))
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]+\)/g, '$1');
+  const parsed = parseHtmlFragment(value);
+  const jsonLd = parsed.jsonLd;
+  value = childNodes(parsed.root).map(renderHtmlNode).join('');
 
   value = decodeRepeatedEntities(value)
     .replace(/\u00a0/g, ' ')
