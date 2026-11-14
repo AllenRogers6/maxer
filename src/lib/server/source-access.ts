@@ -88,7 +88,7 @@ type CapabilityRow = {
 const nowIso = () => new Date().toISOString();
 
 const TRUSTED_PUBLIC_API_SOURCE_KINDS: readonly SourceKind[] = [
-  'greenhouse', 'lever', 'ashby', 'smartrecruiters', 'jobicy', 'remoteok', 'adzuna', 'usajobs'
+  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'smartrecruiters', 'jobicy', 'remoteok', 'adzuna', 'usajobs'
 ];
 
 export function requiresSourceAccessPolicy(kind: SourceKind): boolean {
