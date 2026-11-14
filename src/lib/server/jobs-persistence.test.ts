@@ -6,7 +6,7 @@ import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
-import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, getSearchSuggestions, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, recordRecommendationEvents, recordRecommendationFeedback, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
 import { getAnalyticsSnapshot } from './analytics.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
@@ -485,20 +485,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 11
+        scoringVersion: 12
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 11 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 12 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 11 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 12 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(9);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 11 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 12 });
       expect(JSON.parse(unknown.breakdownJson)).not.toHaveProperty('pay');
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -565,12 +565,12 @@ describe('geographic radius filtering', () => {
       expect(readExclusion('Geo Filter Outside Radius')).toEqual({
         excluded: 1,
         exclusionReason: 'Outside your search radius',
-        scoringVersion: 11
+        scoringVersion: 12
       });
       expect(readExclusion('Geo Filter Unknown Location')).toEqual({
         excluded: 0,
         exclusionReason: null,
-        scoringVersion: 11
+        scoringVersion: 12
       });
 
       updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
@@ -725,5 +725,74 @@ describe('reference currency rates', () => {
     expect(rates.USD).toBe(1);
     expect(rates.CAD).toBeCloseTo(1 / 0.74);
     expect(rates.EUR).toBeCloseTo(1 / 0.92);
+  });
+});
+
+
+describe('personalized recommendation feedback and exposure', () => {
+  it('deduplicates recommendation impressions, records clicks, and applies reason-specific feedback', () => {
+    const job = addManualJob({
+      title: 'Recommendation Feedback Test',
+      employerName: 'Recommendation Test Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/recommendation-feedback',
+      descriptionText: 'Customer support, troubleshooting, and Windows experience.'
+    });
+    const impression = {
+      jobId: job.id,
+      eventType: 'impression' as const,
+      section: 'top-picks',
+      position: 1,
+      recommendationScore: 82
+    };
+    recordRecommendationEvents([impression, impression]);
+    recordRecommendationEvents([{
+      jobId: job.id,
+      eventType: 'click',
+      section: 'top-picks',
+      position: 1,
+      recommendationScore: 82
+    }]);
+
+    const counts = getDatabase().sqlite.prepare(`
+      SELECT event_type AS eventType, COUNT(*) AS count
+      FROM recommendation_events
+      WHERE job_posting_id = ?
+      GROUP BY event_type
+    `).all(job.id);
+    expect(counts).toEqual(expect.arrayContaining([
+      { eventType: 'impression', count: 1 },
+      { eventType: 'click', count: 1 }
+    ]));
+
+    expect(recordRecommendationFeedback(job.id, 'pay_too_low')).toBe(true);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT state FROM job_dispositions WHERE job_posting_id = ?'
+    ).get(job.id)).toEqual({ state: 'hidden' });
+    expect(getDatabase().sqlite.prepare(
+      "SELECT feedback_reason AS feedbackReason FROM recommendation_events WHERE job_posting_id = ? AND event_type = 'feedback'"
+    ).get(job.id)).toEqual({ feedbackReason: 'pay_too_low' });
+  });
+
+  it('returns recommendation sections from the merged indexed candidate pool', () => {
+    const preferences = getSearchPreferences();
+    updateSearchPreferences({
+      ...preferences,
+      searchQuery: 'Recommendation Candidate',
+      targetTitles: ['Recommendation Candidate Specialist']
+    });
+    addManualJob({
+      title: 'Recommendation Candidate Specialist',
+      employerName: 'Recommendation Candidate Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://example.com/jobs/recommendation-candidate',
+      descriptionText: 'Responsibilities include customer support, troubleshooting, and Windows administration. Full-time position.'
+    });
+
+    const suggestions = getSearchSuggestions();
+    expect(suggestions).toHaveProperty('sections');
+    expect(suggestions.sections.length).toBeGreaterThan(0);
+    expect(suggestions.sections.flatMap((section) => section.jobs).length).toBeGreaterThan(0);
+    updateSearchPreferences(preferences);
   });
 });
