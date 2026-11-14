@@ -437,8 +437,8 @@ html[data-theme=dark] body{color-scheme:dark}html[data-theme=dark] .global-nav,h
 .job-select-snippet{display:-webkit-box;overflow:hidden;margin:9px 0 0;color:var(--mx-muted);font-size:11px;line-height:1.5;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 .qualification-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}.qualification-chips span{display:inline-flex;align-items:center;padding:4px 7px;border-radius:999px;background:#E7F5EC;color:#17633F;font-size:10px;font-weight:700}
 html[data-theme=dark] .qualification-chips span{background:#193D2D;color:#B9E9C8}
-.job-select-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:0 12px 11px}.job-select-actions button{min-height:30px;padding:6px 9px;font-size:11px}
-.job-select-actions .icon-only-action{display:inline-flex;flex:0 0 32px;align-items:center;justify-content:center;width:32px;min-width:32px;height:32px;min-height:32px;padding:0}
+.job-select-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:0 12px 11px}.job-select-actions button{box-sizing:border-box;height:38px;min-height:38px;padding:8px 10px;font-size:11px}
+.job-select-actions .icon-only-action{display:inline-flex;flex:0 0 38px;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;min-height:38px;padding:0}
 .job-select-actions .icon-only-action .mx-icon{margin:0}
 .job-select-actions a{color:var(--mx-accent);font-size:11px;font-weight:700}
 .job-detail-panel{position:sticky;top:86px;max-height:calc(100vh - 110px);min-height:420px;overflow:auto;border:1px solid var(--mx-border);border-radius:16px;background:var(--mx-surface);box-shadow:var(--mx-shadow);scrollbar-gutter:stable}
