@@ -8,6 +8,7 @@ import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
+import { getAnalyticsSnapshot } from './analytics.js';
 
 vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises')>();
@@ -604,5 +605,42 @@ describe('workspace deletion during an active search', () => {
       vi.unstubAllGlobals();
       deleteWorkspaceData();
     }
+  });
+});
+
+
+describe('job match feedback calibration', () => {
+  it('reports precision among explicitly labeled top-ranked postings and tracks label coverage', () => {
+    const jobs = [
+      { title: 'Calibration Saved Positive', state: 'saved' as const, score: 100 },
+      { title: 'Calibration Applied Positive', state: 'applied' as const, score: 99 },
+      { title: 'Calibration Hidden Negative', state: 'hidden' as const, score: 98 },
+      { title: 'Calibration Seen Unlabeled', state: 'seen' as const, score: 97 },
+      { title: 'Calibration Unknown Unlabeled', state: null, score: 96 }
+    ];
+    for (const [index, item] of jobs.entries()) {
+      const { id } = addManualJob({
+        title: item.title,
+        employerName: 'Calibration Test Employer',
+        locationText: 'Bloomington, MN',
+        url: 'https://example.com/calibration/' + index
+      });
+      if (item.state) updateDisposition(id, item.state);
+      getDatabase().sqlite.prepare('UPDATE job_matches SET score = ?, excluded = 0 WHERE job_posting_id = ?')
+        .run(item.score, id);
+    }
+
+    const calibration = getAnalyticsSnapshot().matchingCalibration;
+    const topFive = calibration.atK.find((item) => item.k === 5);
+    expect(topFive).toMatchObject({
+      k: 5,
+      positive: 2,
+      negative: 1,
+      judged: 3,
+      precisionAtK: 2 / 3,
+      labelCoverage: 3 / 5
+    });
+    expect(calibration.totalLabels).toBeGreaterThanOrEqual(3);
+    expect(calibration.ready).toBe(true);
   });
 });
