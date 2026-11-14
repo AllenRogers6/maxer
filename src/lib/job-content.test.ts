@@ -71,11 +71,14 @@ describe('job description normalization', () => {
     ].join('\n'));
 
     expect(parsed.required).toEqual([
-      '5+ years of technical pre-sales experience, ideally with Open Source technologies or in the Metrics/Monitoring space',
+      '5+ years of technical pre-sales experience',
       'You will need first class written and oral communication skills to collaborate with our remote-first teams and worldwide customers',
       'You will love solving technical challenges and thrive on bringing creative solutions to our customers'
     ]);
-    expect(parsed.preferred).toEqual(['Ideally located in Atlanta, Orlando, Miami, and/or Tampa']);
+    expect(parsed.preferred).toEqual([
+      'Ideally located in Atlanta, Orlando, Miami, and/or Tampa',
+      'ideally with Open Source technologies or in the Metrics/Monitoring space'
+    ]);
     expect(parsed.responsibilities).toEqual([
       'Deliver product and technical presentations to potential and existing customers',
       'Proactively communicate with customers and internal teams'
