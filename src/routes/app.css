@@ -825,6 +825,15 @@ html[data-theme=dark] .job-detail-secondary-actions .dismiss-job-button:hover,ht
 .suggested-job-copy>small{padding-top:8px;border-top:1px solid var(--mx-border);color:var(--mx-muted);font-size:10px;line-height:1.45}
 .suggested-job-actions{display:flex;flex-wrap:wrap;gap:7px}
 .suggested-job-actions button{min-height:32px;padding:7px 10px;font-size:10px};.suggested-job-actions>a{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:7px 10px;font-size:10px}
+.suggestion-feedback{position:relative}
+.suggestion-feedback>summary{display:inline-flex;min-height:32px;align-items:center;justify-content:center;padding:7px 10px;border:1px solid var(--mx-border);border-radius:8px;background:var(--mx-surface-muted);color:var(--mx-muted);cursor:pointer;font-size:10px;font-weight:750;list-style:none}
+.suggestion-feedback>summary::-webkit-details-marker{display:none}
+.suggestion-feedback>summary:hover,.suggestion-feedback[open]>summary{border-color:color-mix(in srgb,var(--mx-accent) 42%,var(--mx-border));background:var(--mx-accent-soft);color:var(--mx-accent)}
+.suggestion-feedback-options{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:3px;width:min(230px,calc(100vw - 44px));padding:6px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface);box-shadow:0 12px 30px rgb(16 40 44 / 14%)}
+.suggestion-feedback-options button{min-height:34px;justify-content:flex-start;padding:8px 9px;border:0;border-radius:7px;background:transparent;color:var(--mx-text);font-size:10px;font-weight:650;text-align:left}
+.suggestion-feedback-options button:hover{background:var(--mx-accent-soft);color:var(--mx-accent)}
+.suggestions-count{flex:0 0 auto;padding:5px 8px;border:1px solid var(--mx-border);border-radius:999px;background:var(--mx-surface-muted);color:var(--mx-muted);font-size:10px;font-weight:750}
+
 
 .suggestions-dropdown .suggestions-content .suggestion-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:9px}
 .suggestions-dropdown .suggestions-content .suggestion-link-card{display:grid;align-content:start;gap:7px;padding:12px;border-radius:11px}
