@@ -690,7 +690,7 @@
                       {/if}
                     </button>
                     <div class="job-select-actions">
-                      <button type="button" class="quiet-button" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/>Save</button>
+                      <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>
                       <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(job.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Track application</button>
                       <DisclosureSection id={'job-actions-more-' + job.id} title="Resume & application links" summary="Tailor your resume, create a cover letter, or open the employer posting" tier="more">
                         <div class="job-actions job-more-actions">
