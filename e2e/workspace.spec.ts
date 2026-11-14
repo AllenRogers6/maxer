@@ -113,9 +113,8 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await expect(page.getByRole('heading', { name: 'Morgan L. Lee' })).toBeVisible();
   await page.goto('/');
   const tailoringJob = page.locator('.job-card').filter({ has: page.getByRole('heading', { name: 'E2E Customer Support Associate' }) });
-  const tailoringOptions = tailoringJob.locator('details.mx-disclosure').filter({ hasText: 'Tailor documents or open the employer posting' });
-  const tailorLink = tailoringJob.getByRole('link', { name: 'Tailor resume' });
-  if (!(await tailorLink.isVisible())) await tailoringOptions.locator('summary').click();
+  await tailoringJob.locator('.job-select-button').click();
+  const tailorLink = page.getByRole('link', { name: 'Tailor resume' });
   await expect(tailorLink).toBeVisible();
   await tailorLink.click();
   await expect(page.getByRole('button', { name: 'Generate job-specific draft' })).toBeVisible();
