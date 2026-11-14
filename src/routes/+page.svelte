@@ -312,9 +312,14 @@
         && /[A-Z]/.test(plainHeading)
         && plainHeading === plainHeading.toLocaleUpperCase()
         && plainHeading.split(/\s+/).length <= 9;
+      const simpleSectionLabel = plainHeading.length <= 64
+        && plainHeading.split(/\s+/).length <= 8
+        && /^[A-Z]/.test(plainHeading)
+        && !/[.!?;]/.test(plainHeading);
       const isHeading = Boolean(headingText)
         || headingPattern.test(plainHeading)
-        || uppercaseHeading;
+        || uppercaseHeading
+        || (line.endsWith(':') && simpleSectionLabel);
 
       if (isHeading) {
         pushSection();
@@ -324,7 +329,12 @@
       }
 
       const inlineHeading = line.match(/^([^:]{2,64}):\s+(.+)$/);
-      if (inlineHeading && headingPattern.test(inlineHeading[1].trim())) {
+      if (inlineHeading && (headingPattern.test(inlineHeading[1].trim()) || (
+        inlineHeading[1].trim().length <= 64
+        && inlineHeading[1].trim().split(/\s+/).length <= 8
+        && /^[A-Z]/.test(inlineHeading[1].trim())
+        && !/[.!?;]/.test(inlineHeading[1].trim())
+      ))) {
         pushSection();
         current = { heading: inlineHeading[1].trim(), blocks: [] };
         recognizedHeading = true;
@@ -339,6 +349,7 @@
         continue;
       }
 
+      if (listItems.length) flushList();
       paragraphLines.push(line.replace(/^@@HEADING@@\s*/, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'));
     }
 
