@@ -26,7 +26,7 @@ describe('job description normalization', () => {
       'Qualifications:',
       'Required:',
       '• 7+ years of security engineering experience',
-      '• Bachelor\\'s degree in computer science',
+      "• Bachelor's degree in computer science",
       '• Experience with Python and AWS',
       'Desired:',
       '• Kubernetes experience',
