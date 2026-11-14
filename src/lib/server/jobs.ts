@@ -1274,7 +1274,7 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     LIMIT 700
   `).all(
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
-    profileFtsQuery || '""', SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
+    profileFtsQuery || '"zzqmaxeremptyretrievaltoken"', SCORING_VERSION, SCORING_VERSION, SCORING_VERSION
   ) as JobRow[];
   return enrichJobRows(rows, preferences);
 }
@@ -1448,7 +1448,7 @@ export function recordRecommendationEvents(events: RecommendationEventInput[]): 
       AND (? != 'impression' OR NOT EXISTS (
         SELECT 1 FROM recommendation_events prior
         WHERE prior.job_posting_id = j.id AND prior.section = ?
-          AND prior.event_type = 'impression' AND prior.created_at >= datetime('now','-1 day')
+          AND prior.event_type = 'impression' AND julianday(prior.created_at) >= julianday('now','-1 day')
       ))
   `);
   const time = nowIso();
