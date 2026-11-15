@@ -107,6 +107,17 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     maxPages: 10,
     fetch: (config, options, diagnostics) => fetchUsaJobs(config, options, diagnostics)
   },
+  jooble: {
+    kind: 'jooble',
+    label: 'Jooble Job Search API',
+    accessType: 'official_api',
+    endpointHost: 'jooble.org',
+    documentationUrl: 'https://help.jooble.org/en/support/solutions/articles/60001448238',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 6,
+    fetch: (config, options, diagnostics) => fetchJooble(config, options, diagnostics)
+  },
   careeronestop: {
     kind: 'careeronestop',
     label: 'CareerOneStop Jobs API',
