@@ -836,6 +836,69 @@ export async function collectPublicPageJobs(
   };
 }
 
+export async function fetchApprovedSourceJson(config: SourceConfig, endpointValue: string): Promise<unknown> {
+  const policy = getSourceAccessPolicy(config.id);
+  if (!policy || policy.status !== 'approved') throw new Error('This employer API source requires current access approval.');
+  assertSourceCapabilities(config.id, ['jobs.discover', 'jobs.fetch_details']);
+  const configuredBoard = new URL(config.identifier);
+  const expectedApiHost = config.kind === 'rippling' ? 'api.rippling.com' : configuredBoard.hostname;
+  const normalized = normalizePublicHttpsUrl(endpointValue);
+  if (!normalized) throw new Error('Employer API URLs must use HTTPS without credentials or a nonstandard port.');
+  const endpoint = new URL(normalized);
+  if (endpoint.hostname !== expectedApiHost) throw new Error('The API endpoint is outside this source adapter’s documented host scope.');
+  const validated = await validatePageUrl(normalized, expectedApiHost);
+  const origin = validated.url.origin;
+  const robotsUrl = new URL('/robots.txt', origin);
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
+  let robotsResponse: PageResponse;
+  try {
+    const robotsTarget = await validatePageUrl(robotsUrl.toString(), expectedApiHost);
+    if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) throw new Error('Source request budget reached before robots.txt verification.');
+    robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
+  } catch (error) {
+    recordSourceRobotsEvidence(config.id, 'not_checked');
+    throw error;
+  }
+  recordSourceRobotsEvidence(config.id, robotsResponse.status, robotsResponse.body);
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
+    throw new Error('Employer API robots.txt redirected, denied access, or rate-limited the request.');
+  }
+  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
+    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType) || isAccessChallengePage(robotsResponse.body)) {
+      throw new Error('Employer API robots.txt returned an unsupported response.');
+    }
+    robots = parseRobots(robotsResponse.body);
+  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
+    throw new Error('Employer API robots.txt returned HTTP ' + robotsResponse.status + '.');
+  }
+  if (!isRobotsAllowed(validated.url, robots)) throw new Error('robots.txt disallows the employer API endpoint.');
+  if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) {
+    throw new Error('Source request budget reached before the employer API request.');
+  }
+  const response = await requestPinnedHttps(validated.url, validated.addresses);
+  if ([301, 302, 303, 307, 308].includes(response.status)) {
+    throw new Error('Employer API redirected the request. Redirects are not followed.');
+  }
+  if ([401, 403, 429].includes(response.status)) {
+    throw new Error('Employer API denied access or rate-limited the request (HTTP ' + response.status + ').');
+  }
+  if (response.status === 404 || response.status === 410) {
+    throw new Error('Employer API endpoint is no longer available (HTTP ' + response.status + ').');
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error('Employer API returned HTTP ' + response.status + '.');
+  }
+  if (!/application\/(?:[\w.+-]*\+)?json(?:;|$)|text\/json(?:;|$)/.test(response.contentType)) {
+    throw new Error('Employer API returned a non-JSON response.');
+  }
+  if (isAccessChallengePage(response.body)) throw new Error('Employer API returned an access challenge.');
+  try {
+    return JSON.parse(response.body) as unknown;
+  } catch {
+    throw new Error('Employer API returned malformed JSON.');
+  }
+}
+
 export async function fetchPublicPageJobs(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
   return (await collectPublicPageJobs(config, options)).jobs;
 }

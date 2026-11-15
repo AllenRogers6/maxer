@@ -110,11 +110,13 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
   const source = client.prepare('SELECT kind, identifier FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind; identifier: string } | undefined;
   if (!source) throw new Error('Source configuration was not found.');
   const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
-  const host = source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
-    ? new URL(source.identifier).hostname
-    : source.kind === 'workday'
-      ? source.identifier.split('/')[0]!
-      : adapter.endpointHost;
+  const host = source.kind === 'rippling'
+    ? 'api.rippling.com'
+    : source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
+      ? new URL(source.identifier).hostname
+      : source.kind === 'workday'
+        ? source.identifier.split('/')[0]!
+        : adapter.endpointHost;
   client.prepare(`
     INSERT OR IGNORE INTO source_access_policies (
       id, source_configuration_id, access_type, host, status, evidence_url,

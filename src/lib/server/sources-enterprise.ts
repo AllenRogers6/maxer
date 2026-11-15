@@ -1,7 +1,6 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchJsonWithCache } from './source-http-cache.js';
-import { fetchPublicPageJobs } from './public-pages.js';
+import { fetchApprovedSourceJson, fetchPublicPageJobs } from './public-pages.js';
 
 type RecordValue = Record<string, unknown>;
 
@@ -82,14 +81,10 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
   };
 }
 
-async function requestJson(url: URL): Promise<unknown> {
-  return fetchJsonWithCache(url, { errorLabel: 'provider', maxResponseBytes: 5 * 1024 * 1024 });
-}
-
 export async function fetchBambooHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (!board.hostname.endsWith('.bamboohr.com')) throw new Error('BambooHR source must use the employer’s bamboohr.com careers host.');
-  const items = listFrom(await requestJson(new URL('/careers/list', board.origin)));
+  const items = listFrom(await fetchApprovedSourceJson(config, new URL('/careers/list', board.origin).toString()));
   if (items.length > 2000) throw new Error('BambooHR returned more than 2,000 postings.');
   if (diagnostics) diagnostics.recordsSeen += items.length;
   return items.flatMap((item, index) => {
@@ -105,7 +100,7 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
   const slug = board.pathname.split('/').filter(Boolean)[0];
   if (!slug || !/^[a-z0-9_-]{2,100}$/i.test(slug)) throw new Error('Rippling board URL does not contain a valid board identifier.');
   const endpoint = new URL('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs');
-  const items = listFrom(await requestJson(endpoint));
+  const items = listFrom(await fetchApprovedSourceJson(config, endpoint.toString()));
   if (items.length > 5000) throw new Error('Rippling returned more than 5,000 postings.');
   if (diagnostics) diagnostics.recordsSeen += items.length;
   const jobs = new Map<string, RemoteJob>();
