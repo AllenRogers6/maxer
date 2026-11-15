@@ -1,10 +1,13 @@
 import { getDatabase } from './db/index.js';
+import { getSourceAdapter } from './source-adapters.js';
+import type { SourceKind } from './sources.js';
 
 const TASK_ID = 'scheduled-search';
 const CRAWL_CONTROL_ID = 'primary';
 const HEARTBEAT_ACTIVE_MS = 90000;
 const LEASE_MS = 10 * 60 * 1000;
-const SOURCE_CRAWL_SPACING_MS = 15000;
+const SOURCE_CRAWL_SPACING_MS = Math.max(1000, Math.min(60000, Number(process.env.MAXER_SOURCE_CRAWL_SPACING_MS) || 3000));
+const SOURCE_CRAWL_HOST_CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.MAXER_SOURCE_CRAWL_HOST_CONCURRENCY) || 2));
 
 export interface SearchSchedule {
   enabled: boolean;
@@ -63,8 +66,7 @@ export function updateSearchSchedule(enabled: boolean, intervalMinutes: number):
   if (!enabled) {
     client.prepare('UPDATE source_crawl_state SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE lease_owner IS NOT NULL')
       .run(timestamp);
-    client.prepare('UPDATE source_crawl_control SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?')
-      .run(timestamp, CRAWL_CONTROL_ID);
+    client.prepare('UPDATE source_crawl_host_state SET next_start_at = NULL, updated_at = ?').run(timestamp);
   }
 }
 
@@ -77,6 +79,14 @@ export function heartbeatWorker(workerId: string, startedAt: string): void {
   `).run(workerId, startedAt, now);
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   client.prepare('DELETE FROM worker_heartbeats WHERE heartbeat_at < ?').run(cutoff);
+}
+
+
+function sourceHostKey(kind: string, identifier: string): string {
+  if (kind === 'workday') return identifier.split('/')[0]!.toLowerCase();
+  if (kind === 'public_page') return new URL(identifier).hostname.toLowerCase();
+  const endpointHost = getSourceAdapter(kind as SourceKind).endpointHost.toLowerCase();
+  return endpointHost.startsWith('*.') ? endpointHost.slice(2) : endpointHost;
 }
 
 export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): SourceCrawlTask | null {
@@ -93,35 +103,52 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
         AND id NOT IN (SELECT source_configuration_id FROM source_crawl_state)
       ORDER BY created_at LIMIT 50
     `).run(now, now);
-    const control = client.prepare('SELECT next_start_at AS nextStartAt, lease_expires_at AS leaseExpiresAt FROM source_crawl_control WHERE id = ?')
-      .get(CRAWL_CONTROL_ID) as { nextStartAt: string | null; leaseExpiresAt: string | null } | undefined;
-    if (!control) throw new Error('Source crawl control state is missing.');
-    if (control.leaseExpiresAt && control.leaseExpiresAt > now) return null;
-    if (control.nextStartAt && control.nextStartAt > now) return null;
+
+    const unassigned = client.prepare(`
+      SELECT state.source_configuration_id AS sourceId, source.kind, source.identifier
+      FROM source_crawl_state state
+      JOIN source_configurations source ON source.id = state.source_configuration_id
+      WHERE state.crawl_host = '' AND source.enabled = 1
+      LIMIT 100
+    `).all() as Array<{ sourceId: string; kind: string; identifier: string }>;
+    for (const source of unassigned) {
+      client.prepare('UPDATE source_crawl_state SET crawl_host = ? WHERE source_configuration_id = ? AND crawl_host = \'\'')
+        .run(sourceHostKey(source.kind, source.identifier), source.sourceId);
+    }
+
     const source = client.prepare(`
       SELECT state.source_configuration_id AS sourceId, source.kind AS sourceKind,
         source.display_name AS sourceName, source.identifier AS identifier,
         state.crawl_tier AS crawlTier, state.consecutive_failures AS consecutiveFailures,
-        state.zero_job_streak AS zeroJobStreak, task.interval_minutes AS intervalMinutes
+        state.zero_job_streak AS zeroJobStreak, task.interval_minutes AS intervalMinutes,
+        state.crawl_host AS crawlHost
       FROM source_crawl_state state
       JOIN source_configurations source ON source.id = state.source_configuration_id
       JOIN scheduled_tasks task ON task.id = ?
+      LEFT JOIN source_crawl_host_state host ON host.crawl_host = state.crawl_host
       WHERE source.enabled = 1 AND state.next_crawl_at <= ?
         AND (state.lease_expires_at IS NULL OR state.lease_expires_at <= ?)
+        AND (host.next_start_at IS NULL OR host.next_start_at <= ?)
+        AND (
+          SELECT COUNT(*) FROM source_crawl_state active
+          WHERE active.crawl_host = state.crawl_host AND active.lease_expires_at > ?
+        ) < ?
       ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         state.next_crawl_at, source.created_at
       LIMIT 1
-    `).get(TASK_ID, now, now) as SourceCrawlTask | undefined;
+    `).get(TASK_ID, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
     if (!source) return null;
     const state = client.prepare(`
       UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?
-      WHERE source_configuration_id = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-    `).run(workerId, leaseExpiresAt, now, now, source.sourceId, now);
+      WHERE source_configuration_id = ? AND crawl_host = ?
+        AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+    `).run(workerId, leaseExpiresAt, now, now, source.sourceId, source.crawlHost, now);
     if (state.changes !== 1) return null;
     client.prepare(`
-      UPDATE source_crawl_control SET lease_owner = ?, lease_expires_at = ?, next_start_at = ?, updated_at = ?
-      WHERE id = ?
-    `).run(workerId, leaseExpiresAt, new Date(nowMs + SOURCE_CRAWL_SPACING_MS).toISOString(), now, CRAWL_CONTROL_ID);
+      INSERT INTO source_crawl_host_state (crawl_host, next_start_at, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(crawl_host) DO UPDATE SET next_start_at = excluded.next_start_at, updated_at = excluded.updated_at
+    `).run(source.crawlHost, new Date(nowMs + SOURCE_CRAWL_SPACING_MS).toISOString(), now);
     return source;
   }).immediate();
 }
@@ -134,10 +161,6 @@ export function heartbeatSourceCrawl(task: SourceCrawlTask, workerId: string, no
     UPDATE source_crawl_state SET lease_expires_at = ?, updated_at = ?
     WHERE source_configuration_id = ? AND lease_owner = ?
   `).run(expires, now, task.sourceId, workerId);
-  client.prepare(`
-    UPDATE source_crawl_control SET lease_expires_at = ?, updated_at = ?
-    WHERE id = ? AND lease_owner = ?
-  `).run(expires, now, CRAWL_CONTROL_ID, workerId);
 }
 
 export function completeSourceCrawl(
@@ -174,8 +197,6 @@ export function completeSourceCrawl(
       last_job_count = ?, lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
     WHERE source_configuration_id = ? AND lease_owner = ?
   `).run(tier, next, failures, zeroStreak, success ? 1 : 0, timestamp, jobCount, timestamp, task.sourceId, workerId);
-  client.prepare('UPDATE source_crawl_control SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ? AND lease_owner = ?')
-    .run(timestamp, CRAWL_CONTROL_ID, workerId);
   const nextDue = client.prepare(`
     SELECT MIN(state.next_crawl_at) AS nextRunAt
     FROM source_crawl_state state
