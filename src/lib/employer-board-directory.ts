@@ -37,7 +37,7 @@ const CURATED: Array<[EmployerBoardProvider, string, string, string]> = [
   ["workday","kohls.wd504.myworkdayjobs.com/kohlscareers","Kohl's","https://kohls.wd504.myworkdayjobs.com/kohlscareers"],
   ["workday","nordstrom.wd501.myworkdayjobs.com/nordstrom_careers","Nordstrom","https://nordstrom.wd501.myworkdayjobs.com/nordstrom_careers"],
   ["career_page","macys","Macy's","https://ebwh.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs"],
-  ["career_page","dollargeneral","Dollar General","https://careers.dollargeneral.com/"],
+  ["career_page","dollargeneral","Dollar General","https://ibxwjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs"],
   ["career_page","autozone","AutoZone","https://careers.autozone.com/"],
   ["career_page","walmart","Walmart","https://careers.walmart.com/us/en"],
   ["career_page","homedepot","The Home Depot","https://careers.homedepot.com/job-search-results/"],
@@ -54,7 +54,15 @@ const CURATED: Array<[EmployerBoardProvider, string, string, string]> = [
   ["career_page","jcrew","J.Crew","https://jobs.jcrew.com/"],
   ["career_page","aldi","ALDI","https://careers.aldi.us/"],
   ["career_page","bestbuy","Best Buy","https://www.bestbuy-jobs.com/explore-careers/"],
-  ["career_page","williams-sonoma","Williams-Sonoma","https://recruiting.adp.com/srccar/public/RTI.home?c=1126007&d=ExternalCareerSite"]
+  ["career_page","williams-sonoma","Williams-Sonoma","https://recruiting.adp.com/srccar/public/RTI.home?c=1126007&d=ExternalCareerSite"],
+  ["career_page","lowes","Lowe's","https://talent.lowes.com/us/en"],
+  ["career_page","kroger","The Kroger Co.","https://eluq.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/jobs"],
+  ["career_page","staples","Staples","https://fa-exhh-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/StaplesInc/jobs"],
+  ["career_page","rei","REI","https://www.rei.jobs/jobs"],
+  ["career_page","meijer","Meijer","https://jobs.meijer.com/jobs/"],
+  ["career_page","petsmart","PetSmart","https://careers.petsmart.com/jobs"],
+  ["career_page","publix","Publix","https://jobs.publix.com/jobs/"],
+  ["career_page","tractorsupply","Tractor Supply","https://www.tractorsupply.careers/?mode=job"]
 ];
 export const EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT = CURATED.length;
 
