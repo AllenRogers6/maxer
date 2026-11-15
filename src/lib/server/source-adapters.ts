@@ -5,7 +5,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 
@@ -137,6 +137,28 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 6,
     maxPages: 1,
     fetch: (config) => fetchTeamtailor(config)
+  },
+  workable: {
+    kind: 'workable',
+    label: 'Workable public jobs widget',
+    accessType: 'public_feed',
+    endpointHost: 'apply.workable.com',
+    documentationUrl: 'https://help.workable.com/hc/en-us/articles/115012771647-Using-the-Workable-API-to-create-a-careers-page',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 4,
+    maxPages: 1,
+    fetch: (config) => fetchWorkable(config)
+  },
+  personio: {
+    kind: 'personio',
+    label: 'Personio public XML job feed',
+    accessType: 'public_feed',
+    endpointHost: '*.jobs.personio.de',
+    documentationUrl: 'https://developer.personio.de/v1.0/reference/get_xml',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 4,
+    maxPages: 1,
+    fetch: (config) => fetchPersonio(config)
   },
   workday: {
     kind: 'workday',
