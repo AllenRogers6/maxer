@@ -301,6 +301,58 @@ export function canonicalJobKey(
   return parts.join('|');
 }
 
+function normalizeDuplicateIdentity(value: string): string {
+  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').trim()
+    .split(' ').filter((token) => token && !['inc','incorporated','llc','ltd','limited','corp','corporation','company','co','plc'].includes(token))
+    .join(' ');
+}
+
+function bigrams(value: string): Set<string> {
+  const padded = ' ' + value + ' ';
+  const result = new Set<string>();
+  for (let index = 0; index < padded.length - 1; index++) result.add(padded.slice(index, index + 2));
+  return result;
+}
+
+function duplicateTitleSimilarity(left: string, right: string): number {
+  const a = normalizeDuplicateIdentity(left);
+  const b = normalizeDuplicateIdentity(right);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const aPairs = bigrams(a);
+  const bPairs = bigrams(b);
+  const pairIntersection = [...aPairs].filter((item) => bPairs.has(item)).length;
+  const pairDice = 2 * pairIntersection / (aPairs.size + bPairs.size);
+  const aWords = new Set(a.split(' '));
+  const bWords = new Set(b.split(' '));
+  const wordIntersection = [...aWords].filter((item) => bWords.has(item)).length;
+  const wordDice = 2 * wordIntersection / (aWords.size + bWords.size);
+  return pairDice * 0.7 + wordDice * 0.3;
+}
+
+function findLikelyDuplicatePosting(
+  client: ReturnType<typeof getDatabase>['sqlite'],
+  input: { employerName: string; title: string; locationText: string | null }
+): { id: string } | undefined {
+  const employer = normalizeDuplicateIdentity(input.employerName);
+  const location = normalizeDuplicateIdentity(input.locationText ?? '');
+  if (!employer || !location) return undefined;
+  const cutoff = new Date(Date.now() - 180 * 86400000).toISOString();
+  const candidates = client.prepare(`
+    SELECT id, title, employer_name AS employerName, location_text AS locationText
+    FROM job_postings
+    WHERE status != 'closed' AND last_seen_at >= ?
+    ORDER BY last_seen_at DESC LIMIT 300
+  `).all(cutoff) as Array<{ id: string; title: string; employerName: string; locationText: string | null }>;
+  const candidate = candidates.find((item) =>
+    normalizeDuplicateIdentity(item.employerName) === employer
+    && normalizeDuplicateIdentity(item.locationText ?? '') === location
+    && duplicateTitleSimilarity(item.title, input.title) >= 0.94
+  );
+  return candidate ? { id: candidate.id } : undefined;
+}
+
 function confirmedCandidateEvidence(): CandidateEvidence {
   const profile = getConfirmedResumeProfile();
   const splitItems = (value: string | null | undefined) => [...new Set(
@@ -1069,14 +1121,15 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
 export function addManualJob(input: { title: string; employerName: string; locationText: string; url: string; descriptionText?: string | undefined }) {
   if (!isSafeJobUrl(input.url)) throw new Error('Job URL must use HTTPS.');
   const client = getDatabase().sqlite;
-  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null, input.locationText ? null : input.url, input.url);
+  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null, input.locationText ? null : input.url, input.locationText ? null : input.url);
   const existing = client.prepare(`
     SELECT id FROM job_postings WHERE manual_url = ?
     UNION SELECT job_posting_id AS id FROM job_source_records WHERE source_url = ? OR apply_url = ?
     UNION SELECT job_posting_id AS id FROM custom_feed_job_records WHERE source_url = ? OR apply_url = ?
     LIMIT 1
   `).get(input.url, input.url, input.url, input.url, input.url) as { id: string } | undefined
-    ?? client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+    ?? client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined
+    ?? findLikelyDuplicatePosting(client, { employerName: input.employerName, title: input.title, locationText: input.locationText || null });
   const id = existing?.id ?? randomUUID();
   const time = nowIso();
   const descriptionText = input.descriptionText ? normalizeJobDescription(input.descriptionText) : null;
@@ -1306,7 +1359,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         break;
       }
       const sourceIdentity = result.source.id + ':' + job.sourceJobId;
-      const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : sourceIdentity, sourceIdentity);
+      const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : sourceIdentity, job.locationText ? null : sourceIdentity);
       let prior = (result.customFeed
         ? client.prepare('SELECT job_posting_id AS id FROM custom_feed_job_records WHERE feed_id = ? AND source_job_id = ?')
           .get(result.customFeed.id, job.sourceJobId)
@@ -1323,6 +1376,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         `).get(job.sourceUrl, job.sourceUrl, job.sourceUrl, job.sourceUrl) as { id: string } | undefined;
       }
       if (!prior) prior = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+      if (!prior) prior = findLikelyDuplicatePosting(client, { employerName: job.employerName, title: job.title, locationText: job.locationText });
       uniqueJobKeys.add(key);
       const priorDetails = prior ? client.prepare(`SELECT pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
         pay_period AS payPeriod, currency FROM job_postings WHERE id = ?`).get(prior.id) as {

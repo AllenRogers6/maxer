@@ -53,8 +53,7 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
   const location = Array.isArray(locationValue)
     ? locationValue.map((value) => asText(asRecord(value)?.name ?? asRecord(value)?.label ?? asRecord(value)?.LocationName) ?? asText(value)).filter(Boolean).join(', ')
     : asText(asRecord(locationValue)?.name ?? asRecord(locationValue)?.label ?? asRecord(locationValue)?.LocationName)
-      ?? [asText(asRecord(locationValue)?.city), asText(asRecord(locationValue)?.state)].filter(Boolean).join(', ')
-      || asText(locationValue);
+      ?? ([asText(asRecord(locationValue)?.city), asText(asRecord(locationValue)?.state)].filter(Boolean).join(', ') || asText(locationValue));
   const description = asText(nested.jobDescription) ?? asText(nested.description)
     ?? asText(nested.ExternalDescription) ?? asText(nested.externalDescription) ?? asText(nested.Description);
   const url = asUrl(nested.jobUrl, base) ?? asUrl(nested.applyUrl, base)

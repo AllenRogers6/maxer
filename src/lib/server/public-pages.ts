@@ -12,7 +12,7 @@ const MAX_COLLECTION_MS = 60_000;
 const MAX_DISCOVERY_URLS = 500;
 const RESTRICTED_AUTOMATED_HOSTS = ['indeed.com', 'linkedin.com', 'ziprecruiter.com'];
 const CAREER_PATH = /career|jobs?|opportunit|position|opening|vacanc|role|requisition/i;
-const JOB_PATH = /(?:^|\/)(?:jobs?|positions?|openings?|vacancies|roles?|requisitions?)(?:\/|$)/i;
+const JOB_PATH = /(?:^|\/)(?:jobs?|positions?|openings?|vacancies|roles?|requisitions?|opportunit(?:y|ies))(?:\/|$)/i;
 
 type Address = { address: string; family: number };
 type PageResponse = { status: number; contentType: string; body: string };
