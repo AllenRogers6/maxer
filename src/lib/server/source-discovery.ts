@@ -71,7 +71,7 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
     kind = 'rippling'; identifier = url.origin + '/' + parts[0] + '/jobs';
   } else if (host === 'recruiting.paylocity.com' && parts[0] === 'recruiting' && parts[1] === 'jobs' && parts[2] === 'All' && parts[3]) {
     kind = 'paylocity'; identifier = url.origin + '/recruiting/jobs/All/' + parts[3];
-  } else if (host.endsWith('.ultipro.com') && parts.length >= 1) {
+  } else if ((host.endsWith('.ultipro.com') || host.endsWith('.ultipro.ca')) && parts.length >= 1) {
     kind = 'ukg'; identifier = url.origin + '/' + parts.slice(0, Math.min(parts.length, 4)).map(encodeURIComponent).join('/');
   } else if (host.endsWith('.oraclecloud.com') && parts.includes('CandidateExperience')) {
     kind = 'oracle_recruiting';

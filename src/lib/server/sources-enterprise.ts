@@ -1,6 +1,7 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchApprovedSourceJson, fetchPublicPageJobs } from './public-pages.js';
+import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 
 type RecordValue = Record<string, unknown>;
 
@@ -138,8 +139,8 @@ export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearc
   return fetchPublicPageJobs(config, options);
 }
 
-export function fetchJazzHR(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
+export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  return fetchJazzHrJobs(config, diagnostics);
 }
 export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
@@ -153,6 +154,6 @@ export function fetchSuccessFactors(config: SourceConfig, options: SourceSearchO
 export function fetchICIMS(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchNEOGOV(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
+export function fetchNEOGOV(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  return fetchNeogovJobs(config, diagnostics);
 }

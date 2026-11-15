@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { mergeRipplingJobRows } from './sources-enterprise.js';
+import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -30,6 +31,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+describe('JazzHR and NEOGOV public feeds', () => {
+  it('normalizes JazzHR XML CDATA records and safely upgrades tenant-local HTTP job links', () => {
+    const jobs = parseJazzHrXmlFeed({
+      ...greenhouse, kind: 'jazzhr', identifier: 'https://acme.applytojob.com/apply'
+    }, '<jobs><job><id><![CDATA[job-123]]></id><title><![CDATA[Front Desk Coordinator]]></title><url><![CDATA[http://acme.applytojob.com/apply/job-123]]></url><city><![CDATA[New York]]></city><state><![CDATA[NY]]></state><country><![CDATA[United States]]></country><description><![CDATA[<b>Assist visitors</b>]]></description><type><![CDATA[Full Time]]></type></job></jobs>', 'acme');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'job-123',
+      title: 'Front Desk Coordinator',
+      locationText: 'New York, NY, United States',
+      employmentType: 'fulltime',
+      sourceUrl: 'https://acme.applytojob.com/apply/job-123',
+      applyUrl: 'https://acme.applytojob.com/apply/job-123'
+    });
+  });
+
+  it('parses the current NEOGOV GovernmentJobs RSS feed format', () => {
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = parseNeogovRssFeed({
+      ...greenhouse, kind: 'neogov', identifier: 'https://www.governmentjobs.com/careers/acme'
+    }, '<rss><channel><item><title><![CDATA[Library Assistant]]></title><link>https://www.governmentjobs.com/careers/acme/jobs/123</link><guid>123</guid><description><![CDATA[Help patrons find materials]]></description><pubDate>Sun, 15 Nov 2026 12:00:00 GMT</pubDate><category>Minneapolis, MN</category></item></channel></rss>', diagnostics);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '123',
+      title: 'Library Assistant',
+      locationText: 'Minneapolis, MN',
+      postedAt: 'Sun, 15 Nov 2026 12:00:00 GMT'
+    });
+    expect(diagnostics.recordsSeen).toBe(1);
+  });
 });
 
 describe('Rippling public ATS feed', () => {

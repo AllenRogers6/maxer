@@ -112,7 +112,9 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
   const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
   const host = source.kind === 'rippling'
     ? 'api.rippling.com'
-    : source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
+    : source.kind === 'jazzhr'
+      ? 'app.jazz.co'
+      : source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
       ? new URL(source.identifier).hostname
       : source.kind === 'workday'
         ? source.identifier.split('/')[0]!

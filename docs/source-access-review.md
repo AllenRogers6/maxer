@@ -193,3 +193,6 @@ This verifies one real, currently reachable external employer board. It does not
 
 
 The live smoke runner now uses a temporary SQLite database, creates disabled source configurations, and enforces the same job-read access policy before each tenant-specific test. For a source that requires manual approval, the workflow requires an explicit authorization checkbox, a permission basis, and an HTTPS evidence URL; the one-off approval expires after 24 hours. The runner never enables scheduled crawling or persists fetched job postings. The prefilled Rippling fixture is a public endpoint check, not blanket permission for unrelated employer boards.
+
+
+JazzHR uses its public XML job feed when the employer enables it and returns full descriptions; the feed does not supply posting dates. NEOGOV consumes its official GovernmentJobs RSS feed for the configured agency. Both feeds are fetched only after source-policy approval and robots, request-budget, DNS-pinning, and response checks pass. Feed guidance: <https://apidoc.jazzhrapis.com/custom-apply/> and <https://success.neogov.com/insight-product-updates-112/insight-summer-2025-release-notes-15859>.
