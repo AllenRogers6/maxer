@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -622,7 +622,8 @@ describe('additional job feed adapters', () => {
       title: 'Program Support Assistant',
       employerName: 'Example Agency',
       employmentType: 'fulltime',
-      employmentRelationship: 'permanent'
+      employmentRelationship: 'permanent',
+      isGovernment: true
     });
   });
 });
@@ -939,5 +940,46 @@ describe('retail ATS adapters', () => {
       searchQuery: '', targetTitles: [], locationLabel: ''
     })).rejects.toThrow('Invalid Workday board host and site identifier.');
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+ 
+describe('CareerOneStop official Jobs V2 adapter', () => {
+  it('uses Bearer auth and tags clearly identified public employers', async () => {
+    vi.stubEnv('CAREERONESTOP_API_TOKEN', 'test-token');
+    vi.stubEnv('CAREERONESTOP_USER_ID', 'maxer-test');
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      TotalJobCount: 1,
+      Jobs: [{
+        JvId: 'cos-123', JobTitle: 'Library Assistant', Company: 'City of Bloomington',
+        DescriptionSnippet: 'Assist library visitors.', AcquisitionDate: '2026-11-13',
+        URL: 'https://example.gov/jobs/123', Location: 'Bloomington, MN'
+      }]
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchCareerOneStop({ ...greenhouse, kind: 'careeronestop' }, {
+      searchQuery: 'library assistant', targetTitles: [], locationLabel: 'Bloomington, MN'
+    });
+    const init = request.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer test-token');
+    expect(String(request.mock.calls[0]?.[0])).toContain('/v2/jobsearch/maxer-test/library%20assistant/');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'cos-123', title: 'Library Assistant',
+      employerName: 'City of Bloomington', isGovernment: true
+    });
+  });
+
+  it('does not tag a private employer as government', async () => {
+    vi.stubEnv('CAREERONESTOP_API_TOKEN', 'test-token');
+    vi.stubEnv('CAREERONESTOP_USER_ID', 'maxer-test');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      TotalJobCount: 1,
+      Jobs: [{ JvId: 'cos-456', JobTitle: 'Sales Associate', Company: 'State Farm', URL: 'https://jobs.example.com/456' }]
+    })));
+    const jobs = await fetchCareerOneStop({ ...greenhouse, kind: 'careeronestop' }, {
+      searchQuery: 'sales associate', targetTitles: [], locationLabel: 'Bloomington, MN'
+    });
+    expect(jobs[0]?.isGovernment).toBe(false);
   });
 });
