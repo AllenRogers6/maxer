@@ -147,3 +147,10 @@ Before enabling a new adapter, record:
 | Review | Date, owner, next review, enabled/blocked status |
 
 Only enable a capability after the exact operation has been reviewed and tested. When terms change or a provider objects, disable the affected capability and follow provider instructions.
+
+### Live adapter verification
+
+Run `npm run verify:live-sources` with `MAXER_LIVE_SOURCE_TESTS=1` and `MAXER_LIVE_SOURCE_BOARDS` set to a semicolon-separated list such as `greenhouse=spacex;lever=netflix;workday=target.wd5.myworkdayjobs.com/targetcareers`. The script fetches only the explicitly selected adapters, reports provider records seen, normalized jobs, rejected rows, and duplicate rows, and does not persist postings. Use the **Live source smoke test** workflow for the same check in GitHub Actions. Configure only the provider credentials needed by the selected source kinds.
+
+The live smoke workflow is manual by design: provider availability and credentials are external inputs, and routine pull-request CI remains deterministic. A board returning zero postings is reported as empty; a provider returning records that all fail normalization is a parse warning and fails the audit.
+
