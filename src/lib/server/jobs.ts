@@ -35,6 +35,7 @@ export interface SearchPreferences {
   includeRemote: boolean;
   preferredWorkArrangement?: 'any' | 'remote' | 'hybrid' | 'onsite';
   includeContract: boolean;
+  includeGovernmentJobs?: boolean;
   minimumPayCents: number | null;
   searchQuery: string;
   targetTitles: string[];
@@ -168,6 +169,7 @@ export interface JobListItem {
   applyUrl: string | null;
   sourceNames: string | null;
   categoryIds: string[];
+  isGovernment?: boolean;
   qualityScore?: number | null;
   riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
   semanticSimilarity?: number;
@@ -250,6 +252,18 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 }
 
 const nowIso = () => new Date().toISOString();
+
+function isGovernmentEmployer(value: string): boolean {
+  return /\\b(?:united states|u\\.?s\\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\\b|\\b(?:[\\w'’.-]+\\s+){1,3}(?:county|city|township|borough)\\b/i.test(value);
+}
+function isGovernmentUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try { return new URL(value).hostname.toLowerCase().endsWith('.gov'); } catch { return false; }
+}
+function isGovernmentPosting(job: RemoteJob): boolean {
+  return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
+}
+
 const SCORING_VERSION = 13;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
@@ -409,10 +423,10 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
-    include_remote: number; preferred_work_arrangement: string; include_contract: number; minimum_pay_cents: number | null;
+    include_remote: number; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
     search_query: string; target_titles_json: string; required_keywords_json: string; preferred_keywords_json: string;
     excluded_keywords_json: string; max_posting_age_days: number | null;
     soft_required_keywords_json: string; soft_excluded_keywords_json: string; allowed_companies_json: string;
@@ -438,6 +452,7 @@ export function getSearchPreferences(): StoredPreferences {
     includeRemote: Boolean(row?.include_remote),
     preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
     includeContract: Boolean(row?.include_contract),
+    includeGovernmentJobs: row?.include_government_jobs !== 0,
     minimumPayCents: row?.minimum_pay_cents ?? null,
     searchQuery: row?.search_query ?? '',
     targetTitles: parseStringArray(row?.target_titles_json),
@@ -484,11 +499,11 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, updated_at = ? WHERE id = 1'
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, updated_at = ? WHERE id = 1'
   ).run(
     input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
     input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
-    input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
+    input.includeGovernmentJobs === false ? 0 : 1, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
     JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
     JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
     JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
@@ -866,13 +881,14 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
   const client = getDatabase().sqlite;
   rescoreStaleJobMatches(100);
+  const preferences = getSearchPreferences();
   const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
-      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
-      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition,
+      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status, j.is_government AS isGovernment, j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt, j.is_government AS isGovernment,
+      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -890,11 +906,11 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
-    WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0
+    WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0 AND (? = 1 OR j.is_government = 0)
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(view, view, Math.max(1, Math.min(limit, 100))) as JobRow[];
-  return enrichJobRows(jobs, getSearchPreferences());
+  `).all(view, view, preferences.includeGovernmentJobs === false ? 0 : 1, Math.max(1, Math.min(limit, 100))) as JobRow[];
+  return enrichJobRows(jobs, preferences);
 }
 
 export function listHiddenJobs(limit = 50): JobListItem[] {
@@ -904,6 +920,7 @@ export function listHiddenJobs(limit = 50): JobListItem[] {
 export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   rescoreStaleJobMatches(100);
   const client = getDatabase().sqlite;
+  const preferences = getSearchPreferences();
   const query = filters.query.trim().slice(0, 120);
   const location = filters.location.trim().slice(0, 100);
   const employmentType = ['fulltime', 'parttime', 'internship', 'contract', 'temporary'].includes(filters.employmentType)
@@ -929,6 +946,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     ? '(10.0 + 10.0 * ABS(fts.rank) / (1.0 + ABS(fts.rank)))'
     : '0';
   const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
+  if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
   const values: Array<string | number> = [];
   const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
   if (categoryIds.length) {
@@ -1013,7 +1031,7 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     LIMIT ? OFFSET ?
   `).all(...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
   return {
-    jobs: enrichJobRows(rows, getSearchPreferences()),
+    jobs: enrichJobRows(rows, preferences),
     total: totalRow.total,
     page,
     pageSize,
@@ -1109,9 +1127,10 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const pref = getSearchPreferences();
   const searchQuery = typeof input.searchQuery === 'string' ? input.searchQuery.trim().slice(0, 120) : pref.searchQuery;
   const locationLabel = typeof input.locationLabel === 'string' ? input.locationLabel.trim().slice(0, 100) : pref.locationLabel;
-  const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs'; displayName: string; identifier: string }> = [];
+  const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs' | 'careeronestop'; displayName: string; identifier: string }> = [];
   if (process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()) optionalSources.push({ id: 'builtin-adzuna-us', kind: 'adzuna', displayName: 'Adzuna', identifier: 'us' });
   if (process.env.USAJOBS_API_KEY?.trim() && process.env.USAJOBS_USER_AGENT_EMAIL?.trim()) optionalSources.push({ id: 'builtin-usajobs', kind: 'usajobs', displayName: 'USAJOBS', identifier: 'us' });
+  if (process.env.CAREERONESTOP_API_TOKEN?.trim() && process.env.CAREERONESTOP_USER_ID?.trim()) optionalSources.push({ id: 'builtin-careeronestop-us', kind: 'careeronestop', displayName: 'CareerOneStop', identifier: 'us' });
   for (const source of optionalSources) {
     client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
   }
@@ -1255,6 +1274,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         continue;
       }
       funnel.jobsParsed++;
+      const isGovernment = isGovernmentPosting(job);
       for (const candidateUrl of [job.applyUrl, job.sourceUrl]) {
         const discoveredBoard = detectEmployerBoardFromUrl(candidateUrl);
         if (!discoveredBoard) continue;
@@ -1319,23 +1339,23 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       if (prior) {
         client.prepare(`UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?,
           employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
-          work_arrangement = COALESCE(?, work_arrangement), pay_min_cents = COALESCE(?, pay_min_cents),
+          work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, pay_min_cents = COALESCE(?, pay_min_cents),
           pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
           description_text = COALESCE(?, description_text), posted_at = COALESCE(?, posted_at),
           status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
           .run(job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement,
-            job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
+            isGovernment ? 1 : 0, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
             job.descriptionText, job.postedAt, retrievedAt, retrievedAt, jobId);
       } else {
         client.prepare(`INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, employment_type, employment_relationship,
-          work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, posted_at,
+          work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, is_government, posted_at,
           status, first_seen_at, last_seen_at, last_verified_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
           .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship,
             job.workArrangement, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            job.descriptionText, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
+            job.descriptionText, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
       }
       if (result.customFeed) {
         client.prepare(`INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at)
@@ -1609,12 +1629,14 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
     LEFT JOIN recommendation_job_quality q ON q.job_posting_id = j.id
     WHERE m.scoring_version = ? AND m.excluded = 0
       AND COALESCE(d.state, '') NOT IN ('hidden','saved','applied')
+      AND (? = 1 OR j.is_government = 0)
     ORDER BY m.score DESC, j.first_seen_at DESC, j.last_seen_at DESC
     LIMIT 700
   `).all(
     SCORING_VERSION, SCORING_VERSION, SCORING_VERSION, ...preferredCompanies,
     SCORING_VERSION, profileFtsQuery || '"zzqmaxeremptyretrievaltoken"',
-    SCORING_VERSION, SCORING_VERSION, ...semanticCandidateIds, SCORING_VERSION
+    SCORING_VERSION, SCORING_VERSION, ...semanticCandidateIds, SCORING_VERSION,
+    preferences.includeGovernmentJobs === false ? 0 : 1
   ) as JobRow[];
   return enrichJobRows(rows, preferences).map((job) => ({ ...job, semanticSimilarity: semanticSimilarityById.get(job.id) ?? 0 }));
 }
