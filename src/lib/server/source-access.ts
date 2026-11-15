@@ -187,7 +187,7 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
 }
 
 export function listSourceAccessPolicies(): SourceAccessPolicy[] {
-  const rows = getDatabase().sqlite.prepare("SELECT id, kind FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop') ORDER BY display_name")
+  const rows = getDatabase().sqlite.prepare("SELECT id, kind FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble') ORDER BY display_name")
     .all() as Array<{ id: string; kind: SourceKind }>;
   return rows.flatMap((row) => {
     const policy = getSourceAccessPolicy(row.id);
