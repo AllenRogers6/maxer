@@ -100,6 +100,56 @@ describe('JobPosting structured data extraction', () => {
   });
 });
 
+  it('extracts normalized fields from Schema.org HTML microdata', () => {
+    const html = `<article itemscope itemtype="https://schema.org/JobPosting">
+      <h1 itemprop="title">Seasonal Store Associate</h1>
+      <meta itemprop="validThrough" content="2099-12-31T23:59:00Z">
+      <span itemprop="identifier" itemscope itemtype="https://schema.org/PropertyValue">
+        <meta itemprop="value" content="retail-req-42">
+      </span>
+      <time itemprop="datePosted" datetime="2026-11-12">November 12, 2026</time>
+      <div itemprop="hiringOrganization" itemscope itemtype="https://schema.org/Organization">
+        <span itemprop="name">Example Retailer</span>
+      </div>
+      <div itemprop="jobLocation" itemscope itemtype="https://schema.org/Place">
+        <div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
+          <span itemprop="addressLocality">Bloomington</span>
+          <span itemprop="addressRegion">MN</span>
+          <span itemprop="postalCode">55425</span>
+          <meta itemprop="addressCountry" content="US">
+        </div>
+      </div>
+      <span itemprop="employmentType">PART_TIME</span>
+      <meta itemprop="jobLocationType" content="TELECOMMUTE">
+      <div itemprop="description"><p>Assist customers and restock shelves.</p></div>
+      <a itemprop="url" href="/jobs/retail-req-42">View job</a>
+    </article>`;
+
+    const jobs = extractJobPostingStructuredData(html, pageUrl, 'Fallback Employer');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'retail-req-42',
+      title: 'Seasonal Store Associate',
+      employerName: 'Example Retailer',
+      locationText: 'Bloomington, MN, 55425, US',
+      employmentType: 'parttime',
+      workArrangement: 'remote',
+      descriptionText: 'Assist customers and restock shelves.',
+      sourceUrl: 'https://careers.example.test/jobs/retail-req-42',
+      applyUrl: 'https://careers.example.test/jobs/retail-req-42'
+    });
+    expect(jobs[0]?.postedAt).toBe(new Date('2026-11-12').toISOString());
+  });
+
+  it('ignores expired Schema.org HTML microdata job postings', () => {
+    const html = `<div itemscope itemtype="https://schema.org/JobPosting">
+      <span itemprop="title">Expired Retail Role</span>
+      <meta itemprop="validThrough" content="2000-01-01">
+    </div>`;
+    expect(extractJobPostingStructuredData(html, pageUrl, 'Example')).toEqual([]);
+  });
+
+
 describe('robots.txt policy', () => {
   it('honors the longest matching rule and allow wins ties', () => {
     const robots = parseRobots(`User-agent: *
