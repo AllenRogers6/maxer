@@ -202,6 +202,7 @@ export async function fetchGreenhouse(config: SourceConfig, diagnostics?: Source
 export async function fetchLever(config: SourceConfig, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
   const jobs: RemoteJob[] = [];
+  let recordsSeen = 0;
   for (let page = 0; page < 10; page++) {
     const url = new URL('https://api.lever.co/v0/postings/' + encodeURIComponent(config.identifier));
     url.searchParams.set('mode', 'json');
@@ -210,6 +211,7 @@ export async function fetchLever(config: SourceConfig, diagnostics?: SourceFetch
     const response = await requestJson(url.toString());
     const payload = z.array(z.unknown()).max(100).safeParse(response);
     if (!payload.success) throw new Error('Lever response did not match the expected format.');
+    recordsSeen += payload.data.length;
     if (diagnostics) diagnostics.recordsSeen += payload.data.length;
     for (const item of payload.data) {
       const parsed = leverJob.safeParse(item);
@@ -229,6 +231,9 @@ export async function fetchLever(config: SourceConfig, diagnostics?: SourceFetch
       });
     }
     if (payload.data.length < 100) break;
+  }
+  if (recordsSeen > 0 && jobs.length === 0) {
+    throw new Error('Lever response did not match the expected format.');
   }
   return jobs;
 }
