@@ -412,8 +412,8 @@ function addressText(value: unknown): string | null {
   }
   const address = record(nestedAddress) ?? item;
   const parts = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
-    .map((key) => address[key]).filter((part): part is string => typeof part === 'string' && Boolean(part.trim()));
-  const name = typeof item.name === 'string' ? item.name : '';
+    .map((key) => microdataString(address[key])).filter((part): part is string => Boolean(part));
+  const name = microdataString(item.name) ?? '';
   return (parts.length ? parts.join(', ') : name).slice(0, 250) || null;
 }
 
