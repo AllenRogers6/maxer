@@ -172,3 +172,8 @@ Set the same `MAXER_QUEUE_SHARD_COUNT` on every Maxer node and a unique zero-bas
 The optional Chromium extension is in `browser-extension/`. Install it with Developer mode / Load unpacked, set the Maxer base URL, and paste a high-entropy `MAXER_EXTERNAL_JOB_IMPORT_TOKEN` configured on the server. The extension only reads the active tab after the user clicks Save, and sends the page URL and structured JobPosting metadata to the token-protected API. It does not auto-submit applications or run in the background.
 
 For authorized job-alert emails, configure your inbound email provider to POST its inbound JSON to `/api/inbound/job-alert` with `Authorization: Bearer $MAXER_EMAIL_IMPORT_TOKEN`. Set `MAXER_EMAIL_IMPORT_ALLOWED_SENDERS` to a comma-separated allowlist of sender addresses. Maxer extracts a small number of direct HTTPS links, then validates each target with its existing DNS pinning, robots.txt, and JobPosting parser. Redirect-only tracking links are skipped rather than followed.
+
+
+## Posting availability verification
+
+The worker periodically checks source posting pages where public access permits. It checks robots.txt first, validates and pins DNS results to public addresses, refuses redirects and access challenges, and marks a posting closed only on HTTP 404/410 or an expired Schema.org `validThrough` date. A blocked, rate-limited, malformed, or unstructured response remains unknown and is retried later; it is never treated as proof the job closed.

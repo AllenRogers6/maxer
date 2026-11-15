@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ownerExists } from './auth.js';
 import { getSearchSuggestions, runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
+import { runJobAvailabilityChecks } from './job-availability.js';
 import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule } from './scheduler.js';
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
@@ -16,6 +17,8 @@ let stopping = false;
 let activeCrawls = 0;
 let recommendationBusy = false;
 let lastNotificationEmailCheck = 0;
+let lastAvailabilityCheck = 0;
+let availabilityCheckBusy = false;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -65,6 +68,12 @@ async function poll(): Promise<void> {
   if (Date.now() - lastNotificationEmailCheck >= 60000) {
     lastNotificationEmailCheck = Date.now();
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
+  }
+  if (!availabilityCheckBusy && Date.now() - lastAvailabilityCheck >= 15 * 60 * 1000) {
+    lastAvailabilityCheck = Date.now();
+    availabilityCheckBusy = true;
+    void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
+      .finally(() => { availabilityCheckBusy = false; });
   }
   if (recommendationBusy) return;
   if (getSearchSchedule().enabled) {

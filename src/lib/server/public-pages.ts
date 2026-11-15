@@ -840,6 +840,80 @@ export async function fetchPublicPageJobs(config: SourceConfig, options: SourceS
   return (await collectPublicPageJobs(config, options)).jobs;
 }
 
+export interface JobPostingAvailabilityResult {
+  status: 'active' | 'closed' | 'unknown';
+  httpStatus: number | null;
+}
+
+function jobPostingHasExpired(html: string): boolean {
+  const scripts = html.match(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script\\s*>/gi) ?? [];
+  for (const script of scripts.slice(0, 100)) {
+    const body = />([\\s\\S]*?)<\\/script\\s*>/i.exec(script)?.[1]?.trim();
+    if (!body || body.length > 1024 * 1024) continue;
+    try {
+      const payload = JSON.parse(body.replace(/^<!--|-->$/g, '').trim()) as unknown;
+      const nodes: Record<string, unknown>[] = [];
+      collectJsonLdNodes(payload, nodes);
+      for (const node of nodes) {
+        if (typeof node.validThrough !== 'string') continue;
+        const expiry = Date.parse(node.validThrough);
+        if (Number.isFinite(expiry) && expiry < Date.now()) return true;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+export async function verifyPublicJobUrlAvailability(value: string): Promise<JobPostingAvailabilityResult> {
+  const normalized = normalizePublicHttpsUrl(value);
+  if (!normalized) return { status: 'unknown', httpStatus: null };
+  let validated: Awaited<ReturnType<typeof validatePageUrl>>;
+  try {
+    const parsed = new URL(normalized);
+    validated = await validatePageUrl(normalized, parsed.hostname);
+  } catch {
+    return { status: 'unknown', httpStatus: null };
+  }
+
+  const robotsUrl = new URL('/robots.txt', validated.url.origin);
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
+  try {
+    const robotsTarget = await validatePageUrl(robotsUrl.toString(), validated.url.hostname);
+    const response = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
+    if ([301, 302, 303, 307, 308, 401, 403, 429].includes(response.status)) {
+      return { status: 'unknown', httpStatus: response.status };
+    }
+    if (response.status >= 200 && response.status < 300) {
+      if (!/^text\\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
+        return { status: 'unknown', httpStatus: response.status };
+      }
+      robots = parseRobots(response.body);
+    } else if (response.status !== 404 && response.status !== 410) {
+      return { status: 'unknown', httpStatus: response.status };
+    }
+  } catch {
+    return { status: 'unknown', httpStatus: null };
+  }
+  if (!isRobotsAllowed(validated.url, robots)) return { status: 'unknown', httpStatus: null };
+
+  let response: PageResponse;
+  try {
+    response = await requestPinnedHttps(validated.url, validated.addresses);
+  } catch {
+    return { status: 'unknown', httpStatus: null };
+  }
+  if (response.status === 404 || response.status === 410) return { status: 'closed', httpStatus: response.status };
+  if (response.status < 200 || response.status >= 300) return { status: 'unknown', httpStatus: response.status };
+  if (!/text\\/html|application\\/xhtml\\+xml/.test(response.contentType) || isAccessChallengePage(response.body)) {
+    return { status: 'unknown', httpStatus: response.status };
+  }
+  const postings = extractJobPostingStructuredData(response.body, validated.url.toString(), 'Employer');
+  if (!postings.length) return { status: 'unknown', httpStatus: response.status };
+  return { status: jobPostingHasExpired(response.body) ? 'closed' : 'active', httpStatus: response.status };
+}
+
 export async function importJobPostingFromUrl(value: string, employerFallback = 'User-imported employer'): Promise<RemoteJob> {
   const normalized = normalizePublicHttpsUrl(value);
   if (!normalized) throw new Error('Paste a public HTTPS job-posting URL without credentials or a nonstandard port.');
