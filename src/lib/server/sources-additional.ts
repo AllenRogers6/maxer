@@ -68,13 +68,14 @@ async function fetchJson(url: URL, headers: Record<string, string> = {}, init: P
 }
 function phrase(options: SourceSearchOptions): string {
   const targetTitle = options.targetTitles.map((title) => title.trim()).find(Boolean);
-  return (targetTitle || options.searchQuery.trim()).slice(0, 100);
+  return (options.searchQuery.trim() || targetTitle || '').slice(0, 100);
 }
 
 function titleQueryVariants(options: SourceSearchOptions): string[] {
+  const searchQuery = options.searchQuery.trim();
   const titles = [...new Set(options.targetTitles.map((title) => title.trim()).filter(Boolean))];
-  if (titles.length === 0) return [options.searchQuery.trim().slice(0, 100)].filter(Boolean);
-  const variants = titles.slice(0, 3);
+  if (titles.length === 0) return [searchQuery.slice(0, 100)].filter(Boolean);
+  const variants = [...new Set([searchQuery, ...titles].filter(Boolean))].slice(0, 3);
   const synonymRules: Array<[RegExp, string[]]> = [
     [/\b(retail|store|sales associate|team member|sales floor)\b/i, ['cashier', 'stock associate', 'store associate']],
     [/\bcashier\b/i, ['front end associate', 'retail associate', 'guest services']],
