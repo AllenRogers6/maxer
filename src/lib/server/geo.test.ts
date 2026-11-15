@@ -56,7 +56,7 @@ describe('offline geographic reference data', () => {
     const nearby = nearbyUsPostalCodes('55420', 'Bloomington, MN', 25, 3);
     expect(nearby[0]).toBe('55420');
     expect(nearby).toHaveLength(3);
-    expect(nearby.every((zip) => /^\\d{5}$/.test(zip))).toBe(true);
+    expect(nearby.every((zip) => /^\d{5}$/.test(zip))).toBe(true);
     expect(new Set(nearby).size).toBe(nearby.length);
   });
 

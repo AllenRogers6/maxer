@@ -525,9 +525,10 @@ describe('additional job feed adapters', () => {
       searchQuery: '',
       targetTitles: ['Retail Associate'],
       locationLabel: 'Bloomington, MN',
-      nearbyPostalCodes: ['55420', '55425', '55431']
+      nearbyPostalCodes: ['55420', '55425', '55431'], radiusMiles: 40
     });
     const locations = new Set(request.mock.calls.map(([input]) => new URL(String(input)).searchParams.get('where')));
+    expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('distance')).toBe('40');
     expect(locations).toEqual(new Set(['55420', '55425', '55431']));
     expect(request).toHaveBeenCalledTimes(9);
     expect(jobs).toHaveLength(9);
