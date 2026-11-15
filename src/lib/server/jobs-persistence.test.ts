@@ -236,7 +236,7 @@ describe('multi-source retailer search', () => {
         content: 'Help customers and maintain store inventory.'
       }))
     };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify(payload), {
       status: 200,
       headers: { 'content-type': 'application/json' }
     })));
