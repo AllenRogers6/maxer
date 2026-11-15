@@ -19,6 +19,8 @@ function validSlug(value: string | undefined): value is string {
 
 export function detectEmployerBoardFromUrl(value: string | null | undefined): DetectedEmployerBoard | null {
   if (!value || value.length > 2048) return null;
+  const rawPath = /^https:\/\/[^/?#]+([^?#]*)/i.exec(value)?.[1] ?? '';
+  if (/(?:^|\/)(?:\.{1,2}|%2e(?:%2e)?)(?:\/|$)/i.test(rawPath) || /%(?:2f|5c)/i.test(rawPath)) return null;
   let url: URL;
   try {
     url = new URL(value);

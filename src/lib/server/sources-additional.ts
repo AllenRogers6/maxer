@@ -75,7 +75,15 @@ function titleQueryVariants(options: SourceSearchOptions): string[] {
   const searchQuery = options.searchQuery.trim();
   const titles = [...new Set(options.targetTitles.map((title) => title.trim()).filter(Boolean))];
   if (titles.length === 0) return [searchQuery.slice(0, 100)].filter(Boolean);
-  const variants = [...new Set([searchQuery, ...titles].filter(Boolean))].slice(0, 3);
+  const variants: string[] = [];
+  const seen = new Set<string>();
+  for (const value of [searchQuery, ...titles]) {
+    const normalized = value.trim().toLocaleLowerCase();
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    variants.push(value);
+    if (variants.length >= 3) break;
+  }
   const synonymRules: Array<[RegExp, string[]]> = [
     [/\b(retail|store|sales associate|team member|sales floor)\b/i, ['cashier', 'stock associate', 'store associate']],
     [/\bcashier\b/i, ['front end associate', 'retail associate', 'guest services']],
