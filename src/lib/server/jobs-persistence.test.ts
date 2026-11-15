@@ -1046,3 +1046,21 @@ describe('conditional HTTP source caching', () => {
     expect(new Headers(secondRequest.headers).get('If-None-Match')).toBe('"jobs-v1"');
   });
 });
+
+ 
+describe('adaptive host throttling', () => {
+  it('persists a bounded host cooldown when a provider returns HTTP 429', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: 'rate limited' }),
+      { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '30' } }
+    )));
+    await expect(fetchJsonWithCache('https://throttle.integration.example/jobs?fixture=429'))
+      .rejects.toThrow('HTTP 429');
+    const state = getDatabase().sqlite.prepare(
+      'SELECT throttle_streak AS throttleStreak, cooldown_until AS cooldownUntil FROM source_http_host_limits WHERE host = ?'
+    ).get('throttle.integration.example') as { throttleStreak: number; cooldownUntil: string };
+    expect(state.throttleStreak).toBe(1);
+    expect(Date.parse(state.cooldownUntil)).toBeGreaterThan(Date.now());
+    expect(Date.parse(state.cooldownUntil)).toBeLessThanOrEqual(Date.now() + 900000);
+  });
+});
