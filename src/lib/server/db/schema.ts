@@ -246,6 +246,7 @@ export const jobPostings = sqliteTable('job_postings', {
   payPeriod: text('pay_period'),
   currency: text('currency'),
   descriptionText: text('description_text'),
+  descriptionHash: text('description_hash'),
   isGovernment: integer('is_government', { mode: 'boolean' }).notNull().default(false),
   manualUrl: text('manual_url'),
   postedAt: text('posted_at'),
