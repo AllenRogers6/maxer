@@ -643,7 +643,7 @@ export async function collectPublicPageJobs(
           ? saved.pendingSitemaps.flatMap((value) => {
             if (typeof value !== 'string') return [];
             const safe = safeCandidate(value, new URL(initial), sourceHost);
-            return safe && /\\.xml(?:$|\\?)/i.test(new URL(safe).pathname + new URL(safe).search) ? [safe] : [];
+            return safe ? [safe] : [];
           }).slice(0, 10)
           : [];
         checkpointVisitedSitemaps = Array.isArray(saved.visitedSitemaps)

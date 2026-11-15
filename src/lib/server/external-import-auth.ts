@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 export function hasValidBearerToken(header: string | null, expected: string | undefined): boolean {
   const configured = expected?.trim() ?? '';
-  if (!configured || !header?.startsWith('Bearer ')) return false;
+  if (configured.length < 32 || !header?.startsWith('Bearer ')) return false;
   const supplied = header.slice(7).trim();
   if (!supplied || supplied.length !== configured.length) return false;
   return timingSafeEqual(Buffer.from(supplied), Buffer.from(configured));

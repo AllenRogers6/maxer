@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getDatabase } from '#lib/server/db/index.js';
+import { readBoundedRequestText } from '#lib/server/external-import-auth.js';
 import type { RequestHandler } from './$types.js';
 
 const candidateSchema = z.object({
@@ -31,7 +32,7 @@ const schema = z.object({
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   let body: unknown;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  try { body = JSON.parse(await readBoundedRequestText(request, 2 * 1024 * 1024)); } catch (error) { return json({ error: error instanceof Error ? error.message : 'Invalid request body.' }, { status: 400 }); }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'WDC discovery payload is invalid.' }, { status: 400 });
   const client = getDatabase().sqlite;
