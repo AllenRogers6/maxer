@@ -34,7 +34,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).sort()).toEqual([
-      'adzuna', 'ashby', 'breezy', 'greenhouse', 'jobicy', 'lever', 'personio', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs', 'workable', 'workday'
+      'adzuna', 'ashby', 'breezy', 'careeronestop', 'greenhouse', 'jobicy', 'lever', 'personio', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs', 'workable', 'workday'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
@@ -67,7 +67,8 @@ describe('source access policy registry', () => {
       { kind: 'smartrecruiters' as const, identifier: 'public-smartrecruiters-company' },
       { kind: 'workday' as const, identifier: 'target.wd5.myworkdayjobs.com/targetcareers' },
       { kind: 'workable' as const, identifier: 'example-retail' },
-      { kind: 'personio' as const, identifier: 'example-retail' }
+      { kind: 'personio' as const, identifier: 'example-retail' },
+      { kind: 'careeronestop' as const, identifier: 'us' }
     ]) {
       const source = addSource({
         kind: entry.kind,
