@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Save to Maxer</title>
+  <style>
+    body{font:14px system-ui,sans-serif;width:340px;margin:0;padding:16px;color:#17212b}
+    label{display:block;font-weight:600;margin:10px 0 4px}
+    input{box-sizing:border-box;width:100%;padding:8px;border:1px solid #aab4be;border-radius:6px}
+    button{width:100%;margin-top:14px;padding:9px;border:0;border-radius:6px;background:#0d9488;color:white;font-weight:600}
+    #status{min-height:20px;margin-top:10px;color:#425466}
+  </style>
+</head>
+<body>
+  <strong>Save current job to Maxer</strong>
+  <label for="baseUrl">Maxer URL</label>
+  <input id="baseUrl" type="url" placeholder="https://maxer.example.com">
+  <label for="token">Import token</label>
+  <input id="token" type="password" autocomplete="off">
+  <button id="save">Save active job</button>
+  <div id="status" role="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -165,3 +165,10 @@ Approvals expire after 90 days by default. A reviewer may set a shorter or longe
 ## Distributed queue shard assignment
 
 Set the same `MAXER_QUEUE_SHARD_COUNT` on every Maxer node and a unique zero-based `MAXER_QUEUE_SHARD_INDEX` on each. A stable hash of provider kind plus tenant identifier assigns each employer board to one node, using local crawl leases and independent SQLite databases. Keep the same source configurations and shard count on each node. Changing shard count moves ownership; stop workers during rebalancing. This shards crawl execution, not the job database or search index.
+
+
+## Browser extension and email alerts
+
+The optional Chromium extension is in `browser-extension/`. Install it with Developer mode / Load unpacked, set the Maxer base URL, and paste a high-entropy `MAXER_EXTERNAL_JOB_IMPORT_TOKEN` configured on the server. The extension only reads the active tab after the user clicks Save, and sends the page URL and structured JobPosting metadata to the token-protected API. It does not auto-submit applications or run in the background.
+
+For authorized job-alert emails, configure your inbound email provider to POST its inbound JSON to `/api/inbound/job-alert` with `Authorization: Bearer $MAXER_EMAIL_IMPORT_TOKEN`. Set `MAXER_EMAIL_IMPORT_ALLOWED_SENDERS` to a comma-separated allowlist of sender addresses. Maxer extracts a small number of direct HTTPS links, then validates each target with its existing DNS pinning, robots.txt, and JobPosting parser. Redirect-only tracking links are skipped rather than followed.
