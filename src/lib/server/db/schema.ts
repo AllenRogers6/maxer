@@ -197,6 +197,14 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastTestError: text('last_test_error')
 }, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','public_page')`)]);
 
+export const sourceHttpHostLimits = sqliteTable('source_http_host_limits', {
+  host: text('host').primaryKey(),
+  nextRequestAt: text('next_request_at'),
+  cooldownUntil: text('cooldown_until'),
+  throttleStreak: integer('throttle_streak').notNull().default(0),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [index('source_http_host_limits_next_idx').on(table.nextRequestAt, table.cooldownUntil)]);
+
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
   displayName: text('display_name').notNull(),
