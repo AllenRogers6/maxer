@@ -452,7 +452,7 @@ export function getSearchPreferences(): StoredPreferences {
     includeRemote: Boolean(row?.include_remote),
     preferredWorkArrangement: ['remote', 'hybrid', 'onsite'].includes(row?.preferred_work_arrangement ?? '') ? row!.preferred_work_arrangement as 'remote' | 'hybrid' | 'onsite' : 'any',
     includeContract: Boolean(row?.include_contract),
-    includeGovernmentJobs: row?.include_government_jobs !== 0,
+    includeGovernmentJobs: Number(row?.include_government_jobs ?? 1) !== 0,
     minimumPayCents: row?.minimum_pay_cents ?? null,
     searchQuery: row?.search_query ?? '',
     targetTitles: parseStringArray(row?.target_titles_json),
