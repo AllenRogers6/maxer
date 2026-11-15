@@ -231,7 +231,7 @@ describe('multi-source retailer search', () => {
       jobs: [101, 102].map((id) => ({
         id,
         title: 'Sales Associate',
-        absolute_url: 'https://boards.greenhouse.io/ingestion-collision-board/jobs/' + id,
+        absolute_url: (id === 101 ? 'https://boards.greenhouse.io/discovered-retailer/jobs/' : 'https://boards.greenhouse.io/ingestion-collision-board/jobs/') + id,
         location: { name: 'Minneapolis, MN' },
         content: 'Help customers and maintain store inventory.'
       }))
@@ -256,6 +256,9 @@ describe('multi-source retailer search', () => {
         WHERE r.source_configuration_id = ?
       `).get(source.id) as { count: number };
       expect(stored.count).toBe(2);
+      const discovered = getDatabase().sqlite.prepare("SELECT enabled FROM source_configurations WHERE kind = 'greenhouse' AND identifier = 'discovered-retailer'")
+        .get() as { enabled: number } | undefined;
+      expect(discovered).toEqual({ enabled: 0 });
 
       const second = await runSearch({ sourceIds: [source.id] });
       expect(second.sourceResults[0]).toMatchObject({

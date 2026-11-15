@@ -25,6 +25,7 @@ import {
 } from './recommendations.js';
 import { enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
+import { detectEmployerBoardFromUrl } from './source-discovery.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -737,7 +738,7 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
   };
 }
 
-export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string }) {
+export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string; enabled?: boolean }) {
   const id = randomUUID();
   const displayName = input.displayName.trim();
   const identifier = input.kind === 'public_page'
@@ -754,7 +755,7 @@ export function addSource(input: { kind: SourceConfig['kind']; displayName: stri
   if (!identifier || input.kind !== 'public_page' && !validIdentifier) {
     throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');
   }
-  const enabled = input.kind === 'public_page' ? 0 : 1;
+  const enabled = input.enabled === undefined ? (input.kind === 'public_page' ? 0 : 1) : Number(input.enabled);
   const result = getDatabase().sqlite.prepare(`
     INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
     SELECT ?, ?, ?, ?, ?, ?
@@ -1231,6 +1232,25 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         continue;
       }
       funnel.jobsParsed++;
+      for (const candidateUrl of [job.applyUrl, job.sourceUrl]) {
+        const discoveredBoard = detectEmployerBoardFromUrl(candidateUrl);
+        if (!discoveredBoard) continue;
+        const exists = client.prepare('SELECT id FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)')
+          .get(discoveredBoard.kind, discoveredBoard.identifier);
+        if (!exists) {
+          try {
+            addSource({
+              kind: discoveredBoard.kind,
+              displayName: job.employerName.slice(0, 100),
+              identifier: discoveredBoard.identifier,
+              enabled: false
+            });
+          } catch {
+            // Discovery is opportunistic; an unavailable source must not discard the posting.
+          }
+        }
+        break;
+      }
       const sourceIdentity = result.source.id + ':' + job.sourceJobId;
       const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : sourceIdentity, sourceIdentity);
       let prior = (result.customFeed
