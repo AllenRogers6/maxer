@@ -163,6 +163,65 @@ describe('custom feed search ingestion', () => {
   });
 });
 
+
+describe('multi-source retailer search', () => {
+  it('fetches multiple selected employer boards in one unified search run', async () => {
+    const first = addSource({
+      kind: 'greenhouse',
+      displayName: 'First Retailer',
+      identifier: 'first-retailer-board'
+    });
+    const second = addSource({
+      kind: 'greenhouse',
+      displayName: 'Second Retailer',
+      identifier: 'second-retailer-board'
+    });
+    const request = vi.fn((input: string | URL | Request) => {
+      const url = String(input);
+      const firstBoard = url.includes('/first-retailer-board/');
+      const employer = firstBoard ? 'First Retailer' : 'Second Retailer';
+      const id = firstBoard ? 101 : 202;
+      return Promise.resolve(new Response(JSON.stringify({
+        jobs: [{
+          id,
+          title: employer + ' Store Associate',
+          absolute_url: 'https://boards.greenhouse.io/' + (firstBoard ? 'first-retailer-board' : 'second-retailer-board') + '/jobs/' + id,
+          updated_at: '2026-11-13T12:00:00Z',
+          content: '<p>Assist customers and keep the store organized.</p>',
+          location: { name: 'Bloomington, MN' },
+          metadata: [{ name: 'Employment Type', value: 'Part-time' }]
+        }]
+      }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    });
+    vi.stubGlobal('fetch', request);
+
+    try {
+      const result = await runSearch({ sourceIds: [first.id, second.id] });
+      expect(result).toMatchObject({
+        status: 'completed',
+        sourceCount: 2,
+        successfulSourceCount: 2,
+        failedSourceCount: 0,
+        resultCount: 2,
+        uniqueResultCount: 2,
+        errorCount: 0
+      });
+      expect(result.sourceResults.map((source) => source.sourceName).sort()).toEqual([
+        'First Retailer',
+        'Second Retailer'
+      ]);
+      expect(request).toHaveBeenCalledTimes(2);
+
+      const titles = listJobs(50).map((job) => job.title);
+      expect(titles).toContain('First Retailer Store Associate');
+      expect(titles).toContain('Second Retailer Store Associate');
+    } finally {
+      updateSourceEnabled(first.id, false);
+      updateSourceEnabled(second.id, false);
+    }
+  });
+});
+
 describe('search-specific relevance ranking', () => {
   it('ranks an exact title phrase ahead of the same phrase found only in the description', () => {
     const titleMatch = addManualJob({
