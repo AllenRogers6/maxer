@@ -978,7 +978,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   for (const source of optionalSources) {
     client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
   }
-  const requestedSourceIds = input.sourceIds === undefined ? null : [...new Set(input.sourceIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 1);
+  const requestedSourceIds = input.sourceIds === undefined ? null : [...new Set(input.sourceIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 50);
   const sources = (requestedSourceIds === null
     ? client.prepare("SELECT id, kind, display_name AS displayName, identifier, enabled FROM source_configurations WHERE enabled = 1 AND kind != 'public_page' ORDER BY display_name").all()
     : requestedSourceIds.length
