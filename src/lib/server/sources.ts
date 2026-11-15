@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizeJobDescription } from '#lib/job-content.js';
+import { fetchJsonWithCache } from './source-http-cache.js';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
 export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'public_page';
@@ -126,17 +127,7 @@ async function readBoundedBody(response: Response, limit = 5 * 1024 * 1024): Pro
 }
 
 async function requestJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job search)' },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error'
-  });
-  if (!response.ok) throw new Error('Source returned HTTP ' + response.status + '.');
-  try { return JSON.parse(await readBoundedBody(response)) as unknown; }
-  catch (error) {
-    if (error instanceof SyntaxError) throw new Error('Source returned invalid JSON.');
-    throw error;
-  }
+  return fetchJsonWithCache(url, { errorLabel: 'source' });
 }
 
 function greenhouseLocation(value: unknown): string | null {
