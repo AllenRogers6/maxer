@@ -19,8 +19,9 @@ const MAX_CACHE_BODY_BYTES = 1024 * 1024;
 const MAX_CACHE_ROWS = 100;
 const CACHE_RETENTION_DAYS = 30;
 
-function cacheKey(url: string, method: string, body: string | null): string {
-  return createHash('sha256').update(method + '\n' + url + '\n' + (body ?? '')).digest('hex');
+function cacheKey(url: string, method: string, body: string | null, headers: Headers): string {
+  const requestHeaders = [...headers.entries()].sort(([left], [right]) => left.localeCompare(right));
+  return createHash('sha256').update(JSON.stringify([method, url, body, requestHeaders])).digest('hex');
 }
 
 function readCachedResponse(key: string): CachedResponse | null {
@@ -80,13 +81,13 @@ export async function fetchJsonWithCache(
   const url = String(input);
   const method = (options.method ?? 'GET').toUpperCase();
   const useValidators = method === 'GET';
-  const key = cacheKey(url, method, options.body ?? null);
-  const cached = useValidators ? readCachedResponse(key) : null;
   const headers = new Headers({
     accept: 'application/json',
     'user-agent': 'Maxer/0.1 (local-first job search)',
     ...options.headers
   });
+  const key = cacheKey(url, method, options.body ?? null, headers);
+  const cached = useValidators ? readCachedResponse(key) : null;
   if (cached?.etag) headers.set('If-None-Match', cached.etag);
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
 
@@ -100,8 +101,8 @@ export async function fetchJsonWithCache(
 
   if (response.status === 304) {
     if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
-    getDatabase().sqlite.prepare('UPDATE source_http_cache SET updated_at = ? WHERE cache_key = ?')
-      .run(new Date().toISOString(), key);
+    getDatabase().sqlite.prepare('UPDATE source_http_cache SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), updated_at = ? WHERE cache_key = ?')
+      .run(response.headers.get('etag'), response.headers.get('last-modified'), new Date().toISOString(), key);
     try { return JSON.parse(cached.body) as unknown; }
     catch { throw new Error('Cached provider response contained invalid JSON.'); }
   }
