@@ -72,17 +72,17 @@ try {
   database.prepare('UPDATE scheduled_tasks SET next_run_at = ?, lease_owner = NULL, lease_expires_at = NULL WHERE id = ?')
     .run(new Date(Date.now() - 1000).toISOString(), 'scheduled-search');
   database.prepare("INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, 'greenhouse', ?, ?, 1, ?)")
-    .run('${smokeSourceId}', 'Worker Smoke Test', 'invalid board id', now);
+    .run(smokeSourceId, 'Worker Smoke Test', 'invalid board id', now);
 
   const first = startWorker();
   await waitFor(first, () => {
     const state = database?.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
-      .get('${smokeSourceId}') as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string } | undefined;
+      .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string } | undefined;
     return state?.consecutive_failures === 1 && state.lease_owner === null && Date.parse(state.next_crawl_at) > Date.now();
   }, 'failed-source crawl backoff');
   const firstWorkerId = (database.prepare('SELECT worker_id FROM worker_heartbeats ORDER BY started_at DESC LIMIT 1').get() as { worker_id: string }).worker_id;
   const retry = database.prepare('SELECT consecutive_failures, next_crawl_at, lease_owner FROM source_crawl_state WHERE source_configuration_id = ?')
-    .get('${smokeSourceId}') as { consecutive_failures: number; next_crawl_at: string; lease_owner: string | null };
+    .get(smokeSourceId) as { consecutive_failures: number; next_crawl_at: string; lease_owner: string | null };
   assert.equal(retry.consecutive_failures, 1);
   assert.equal(retry.lease_owner, null);
   assert.ok(Date.parse(retry.next_crawl_at) > Date.now());
@@ -93,7 +93,7 @@ try {
   const second = startWorker();
   await waitFor(second, () => {
     const state = database?.prepare('SELECT consecutive_failures, lease_owner FROM source_crawl_state WHERE source_configuration_id = ?')
-      .get('${smokeSourceId}') as { consecutive_failures: number; lease_owner: string | null } | undefined;
+      .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null } | undefined;
     const newHeartbeat = database?.prepare('SELECT 1 FROM worker_heartbeats WHERE worker_id <> ?').get(firstWorkerId);
     return state?.consecutive_failures === 1 && state.lease_owner === null && Boolean(newHeartbeat);
   }, 'worker restart and persisted source-crawl backoff recovery');
@@ -101,10 +101,10 @@ try {
   const runs = database.prepare('SELECT status FROM search_runs ORDER BY started_at').all() as Array<{ status: string }>;
   assert.deepEqual(runs.map((run) => run.status), ['completed']);
   const sourceEvents = database.prepare('SELECT status FROM source_health_events WHERE source_configuration_id = ? ORDER BY id')
-    .all('${smokeSourceId}') as Array<{ status: string }>;
+    .all(smokeSourceId) as Array<{ status: string }>;
   assert.deepEqual(sourceEvents.map((event) => event.status), ['failure']);
   const recovered = database.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
-    .get('${smokeSourceId}') as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
+    .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
   assert.equal(recovered.consecutive_failures, 1);
   assert.equal(recovered.lease_owner, null);
   assert.ok(Date.parse(recovered.next_crawl_at) > Date.now());
