@@ -62,7 +62,8 @@ const CURATED: Array<[EmployerBoardProvider, string, string, string]> = [
   ["career_page","meijer","Meijer","https://jobs.meijer.com/jobs/"],
   ["career_page","petsmart","PetSmart","https://careers.petsmart.com/jobs"],
   ["career_page","publix","Publix","https://jobs.publix.com/jobs/"],
-  ["career_page","tractorsupply","Tractor Supply","https://www.tractorsupply.careers/?mode=job"]
+  ["career_page","tractorsupply","Tractor Supply","https://www.tractorsupply.careers/?mode=job"],
+  ["workable","blufox-mobile","Blufox Mobile","https://apply.workable.com/blufox-mobile/"]
 ];
 export const EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT = CURATED.length;
 
