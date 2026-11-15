@@ -963,3 +963,38 @@ describe('personalized recommendation feedback and exposure', () => {
     }
   });
 });
+
+ 
+describe('government job visibility preference', () => {
+  it('persists the toggle and filters government jobs from lists and search', () => {
+    const previous = getSearchPreferences();
+    const government = addManualJob({
+      title: 'Government Library Assistant',
+      employerName: 'City of Bloomington',
+      locationText: 'Bloomington, MN',
+      url: 'https://www.bloomingtonmn.gov/jobs/library-assistant'
+    });
+    addManualJob({
+      title: 'Private Customer Support Associate',
+      employerName: 'Private Example Company',
+      locationText: 'Bloomington, MN',
+      url: 'https://jobs.example.com/customer-support'
+    });
+    const filters = {
+      query: '', location: '', employmentType: '', workArrangement: '', sourceId: '',
+      postedWithinDays: null, sort: 'newest' as const, page: 1, pageSize: 50
+    };
+    try {
+      updateSearchPreferences({ ...previous, includeGovernmentJobs: false });
+      expect(getSearchPreferences().includeGovernmentJobs).toBe(false);
+      expect(searchJobs(filters).jobs.some((item) => item.id === government.id)).toBe(false);
+      expect(listJobs(100).some((item) => item.id === government.id)).toBe(false);
+      expect(searchJobs(filters).jobs.some((item) => item.employerName === 'Private Example Company')).toBe(true);
+      updateSearchPreferences({ ...previous, includeGovernmentJobs: true });
+      expect(getSearchPreferences().includeGovernmentJobs).toBe(true);
+      expect(searchJobs(filters).jobs.some((item) => item.id === government.id)).toBe(true);
+    } finally {
+      updateSearchPreferences(previous);
+    }
+  });
+});
