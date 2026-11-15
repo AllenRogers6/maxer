@@ -11,8 +11,10 @@ const workerId = randomUUID();
 const startedAt = new Date().toISOString();
 const POLL_INTERVAL_MS = 5000;
 const CRAWL_LEASE_HEARTBEAT_MS = 45000;
+const MAX_CONCURRENT_CRAWLS = Math.max(1, Math.min(8, Number.parseInt(process.env.MAXER_SOURCE_WORKER_CONCURRENCY ?? '2', 10) || 2));
 let stopping = false;
-let busy = false;
+let activeCrawls = 0;
+let recommendationBusy = false;
 let lastNotificationEmailCheck = 0;
 
 function wait(milliseconds: number): Promise<void> {
@@ -32,7 +34,6 @@ function enqueuePostSearchTasks(resultCount: number): void {
 }
 
 async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>>): Promise<void> {
-  busy = true;
   const leaseHeartbeat = setInterval(() => heartbeatSourceCrawl(task, workerId), CRAWL_LEASE_HEARTBEAT_MS);
   try {
     const result = await runSearch({ sourceIds: [task.sourceId] });
@@ -54,7 +55,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     });
   } finally {
     clearInterval(leaseHeartbeat);
-    busy = false;
+    activeCrawls = Math.max(0, activeCrawls - 1);
   }
 }
 
@@ -65,17 +66,19 @@ async function poll(): Promise<void> {
     lastNotificationEmailCheck = Date.now();
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
   }
-  if (busy) return;
-  if (getSearchSchedule().enabled) {
+  if (recommendationBusy) return;
+  if (getSearchSchedule().enabled && activeCrawls < MAX_CONCURRENT_CRAWLS) {
     const crawlTask = claimDueSourceCrawl(workerId);
     if (crawlTask) {
-      await runCrawl(crawlTask);
+      activeCrawls++;
+      void runCrawl(crawlTask);
       return;
     }
   }
+  if (activeCrawls > 0) return;
   const recommendationTask = claimRecommendationTask(workerId);
   if (recommendationTask) {
-    busy = true;
+    recommendationBusy = true;
     try {
       switch (recommendationTask.taskType) {
         case 'onet_sync':
@@ -110,7 +113,7 @@ async function poll(): Promise<void> {
     } catch (error) {
       failRecommendationTask(recommendationTask, workerId, error);
     } finally {
-      busy = false;
+      recommendationBusy = false;
     }
     return;
   }
