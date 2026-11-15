@@ -1,4 +1,4 @@
-import type { RemoteJob, SourceConfig, SourceKind, SourceSearchOptions } from './sources.js';
+import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceKind, SourceSearchOptions } from './sources.js';
 
 export const SOURCE_ACCESS_TYPES = [
   'official_api',
@@ -44,5 +44,5 @@ export interface SourceAdapter {
   readonly capabilities: readonly SourceCapability[];
   readonly defaultRequestsPerMinute: number;
   readonly maxPages: number;
-  fetch(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]>;
+  fetch(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]>;
 }

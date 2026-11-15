@@ -2,6 +2,7 @@ import {
   fetchGreenhouse,
   fetchLever,
   type SourceConfig,
+  type SourceFetchDiagnostics,
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
@@ -26,7 +27,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 1,
-    fetch: (config) => fetchGreenhouse(config)
+    fetch: (config, _options, diagnostics) => fetchGreenhouse(config, diagnostics)
   },
   lever: {
     kind: 'lever',
@@ -37,7 +38,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config) => fetchLever(config)
+    fetch: (config, _options, diagnostics) => fetchLever(config, diagnostics)
   },
   ashby: {
     kind: 'ashby',
@@ -59,7 +60,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 5,
-    fetch: (config, options) => fetchSmartRecruiters(config, options)
+    fetch: (config, options, diagnostics) => fetchSmartRecruiters(config, options, diagnostics)
   },
   jobicy: {
     kind: 'jobicy',
@@ -92,7 +93,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config, options) => fetchAdzuna(config, options)
+    fetch: (config, options, diagnostics) => fetchAdzuna(config, options, diagnostics)
   },
   usajobs: {
     kind: 'usajobs',
@@ -103,7 +104,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
     maxPages: 10,
-    fetch: (config, options) => fetchUsaJobs(config, options)
+    fetch: (config, options, diagnostics) => fetchUsaJobs(config, options, diagnostics)
   },
   breezy: {
     kind: 'breezy',
@@ -169,7 +170,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4,
     maxPages: 5,
-    fetch: (config, options) => fetchWorkday(config, options)
+    fetch: (config, options, diagnostics) => fetchWorkday(config, options, diagnostics)
   },
   public_page: {
     kind: 'public_page',
@@ -192,9 +193,12 @@ export function listSourceAdapters(): SourceAdapter[] {
   return Object.values(SOURCE_ADAPTERS);
 }
 
-export function fetchSourceJobs(
+export async function fetchSourceJobs(
   config: SourceConfig,
-  options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' }
-) {
-  return getSourceAdapter(config.kind).fetch(config, options);
+  options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' },
+  diagnostics: SourceFetchDiagnostics = { recordsSeen: 0, recordsRejected: 0 }
+): Promise<RemoteJob[]> {
+  const jobs = await getSourceAdapter(config.kind).fetch(config, options, diagnostics);
+  diagnostics.recordsSeen = Math.max(diagnostics.recordsSeen, jobs.length);
+  return jobs;
 }

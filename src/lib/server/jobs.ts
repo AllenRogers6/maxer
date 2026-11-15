@@ -1127,6 +1127,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const fetchedBuiltIn = await mapWithConcurrency(sources, 4, async (source) => {
     const requestStartedAt = Date.now();
     const startedAt = new Date(requestStartedAt).toISOString();
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0 };
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
       const jobs = await fetchSourceJobs(source, {
@@ -1135,13 +1136,15 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         locationLabel,
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
-      });
-      return { source, customFeed: null as CustomFeed | null, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      }, diagnostics);
+      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen, recordsRejected: diagnostics.recordsRejected, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
         customFeed: null as CustomFeed | null,
         jobs: [] as RemoteJob[],
+        recordsSeen: diagnostics?.recordsSeen ?? 0,
+        recordsRejected: diagnostics?.recordsRejected ?? 0,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Source request failed.',
         errorCode: error instanceof SourcePermissionError ? error.code : 'FETCH_FAILED',
         startedAt,
@@ -1159,6 +1162,8 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         source: { id: feed.id, displayName: feed.displayName },
         customFeed: feed,
         jobs,
+        recordsSeen: jobs.length,
+        recordsRejected: 0,
         error: null as string | null,
         errorCode: null as string | null,
         startedAt: checkedAt,
@@ -1170,6 +1175,8 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         source: { id: feed.id, displayName: feed.displayName },
         customFeed: feed,
         jobs: [] as RemoteJob[],
+        recordsSeen: 0,
+        recordsRejected: 0,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Custom feed request failed.',
         errorCode: 'CUSTOM_FEED_FAILED',
         startedAt: checkedAt,
@@ -1183,12 +1190,12 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     sourceId: result.source.id,
     sourceName: result.source.displayName,
     status: result.error ? 'failed' : 'success',
-    jobsReturned: result.jobs.length,
-    jobsParsed: 0,
+    jobsReturned: result.recordsSeen ?? result.jobs.length,
+    jobsParsed: result.jobs.length,
     jobsStored: 0,
     jobsDeduplicated: 0,
     jobsExcluded: 0,
-    rejectedJobs: 0,
+    rejectedJobs: result.recordsRejected ?? 0,
     exclusionReasons: [],
     errorCode: result.errorCode,
     error: result.error
@@ -1222,9 +1229,10 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         client.prepare(`
           INSERT INTO source_health_events (
             source_configuration_id, search_run_id, status, started_at, completed_at,
-            duration_ms, jobs_returned, error_code, error_message
-          ) VALUES (?, ?, 'failure', ?, ?, ?, 0, ?, ?)
-        `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.errorCode ?? 'FETCH_FAILED', result.error);
+            duration_ms, jobs_returned, rejected_jobs, error_code, error_message
+          ) VALUES (?, ?, 'failure', ?, ?, ?, ?, ?, ?, ?)
+        `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs,
+          result.recordsSeen ?? 0, result.recordsRejected ?? 0, result.errorCode ?? 'FETCH_FAILED', result.error);
       }
       continue;
     }
@@ -1234,7 +1242,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
       successfulSourceIds.push(result.source.id);
     }
-    const funnel = { jobsParsed: 0, jobsStored: 0, jobsDeduplicated: 0, jobsExcluded: 0, rejectedJobs: 0 };
+    const funnel = { jobsParsed: 0, jobsStored: 0, jobsDeduplicated: 0, jobsExcluded: 0, rejectedJobs: result.recordsRejected ?? 0 };
     const exclusionReasons = new Map<string, number>();
     for (const job of result.jobs) {
       if (!job || typeof job.sourceJobId !== 'string' || !job.sourceJobId.trim() ||
@@ -1365,7 +1373,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
           jobs_excluded, rejected_jobs, exclusion_reasons_json
         ) VALUES (?, ?, 'success', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs,
-        result.jobs.length, funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
+        result.recordsSeen ?? result.jobs.length, funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
         funnel.jobsExcluded, funnel.rejectedJobs, JSON.stringify(Object.fromEntries(exclusionReasons)));
     }
   }

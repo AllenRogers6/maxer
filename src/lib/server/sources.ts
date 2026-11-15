@@ -12,6 +12,11 @@ export interface SourceConfig {
   enabled: boolean;
 }
 
+export interface SourceFetchDiagnostics {
+  recordsSeen: number;
+  recordsRejected: number;
+}
+
 export interface RemoteJob {
   sourceJobId: string;
   title: string;
@@ -148,7 +153,7 @@ function greenhouseMetadata(value: unknown): Array<{ name: string; value: unknow
   });
 }
 
-export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]> {
+export async function fetchGreenhouse(config: SourceConfig, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Greenhouse board identifier.');
   const endpoint = 'https://boards-api.greenhouse.io/v1/boards/' + encodeURIComponent(config.identifier) + '/jobs';
   let response: unknown;
@@ -160,9 +165,14 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
   }
   const board = z.object({ jobs: z.array(z.unknown()).max(20000) }).safeParse(response);
   if (!board.success) throw new Error('Greenhouse response did not match the expected format.');
+  if (diagnostics) diagnostics.recordsSeen += board.data.jobs.length;
   const jobs = board.data.jobs.flatMap((item) => {
     const parsed = greenhouseJob.safeParse(item);
-    return parsed.success ? [parsed.data] : [];
+    if (!parsed.success) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      return [];
+    }
+    return [parsed.data];
   });
   if (board.data.jobs.length > 0 && jobs.length === 0) {
     throw new Error('Greenhouse response contained no valid job records.');
@@ -188,7 +198,7 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
   });
 }
 
-export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
+export async function fetchLever(config: SourceConfig, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
   const jobs: RemoteJob[] = [];
   for (let page = 0; page < 10; page++) {
@@ -197,17 +207,26 @@ export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
     url.searchParams.set('limit', '100');
     url.searchParams.set('skip', String(page * 100));
     const response = await requestJson(url.toString());
-    const payload = z.array(leverJob).max(100).safeParse(response);
+    const payload = z.array(z.unknown()).max(100).safeParse(response);
     if (!payload.success) throw new Error('Lever response did not match the expected format.');
-    jobs.push(...payload.data.map((job) => ({
-      sourceJobId: job.id, title: job.text, employerName: config.displayName,
-      locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
-      employmentRelationship: normalizeRelationship(job.categories?.commitment),
-      workArrangement: normalizeWorkArrangement(job.workplaceType),
-      descriptionText: plainText(job.descriptionPlain ?? job.description),
-      postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
-      sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
-    })));
+    if (diagnostics) diagnostics.recordsSeen += payload.data.length;
+    for (const item of payload.data) {
+      const parsed = leverJob.safeParse(item);
+      if (!parsed.success) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        continue;
+      }
+      const job = parsed.data;
+      jobs.push({
+        sourceJobId: job.id, title: job.text, employerName: config.displayName,
+        locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
+        employmentRelationship: normalizeRelationship(job.categories?.commitment),
+        workArrangement: normalizeWorkArrangement(job.workplaceType),
+        descriptionText: plainText(job.descriptionPlain ?? job.description),
+        postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
+        sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
+      });
+    }
     if (payload.data.length < 100) break;
   }
   return jobs;

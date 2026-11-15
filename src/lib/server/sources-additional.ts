@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { RemoteJob, SourceConfig } from './sources.js';
+import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.js';
 import type { SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
 
@@ -161,7 +161,7 @@ export async function fetchRemoteOk(_config: SourceConfig): Promise<RemoteJob[]>
   });
 }
 
-export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const appId = process.env.ADZUNA_APP_ID?.trim();
   const appKey = process.env.ADZUNA_APP_KEY?.trim();
   if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
@@ -187,13 +187,17 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
       const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
       requestBudget--;
       if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
+      if (diagnostics) diagnostics.recordsSeen += payload.data.results.length;
       let freshCount = 0;
       for (const item of payload.data.results) {
         const job = record(item);
         const company = stringValue(record(job?.company)?.display_name);
         const title = stringValue(job?.title);
         const id = job?.id;
-        if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) continue;
+        if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) {
+          if (diagnostics) diagnostics.recordsRejected++;
+          continue;
+        }
         const sourceJobId = String(id);
         if (seenIds.has(sourceJobId)) continue;
         seenIds.add(sourceJobId);
@@ -217,7 +221,7 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
 }
 
 
-export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const apiKey = process.env.USAJOBS_API_KEY?.trim();
   const email = process.env.USAJOBS_USER_AGENT_EMAIL?.trim();
   if (!apiKey || !email) throw new Error('Set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL to enable this source.');
@@ -247,13 +251,18 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
       const searchResult = record(record(payload)?.SearchResult);
       const items = searchResult?.SearchResultItems;
       if (!Array.isArray(items) || items.length > 100) throw new Error('USAJOBS response did not match the expected format.');
+      if (diagnostics) diagnostics.recordsSeen += items.length;
       let freshCount = 0;
       for (const item of items) {
         const descriptor = record(record(item)?.MatchedObjectDescriptor);
         const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
         const title = stringValue(descriptor?.PositionTitle);
         const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
-        if (!id || !title || !company || seenIds.has(id)) continue;
+        if (!id || !title || !company) {
+          if (diagnostics) diagnostics.recordsRejected++;
+          continue;
+        }
+        if (seenIds.has(id)) continue;
         seenIds.add(id);
         freshCount++;
         const schedule = Array.isArray(descriptor?.PositionSchedule)
@@ -358,7 +367,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
   });
 }
 
-export async function fetchSmartRecruiters(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export async function fetchSmartRecruiters(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(config.identifier)) {
     throw new Error('Invalid SmartRecruiters company identifier.');
   }
@@ -372,11 +381,15 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
     if (query) listUrl.searchParams.set('q', query);
     const payload = z.object({ content: z.array(z.unknown()).max(50), totalFound: z.number().int().nonnegative().optional() }).passthrough().safeParse(await fetchJson(listUrl));
     if (!payload.success) throw new Error('SmartRecruiters response did not match the expected format.');
+    if (diagnostics) diagnostics.recordsSeen += payload.data.content.length;
     postings.push(...payload.data.content.flatMap((item) => {
       const posting = record(item);
       const id = stringValue(posting?.id) ?? stringValue(posting?.uuid);
       const title = stringValue(posting?.name);
-      if (!posting || !id || !title) return [];
+      if (!posting || !id || !title) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        return [];
+      }
       return [{ id, title, listRecord: posting }];
     }));
     const totalFound = payload.data.totalFound;
@@ -828,7 +841,7 @@ export async function fetchPersonio(config: SourceConfig): Promise<RemoteJob[]> 
   });
 }
 
-export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = workdayBoard(config.identifier);
   if (!board) throw new Error('Invalid Workday board host and site identifier.');
   const origin = 'https://' + board.host;
@@ -842,6 +855,7 @@ export async function fetchWorkday(config: SourceConfig, options: SourceSearchOp
     if (!Array.isArray(payload?.jobPostings) || payload.jobPostings.length > 20) {
       throw new Error('Workday response did not match the expected job-list format.');
     }
+    if (diagnostics) diagnostics.recordsSeen += payload.jobPostings.length;
     postings.push(...payload.jobPostings);
     const total = Number(payload.total);
     if (payload.jobPostings.length < 20 || Number.isFinite(total) && total > 0 && postings.length >= total) break;
@@ -852,7 +866,10 @@ export async function fetchWorkday(config: SourceConfig, options: SourceSearchOp
     const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value, index): Promise<RemoteJob | null> => {
       const posting = record(value);
       const externalPath = stringValue(posting?.externalPath);
-      if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) return null;
+      if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        return null;
+      }
       let jobUrl: URL;
       try {
         jobUrl = new URL(externalPath, origin);
@@ -871,7 +888,10 @@ export async function fetchWorkday(config: SourceConfig, options: SourceSearchOp
         // The list result remains usable when an individual detail request fails.
       }
       const title = stringValue(info?.title) ?? stringValue(posting.title);
-      if (!title) return null;
+      if (!title) {
+        if (diagnostics) diagnostics.recordsRejected++;
+        return null;
+      }
       const bullets = Array.isArray(posting.bulletFields)
         ? posting.bulletFields.filter((item): item is string => typeof item === 'string').join(' ')
         : '';
