@@ -1,7 +1,7 @@
 CREATE TABLE source_configurations_new (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN (
-    'greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','oracle_hcm',
+    'greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday',
     'smartrecruiters','jobicy','remoteok','adzuna','usajobs','public_page'
   )),
   display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 100),

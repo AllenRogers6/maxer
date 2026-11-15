@@ -623,11 +623,9 @@ export function addSource(input: { kind: SourceConfig['kind']; displayName: stri
   const validIdentifier = identifier !== null && (
     input.kind === 'workday'
       ? /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[a-z0-9_-]+$/i.test(identifier)
-      : input.kind === 'oracle_hcm'
-        ? /^[a-z0-9-]+\.fa\.[a-z0-9-]+\.oraclecloud\.com\/CX(?:_\d+)?$/i.test(identifier)
-        : input.kind === 'lever' || input.kind === 'ashby'
-          ? /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(identifier)
-          : /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(identifier)
+      : input.kind === 'lever' || input.kind === 'ashby'
+        ? /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(identifier)
+        : /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(identifier)
   );
   if (!identifier || input.kind !== 'public_page' && !validIdentifier) {
     throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');

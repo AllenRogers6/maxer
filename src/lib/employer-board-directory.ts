@@ -1,4 +1,4 @@
-export type EmployerBoardProvider = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'oracle_hcm' | 'career_page';
+export type EmployerBoardProvider = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'career_page';
 export type EmployerBoardStatus = 'live' | 'empty' | 'curated';
 
 export interface EmployerBoardDirectoryEntry {
@@ -29,22 +29,32 @@ const CURATED: Array<[EmployerBoardProvider, string, string, string]> = [
   ["lever","eventbrite","Eventbrite","https://www.eventbrite.com/careers/"],
   ["lever","checkr","Checkr","https://checkr.com/careers"],
   ["workday","target.wd5.myworkdayjobs.com/targetcareers","Target","https://target.wd5.myworkdayjobs.com/targetcareers"],
-  ["workday","kohls.wd504.myworkdayjobs.com/kohlscareers","Kohl's","https://kohls.wd504.myworkdayjobs.com/kohlscareers"],
   ["workday","tjx.wd1.myworkdayjobs.com/TJX_EXTERNAL","The TJX Companies","https://tjx.wd1.myworkdayjobs.com/TJX_EXTERNAL"],
   ["workday","cvshealth.wd1.myworkdayjobs.com/CVS_Health_Careers","CVS Health","https://cvshealth.wd1.myworkdayjobs.com/CVS_Health_Careers"],
   ["workday","dollartree.wd5.myworkdayjobs.com/dollartreeus","Dollar Tree","https://dollartree.wd5.myworkdayjobs.com/dollartreeus"],
   ["workday","michaels.wd5.myworkdayjobs.com/External","Michaels","https://michaels.wd5.myworkdayjobs.com/External"],
   ["workday","petco.wd504.myworkdayjobs.com/External","Petco","https://petco.wd504.myworkdayjobs.com/External"],
-  ["oracle_hcm","ebwh.fa.us2.oraclecloud.com/CX_1001","Macy's","https://ebwh.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs"],
-  ["oracle_hcm","ibxwjb.fa.ocs.oraclecloud.com/CX_1","Dollar General","https://ibxwjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs"],
-  ["oracle_hcm","egud.fa.us2.oraclecloud.com/CX_1","AutoZone","https://egud.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs"],
+  ["career_page","kohls","Kohl's","https://careers.kohls.com/"],
+  ["career_page","macys","Macy's","https://ebwh.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs"],
+  ["career_page","dollargeneral","Dollar General","https://careers.dollargeneral.com/"],
+  ["career_page","autozone","AutoZone","https://careers.autozone.com/"],
   ["career_page","walmart","Walmart","https://careers.walmart.com/us/en"],
   ["career_page","homedepot","The Home Depot","https://careers.homedepot.com/job-search-results/"],
   ["career_page","costco","Costco","https://careers.costco.com/"],
   ["career_page","ulta","Ulta Beauty","https://careers.ulta.com/careers/jobs"],
   ["career_page","nordstrom","Nordstrom","https://careers.nordstrom.com/"],
   ["career_page","amazon","Amazon","https://www.amazon.jobs/en/search?country%5B%5D=USA"],
-  ["career_page","uniqlo","UNIQLO","https://careers-us.uniqlo.com/jobs/openings"]
+  ["career_page","uniqlo","UNIQLO","https://careers-us.uniqlo.com/jobs/openings"],
+  ["career_page","dickssportinggoods","DICK'S Sporting Goods","https://www.dickssportinggoods.jobs/"],
+  ["career_page","dillards","Dillard's","https://careers.dillards.com/Careers/"],
+  ["career_page","designerbrands","Designer Brands","https://www.designerbrands.com/careers/"],
+  ["career_page","footlocker","Foot Locker","https://careers.footlocker.com/us/en"],
+  ["career_page","gapinc","Gap Inc.","https://corporate.gapinc.com/en-us/careers"],
+  ["career_page","hm","H&M","https://career.hm.com/content/hmcareer/en_us.html"],
+  ["career_page","jcrew","J.Crew","https://jobs.jcrew.com/"],
+  ["career_page","aldi","ALDI","https://careers.aldi.us/"],
+  ["career_page","bestbuy","Best Buy","https://www.bestbuy-jobs.com/explore-careers/"],
+  ["career_page","williams-sonoma","Williams-Sonoma","https://recruiting.adp.com/srccar/public/RTI.home?c=1126007&d=ExternalCareerSite"]
 ];
 export const EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT = CURATED.length;
 
@@ -62,10 +72,6 @@ function boardUrl(kind: EmployerBoardProvider, slug: string): string {
   if (kind === 'recruitee') return 'https://' + token + '.recruitee.com/';
   if (kind === 'teamtailor') return 'https://' + token + '.teamtailor.com/';
   if (kind === 'workday') return 'https://' + slug;
-  if (kind === 'oracle_hcm') {
-    const [host, site] = slug.split('/');
-    return 'https://' + host + '/hcmUI/CandidateExperience/en/sites/' + site + '/jobs';
-  }
   return slug;
 }
 

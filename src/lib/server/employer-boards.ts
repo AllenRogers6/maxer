@@ -14,7 +14,7 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
 
 export interface EmployerBoardSearchOptions {
   query?: string;
-  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'oracle_hcm' | 'career_page';
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'career_page';
   page?: number;
   pageSize?: number;
 }
@@ -36,7 +36,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
   const client = getDatabase().sqlite;
   const rows = client.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','oracle_hcm')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday')"
   ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
   const configured = new Map(rows.map((row) => [
     `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
@@ -63,7 +63,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
   const rows = getDatabase().sqlite.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','oracle_hcm')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday')"
   ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
   const configured = new Map(rows.map((row) => [
     `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
