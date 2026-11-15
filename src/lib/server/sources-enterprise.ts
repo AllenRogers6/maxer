@@ -94,18 +94,17 @@ export async function fetchBambooHR(config: SourceConfig, _options: SourceSearch
   });
 }
 
-export async function fetchRippling(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  const board = new URL(config.identifier);
-  if (board.hostname !== 'ats.rippling.com') throw new Error('Rippling source must use ats.rippling.com.');
-  const slug = board.pathname.split('/').filter(Boolean)[0];
-  if (!slug || !/^[a-z0-9_-]{2,100}$/i.test(slug)) throw new Error('Rippling board URL does not contain a valid board identifier.');
-  const endpoint = new URL('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs');
-  const items = listFrom(await fetchApprovedSourceJson(config, endpoint.toString()));
+export function mergeRipplingJobRows(
+  config: SourceConfig,
+  items: unknown[],
+  jobsBaseUrl: string,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
   if (items.length > 5000) throw new Error('Rippling returned more than 5,000 postings.');
   if (diagnostics) diagnostics.recordsSeen += items.length;
   const jobs = new Map<string, RemoteJob>();
   for (let index = 0; index < items.length; index++) {
-    const job = normaliseRecord(config, items[index], String(index), board.origin + '/' + slug + '/jobs');
+    const job = normaliseRecord(config, items[index], String(index), jobsBaseUrl);
     if (!job) {
       if (diagnostics) diagnostics.recordsRejected++;
       continue;
@@ -123,6 +122,16 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
     if (!existing.applyUrl && job.applyUrl) existing.applyUrl = job.applyUrl;
   }
   return [...jobs.values()];
+}
+
+export async function fetchRippling(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  if (board.hostname !== 'ats.rippling.com') throw new Error('Rippling source must use ats.rippling.com.');
+  const slug = board.pathname.split('/').filter(Boolean)[0];
+  if (!slug || !/^[a-z0-9_-]{2,100}$/i.test(slug)) throw new Error('Rippling board URL does not contain a valid board identifier.');
+  const endpoint = new URL('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs');
+  const items = listFrom(await fetchApprovedSourceJson(config, endpoint.toString()));
+  return mergeRipplingJobRows(config, items, board.origin + '/' + slug + '/jobs', diagnostics);
 }
 
 export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
