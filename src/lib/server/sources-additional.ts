@@ -484,5 +484,96 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
 function workdayBoard(value: string): { host: string; tenant: string; site: string } | null {
   const match = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/([a-z0-9_-]+)$/i.exec(value);
   if (!match) return null;
-  return { host: match[1] + '.' + match[2] + '.myworkdayjobs.com', tenant: match[1], site: match[3] };
+  return {
+    host: match[1]! + '.' + match[2]! + '.myworkdayjobs.com',
+    tenant: match[1]!,
+    site: match[3]!
+  };
+}
+
+function relativeWorkdayDate(value: unknown): string | null {
+  const raw = stringValue(value);
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isFinite(parsed.getTime())) return parsed.toISOString();
+  const match = /^posted\s+(today|yesterday|\d+\+?\s+days?\s+ago)$/i.exec(raw);
+  if (!match) return null;
+  const label = match[1]!.toLowerCase();
+  const days = label === 'today' ? 0 : label === 'yesterday' ? 1 : Number.parseInt(label, 10);
+  return Number.isFinite(days) ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
+}
+
+function workdayLocation(value: unknown): string | null {
+  const location = record(value);
+  return stringValue(value) ?? stringValue(location?.descriptor) ?? stringValue(location?.name);
+}
+
+export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const board = workdayBoard(config.identifier);
+  if (!board) throw new Error('Invalid Workday board host and site identifier.');
+  const origin = 'https://' + board.host;
+  const listUrl = new URL(origin + '/wday/cxs/' + board.tenant + '/' + board.site + '/jobs');
+  const payload = record(await fetchJson(listUrl, { 'content-type': 'application/json' }, {
+    method: 'POST',
+    body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: phrase(options) })
+  }));
+  if (!Array.isArray(payload?.jobPostings) || payload.jobPostings.length > 20) {
+    throw new Error('Workday response did not match the expected job-list format.');
+  }
+  const postings = payload.jobPostings;
+  const jobs: RemoteJob[] = [];
+  for (let offset = 0; offset < postings.length; offset += 4) {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value): Promise<RemoteJob | null> => {
+      const posting = record(value);
+      const externalPath = stringValue(posting?.externalPath);
+      if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) return null;
+      let jobUrl: URL;
+      try {
+        jobUrl = new URL(externalPath, origin);
+        if (jobUrl.origin !== origin || !jobUrl.pathname.startsWith('/job/')) return null;
+      } catch {
+        return null;
+      }
+      let info: Record<string, unknown> | null = null;
+      const detailUrl = new URL('/wday/cxs/' + board.tenant + '/' + board.site + jobUrl.pathname, origin);
+      try {
+        const detail = record(await fetchJson(detailUrl));
+        info = record(detail?.jobPostingInfo);
+      } catch {
+        // The list result remains usable when an individual detail request fails.
+      }
+      const title = stringValue(info?.title) ?? stringValue(posting.title);
+      if (!title) return null;
+      const bullets = Array.isArray(posting.bulletFields)
+        ? posting.bulletFields.filter((item): item is string => typeof item === 'string').join(' ')
+        : '';
+      const type = stringValue(info?.timeType) ?? bullets;
+      const locations = [
+        workdayLocation(info?.location),
+        ...(Array.isArray(info?.additionalLocations) ? info.additionalLocations.map(workdayLocation) : [])
+      ].filter((item): item is string => Boolean(item));
+      const location = [...new Set(locations)].join(' · ') || stringValue(posting.locationsText);
+      const sourceJobId = stringValue(info?.jobReqId) ?? externalPath.split('/').at(-1) ?? jobUrl.pathname;
+      const description = textValue(info?.jobDescription);
+      const arrangement = workplaceFromText([
+        stringValue(info?.workplaceType),
+        description
+      ].filter((item): item is string => Boolean(item)).join(' '));
+      return {
+        sourceJobId,
+        title,
+        employerName: stringValue(info?.companyName) ?? config.displayName,
+        locationText: location,
+        employmentType: employmentType(type),
+        employmentRelationship: relationship(type),
+        workArrangement: arrangement,
+        descriptionText: description,
+        postedAt: relativeWorkdayDate(posting.postedOn),
+        sourceUrl: jobUrl.toString(),
+        applyUrl: safeUrl(info?.externalUrl) ?? jobUrl.toString()
+      };
+    }));
+    jobs.push(...batch.filter((job): job is RemoteJob => job !== null));
+  }
+  return jobs;
 }
