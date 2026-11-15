@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { parse } from 'parse5';
+import { getDatabase } from './db/index.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy, recordSourceRobotsEvidence } from './source-access.js';
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
@@ -614,9 +615,72 @@ export async function collectPublicPageJobs(
   const requestsPerMinute = Math.max(1, Math.min(120, policy.requestsPerMinute));
   const startedAt = Date.now();
   const state: CollectionState = { pagesFetched: 0, requestLimitReached: false, pageLimitReached: false, timeLimitReached: false };
+  const database = getDatabase().sqlite;
+  const cursorRow = database.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
+    .get(config.id) as { cursorJson: string | null } | undefined;
+  let checkpointPending: string[] = [];
+  let checkpointCareerPages: string[] = [];
+  if (cursorRow?.cursorJson) {
+    try {
+      const saved = JSON.parse(cursorRow.cursorJson) as { version?: number; host?: string; pending?: unknown; careerPages?: unknown };
+      if (saved.version === 1 && saved.host === sourceHost && Array.isArray(saved.pending)) {
+        checkpointPending = saved.pending.flatMap((value) => {
+          if (typeof value !== 'string') return [];
+          const safe = safeCandidate(value, new URL(initial), sourceHost);
+          return safe ? [safe] : [];
+        }).slice(0, MAX_DISCOVERY_URLS);
+        checkpointCareerPages = Array.isArray(saved.careerPages)
+          ? saved.careerPages.flatMap((value) => {
+            if (typeof value !== 'string') return [];
+            const safe = safeCandidate(value, new URL(initial), sourceHost);
+            return safe && checkpointPending.includes(safe) ? [safe] : [];
+          }).slice(0, MAX_DISCOVERY_URLS)
+          : [];
+      }
+    } catch { /* Discard malformed or stale page cursors. */ }
+  }
   const jobs = new Map<string, RemoteJob>();
+  const checkpointRows = database.prepare('SELECT job_json AS jobJson FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
+    .all(config.id) as Array<{ jobJson: string }>;
+  for (const row of checkpointRows) {
+    try {
+      const job = JSON.parse(row.jobJson) as RemoteJob;
+      if (job && typeof job.sourceJobId === 'string' && typeof job.title === 'string' && typeof job.employerName === 'string') {
+        jobs.set(job.sourceUrl ?? job.sourceJobId, job);
+      }
+    } catch { /* Skip a damaged checkpoint record. */ }
+  }
   const jobPages = new Set<string>();
-  const careerPages = new Set<string>([initial]);
+  const careerPages = new Set<string>([initial, ...checkpointCareerPages]);
+  const persistCheckpoint = (pending: string[], additions: RemoteJob[] = []): void => {
+    const time = new Date().toISOString();
+    database.prepare(`
+      INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
+      VALUES (?, 'active', ?, ?)
+    `).run(config.id, time, time);
+    database.transaction(() => {
+      const insert = database.prepare(`
+        INSERT INTO source_crawl_checkpoint_jobs (source_configuration_id, source_job_id, job_json, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_json = excluded.job_json, updated_at = excluded.updated_at
+      `);
+      for (const job of additions.slice(0, 500)) insert.run(config.id, job.sourceJobId, JSON.stringify(job), time);
+      if (pending.length) {
+        const payload = JSON.stringify({
+          version: 1,
+          host: sourceHost,
+          pending: pending.slice(0, MAX_DISCOVERY_URLS),
+          careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS)
+        });
+        database.prepare('UPDATE source_crawl_state SET cursor_json = ?, updated_at = ? WHERE source_configuration_id = ?')
+          .run(payload, time, config.id);
+      } else {
+        database.prepare('UPDATE source_crawl_state SET cursor_json = NULL, updated_at = ? WHERE source_configuration_id = ?')
+          .run(time, config.id);
+        database.prepare('DELETE FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').run(config.id);
+      }
+    })();
+  };
   const sitemapQueue: string[] = [];
   const visitedSitemaps = new Set<string>();
   let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
@@ -716,21 +780,37 @@ export async function collectPublicPageJobs(
     }
   }
 
-  const pageQueue = [...new Set([...careerPages, ...jobPages])].filter((value) => value !== initial);
+  const pageQueue = [...new Set([...checkpointPending, ...careerPages, ...jobPages])].filter((value) => value !== initial);
   const queuedPages = new Set(pageQueue);
-  for (let index = 0; index < pageQueue.length && index < MAX_DISCOVERY_URLS; index++) {
-    if (state.requestLimitReached || state.pagesFetched >= maxPages || state.timeLimitReached) break;
+  persistCheckpoint(pageQueue, [...jobs.values()]);
+  let index = 0;
+  for (; index < pageQueue.length && index < MAX_DISCOVERY_URLS; index++) {
+    if (state.requestLimitReached || state.pagesFetched >= maxPages || state.timeLimitReached) {
+      persistCheckpoint(pageQueue.slice(index));
+      break;
+    }
     const pageUrl = pageQueue[index];
     if (!pageUrl) continue;
     const url = new URL(pageUrl);
-    if (!isRobotsAllowed(url, robots)) continue;
-    const response = await getPage(pageUrl, 'jobs.fetch_details');
-    if (!response) continue;
-    if (!/text\/html|application\/xhtml\+xml/.test(response.contentType)) continue;
-    if (isAccessChallengePage(response.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
-    for (const job of extractJobPostingStructuredData(response.body, pageUrl, config.displayName)) {
-      jobs.set(job.sourceUrl ?? job.sourceJobId, job);
+    if (!isRobotsAllowed(url, robots)) {
+      persistCheckpoint(pageQueue.slice(index + 1));
+      continue;
     }
+    // Keep the current page at the head until its result and new cursor commit together.
+    persistCheckpoint(pageQueue.slice(index));
+    const response = await getPage(pageUrl, 'jobs.fetch_details');
+    if (!response) {
+      const interrupted = state.requestLimitReached || state.pageLimitReached || state.timeLimitReached;
+      persistCheckpoint(pageQueue.slice(interrupted ? index : index + 1));
+      continue;
+    }
+    if (!/text\/html|application\/xhtml\+xml/.test(response.contentType)) {
+      persistCheckpoint(pageQueue.slice(index + 1));
+      continue;
+    }
+    if (isAccessChallengePage(response.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
+    const pageJobs = extractJobPostingStructuredData(response.body, pageUrl, config.displayName);
+    for (const job of pageJobs) jobs.set(job.sourceUrl ?? job.sourceJobId, job);
     if (careerPages.has(pageUrl)) {
       for (const link of careerLinks(response.body, pageUrl, sourceHost)) {
         const safe = safeCandidate(link, url, sourceHost);
@@ -741,7 +821,11 @@ export async function collectPublicPageJobs(
         }
       }
     }
+    persistCheckpoint(pageQueue.slice(index + 1), pageJobs);
   }
+  const remainingPages = pageQueue.slice(Math.min(index, pageQueue.length));
+  if (remainingPages.length) persistCheckpoint(remainingPages);
+  else persistCheckpoint([]);
 
   return {
     jobs: [...jobs.values()].slice(0, 500),

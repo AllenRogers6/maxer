@@ -385,12 +385,23 @@ export const sourceCrawlState = sqliteTable('source_crawl_state', {
   lastSucceededAt: text('last_succeeded_at'),
   lastJobCount: integer('last_job_count').notNull().default(0),
   crawlShard: integer('crawl_shard').notNull().default(0),
+  cursorJson: text('cursor_json'),
   leaseOwner: text('lease_owner'),
   leaseExpiresAt: text('lease_expires_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
   check('source_crawl_tier_check', sql`${table.crawlTier} in ('hot','active','cold')`),
   index('source_crawl_due_idx').on(table.nextCrawlAt, table.crawlTier)
+]);
+
+export const sourceCrawlCheckpointJobs = sqliteTable('source_crawl_checkpoint_jobs', {
+  sourceConfigurationId: text('source_configuration_id').notNull().references(() => sourceConfigurations.id, { onDelete: 'cascade' }),
+  sourceJobId: text('source_job_id').notNull(),
+  jobJson: text('job_json').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.sourceConfigurationId, table.sourceJobId] }),
+  index('source_crawl_checkpoint_updated_idx').on(table.sourceConfigurationId, table.updatedAt)
 ]);
 
 export const sourceCrawlControl = sqliteTable('source_crawl_control', {
@@ -872,4 +883,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlControl, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
