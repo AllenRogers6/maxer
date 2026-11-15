@@ -176,6 +176,7 @@ export function completeSourceCrawl(
   const relevantCount = Math.max(0, Math.floor(result.jobsRelevant ?? jobCount));
   const failures = success ? 0 : task.consecutiveFailures + 1;
   const zeroStreak = success && jobCount > 0 ? 0 : success ? task.zeroJobStreak + 1 : task.zeroJobStreak;
+  const permanentlyUnavailable = !success && failures >= 3 && /\\bHTTP\\s+(?:404|410)\\b/i.test(result.error ?? '');
   const tier: SourceCrawlTask['crawlTier'] = !success && failures >= 5
     ? 'cold'
     : success && jobCount >= 20 && relevantCount >= 5
@@ -204,4 +205,8 @@ export function completeSourceCrawl(
   `).get() as { nextRunAt: string | null };
   client.prepare('UPDATE scheduled_tasks SET last_completed_at = ?, last_error = ?, next_run_at = ?, updated_at = ? WHERE id = ?')
     .run(timestamp, success ? null : (result.error ?? 'Source crawl failed.').slice(0, 250), nextDue.nextRunAt, timestamp, TASK_ID);
+  if (permanentlyUnavailable) {
+    client.prepare("UPDATE source_configurations SET enabled = 0, last_error_at = ?, last_error_code = 'PERMANENTLY_UNAVAILABLE' WHERE id = ?")
+      .run(timestamp, task.sourceId);
+  }
 }
