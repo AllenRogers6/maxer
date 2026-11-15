@@ -1,0 +1,54 @@
+name: Live source smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      boards:
+        description: "Semicolon-separated kind=identifier entries"
+        required: true
+        type: string
+      query:
+        description: "Search phrase sent to each provider"
+        required: false
+        default: "customer service"
+        type: string
+      location:
+        description: "Search location sent to each provider"
+        required: false
+        default: "United States"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Verify live employer and aggregator adapters
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Fetch and normalize selected live boards
+        run: npm run verify:live-sources
+        env:
+          MAXER_LIVE_SOURCE_TESTS: "1"
+          MAXER_LIVE_SOURCE_BOARDS: ${{ inputs.boards }}
+          MAXER_LIVE_SOURCE_QUERY: ${{ inputs.query }}
+          MAXER_LIVE_SOURCE_LOCATION: ${{ inputs.location }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_USER_AGENT_EMAIL: ${{ secrets.USAJOBS_USER_AGENT_EMAIL }}
+          CAREERONESTOP_API_TOKEN: ${{ secrets.CAREERONESTOP_API_TOKEN }}
+          CAREERONESTOP_USER_ID: ${{ secrets.CAREERONESTOP_USER_ID }}
+          JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
