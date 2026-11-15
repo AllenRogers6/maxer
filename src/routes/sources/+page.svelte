@@ -38,7 +38,7 @@
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
-  let atsKind: 'ashby' | 'smartrecruiters' | 'workday' = 'ashby';
+  let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'workable' | 'personio' = 'ashby';
   let atsName = '';
   let atsIdentifier = '';
   let atsBusy = false;
@@ -87,7 +87,7 @@
   let employerBoardBusy = '';
   let employerBoardNotice = '';
   let employerBoardQuery = '';
-  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'career_page' = 'all';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'career_page' = 'all';
   let employerBoardResults = data.employerBoards;
   let employerBoardTotal = data.employerBoardTotal;
   let employerBoardPage = 1;
@@ -595,6 +595,8 @@
           <option value="recruitee">Recruitee</option>
           <option value="teamtailor">Teamtailor</option>
           <option value="workday">Workday</option>
+          <option value="workable">Workable</option>
+          <option value="personio">Personio</option>
           <option value="career_page">Official career pages</option>
         </select>
       </label>
@@ -660,15 +662,17 @@
           <option value="ashby">Ashby</option>
           <option value="smartrecruiters">SmartRecruiters</option>
           <option value="workday">Workday</option>
+          <option value="workable">Workable</option>
+          <option value="personio">Personio</option>
         </select>
       </label>
       <label for="ats-name">Employer / board display name
         <input id="ats-name" bind:value={atsName} maxlength="100" required placeholder="Company name" />
       </label>
-      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : atsKind === 'smartrecruiters' ? 'SmartRecruiters company identifier' : 'Workday host and site'}
-        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="2048" required placeholder={atsKind === 'ashby' ? 'jobs.ashbyhq.com/Company' : atsKind === 'smartrecruiters' ? 'careers.smartrecruiters.com/Company' : 'company.wd5.myworkdayjobs.com/Site'} />
+      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : atsKind === 'smartrecruiters' ? 'SmartRecruiters company identifier' : atsKind === 'workable' ? 'Workable account slug' : atsKind === 'personio' ? 'Personio account slug' : 'Workday host and site'}
+        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="2048" required placeholder={atsKind === 'ashby' ? 'company-name' : atsKind === 'smartrecruiters' ? 'company-name' : atsKind === 'workday' ? 'company.wd5.myworkdayjobs.com/Site' : 'company-slug'} />
       </label>
-      <p class="fine-print">{atsKind === 'ashby' ? 'Enter the board name after jobs.ashbyhq.com/.' : atsKind === 'smartrecruiters' ? 'Enter the company identifier after careers.smartrecruiters.com/.' : 'Enter the exact tenant host and case-sensitive site from the employer Workday URL.'}</p>
+      <p class="fine-print">{atsKind === 'ashby' ? 'Enter the board name after jobs.ashbyhq.com/.' : atsKind === 'smartrecruiters' ? 'Enter the company identifier after careers.smartrecruiters.com/.' : atsKind === 'workday' ? 'Enter the exact tenant host and case-sensitive site from the employer Workday URL.' : atsKind === 'workable' ? 'Enter the account name from apply.workable.com/{account}/. Public job descriptions are included when available.' : 'Enter the account name from {account}.jobs.personio.de. The employer must have enabled its public XML job feed.'}</p>
       <button class="secondary" type="submit" disabled={atsBusy || !atsName.trim() || !atsIdentifier.trim()}>{atsBusy ? 'Adding…' : 'Add public ATS source'}</button>
     </form>
     {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
