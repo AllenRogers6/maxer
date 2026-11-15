@@ -14,7 +14,7 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
 
 export interface EmployerBoardSearchOptions {
   query?: string;
-  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor';
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'oracle_hcm' | 'career_page';
   page?: number;
   pageSize?: number;
 }
@@ -36,7 +36,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
   const client = getDatabase().sqlite;
   const rows = client.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','oracle_hcm')"
   ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
   const configured = new Map(rows.map((row) => [
     `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
@@ -63,7 +63,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
   const rows = getDatabase().sqlite.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled FROM source_configurations s WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','oracle_hcm')"
   ).all() as Array<{ id: string; kind: string; identifier: string; enabled: number }>;
   const configured = new Map(rows.map((row) => [
     `${row.kind}:${row.identifier.toLocaleLowerCase()}`,
@@ -84,6 +84,7 @@ export function listEmployerBoardDirectory(): EmployerBoardState[] {
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
   const entry = directoryById.get(id);
   if (!entry) throw new Error('Choose an employer from the built-in directory.');
+  if (entry.kind === 'career_page') throw new Error('This employer has an official careers link but no verified import API yet.');
   const source = getDatabase().sqlite.prepare(
     'SELECT id FROM source_configurations WHERE kind = ? AND lower(identifier) = lower(?)'
   ).get(entry.kind, entry.identifier) as { id: string } | undefined;

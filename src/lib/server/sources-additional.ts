@@ -38,8 +38,9 @@ function relationship(value: string | null): string | null {
   if (text.includes('permanent') || text.includes('regular')) return 'permanent';
   return null;
 }
-async function fetchJson(url: URL, headers: Record<string, string> = {}): Promise<unknown> {
+async function fetchJson(url: URL, headers: Record<string, string> = {}, init: Pick<RequestInit, 'method' | 'body'> = {}): Promise<unknown> {
   const response = await fetch(url, {
+    ...init,
     headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local-first job search)', ...headers },
     signal: AbortSignal.timeout(15000),
     redirect: 'error'
@@ -475,6 +476,145 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
       postedAt: publishedDate(job?.date_published) ?? publishedDate(jobPosting?.datePosted),
       sourceUrl: url,
       applyUrl: url
+    }];
+  });
+}
+
+
+function workdayBoard(value: string): { host: string; tenant: string; site: string } | null {
+  const match = /^([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/([a-z0-9_-]+)$/i.exec(value);
+  if (!match) return null;
+  return { host: match[1] + '.' + match[2] + '.myworkdayjobs.com', tenant: match[1], site: match[3] };
+}
+
+function oracleBoard(value: string): { host: string; site: string } | null {
+  const match = /^([a-z0-9-]+\.fa\.[a-z0-9-]+\.oraclecloud\.com)\/(CX(?:_\d+)?)$/i.exec(value);
+  if (!match) return null;
+  return { host: match[1], site: match[2] };
+}
+
+function relativeWorkdayDate(value: unknown): string | null {
+  const raw = stringValue(value);
+  if (!raw) return null;
+  const explicit = new Date(raw);
+  if (Number.isFinite(explicit.getTime())) return explicit.toISOString();
+  const match = /^posted\s+(today|yesterday|\d+\+?\s+days?\s+ago)$/i.exec(raw);
+  if (!match) return null;
+  const label = match[1].toLowerCase();
+  const days = label === 'today' ? 0 : label === 'yesterday' ? 1 : Number.parseInt(label, 10);
+  return Number.isFinite(days) ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
+}
+
+function workdayLocation(value: unknown): string | null {
+  const location = record(value);
+  return stringValue(value) ?? stringValue(location?.descriptor) ?? stringValue(location?.name);
+}
+
+export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const board = workdayBoard(config.identifier);
+  if (!board) throw new Error('Invalid Workday board host and site identifier.');
+  const origin = 'https://' + board.host;
+  const listUrl = new URL(origin + '/wday/cxs/' + board.tenant + '/' + board.site + '/jobs');
+  const listPayload = record(await fetchJson(listUrl, { 'content-type': 'application/json' }, {
+    method: 'POST',
+    body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: phrase(options) })
+  }));
+  if (!Array.isArray(listPayload?.jobPostings) || listPayload.jobPostings.length > 20) {
+    throw new Error('Workday response did not match the expected job-list format.');
+  }
+  const postings = listPayload.jobPostings;
+  const jobs: RemoteJob[] = [];
+  for (let offset = 0; offset < postings.length; offset += 4) {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value) => {
+      const posting = record(value);
+      const externalPath = stringValue(posting?.externalPath);
+      if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) return null;
+      let jobUrl: URL;
+      try {
+        jobUrl = new URL(externalPath, origin);
+        if (jobUrl.origin !== origin || !jobUrl.pathname.startsWith('/job/')) return null;
+      } catch { return null; }
+      let info: Record<string, unknown> | null = null;
+      const detailUrl = new URL('/wday/cxs/' + board.tenant + '/' + board.site + jobUrl.pathname, origin);
+      try {
+        const detail = record(await fetchJson(detailUrl));
+        info = record(detail?.jobPostingInfo);
+      } catch {}
+      const title = stringValue(info?.title) ?? stringValue(posting.title);
+      if (!title) return null;
+      const bullets = Array.isArray(posting.bulletFields)
+        ? posting.bulletFields.filter((item): item is string => typeof item === 'string').join(' ')
+        : '';
+      const type = stringValue(info?.timeType) ?? bullets;
+      const locations = [
+        workdayLocation(info?.location),
+        ...(Array.isArray(info?.additionalLocations) ? info.additionalLocations.map(workdayLocation) : [])
+      ].filter((item): item is string => Boolean(item));
+      const locationText = [...new Set(locations)].join(' · ') || stringValue(posting.locationsText);
+      const sourceJobId = stringValue(info?.jobReqId) ?? externalPath.split('/').at(-1) ?? jobUrl.pathname;
+      const applyUrl = safeUrl(info?.externalUrl) ?? jobUrl.toString();
+      const description = textValue(info?.jobDescription);
+      const arrangement = workplaceFromText([stringValue(info?.workplaceType), description].filter(Boolean).join(' '));
+      return {
+        sourceJobId,
+        title,
+        employerName: stringValue(info?.companyName) ?? config.displayName,
+        locationText,
+        employmentType: employmentType(type),
+        employmentRelationship: relationship(type),
+        workArrangement: arrangement,
+        descriptionText: description,
+        postedAt: relativeWorkdayDate(posting.postedOn),
+        sourceUrl: jobUrl.toString(),
+        applyUrl
+      } satisfies RemoteJob;
+    }));
+    jobs.push(...batch.filter((job): job is NonNullable<typeof job> => job !== null));
+  }
+  return jobs;
+}
+
+export async function fetchOracleHcm(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const board = oracleBoard(config.identifier);
+  if (!board) throw new Error('Invalid Oracle HCM tenant host and career site identifier.');
+  const url = new URL('https://' + board.host + '/hcmRestApi/resources/latest/recruitingCEJobRequisitions');
+  url.searchParams.set('onlyData', 'true');
+  url.searchParams.set('expand', 'requisitionList.secondaryLocations');
+  const finder = ['siteNumber=' + board.site, 'limit=100', 'offset=0', 'sortBy=POSTING_DATES_DESC'];
+  const query = phrase(options).replace(/[\"',;]/g, ' ').trim().slice(0, 80);
+  const location = options.locationLabel.replace(/[\"',;]/g, ' ').trim().slice(0, 80);
+  if (query) finder.splice(1, 0, 'keyword="' + query + '"');
+  if (location) finder.splice(finder.length - 3, 0, 'location="' + location + '"');
+  url.searchParams.set('finder', 'findReqs;' + finder.join(','));
+  const payload = record(await fetchJson(url));
+  const first = Array.isArray(payload?.items) ? record(payload.items[0]) : null;
+  if (!Array.isArray(first?.requisitionList) || first.requisitionList.length > 100) {
+    throw new Error('Oracle HCM response did not match the expected requisition-list format.');
+  }
+  return first.requisitionList.flatMap((value) => {
+    const job = record(value);
+    const id = job?.Id === undefined || job?.Id === null ? null : String(job.Id);
+    const title = stringValue(job?.Title);
+    if (!id || !/^[a-z0-9_-]{1,100}$/i.test(id) || !title) return [];
+    const workplace = (stringValue(job?.WorkplaceType) ?? '').toUpperCase();
+    const workArrangement = workplace.includes('REMOTE') ? 'remote'
+      : workplace.includes('HYBRID') ? 'hybrid'
+      : workplace.includes('ON_SITE') || workplace.includes('ONSITE') ? 'onsite' : null;
+    const jobUrl = new URL('/hcmUI/CandidateExperience/en/sites/' + board.site + '/job/' + encodeURIComponent(id), 'https://' + board.host).toString();
+    const description = textValue(job?.ShortDescriptionStr);
+    const type = stringValue(job?.JobType) ?? stringValue(job?.EmploymentType);
+    return [{
+      sourceJobId: id,
+      title,
+      employerName: config.displayName,
+      locationText: stringValue(job?.PrimaryLocation) ?? stringValue(job?.PrimaryLocationCountry),
+      employmentType: employmentType(type),
+      employmentRelationship: relationship(type),
+      workArrangement,
+      descriptionText: description,
+      postedAt: publishedDate(job?.PostedDate),
+      sourceUrl: jobUrl,
+      applyUrl: jobUrl
     }];
   });
 }

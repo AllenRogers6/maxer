@@ -33,7 +33,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).sort()).toEqual([
-      'adzuna', 'ashby', 'breezy', 'greenhouse', 'jobicy', 'lever', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs'
+      'adzuna', 'ashby', 'breezy', 'greenhouse', 'jobicy', 'lever', 'oracle_hcm', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs', 'workday'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
@@ -63,7 +63,9 @@ describe('source access policy registry', () => {
   it('allows only documented public ATS APIs without per-employer permission records', () => {
     for (const entry of [
       { kind: 'ashby' as const, identifier: 'public-ashby-board' },
-      { kind: 'smartrecruiters' as const, identifier: 'public-smartrecruiters-company' }
+      { kind: 'smartrecruiters' as const, identifier: 'public-smartrecruiters-company' },
+      { kind: 'workday' as const, identifier: 'target.wd5.myworkdayjobs.com/targetcareers' },
+      { kind: 'oracle_hcm' as const, identifier: 'ebwh.fa.us2.oraclecloud.com/CX_1001' }
     ]) {
       const source = addSource({
         kind: entry.kind,

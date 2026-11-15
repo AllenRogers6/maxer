@@ -5,7 +5,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchOracleHcm, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 
@@ -137,6 +137,28 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 6,
     maxPages: 1,
     fetch: (config) => fetchTeamtailor(config)
+  },
+  workday: {
+    kind: 'workday',
+    label: 'Workday public job postings',
+    accessType: 'public_feed',
+    endpointHost: '*.myworkdayjobs.com',
+    documentationUrl: 'https://github.com/Mersetti/ats-job-board-apis',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 4,
+    maxPages: 1,
+    fetch: (config, options) => fetchWorkday(config, options)
+  },
+  oracle_hcm: {
+    kind: 'oracle_hcm',
+    label: 'Oracle Recruiting public career-site jobs',
+    accessType: 'public_feed',
+    endpointHost: '*.oraclecloud.com',
+    documentationUrl: 'https://dev.to/datadaemon/oracle-recruiting-cloud-jobs-api-the-public-json-endpoints-behind-every-oracle-hcm-career-site-5eal',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 1,
+    fetch: (config, options) => fetchOracleHcm(config, options)
   },
   public_page: {
     kind: 'public_page',

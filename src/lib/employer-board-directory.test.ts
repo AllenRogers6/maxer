@@ -12,9 +12,9 @@ describe('employer board directory', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.filter((entry) => !entry.curated)).toHaveLength(22122);
     expect(EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT).toBe(18164);
     expect(EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT).toBe(3958);
-    expect(EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT).toBe(4);
+    expect(EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT).toBe(21);
     expect(EMPLOYER_BOARD_DIRECTORY_AS_OF).toBe('2026-09-03');
-    expect(EMPLOYER_BOARD_DIRECTORY).toHaveLength(22126);
+    expect(EMPLOYER_BOARD_DIRECTORY).toHaveLength(22143);
   });
 
   it('has unique provider and board identifiers', () => {
@@ -25,19 +25,24 @@ describe('employer board directory', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => entry.name.trim() && entry.identifier.trim())).toBe(true);
   });
 
-  it('includes all six indexed public ATS providers', () => {
+  it('includes indexed ATS providers, Workday, Oracle HCM, and browse-only career pages', () => {
     expect(new Set(EMPLOYER_BOARD_DIRECTORY.map((entry) => entry.kind))).toEqual(
-      new Set(['greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor'])
+      new Set(['greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'oracle_hcm', 'career_page'])
     );
   });
 
   it('uses provider-specific valid board identifiers', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => {
+      if (entry.kind === 'workday') return /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[a-z0-9_-]+$/i.test(entry.identifier);
+      if (entry.kind === 'oracle_hcm') return /^[a-z0-9-]+\.fa\.[a-z0-9-]+\.oraclecloud\.com\/CX(?:_\d+)?$/i.test(entry.identifier);
+      if (entry.kind === 'career_page') return /^https:\/\//.test(entry.careersUrl);
       const pattern = entry.kind === 'lever' || entry.kind === 'ashby'
         ? /^[a-z0-9][a-z0-9._-]{0,79}$/i
         : /^[a-z0-9][a-z0-9_-]{0,79}$/i;
       return pattern.test(entry.identifier);
     })).toBe(true);
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === 'Walmart')?.kind).toBe('career_page');
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === "Kohl's")?.kind).toBe('workday');
   });
 
   it('sorts live boards by current open posting count ahead of empty boards', () => {

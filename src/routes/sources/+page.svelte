@@ -36,7 +36,7 @@
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
-  let atsKind: 'ashby' | 'smartrecruiters' = 'ashby';
+  let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'oracle_hcm' = 'ashby';
   let atsName = '';
   let atsIdentifier = '';
   let atsBusy = false;
@@ -85,7 +85,7 @@
   let employerBoardBusy = '';
   let employerBoardNotice = '';
   let employerBoardQuery = '';
-  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' = 'all';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'oracle_hcm' | 'career_page' = 'all';
   let employerBoardResults = data.employerBoards;
   let employerBoardTotal = data.employerBoardTotal;
   let employerBoardPage = 1;
@@ -529,14 +529,14 @@
     <div class="section-heading">
       <div>
         <h2>Employer board directory</h2>
-        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across six ATS platforms: {data.employerBoardLiveCount.toLocaleString()} had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty. The {data.employerBoardCuratedCount} preserved curated entries are additional.</p>
+        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across eight importable ATS platforms, plus official career pages that Maxer cannot import yet. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
       </div>
     </div>
     <form class="compact-form" onsubmit={searchEmployerBoards}>
       <label for="employer-board-search">Search employer or board identifier
         <input id="employer-board-search" type="search" bind:value={employerBoardQuery} maxlength="100" placeholder="Company name, e.g. Stripe" />
       </label>
-      <label for="employer-board-provider">ATS provider
+      <label for="employer-board-provider">ATS / career portal
         <select id="employer-board-provider" bind:value={employerBoardProvider}>
           <option value="all">All providers</option>
           <option value="greenhouse">Greenhouse</option>
@@ -545,6 +545,9 @@
           <option value="breezy">Breezy</option>
           <option value="recruitee">Recruitee</option>
           <option value="teamtailor">Teamtailor</option>
+          <option value="workday">Workday</option>
+          <option value="oracle_hcm">Oracle Recruiting</option>
+          <option value="career_page">Official career pages</option>
         </select>
       </label>
       <button class="secondary" type="submit" disabled={employerBoardSearchBusy}>{employerBoardSearchBusy ? 'Searching…' : 'Search boards'}</button>
@@ -555,14 +558,25 @@
     {#if employerBoardResults.length}
       <div class="check-grid">
         {#each employerBoardResults as board (board.id)}
-          <label class="check-option">
-            <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
-            <span>
-              <strong>{board.name}</strong>
-              <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : 'Teamtailor'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated listing' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
-              <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Legacy curated board'}</small>
-            </span>
-          </label>
+          {#if board.kind === 'career_page'}
+            <div class="check-option">
+              <span>
+                <strong>{board.name}</strong>
+                <small>Official career page · browse only · Board: {board.identifier}</small>
+                <small>Career page link · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Official portal'}</small>
+                <a href={board.careersUrl} target="_blank" rel="noopener noreferrer">Open {board.name} careers</a>
+              </span>
+            </div>
+          {:else}
+            <label class="check-option">
+              <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
+              <span>
+                <strong>{board.name}</strong>
+                <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : board.kind === 'teamtailor' ? 'Teamtailor' : board.kind === 'workday' ? 'Workday' : 'Oracle Recruiting'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated board' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
+                <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Legacy curated board'}</small>
+              </span>
+            </label>
+          {/if}
         {/each}
       </div>
     {:else}
@@ -572,8 +586,8 @@
       <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage <= 1} onclick={() => changeEmployerBoardPage(employerBoardPage - 1)}>Previous</button>
       <button class="secondary" type="button" disabled={employerBoardSearchBusy || employerBoardPage >= employerBoardPageCount} onclick={() => changeEmployerBoardPage(employerBoardPage + 1)}>Next</button>
     </div>
-    <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. The catalog contains all live and empty boards in the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a> snapshot; 80 unverified Lever candidates are excluded. Company names for Greenhouse, Lever, and Ashby are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Where no company name was provided for Breezy, Recruitee, Teamtailor, or an unmatched board, the label is derived from its board identifier. Snapshot availability can change.</p>
-    <p class="fine-print">Enabling a board connects its documented public job-postings API. This does not grant permission to automate applications.</p>
+    <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. The catalog contains all live and empty boards in the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a> snapshot; 80 unverified Lever candidates are excluded. Workday and Oracle Recruiting entries use employer-specific public career endpoints; official browse-only pages are listed separately. Company names for Greenhouse, Lever, and Ashby are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Where no company name was provided for Breezy, Recruitee, Teamtailor, or an unmatched board, the label is derived from its board identifier. Snapshot availability can change.</p>
+    <p class="fine-print">Enabling an importable board connects its public job-postings endpoint. Browse-only career pages open the employer's official site and are not imported. Neither option grants permission to automate applications.</p>
   </section>
 
   <DisclosureSection id="sources-add-ats" title="More options" summary="Connect another supported public job board" tier="more">
@@ -589,15 +603,17 @@
         <select id="ats-provider" bind:value={atsKind}>
           <option value="ashby">Ashby</option>
           <option value="smartrecruiters">SmartRecruiters</option>
+          <option value="workday">Workday</option>
+          <option value="oracle_hcm">Oracle Recruiting</option>
         </select>
       </label>
       <label for="ats-name">Employer / board display name
         <input id="ats-name" bind:value={atsName} maxlength="100" required placeholder="Company name" />
       </label>
-      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : 'SmartRecruiters company identifier'}
-        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" required placeholder={atsKind === 'ashby' ? 'The final segment of jobs.ashbyhq.com/…' : 'The final segment of careers.smartrecruiters.com/…'} />
+      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : atsKind === 'smartrecruiters' ? 'SmartRecruiters company identifier' : atsKind === 'workday' ? 'Workday host and site' : 'Oracle HCM host and site'}
+        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="2048" required placeholder={atsKind === 'ashby' ? 'jobs.ashbyhq.com/Company' : atsKind === 'smartrecruiters' ? 'careers.smartrecruiters.com/Company' : atsKind === 'workday' ? 'company.wd5.myworkdayjobs.com/Site' : 'tenant.fa.us2.oraclecloud.com/CX_1'} />
       </label>
-      <p class="fine-print">{atsKind === 'ashby' ? 'For jobs.ashbyhq.com/Acme, enter Acme.' : 'For careers.smartrecruiters.com/Acme, enter Acme.'}</p>
+      <p class="fine-print">{atsKind === 'ashby' ? 'Enter the board name after jobs.ashbyhq.com/.' : atsKind === 'smartrecruiters' ? 'Enter the company identifier after careers.smartrecruiters.com/.' : atsKind === 'workday' ? 'Enter the exact tenant host and case-sensitive site from the employer Workday URL.' : 'Enter the exact Oracle tenant host and CX site from the employer career URL.'}</p>
       <button class="secondary" type="submit" disabled={atsBusy || !atsName.trim() || !atsIdentifier.trim()}>{atsBusy ? 'Adding…' : 'Add public ATS source'}</button>
     </form>
     {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}

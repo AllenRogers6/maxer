@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchOracleHcm, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkday } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -584,6 +584,102 @@ describe('expanded public employer board adapters', () => {
       .rejects.toThrow('Invalid Recruitee board identifier.');
     await expect(fetchTeamtailor({ ...greenhouse, kind: 'teamtailor', identifier: 'bad/url' }))
       .rejects.toThrow('Invalid Teamtailor board identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('retail ATS adapters', () => {
+  it('queries Workday and normalizes its public job posting feed', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        total: 1,
+        jobPostings: [{
+          title: 'Retail Store Associate',
+          externalPath: '/job/Bloomington-MN/Retail-Store-Associate_R000123',
+          locationsText: 'Bloomington, MN',
+          postedOn: 'Posted 2 Days Ago',
+          bulletFields: ['Part time']
+        }]
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        jobPostingInfo: {
+          title: 'Retail Store Associate',
+          jobReqId: 'R000123',
+          timeType: 'Part time',
+          location: { descriptor: 'Bloomington, MN' },
+          jobDescription: '<p>Help customers and maintain store operations.</p>',
+          externalUrl: 'https://target.wd5.myworkdayjobs.com/targetcareers/job/R000123'
+        }
+      }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchWorkday({
+      ...greenhouse,
+      kind: 'workday',
+      identifier: 'target.wd5.myworkdayjobs.com/targetcareers'
+    }, { searchQuery: 'retail associate', targetTitles: [], locationLabel: 'Minneapolis, MN' });
+    const listInit = request.mock.calls[0]?.[1] as RequestInit;
+    expect(listInit.method).toBe('POST');
+    expect(JSON.parse(String(listInit.body))).toMatchObject({ limit: 20, searchText: 'retail associate' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://target.wd5.myworkdayjobs.com/wday/cxs/target/targetcareers/jobs');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'R000123',
+      title: 'Retail Store Associate',
+      locationText: 'Bloomington, MN',
+      employmentType: 'parttime',
+      descriptionText: 'Help customers and maintain store operations.',
+      sourceUrl: 'https://target.wd5.myworkdayjobs.com/job/Bloomington-MN/Retail-Store-Associate_R000123'
+    });
+  });
+
+  it('queries Oracle Recruiting candidate-facing requisitions', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      items: [{
+        TotalJobsCount: 1,
+        requisitionList: [{
+          Id: 318873,
+          Title: 'Store Perishable Manager',
+          PostedDate: '2026-11-10T10:00:00Z',
+          PrimaryLocation: 'Hazlehurst, GA',
+          ShortDescriptionStr: '<p>Manage fresh and packaged foods.</p>',
+          WorkplaceType: 'ORA_ON_SITE',
+          JobType: 'Full time'
+        }]
+      }]
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchOracleHcm({
+      ...greenhouse,
+      kind: 'oracle_hcm',
+      identifier: 'ibxwjb.fa.ocs.oraclecloud.com/CX_1'
+    }, { searchQuery: 'store manager', targetTitles: [], locationLabel: '' });
+    const url = new URL(String(request.mock.calls[0]?.[0]));
+    expect(url.hostname).toBe('ibxwjb.fa.ocs.oraclecloud.com');
+    expect(url.pathname).toBe('/hcmRestApi/resources/latest/recruitingCEJobRequisitions');
+    expect(url.searchParams.get('finder')).toContain('siteNumber=CX_1');
+    expect(url.searchParams.get('finder')).toContain('keyword="store manager"');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '318873',
+      title: 'Store Perishable Manager',
+      locationText: 'Hazlehurst, GA',
+      employmentType: 'fulltime',
+      workArrangement: 'onsite',
+      descriptionText: 'Manage fresh and packaged foods.',
+      sourceUrl: 'https://ibxwjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/318873'
+    });
+  });
+
+  it('rejects invalid tenant hosts before making network requests', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    await expect(fetchWorkday({ ...greenhouse, kind: 'workday', identifier: '127.0.0.1/internal' }, {
+      searchQuery: '', targetTitles: [], locationLabel: ''
+    })).rejects.toThrow('Invalid Workday board host and site identifier.');
+    await expect(fetchOracleHcm({ ...greenhouse, kind: 'oracle_hcm', identifier: 'example.com/CX_1' }, {
+      searchQuery: '', targetTitles: [], locationLabel: ''
+    })).rejects.toThrow('Invalid Oracle HCM tenant host and career site identifier.');
     expect(request).not.toHaveBeenCalled();
   });
 });
