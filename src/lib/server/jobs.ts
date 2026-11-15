@@ -254,7 +254,7 @@ function isPreparationChecklistComplete(checklist: ApplicationPreparationCheckli
 const nowIso = () => new Date().toISOString();
 
 function isGovernmentEmployer(value: string): boolean {
-  return /\\b(?:united states|u\\.?s\\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\\b|\\b(?:[\\w'’.-]+\\s+){1,3}(?:county|city|township|borough)\\b/i.test(value);
+  return /\b(?:united states|u\.?s\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\b|\b(?:[\w'’.-]+\s+){1,3}(?:county|city|township|borough)\b/i.test(value);
 }
 function isGovernmentUrl(value: string | null | undefined): boolean {
   if (!value) return false;
@@ -1074,10 +1074,11 @@ export function addManualJob(input: { title: string; employerName: string; locat
     ?? client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
   const id = existing?.id ?? randomUUID();
   const time = nowIso();
+  const isGovernment = isGovernmentEmployer(input.employerName) || isGovernmentUrl(input.url);
   if (existing) {
-    client.prepare('UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?, manual_url = ?, description_text = COALESCE(?, description_text), last_seen_at = ? WHERE id = ?').run(input.title, input.employerName, input.locationText || null, input.url, input.descriptionText ?? null, time, id);
+    client.prepare('UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?, manual_url = ?, description_text = COALESCE(?, description_text), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, last_seen_at = ? WHERE id = ?').run(input.title, input.employerName, input.locationText || null, input.url, input.descriptionText ?? null, isGovernment ? 1 : 0, time, id);
   } else {
-    client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, input.url, time, time);
+    client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, is_government, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, isGovernment ? 1 : 0, input.url, time, time);
   }
   const scoringContext = createScoringContext();
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
