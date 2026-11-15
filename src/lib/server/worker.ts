@@ -14,7 +14,6 @@ const CRAWL_LEASE_HEARTBEAT_MS = 45000;
 let stopping = false;
 let busy = false;
 let lastNotificationEmailCheck = 0;
-let recommendationTasksSinceSearch = 0;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -41,7 +40,11 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     if (!sourceResult || sourceResult.status === 'failed') {
       throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
     }
-    completeSourceCrawl(task, workerId, { success: true, jobsReturned: sourceResult.jobsReturned });
+    completeSourceCrawl(task, workerId, {
+      success: true,
+      jobsReturned: sourceResult.jobsReturned,
+      jobsRelevant: Math.max(0, sourceResult.jobsParsed - sourceResult.jobsExcluded)
+    });
     enqueuePostSearchTasks(result.resultCount);
   } catch (error) {
     completeSourceCrawl(task, workerId, {
@@ -52,7 +55,6 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
   } finally {
     clearInterval(leaseHeartbeat);
     busy = false;
-    recommendationTasksSinceSearch = 0;
   }
 }
 
@@ -64,16 +66,15 @@ async function poll(): Promise<void> {
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
   }
   if (busy) return;
-  if (recommendationTasksSinceSearch >= 3 && getSearchSchedule().enabled) {
-    const priorityCrawl = claimDueSourceCrawl(workerId);
-    if (priorityCrawl) {
-      await runCrawl(priorityCrawl);
+  if (getSearchSchedule().enabled) {
+    const crawlTask = claimDueSourceCrawl(workerId);
+    if (crawlTask) {
+      await runCrawl(crawlTask);
       return;
     }
   }
   const recommendationTask = claimRecommendationTask(workerId);
   if (recommendationTask) {
-    recommendationTasksSinceSearch += 1;
     busy = true;
     try {
       switch (recommendationTask.taskType) {
@@ -113,9 +114,6 @@ async function poll(): Promise<void> {
     }
     return;
   }
-  if (!getSearchSchedule().enabled) return;
-  const crawlTask = claimDueSourceCrawl(workerId);
-  if (crawlTask) await runCrawl(crawlTask);
 }
 
 async function main(): Promise<void> {

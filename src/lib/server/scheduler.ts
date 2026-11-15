@@ -143,7 +143,7 @@ export function heartbeatSourceCrawl(task: SourceCrawlTask, workerId: string, no
 export function completeSourceCrawl(
   task: SourceCrawlTask,
   workerId: string,
-  result: { success: boolean; jobsReturned: number; error?: string | null },
+  result: { success: boolean; jobsReturned: number; jobsRelevant?: number; error?: string | null },
   nowMs = Date.now()
 ): void {
   const now = new Date(nowMs);
@@ -151,11 +151,12 @@ export function completeSourceCrawl(
   const client = getDatabase().sqlite;
   const success = result.success;
   const jobCount = Math.max(0, Math.floor(result.jobsReturned));
+  const relevantCount = Math.max(0, Math.floor(result.jobsRelevant ?? jobCount));
   const failures = success ? 0 : task.consecutiveFailures + 1;
   const zeroStreak = success && jobCount > 0 ? 0 : success ? task.zeroJobStreak + 1 : task.zeroJobStreak;
   const tier: SourceCrawlTask['crawlTier'] = !success && failures >= 5
     ? 'cold'
-    : success && jobCount >= 20
+    : success && jobCount >= 20 && relevantCount >= 5
       ? 'hot'
       : success && zeroStreak >= 3
         ? 'cold'
@@ -164,7 +165,7 @@ export function completeSourceCrawl(
     ? tier === 'hot' ? Math.max(60, task.intervalMinutes)
       : tier === 'cold' ? Math.max(10080, task.intervalMinutes)
         : Math.max(1440, task.intervalMinutes)
-    : Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
+    : tier === 'cold' ? 10080 : Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
   const next = new Date(now.getTime() + delayMinutes * 60000).toISOString();
   client.prepare(`
     UPDATE source_crawl_state SET crawl_tier = ?, next_crawl_at = ?,
