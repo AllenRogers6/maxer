@@ -143,12 +143,14 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled })
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; board?: { sourceId?: string | null } };
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be updated.');
-      await loadEmployerBoards(employerBoardPage);
       if (enabled && selectedBoard?.kind === 'career_page') {
-        employerBoardNotice = selectedBoard.name + ' was added to Sources. Review its access policy, test the page, enable it, and use Search this source to import available postings.';
+        if (result.board?.sourceId) location.hash = 'source-' + result.board.sourceId;
+        location.reload();
+        return;
       }
+      await loadEmployerBoards(employerBoardPage);
     } catch (error) {
       employerBoardNotice = error instanceof Error ? error.message : 'Employer board could not be updated.';
     } finally { employerBoardBusy = ''; }
