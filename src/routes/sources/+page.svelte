@@ -639,7 +639,7 @@
               <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
               <span>
                 <strong>{board.name}</strong>
-                <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : board.kind === 'teamtailor' ? 'Teamtailor' : 'Workday'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated board' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
+                <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : board.kind === 'teamtailor' ? 'Teamtailor' : board.kind === 'workable' ? 'Workable' : board.kind === 'personio' ? 'Personio' : 'Workday'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated board' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
                 <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Legacy curated board'}</small>
               </span>
             </label>
