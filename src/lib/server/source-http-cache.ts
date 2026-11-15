@@ -76,6 +76,7 @@ async function readResponseBody(response: Response, limit: number): Promise<stri
 
 
 function hostMinimumGapMs(): number {
+  if (process.env.NODE_ENV === 'test' && process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS === undefined) return 0;
   const configured = Number(process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS);
   return Number.isFinite(configured) && configured > 0
     ? Math.max(100, Math.min(10000, Math.round(configured)))
