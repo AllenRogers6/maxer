@@ -148,21 +148,21 @@ export async function fetchOracleRecruiting(config: SourceConfig, _options: Sour
   return [...jobs.values()];
 }
 
-export function fetchJazzHR(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchJazzHR(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchUKG(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchUKG(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchSuccessFactors(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchSuccessFactors(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchICIMS(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchICIMS(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchNEOGOV(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+export function fetchNEOGOV(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
