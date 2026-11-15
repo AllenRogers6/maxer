@@ -138,7 +138,7 @@ Custom URLs must not enable arbitrary server-side fetching. Apply response-size 
 
 ### 6.5 Initial source inventory
 
-Implemented feeds include Greenhouse and Lever employer-board postings, Jobicy, Remote OK, and user-configured RSS, Atom, and JSON feeds. Adzuna and USAJOBS are optional documented API integrations requiring user-provided keys. This is partial coverage, not a complete job-market index.
+Implemented feeds include Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable's public careers widget, Personio's employer-enabled XML feed, Breezy, Recruitee, Teamtailor, Jobicy, Remote OK, and user-configured RSS, Atom, and JSON feeds. Adzuna and USAJOBS are optional documented API integrations requiring user-provided keys. Curated retailer pages can be added to the permission-reviewed public-page collector. This is partial coverage, not a complete job-market index.
 
 The platform directory recognizes common ATS and job-board systems including Greenhouse, Lever, Workday, iCIMS, Oracle/Taleo, SAP SuccessFactors, SmartRecruiters, Ashby, Workable, BambooHR, ADP, UKG, Jobvite, Indeed, LinkedIn, ZipRecruiter, Glassdoor, Handshake, USAJOBS, NEOGOV, JazzHR, Breezy HR, Recruitee, Teamtailor, Pinpoint, Personio, Avature, Phenom, Eightfold, and others. Recognition is not an integration or permission claim. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require a permitted partner integration or other documented authorization; otherwise use manual links/imports.
 
