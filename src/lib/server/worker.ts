@@ -67,12 +67,12 @@ async function poll(): Promise<void> {
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
   }
   if (recommendationBusy) return;
-  if (getSearchSchedule().enabled && activeCrawls < MAX_CONCURRENT_CRAWLS) {
-    const crawlTask = claimDueSourceCrawl(workerId);
-    if (crawlTask) {
+  if (getSearchSchedule().enabled) {
+    while (activeCrawls < MAX_CONCURRENT_CRAWLS) {
+      const crawlTask = claimDueSourceCrawl(workerId);
+      if (!crawlTask) break;
       activeCrawls++;
       void runCrawl(crawlTask);
-      return;
     }
   }
   if (activeCrawls > 0) return;
