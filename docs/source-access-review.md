@@ -5,7 +5,7 @@
 
 ## 1. Source permission model
 
-The code now provides a shared `SourceAdapter` contract and a registry for Greenhouse, Lever, Jobicy, Remote OK, Adzuna, USAJOBS, and reviewed public career pages. Adapter metadata declares access type, endpoint host, documentation, default request budget, page limit, and supported capabilities.
+The code now provides a shared `SourceAdapter` contract and a registry for Greenhouse, Lever, Jobicy, Remote OK, Adzuna, USAJOBS, CareerOneStop, and reviewed public career pages. Adapter metadata declares access type, endpoint host, documentation, default request budget, page limit, and supported capabilities.
 
 Each configured source has a persisted `source_access_policies` record and per-operation rows in `source_access_capabilities`. New and migrated policies start as `unreviewed`; every capability starts denied. Search will not fetch from a source until the policy is `approved` and `jobs.discover`, `jobs.fetch_details`, `jobs.store`, and `jobs.display` have explicit permission bases and HTTPS evidence. Revoking, expiring, restricting, or returning a policy to unreviewed disables all grants.
 
@@ -47,6 +47,14 @@ References: [Lever Postings API](https://github.com/lever/postings-api), [Lever 
 ### Jobicy and Remote OK
 
 Current adapters normalize Jobicy's public jobs API and Remote OK's public JSON feed. Preserve provider name, required attribution, and original posting link. Confirm current use, retention, and link-back conditions before changing storage or display behavior.
+
+### CareerOneStop
+
+Maxer uses CareerOneStop's documented Jobs V2 API at `/v2/jobsearch/{userId}/{keyword}/{location}/{radius}/{sortColumns}/{sortOrder}/{startRecord}/{pageSize}/{days}`. Requests require the API token in the `Authorization: Bearer` header and a registered user ID. Results retain CareerOneStop's original job URL and are tagged as government only when the employer name clearly identifies a public agency or public institution. Search requests are bounded to a small number of recent-first pages.
+
+References: [CareerOneStop Jobs V2 List Jobs API](https://api.careeronestop.org/api-explorer/home/index/JobSearchV2_GetJobsByKeywordAndOnetCode), [CareerOneStop API Explorer](https://api.careeronestop.org/api-explorer/), [U.S. Department of Labor open-data information](https://cloudfront.careeronestop.org/Developers/WebAPI/web-api.aspx).
+
+Configure `CAREERONESTOP_API_TOKEN` and `CAREERONESTOP_USER_ID` to enable the source. These credentials are separate from USAJOBS credentials.
 
 ### Adzuna and USAJOBS
 
