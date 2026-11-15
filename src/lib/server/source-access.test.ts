@@ -273,16 +273,21 @@ describe('retailer employer board imports', () => {
     expect(configured.count).toBe(1);
   });
 
-  it('connects retailer Workday boards directly to the unified job source pipeline', () => {
-    const result = searchEmployerBoardDirectory({ query: 'Target', provider: 'workday', page: 1, pageSize: 10 });
+  it.each([
+    ['Target', 'target.wd5.myworkdayjobs.com/targetcareers'],
+    ["Kohl's", 'kohls.wd504.myworkdayjobs.com/kohlscareers'],
+    ['Nordstrom', 'nordstrom.wd501.myworkdayjobs.com/nordstrom_careers']
+  ])('connects %s directly to the unified Workday job source pipeline', (name, identifier) => {
+    const result = searchEmployerBoardDirectory({ query: name, provider: 'workday', page: 1, pageSize: 10 });
     expect(result.total).toBe(1);
-    const target = setEmployerBoardEnabled(result.boards[0]!.id, true);
-    expect(target).toMatchObject({
-      name: 'Target',
+    const board = setEmployerBoardEnabled(result.boards[0]!.id, true);
+    expect(board).toMatchObject({
+      name,
       kind: 'workday',
+      identifier,
       configured: true,
       enabled: true
     });
-    expect(target.sourceId).toBeTruthy();
+    expect(board.sourceId).toBeTruthy();
   });
 });
