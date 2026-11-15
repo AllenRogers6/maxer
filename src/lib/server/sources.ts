@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
-export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'public_page';
+export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'public_page';
 
 export interface SourceConfig {
   id: string;
@@ -31,6 +31,7 @@ export interface RemoteJob {
   sourceUrl: string | null;
   applyUrl: string | null;
   hourlyPayRange?: HourlyPayRange | null;
+  isGovernment?: boolean;
 }
 
 const optionalGreenhouseText = z.string().nullable().optional();
