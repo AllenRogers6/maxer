@@ -1,6 +1,7 @@
 import {
   fetchGreenhouse,
   fetchLever,
+  type RemoteJob,
   type SourceConfig,
   type SourceFetchDiagnostics,
   type SourceKind,
