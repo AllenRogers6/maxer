@@ -217,6 +217,7 @@ export interface SourceSearchOptions {
   searchQuery: string;
   targetTitles: string[];
   locationLabel: string;
+  nearbyPostalCodes?: string[];
 }
 
 export function isSafeJobUrl(value: string): boolean {

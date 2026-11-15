@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractJobPostingStructuredData, isAccessChallengePage, isAutomatedScrapingRestrictedHost, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
+import { extractJobPostingStructuredData, importJobPostingFromUrl, isAccessChallengePage, isAutomatedScrapingRestrictedHost, isPublicAddress, isRobotsAllowed, parseRobots } from './public-pages.js';
 
 const pageUrl = 'https://careers.example.test/jobs/customer-support';
 
@@ -201,5 +201,13 @@ describe('public page challenge handling', () => {
     expect(isAccessChallengePage('<html><title>Just a moment...</title></html>')).toBe(true);
     expect(isAccessChallengePage('<script src="/cdn-cgi/challenge-platform/"></script>')).toBe(true);
     expect(isAccessChallengePage('<html><title>Careers</title><body>Open roles available</body></html>')).toBe(false);
+  });
+});
+
+describe('user-directed single-posting import', () => {
+  it('rejects non-HTTPS, restricted, and credentialed URLs before fetching', async () => {
+    await expect(importJobPostingFromUrl('http://careers.example.test/jobs/1')).rejects.toThrow('public HTTPS');
+    await expect(importJobPostingFromUrl('https://www.linkedin.com/jobs/view/1')).rejects.toThrow('unauthorized scraping');
+    await expect(importJobPostingFromUrl('https://user:pass@careers.example.test/jobs/1')).rejects.toThrow('public HTTPS');
   });
 });

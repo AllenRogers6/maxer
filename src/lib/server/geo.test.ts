@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   distanceMiles,
+  nearbyUsPostalCodes,
   geographicReferenceCounts,
   isRemoteLocation,
   normalizeUsZip,
@@ -49,6 +50,18 @@ describe('offline geographic reference data', () => {
     expect(isRemoteLocation('Remote in United States')).toBe(true);
     expect(isRemoteLocation('Seattle, San Francisco')).toBe(false);
     expect(isRemoteLocation('London')).toBe(false);
+  });
+
+  it('expands a search ZIP into nearby ZIP codes within the saved radius', () => {
+    const nearby = nearbyUsPostalCodes('55420', 'Bloomington, MN', 25, 3);
+    expect(nearby[0]).toBe('55420');
+    expect(nearby).toHaveLength(3);
+    expect(nearby.every((zip) => /^\\d{5}$/.test(zip))).toBe(true);
+    expect(new Set(nearby).size).toBe(nearby.length);
+  });
+
+  it('returns no nearby ZIPs when the search origin is not resolvable', () => {
+    expect(nearbyUsPostalCodes(null, 'Unknown Place, ZZ', 25)).toEqual([]);
   });
 
   it('calculates great-circle distances in miles', () => {

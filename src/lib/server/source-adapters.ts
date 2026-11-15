@@ -91,7 +91,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://developer.adzuna.com/',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 9,
+    maxPages: 10,
     fetch: (config, options) => fetchAdzuna(config, options)
   },
   usajobs: {
@@ -102,7 +102,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://developer.usajobs.gov/',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 9,
+    maxPages: 10,
     fetch: (config, options) => fetchUsaJobs(config, options)
   },
   breezy: {

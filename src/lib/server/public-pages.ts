@@ -754,3 +754,46 @@ export async function collectPublicPageJobs(
 export async function fetchPublicPageJobs(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
   return (await collectPublicPageJobs(config, options)).jobs;
 }
+
+export async function importJobPostingFromUrl(value: string, employerFallback = 'User-imported employer'): Promise<RemoteJob> {
+  const normalized = normalizePublicHttpsUrl(value);
+  if (!normalized) throw new Error('Paste a public HTTPS job-posting URL without credentials or a nonstandard port.');
+  const target = new URL(normalized);
+  const validated = await validatePageUrl(normalized, target.hostname);
+  const robotsUrl = new URL('/robots.txt', target.origin);
+  const robotsTarget = await validatePageUrl(robotsUrl.toString(), target.hostname);
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
+  let robotsResponse: PageResponse;
+  try {
+    robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
+  } catch {
+    throw new Error('The posting host could not be checked safely. Import was stopped.');
+  }
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
+    throw new Error('The host redirected, denied, or rate-limited the robots.txt check. Import was stopped.');
+  }
+  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
+    if (!/^text\\/plain(?:;|$)/.test(robotsResponse.contentType)) {
+      throw new Error('The host returned an unsupported robots.txt content type.');
+    }
+    if (isAccessChallengePage(robotsResponse.body)) throw new Error('The host returned an access challenge. Import was stopped.');
+    robots = parseRobots(robotsResponse.body);
+  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
+    throw new Error('The host returned HTTP ' + robotsResponse.status + ' for robots.txt.');
+  }
+  if (!isRobotsAllowed(validated.url, robots)) throw new Error('robots.txt disallows fetching this posting URL.');
+  const response = await requestPinnedHttps(validated.url, validated.addresses);
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(response.status)) {
+    throw new Error('The posting URL redirected, denied access, or was rate-limited. Import was stopped.');
+  }
+  if (response.status === 404 || response.status === 410) throw new Error('This job posting is no longer available.');
+  if (response.status < 200 || response.status >= 300) throw new Error('The posting URL returned HTTP ' + response.status + '.');
+  if (!/text\\/html|application\\/xhtml\\+xml/.test(response.contentType)) {
+    throw new Error('The posting URL did not return an HTML job page.');
+  }
+  if (isAccessChallengePage(response.body)) throw new Error('The posting site returned a bot challenge or access-denied page.');
+  const jobs = extractJobPostingStructuredData(response.body, validated.url.toString(), employerFallback.slice(0, 200));
+  const job = jobs.find((item) => item.title.trim() && item.employerName.trim());
+  if (!job) throw new Error('No Schema.org JobPosting data was found on this page. Paste a direct job-page URL that publishes structured job details.');
+  return job;
+}

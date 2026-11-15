@@ -294,6 +294,30 @@ describe('multi-source retailer search', () => {
     }
   });
 
+
+  it('deduplicates user-imported jobs by posting URL without collapsing separate requisitions', () => {
+    const first = addManualJob({
+      title: 'Sales Associate',
+      employerName: 'Same Retailer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://careers.example.test/jobs/100'
+    });
+    const second = addManualJob({
+      title: 'Sales Associate',
+      employerName: 'Same Retailer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://careers.example.test/jobs/101'
+    });
+    const duplicate = addManualJob({
+      title: 'Sales Associate',
+      employerName: 'Same Retailer',
+      locationText: 'Minneapolis, MN',
+      url: 'https://careers.example.test/jobs/100'
+    });
+    expect(second.id).not.toBe(first.id);
+    expect(duplicate.id).toBe(first.id);
+  });
+
 });
 
 describe('search-specific relevance ranking', () => {

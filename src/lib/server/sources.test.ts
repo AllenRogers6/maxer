@@ -502,6 +502,67 @@ describe('additional job feed adapters', () => {
     expect(jobs).toHaveLength(3);
   });
 
+
+  it('expands aggregator searches across nearby postal codes within a bounded request budget', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn((input: string | URL | Request) => {
+      const url = new URL(String(input));
+      const location = url.searchParams.get('where') ?? 'unknown';
+      const query = url.searchParams.get('what') ?? 'all';
+      return Promise.resolve(jsonResponse({
+        results: [{
+          id: 'nearby-' + location + '-' + query,
+          title: query,
+          company: { display_name: 'Nearby Retailer' },
+          location: { display_name: location + ', MN' },
+          redirect_url: 'https://www.adzuna.com/details/' + encodeURIComponent(location + '-' + query)
+        }]
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: '',
+      targetTitles: ['Retail Associate'],
+      locationLabel: 'Bloomington, MN',
+      nearbyPostalCodes: ['55420', '55425', '55431']
+    });
+    const locations = new Set(request.mock.calls.map(([input]) => new URL(String(input)).searchParams.get('where')));
+    expect(locations).toEqual(new Set(['55420', '55425', '55431']));
+    expect(request).toHaveBeenCalledTimes(9);
+    expect(jobs).toHaveLength(9);
+  });
+
+  it('does not exceed ten provider requests when all aggregator pages are full', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn((input: string | URL | Request) => {
+      const url = new URL(String(input));
+      const page = url.pathname.split('/').at(-1);
+      const location = url.searchParams.get('where') ?? 'unknown';
+      const query = url.searchParams.get('what') ?? 'all';
+      return Promise.resolve(jsonResponse({
+        results: Array.from({ length: 100 }, (_, index) => ({
+          id: 'budget-' + location + '-' + query + '-' + page + '-' + index,
+          title: 'Retail Associate',
+          company: { display_name: 'Budget Retailer' },
+          location: { display_name: location },
+          redirect_url: 'https://www.adzuna.com/details/' + location + '-' + page + '-' + index
+        }))
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: '',
+      targetTitles: ['Retail Associate'],
+      locationLabel: 'Bloomington, MN',
+      nearbyPostalCodes: ['55420', '55425', '55431']
+    });
+    expect(request).toHaveBeenCalledTimes(10);
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.length).toBeLessThanOrEqual(1000);
+  });
+
   it('uses the authenticated public-search USAJOBS contract', async () => {
     vi.stubEnv('USAJOBS_API_KEY', 'test-key');
     vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');

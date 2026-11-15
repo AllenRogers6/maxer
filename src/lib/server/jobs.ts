@@ -1046,8 +1046,14 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
 export function addManualJob(input: { title: string; employerName: string; locationText: string; url: string; descriptionText?: string | undefined }) {
   if (!isSafeJobUrl(input.url)) throw new Error('Job URL must use HTTPS.');
   const client = getDatabase().sqlite;
-  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null, input.locationText ? null : input.url);
-  const existing = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+  const key = canonicalJobKey(input.employerName, input.title, input.locationText || null, input.locationText ? null : input.url, input.url);
+  const existing = client.prepare(`
+    SELECT id FROM job_postings WHERE manual_url = ?
+    UNION SELECT job_posting_id AS id FROM job_source_records WHERE source_url = ? OR apply_url = ?
+    UNION SELECT job_posting_id AS id FROM custom_feed_job_records WHERE source_url = ? OR apply_url = ?
+    LIMIT 1
+  `).get(input.url, input.url, input.url, input.url, input.url) as { id: string } | undefined
+    ?? client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
   const id = existing?.id ?? randomUUID();
   const time = nowIso();
   if (existing) {

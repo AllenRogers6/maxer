@@ -47,6 +47,10 @@
   let atsUrl = '';
   let atsUrlBusy = false;
   let atsUrlNotice = '';
+  let importPostingUrl = '';
+  let importPostingEmployer = '';
+  let importPostingBusy = false;
+  let importPostingNotice = '';
   let feedName = '';
   let feedUrl = '';
   let feedFormat: 'auto' | 'rss' | 'atom' | 'json' = 'auto';
@@ -271,6 +275,27 @@
       atsNotice = error instanceof Error ? error.message : 'Public ATS source could not be added.';
     } finally {
       atsBusy = false;
+    }
+  }
+
+  async function importPosting(event: SubmitEvent) {
+    event.preventDefault();
+    importPostingBusy = true;
+    importPostingNotice = '';
+    try {
+      const response = await fetch('/api/jobs/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: importPostingUrl, employerName: importPostingEmployer })
+      });
+      const result = await response.json() as { error?: string; job?: { title?: string }; discoveredBoard?: { kind: string; identifier: string } | null };
+      if (!response.ok) throw new Error(result.error ?? 'Job posting could not be imported.');
+      importPostingNotice = 'Imported ' + (result.job?.title ?? 'job posting') + '.';
+      location.assign('/');
+    } catch (error) {
+      importPostingNotice = error instanceof Error ? error.message : 'Job posting could not be imported.';
+    } finally {
+      importPostingBusy = false;
     }
   }
 
@@ -690,6 +715,15 @@
         <p class="fine-print">Connect company boards through their documented public job-postings APIs. This fetches published listings and does not automate applications.</p>
       </div>
     </div>
+    <form class="compact-form" onsubmit={importPosting}>
+      <label for="import-posting-url">Job posting URL</label>
+      <input id="import-posting-url" type="url" bind:value={importPostingUrl} maxlength="2048" required placeholder="https://careers.example.com/jobs/123" />
+      <label for="import-posting-employer">Employer fallback <span class="fine-print">(optional)</span></label>
+      <input id="import-posting-employer" bind:value={importPostingEmployer} maxlength="200" placeholder="Company name" />
+      <p class="fine-print">Imports one public job page when it publishes Schema.org JobPosting data. Maxer checks robots.txt, verifies the public host, refuses redirects and access challenges, and does not crawl the employer site. Sites that restrict automated collection are not fetched.</p>
+      <button class="secondary" type="submit" disabled={importPostingBusy || !importPostingUrl.trim()}>{importPostingBusy ? 'Importing…' : 'Import this job posting'}</button>
+    </form>
+    {#if importPostingNotice}<p class="error" role="alert">{importPostingNotice}</p>{/if}
     <form class="compact-form" onsubmit={addAtsUrl}>
       <label for="ats-url-name">Employer name</label>
       <input id="ats-url-name" bind:value={atsUrlName} maxlength="100" required placeholder="Company name" />

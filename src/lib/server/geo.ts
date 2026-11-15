@@ -132,6 +132,26 @@ export function resolveSearchOrigin(postalCode: string | null, locationLabel: st
   return resolveLocationCoordinates(locationLabel);
 }
 
+export function nearbyUsPostalCodes(
+  postalCode: string | null,
+  locationLabel: string,
+  radiusMiles: number,
+  limit = 3
+): string[] {
+  const origin = resolveSearchOrigin(postalCode, locationLabel);
+  if (!origin) return [];
+  const radius = Math.max(1, Math.min(150, Number.isFinite(radiusMiles) ? radiusMiles : 25));
+  const safeLimit = Math.max(1, Math.min(5, Math.floor(limit)));
+  const centerZip = normalizeUsZip(postalCode) ?? normalizeUsZip(locationLabel);
+  const nearby = [...getZipCentroids().entries()]
+    .map(([zip, coordinates]) => ({ zip, distance: distanceMiles(origin, coordinates) }))
+    .filter((item) => item.distance <= radius && item.zip !== centerZip)
+    .sort((a, b) => a.distance - b.distance || a.zip.localeCompare(b.zip))
+    .slice(0, Math.max(0, safeLimit - (centerZip ? 1 : 0)))
+    .map((item) => item.zip);
+  return [...(centerZip ? [centerZip] : []), ...nearby].slice(0, safeLimit);
+}
+
 export function distanceMiles(origin: Coordinates, destination: Coordinates): number {
   const toRadians = (degrees: number) => degrees * Math.PI / 180;
   const latitudeDelta = toRadians(destination.latitude - origin.latitude);

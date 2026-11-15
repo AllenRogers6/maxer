@@ -167,39 +167,52 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
   if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
   const country = /^[a-z]{2}$/i.test(config.identifier) ? config.identifier.toLowerCase() : 'us';
   const queries = titleQueryVariants(options);
-  const jobs: RemoteJob[] = [];
-  for (const query of queries) {
-    for (let page = 1; page <= 3; page++) {
-    const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/' + page);
-    url.searchParams.set('app_id', appId);
-    url.searchParams.set('app_key', appKey);
-    url.searchParams.set('results_per_page', '100');
-    url.searchParams.set('content-type', 'application/json');
-    if (query) url.searchParams.set('what', query);
-    if (options.locationLabel.trim()) url.searchParams.set('where', options.locationLabel.trim().slice(0, 100));
-    const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
-    if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
-    jobs.push(...payload.data.results.flatMap((item) => {
-      const job = record(item);
-      const company = stringValue(record(job?.company)?.display_name);
-      const title = stringValue(job?.title);
-      const id = job?.id;
-      if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
-      const location = stringValue(record(job?.location)?.display_name);
-      const link = safeUrl(job?.redirect_url);
-      return [{
-        sourceJobId: String(id), title, employerName: company, locationText: location,
-        employmentType: employmentType(stringValue(job?.contract_time)),
-        employmentRelationship: relationship(stringValue(job?.contract_type)),
-        workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
-        descriptionText: textValue(job?.description), postedAt: stringValue(job?.created),
-        sourceUrl: link, applyUrl: link
-      }];
-    }));
-      if (payload.data.results.length < 100) break;
+  const locations = [...new Set([...(options.nearbyPostalCodes ?? []), options.locationLabel.trim()].filter(Boolean))].slice(0, 3);
+  const searches = locations.length
+    ? locations.flatMap((location) => queries.map((query) => ({ location, query })))
+    : queries.map((query) => ({ location: '', query }));
+  const jobs = new Map<string, RemoteJob>();
+  const seenIds = new Set<string>();
+  let requestBudget = 10;
+  for (const search of searches) {
+    for (let page = 1; page <= 3 && requestBudget > 0; page++) {
+      const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/' + page);
+      url.searchParams.set('app_id', appId);
+      url.searchParams.set('app_key', appKey);
+      url.searchParams.set('results_per_page', '100');
+      url.searchParams.set('content-type', 'application/json');
+      if (search.query) url.searchParams.set('what', search.query);
+      if (search.location) url.searchParams.set('where', search.location.slice(0, 100));
+      const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
+      requestBudget--;
+      if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
+      let freshCount = 0;
+      for (const item of payload.data.results) {
+        const job = record(item);
+        const company = stringValue(record(job?.company)?.display_name);
+        const title = stringValue(job?.title);
+        const id = job?.id;
+        if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) continue;
+        const sourceJobId = String(id);
+        if (seenIds.has(sourceJobId)) continue;
+        seenIds.add(sourceJobId);
+        freshCount++;
+        const location = stringValue(record(job?.location)?.display_name);
+        const link = safeUrl(job?.redirect_url);
+        jobs.set(sourceJobId, {
+          sourceJobId, title, employerName: company, locationText: location,
+          employmentType: employmentType(stringValue(job?.contract_time)),
+          employmentRelationship: relationship(stringValue(job?.contract_type)),
+          workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+          descriptionText: textValue(job?.description), postedAt: stringValue(job?.created),
+          sourceUrl: link, applyUrl: link
+        });
+      }
+      if (payload.data.results.length < 100 || freshCount === 0) break;
     }
+    if (requestBudget <= 0) break;
   }
-  return jobs;
+  return [...jobs.values()];
 }
 
 
@@ -208,52 +221,68 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
   const email = process.env.USAJOBS_USER_AGENT_EMAIL?.trim();
   if (!apiKey || !email) throw new Error('Set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL to enable this source.');
   const queries = titleQueryVariants(options);
-  const jobs: RemoteJob[] = [];
-  for (const query of queries) {
-    for (let page = 1; page <= 3; page++) {
-    const url = new URL('https://data.usajobs.gov/api/Search');
-    url.searchParams.set('ResultsPerPage', '100');
-    url.searchParams.set('Page', String(page));
-    url.searchParams.set('Fields', 'Full');
-    url.searchParams.set('WhoMayApply', 'Public');
-    if (query) url.searchParams.set('Keyword', query);
-    if (options.locationLabel.trim()) url.searchParams.set('LocationName', options.locationLabel.trim().slice(0, 100));
-    const payload = await fetchJson(url, {
-      'User-Agent': email,
-      'Authorization-Key': apiKey
-    });
-    const search = record(record(payload)?.SearchResult);
-    const items = search?.SearchResultItems;
-    if (!Array.isArray(items) || items.length > 100) throw new Error('USAJOBS response did not match the expected format.');
-    jobs.push(...items.flatMap((item) => {
-      const descriptor = record(record(item)?.MatchedObjectDescriptor);
-      const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
-      const title = stringValue(descriptor?.PositionTitle);
-      const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
-      if (!id || !title || !company) return [];
-      const schedule = Array.isArray(descriptor?.PositionSchedule)
-        ? descriptor.PositionSchedule.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
-        : '';
-      const offering = Array.isArray(descriptor?.PositionOfferingType)
-        ? descriptor.PositionOfferingType.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
-        : '';
-      const details = record(record(descriptor?.UserArea)?.Details);
-      const location = stringValue(descriptor?.PositionLocationDisplay);
-      const link = safeUrl(descriptor?.PositionURI);
-      const description = [stringValue(details?.JobSummary), stringValue(details?.MajorDuties), stringValue(descriptor?.QualificationSummary)].filter(Boolean).join(' ');
-      return [{
-        sourceJobId: id, title, employerName: company, locationText: location,
-        employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
-        workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
-        descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
-        sourceUrl: link, applyUrl: link
-      }];
-    }));
-    const numberOfPages = Number(search?.NumberOfPages);
-      if (items.length < 100 || Number.isFinite(numberOfPages) && numberOfPages > 0 && page >= numberOfPages) break;
+  const locations = [...new Set([...(options.nearbyPostalCodes ?? []), options.locationLabel.trim()].filter(Boolean))].slice(0, 3);
+  const searches = locations.length
+    ? locations.flatMap((location) => queries.map((query) => ({ location, query })))
+    : queries.map((query) => ({ location: '', query }));
+  const jobs = new Map<string, RemoteJob>();
+  const seenIds = new Set<string>();
+  let requestBudget = 10;
+  for (const search of searches) {
+    for (let page = 1; page <= 3 && requestBudget > 0; page++) {
+      const url = new URL('https://data.usajobs.gov/api/Search');
+      url.searchParams.set('ResultsPerPage', '100');
+      url.searchParams.set('Page', String(page));
+      url.searchParams.set('Fields', 'Full');
+      url.searchParams.set('WhoMayApply', 'Public');
+      if (search.query) url.searchParams.set('Keyword', search.query);
+      if (search.location) url.searchParams.set('LocationName', search.location.slice(0, 100));
+      const payload = await fetchJson(url, {
+        'User-Agent': email,
+        'Authorization-Key': apiKey
+      });
+      requestBudget--;
+      const searchResult = record(record(payload)?.SearchResult);
+      const items = searchResult?.SearchResultItems;
+      if (!Array.isArray(items) || items.length > 100) throw new Error('USAJOBS response did not match the expected format.');
+      let freshCount = 0;
+      for (const item of items) {
+        const descriptor = record(record(item)?.MatchedObjectDescriptor);
+        const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
+        const title = stringValue(descriptor?.PositionTitle);
+        const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
+        if (!id || !title || !company || seenIds.has(id)) continue;
+        seenIds.add(id);
+        freshCount++;
+        const schedule = Array.isArray(descriptor?.PositionSchedule)
+          ? descriptor.PositionSchedule.map((value) => stringValue(record(value)?.Name)).filter(Boolean).join(' ')
+          : '';
+        const offering = Array.isArray(descriptor?.PositionOfferingType)
+          ? descriptor.PositionOfferingType.map((value) => stringValue(record(value)?.Name)).filter(Boolean).join(' ')
+          : '';
+        const details = record(record(descriptor?.UserArea)?.Details);
+        const location = stringValue(descriptor?.PositionLocationDisplay);
+        const link = safeUrl(descriptor?.PositionURI);
+        const description = [
+          stringValue(details?.JobSummary),
+          stringValue(details?.MajorDuties),
+          stringValue(descriptor?.QualificationSummary)
+        ].filter(Boolean).join(' ');
+        jobs.set(id, {
+          sourceJobId: id, title, employerName: company, locationText: location,
+          employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
+          workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+          descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
+          sourceUrl: link, applyUrl: link
+        });
+      }
+      const numberOfPages = Number(searchResult?.NumberOfPages);
+      if (items.length < 100 || freshCount === 0 ||
+        Number.isFinite(numberOfPages) && numberOfPages > 0 && page >= numberOfPages) break;
     }
+    if (requestBudget <= 0) break;
   }
-  return jobs;
+  return [...jobs.values()];
 }
 
 
