@@ -11,6 +11,7 @@ const schema = z.object({
   includeRemote: z.boolean(),
   preferredWorkArrangement: z.enum(['any', 'remote', 'hybrid', 'onsite']).default('any'),
   includeContract: z.boolean(),
+  includeGovernmentJobs: z.boolean().default(true),
   minimumPayCents: z.number().int().min(0).max(20000000).nullable(),
   searchQuery: z.string().trim().max(120).default(''),
   targetTitles: z.array(z.string().trim().min(1).max(80)).max(10).default([]),
