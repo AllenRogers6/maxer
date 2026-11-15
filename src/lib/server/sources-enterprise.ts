@@ -58,7 +58,7 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
     ?? asText(nested.ExternalDescription) ?? asText(nested.externalDescription) ?? asText(nested.Description);
   const url = asUrl(nested.jobUrl, base) ?? asUrl(nested.applyUrl, base)
     ?? asUrl(nested.ExternalApplyURL, base) ?? asUrl(nested.externalUrl, base) ?? asUrl(nested.url, base)
-    ?? (base && id ? asUrl('/careers/' + encodeURIComponent(id), base) : null);
+    ?? (base && id ? asUrl((base.endsWith('/') ? base : base + '/') + encodeURIComponent(id), undefined) : null);
   const posted = asText(nested.postedDate) ?? asText(nested.postingDate) ?? asText(nested.PostingDate)
     ?? asText(nested.createdAt) ?? asText(nested.updatedAt);
   const employment = asText(nested.employmentStatus) ?? asText(nested.employmentStatusLabel) ?? asText(nested.employmentType)

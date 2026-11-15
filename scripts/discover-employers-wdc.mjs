@@ -27,7 +27,7 @@ for (const input of inputs) {
     if (!subject) continue;
     let url;
     try { url = new URL(subject); } catch { continue; }
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue;
+    if (url.protocol !== 'https:' || url.username || url.password) continue;
     const domain = url.hostname.toLowerCase().replace(/^www\./, '');
     const item = domains.get(domain) ?? { domain, jobPostingRecords: 0, samples: [], files: [] };
     item.jobPostingRecords++;

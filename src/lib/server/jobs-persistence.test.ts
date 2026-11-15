@@ -320,7 +320,7 @@ describe('multi-source retailer search', () => {
       title: 'Sales Associate',
       employerName: 'Same Retailer',
       locationText: 'Minneapolis, MN',
-      url: 'https://careers.example.test/jobs/100'
+      url: 'https://careers.example.test/jobs/100?utm_source=alert&utm_campaign=jobs'
     });
     expect(second.id).not.toBe(first.id);
     expect(duplicate.id).toBe(first.id);

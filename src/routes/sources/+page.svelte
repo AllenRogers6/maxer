@@ -16,6 +16,7 @@
     requestsPerMinute: number;
     maxPages: number;
     reviewNotes: string;
+    approvalExpiryDate: string;
     capabilities: AccessPolicy['capabilities'];
   };
   let errorMessage = '';
@@ -84,6 +85,7 @@
       requestsPerMinute: policy.requestsPerMinute,
       maxPages: policy.maxPages,
       reviewNotes: policy.reviewNotes ?? '',
+      approvalExpiryDate: policy.approvalExpiresAt?.slice(0, 10) ?? '',
       capabilities: policy.capabilities.map((item) => ({ ...item }))
     }];
   })) as Record<string, PolicyDraft>;
@@ -95,7 +97,7 @@
   let employerBoardBusy = '';
   let employerBoardNotice = '';
   let employerBoardQuery = '';
-  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'career_page' = 'all';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page' = 'all';
   let employerBoardResults = data.employerBoards;
   let employerBoardTotal = data.employerBoardTotal;
   let employerBoardPage = 1;
@@ -240,6 +242,7 @@
           termsUrl: draft.termsUrl.trim() || null,
           attributionText: draft.attributionText.trim() || null,
           reviewNotes: draft.reviewNotes.trim() || null,
+          approvalExpiresAt: draft.approvalExpiryDate ? new Date(draft.approvalExpiryDate + 'T23:59:59.999Z').toISOString() : null,
           capabilities: draft.capabilities.map((item) => ({
             ...item,
             evidenceUrl: item.evidenceUrl?.trim() || null,
@@ -631,7 +634,7 @@
     <div class="section-heading">
       <div>
         <h2>Employer board directory</h2>
-        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across seven importable ATS platforms, plus official career pages that can be added for permission-reviewed structured job-posting imports. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
+        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across the supported employer ATS platforms, plus official career pages that can be added for permission-reviewed structured job-posting imports. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
       </div>
     </div>
     <div class="job-actions">
@@ -656,6 +659,15 @@
           <option value="workday">Workday</option>
           <option value="workable">Workable</option>
           <option value="personio">Personio</option>
+          <option value="bamboohr">BambooHR</option>
+          <option value="jazzhr">JazzHR</option>
+          <option value="rippling">Rippling</option>
+          <option value="paylocity">Paylocity</option>
+          <option value="ukg">UKG</option>
+          <option value="oracle_recruiting">Oracle Recruiting</option>
+          <option value="successfactors">SAP SuccessFactors</option>
+          <option value="icims">iCIMS</option>
+          <option value="neogov">NEOGOV</option>
           <option value="career_page">Official career pages</option>
         </select>
       </label>
@@ -1010,6 +1022,9 @@
                   <option value="revoked">Revoked</option>
                   <option value="expired">Expired</option>
                 </select>
+                <label for={'policy-expiry-' + source.id}>Approval expiration date</label>
+                <input id={'policy-expiry-' + source.id} type="date" min={new Date().toISOString().slice(0, 10)} bind:value={draft.approvalExpiryDate} />
+                <p class="fine-print">Approvals default to 90 days when blank. Expiration can be no more than two years away.</p>
                 <label for={'policy-evidence-' + source.id}>Permission documentation URL</label>
                 <input id={'policy-evidence-' + source.id} type="url" bind:value={draft.evidenceUrl} placeholder="https://…" />
                 <label for={'policy-terms-' + source.id}>Terms / permission URL</label>
