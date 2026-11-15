@@ -302,7 +302,7 @@ export function canonicalJobKey(
 }
 
 function normalizeDuplicateIdentity(value: string): string {
-  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim()
     .split(' ').filter((token) => token && !['inc','incorporated','llc','ltd','limited','corp','corporation','company','co','plc'].includes(token))
     .join(' ');

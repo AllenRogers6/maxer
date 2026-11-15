@@ -846,9 +846,9 @@ export interface JobPostingAvailabilityResult {
 }
 
 function jobPostingHasExpired(html: string): boolean {
-  const scripts = html.match(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>[\\s\\S]*?<\\/script\\s*>/gi) ?? [];
+  const scripts = html.match(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script\s*>/gi) ?? [];
   for (const script of scripts.slice(0, 100)) {
-    const body = />([\\s\\S]*?)<\\/script\\s*>/i.exec(script)?.[1]?.trim();
+    const body = />([\s\S]*?)<\/script\s*>/i.exec(script)?.[1]?.trim();
     if (!body || body.length > 1024 * 1024) continue;
     try {
       const payload = JSON.parse(body.replace(/^<!--|-->$/g, '').trim()) as unknown;
@@ -886,7 +886,7 @@ export async function verifyPublicJobUrlAvailability(value: string): Promise<Job
       return { status: 'unknown', httpStatus: response.status };
     }
     if (response.status >= 200 && response.status < 300) {
-      if (!/^text\\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
+      if (!/^text\/plain(?:;|$)/.test(response.contentType) || isAccessChallengePage(response.body)) {
         return { status: 'unknown', httpStatus: response.status };
       }
       robots = parseRobots(response.body);
@@ -906,7 +906,7 @@ export async function verifyPublicJobUrlAvailability(value: string): Promise<Job
   }
   if (response.status === 404 || response.status === 410) return { status: 'closed', httpStatus: response.status };
   if (response.status < 200 || response.status >= 300) return { status: 'unknown', httpStatus: response.status };
-  if (!/text\\/html|application\\/xhtml\\+xml/.test(response.contentType) || isAccessChallengePage(response.body)) {
+  if (!/text\/html|application\/xhtml\+xml/.test(response.contentType) || isAccessChallengePage(response.body)) {
     return { status: 'unknown', httpStatus: response.status };
   }
   const postings = extractJobPostingStructuredData(response.body, validated.url.toString(), 'Employer');
