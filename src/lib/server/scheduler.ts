@@ -176,7 +176,7 @@ export function completeSourceCrawl(
   const relevantCount = Math.max(0, Math.floor(result.jobsRelevant ?? jobCount));
   const failures = success ? 0 : task.consecutiveFailures + 1;
   const zeroStreak = success && jobCount > 0 ? 0 : success ? task.zeroJobStreak + 1 : task.zeroJobStreak;
-  const permanentlyUnavailable = !success && failures >= 3 && /\\bHTTP\\s+(?:404|410)\\b/i.test(result.error ?? '');
+  const permanentlyUnavailable = !success && failures >= 3 && /\bHTTP\s+(?:404|410)\b/i.test(result.error ?? '');
   const tier: SourceCrawlTask['crawlTier'] = !success && failures >= 5
     ? 'cold'
     : success && jobCount >= 20 && relevantCount >= 5
