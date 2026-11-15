@@ -10,6 +10,7 @@ import { addManualJob, addSource, createApplication, getJobMatchSummary, getSour
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
 import { getAnalyticsSnapshot } from './analytics.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
+import { fetchJsonWithCache } from './source-http-cache.js';
 
 vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises')>();
@@ -1022,5 +1023,26 @@ describe('incremental job description updates', () => {
     const updated = readHash();
     expect(updated.descriptionHash).not.toBe(first.descriptionHash);
     expect(updated.descriptionText).toContain('Updated duties');
+  });
+});
+
+ 
+describe('conditional HTTP source caching', () => {
+  it('sends ETag validators and reuses the persisted response after HTTP 304', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [{ id: 'cached-job' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: '"jobs-v1"' }
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 304 }));
+    vi.stubGlobal('fetch', request);
+    const url = 'https://cache.integration.example/jobs?fixture=etag-v1';
+    const first = await fetchJsonWithCache(url);
+    const second = await fetchJsonWithCache(url);
+    expect(first).toEqual({ jobs: [{ id: 'cached-job' }] });
+    expect(second).toEqual(first);
+    expect(request).toHaveBeenCalledTimes(2);
+    const secondRequest = request.mock.calls[1]?.[1] as RequestInit;
+    expect(new Headers(secondRequest.headers).get('If-None-Match')).toBe('"jobs-v1"');
   });
 });
