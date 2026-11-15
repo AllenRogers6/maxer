@@ -38,6 +38,28 @@ interface ConfiguredSource {
 
 const directoryById = new Map(EMPLOYER_BOARD_DIRECTORY.map((entry) => [entry.id, entry]));
 
+function listDiscoveredDirectoryEntries(): EmployerBoardDirectoryEntry[] {
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT domain FROM employer_board_discoveries ORDER BY job_posting_records DESC, domain'
+  ).all() as Array<{ domain: string }>;
+  return rows.map((row) => ({
+    id: 'wdc:' + row.domain,
+    name: row.domain,
+    kind: 'career_page',
+    identifier: 'https://' + row.domain + '/',
+    openJobs: null,
+    status: 'curated',
+    lastVerifiedAt: null,
+    careersUrl: 'https://' + row.domain + '/',
+    curated: false,
+    nameFromSlug: true
+  }));
+}
+
+function allDirectoryEntries(): EmployerBoardDirectoryEntry[] {
+  return [...EMPLOYER_BOARD_DIRECTORY, ...listDiscoveredDirectoryEntries()];
+}
+
 function normalizedPublicPageUrl(value: string): string {
   const normalized = normalizePublicHttpsUrl(value);
   return normalized ? normalized.replace(/\/$/, '') : value.trim().toLowerCase();
@@ -81,7 +103,7 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const provider = options.provider ?? 'all';
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
-  const matching = EMPLOYER_BOARD_DIRECTORY.filter((entry) => {
+  const matching = allDirectoryEntries().filter((entry) => {
     if (provider !== 'all' && entry.kind !== provider) return false;
     if (!query) return true;
     return `${entry.name} ${entry.identifier} ${entry.kind}`.toLocaleLowerCase().includes(query);
@@ -94,11 +116,11 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
   const sources = indexConfiguredSources(listConfiguredSources());
-  return EMPLOYER_BOARD_DIRECTORY.map((entry) => mapBoard(entry, sources));
+  return allDirectoryEntries().map((entry) => mapBoard(entry, sources));
 }
 
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
-  const entry = directoryById.get(id);
+  const entry = directoryById.get(id) ?? listDiscoveredDirectoryEntries().find((item) => item.id === id);
   if (!entry) throw new Error('Choose an employer from the built-in directory.');
   const sources = indexConfiguredSources(listConfiguredSources());
   const source = sourceForEntry(entry, sources);

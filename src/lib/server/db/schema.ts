@@ -205,6 +205,21 @@ export const sourceHttpHostLimits = sqliteTable('source_http_host_limits', {
   updatedAt: text('updated_at').notNull()
 }, (table) => [index('source_http_host_limits_next_idx').on(table.nextRequestAt, table.cooldownUntil)]);
 
+export const employerBoardDiscoveries = sqliteTable('employer_board_discoveries', {
+  domain: text('domain').primaryKey(),
+  sampleUrl: text('sample_url').notNull(),
+  jobPostingRecords: integer('job_posting_records').notNull().default(0),
+  samplesJson: text('samples_json').notNull().default('[]'),
+  filesJson: text('files_json').notNull().default('[]'),
+  sourceRelease: text('source_release').notNull().default('wdc-jobposting'),
+  firstSeenAt: text('first_seen_at').notNull(),
+  lastSeenAt: text('last_seen_at').notNull()
+}, (table) => [
+  check('employer_discovery_domain_check', sql`length(${table.domain}) between 3 and 253`),
+  check('employer_discovery_count_check', sql`${table.jobPostingRecords} >= 0`),
+  index('employer_discovery_rank_idx').on(table.jobPostingRecords, table.lastSeenAt)
+]);
+
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
   displayName: text('display_name').notNull(),
@@ -883,4 +898,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
