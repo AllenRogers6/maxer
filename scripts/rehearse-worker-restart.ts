@@ -97,7 +97,10 @@ try {
   }, 'worker restart and persisted source-crawl backoff recovery');
 
   const runs = database.prepare('SELECT status FROM search_runs ORDER BY started_at').all() as Array<{ status: string }>;
-  assert.deepEqual(runs.map((run) => run.status), ['failed']);
+  assert.deepEqual(runs.map((run) => run.status), ['completed']);
+  const sourceEvents = database.prepare('SELECT status FROM source_health_events WHERE source_configuration_id = ? ORDER BY id')
+    .all('worker-smoke-source') as Array<{ status: string }>;
+  assert.deepEqual(sourceEvents.map((event) => event.status), ['failure']);
   const recovered = database.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
     .get('worker-smoke-source') as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
   assert.equal(recovered.consecutive_failures, 1);
