@@ -151,7 +151,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         state.next_crawl_at, source.created_at
       LIMIT 1
-    `).get(TASK_ID, QUEUE_SHARD_INDEX, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
+    `).get(TASK_ID, QUEUE_SHARD_INDEX, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
     if (!source) return null;
     const state = client.prepare(`
       UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?
