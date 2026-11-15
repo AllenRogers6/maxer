@@ -776,7 +776,7 @@ export async function collectPublicPageJobs(
 
   let sitemapIndex = 0;
   for (; sitemapIndex < sitemapQueue.length && sitemapIndex < 10; sitemapIndex++) {
-    const raw = sitemapQueue[index];
+    const raw = sitemapQueue[sitemapIndex];
     if (!raw || visitedSitemaps.has(raw) || state.requestLimitReached || state.pagesFetched >= maxPages) break;
     const sitemapUrl = safeCandidate(raw, startUrl, sourceHost);
     if (!sitemapUrl) continue;
