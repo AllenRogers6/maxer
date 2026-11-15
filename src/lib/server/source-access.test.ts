@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { addSource, updateSourceEnabled } from './jobs.js';
 import { SOURCE_ADAPTERS, listSourceAdapters } from './source-adapters.js';
 import {
@@ -240,5 +241,48 @@ describe('public career page source access', () => {
     expect(consumeSourceRequestBudget(first.id, 1, now + 1000)).toBe(false);
     expect(consumeSourceRequestBudget(second.id, 1, now + 1000)).toBe(true);
     expect(consumeSourceRequestBudget(first.id, 1, now + 61_000)).toBe(true);
+  });
+});
+
+
+describe('retailer employer board imports', () => {
+  it('adds curated career pages as disabled sources pending explicit permission review', () => {
+    const result = searchEmployerBoardDirectory({ query: 'Walmart', provider: 'career_page', page: 1, pageSize: 10 });
+    expect(result.total).toBe(1);
+    const walmart = result.boards[0]!;
+    expect(walmart).toMatchObject({ name: 'Walmart', kind: 'career_page', configured: false });
+
+    const added = setEmployerBoardEnabled(walmart.id, true);
+    expect(added).toMatchObject({
+      name: 'Walmart',
+      kind: 'career_page',
+      configured: true,
+      enabled: false,
+      permissionStatus: 'unreviewed'
+    });
+    expect(added.sourceId).toBeTruthy();
+    const policy = getSourceAccessPolicy(added.sourceId!);
+    expect(policy?.status).toBe('unreviewed');
+    expect(policy?.capabilities.every((item) => !item.allowed)).toBe(true);
+
+    const repeated = setEmployerBoardEnabled(walmart.id, true);
+    expect(repeated.sourceId).toBe(added.sourceId);
+    const configured = getDatabase().sqlite.prepare(
+      "SELECT COUNT(*) AS count FROM source_configurations WHERE kind = 'public_page' AND identifier = ?"
+    ).get('https://careers.walmart.com/us/en') as { count: number };
+    expect(configured.count).toBe(1);
+  });
+
+  it('connects retailer Workday boards directly to the unified job source pipeline', () => {
+    const result = searchEmployerBoardDirectory({ query: 'Target', provider: 'workday', page: 1, pageSize: 10 });
+    expect(result.total).toBe(1);
+    const target = setEmployerBoardEnabled(result.boards[0]!.id, true);
+    expect(target).toMatchObject({
+      name: 'Target',
+      kind: 'workday',
+      configured: true,
+      enabled: true
+    });
+    expect(target.sourceId).toBeTruthy();
   });
 });
