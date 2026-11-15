@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
+import { parse } from 'parse5';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy } from './source-access.js';
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
@@ -238,6 +239,151 @@ function collectJsonLdNodes(value: unknown, result: Record<string, unknown>[], d
   }
 }
 
+type MicrodataNode = {
+  nodeName: string;
+  tagName?: string;
+  value?: string;
+  attrs?: Array<{ name: string; value: string }>;
+  childNodes?: MicrodataNode[];
+};
+
+function microdataAttribute(node: MicrodataNode, name: string): string | undefined {
+  return node.attrs?.find((attribute) => attribute.name === name)?.value;
+}
+
+function microdataText(node: MicrodataNode): string {
+  const parts: string[] = [];
+  const visit = (current: MicrodataNode, depth: number) => {
+    if (depth > 80 || current.nodeName === 'script' || current.nodeName === 'style') return;
+    if (current.nodeName === '#text') {
+      if (current.value) parts.push(current.value);
+      return;
+    }
+    for (const child of current.childNodes ?? []) visit(child, depth + 1);
+  };
+  visit(node, 0);
+  return parts.join(' ').replace(/\\s+/g, ' ').trim();
+}
+
+function microdataValue(node: MicrodataNode): unknown {
+  const tag = node.tagName?.toLowerCase();
+  const content = microdataAttribute(node, 'content');
+  if (content !== undefined) return content;
+  if (tag === 'time') return microdataAttribute(node, 'datetime') ?? microdataText(node);
+  if (tag === 'a' || tag === 'area' || tag === 'link') return microdataAttribute(node, 'href') ?? microdataText(node);
+  if (tag === 'img' || tag === 'audio' || tag === 'video' || tag === 'source') {
+    return microdataAttribute(node, 'src') ?? microdataText(node);
+  }
+  if (tag === 'data' || tag === 'meter') return microdataAttribute(node, 'value') ?? microdataText(node);
+  return microdataText(node);
+}
+
+function microdataItemProperties(scope: MicrodataNode): Record<string, unknown[]> {
+  const properties: Record<string, unknown[]> = {};
+  const visit = (parent: MicrodataNode, depth: number) => {
+    if (depth > 80) return;
+    for (const child of parent.childNodes ?? []) {
+      const itemprop = microdataAttribute(child, 'itemprop');
+      const nestedScope = microdataAttribute(child, 'itemscope') !== undefined;
+      if (itemprop) {
+        const value = nestedScope ? microdataItemProperties(child) : microdataValue(child);
+        for (const name of itemprop.trim().split(/\\s+/).filter(Boolean)) {
+          (properties[name] ??= []).push(value);
+        }
+      }
+      if (!nestedScope) visit(child, depth + 1);
+    }
+  };
+  visit(scope, 0);
+  return properties;
+}
+
+function findMicrodataJobPostingScopes(root: MicrodataNode): MicrodataNode[] {
+  const scopes: MicrodataNode[] = [];
+  let visited = 0;
+  const visit = (node: MicrodataNode, depth: number) => {
+    if (depth > 80 || visited++ >= 50_000 || scopes.length >= 100) return;
+    const itemtype = microdataAttribute(node, 'itemtype');
+    if (
+      microdataAttribute(node, 'itemscope') !== undefined
+      && itemtype?.split(/\\s+/).some((type) => /(?:^|\\/)JobPosting$/i.test(type))
+    ) {
+      scopes.push(node);
+      return;
+    }
+    for (const child of node.childNodes ?? []) visit(child, depth + 1);
+  };
+  visit(root, 0);
+  return scopes;
+}
+
+function firstMicrodataValue(properties: Record<string, unknown[]>, name: string): unknown {
+  return properties[name]?.[0];
+}
+
+function microdataString(value: unknown): string | null {
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim();
+    return text || null;
+  }
+  const item = record(value);
+  if (!item) return null;
+  for (const key of ['value', 'name', 'text']) {
+    const candidate = item[key];
+    if (typeof candidate === 'string' || typeof candidate === 'number') {
+      const text = String(candidate).trim();
+      if (text) return text;
+    }
+  }
+  return null;
+}
+
+function microdataJobPosting(
+  scope: MicrodataNode,
+  pageUrl: string,
+  employerFallback: string,
+  fallbackUrl: string
+): RemoteJob | null {
+  const properties = microdataItemProperties(scope);
+  const title = microdataString(firstMicrodataValue(properties, 'title'));
+  if (!title) return null;
+  const organization = record(firstMicrodataValue(properties, 'hiringOrganization'));
+  const employer = microdataString(organization?.name) ?? employerFallback;
+  const locations = properties.jobLocation ?? [];
+  const location = locations.map(addressText).find((item): item is string => Boolean(item))
+    ?? addressText(firstMicrodataValue(properties, 'applicantLocationRequirements'));
+  const description = microdataString(firstMicrodataValue(properties, 'description'));
+  const locationType = microdataString(firstMicrodataValue(properties, 'jobLocationType')) ?? '';
+  const arrangementText = [locationType, description?.slice(0, 1000) ?? ''].join(' ');
+  const workArrangement = /telecommute|remote/i.test(locationType) ? 'remote'
+    : /hybrid/i.test(arrangementText) ? 'hybrid'
+    : /on[ -]?site/i.test(arrangementText) ? 'onsite' : null;
+  const sourceUrl = safeListingUrl(
+    microdataString(firstMicrodataValue(properties, 'url')), pageUrl, new URL(pageUrl).hostname
+  ) ?? safeListingUrl(fallbackUrl, pageUrl, new URL(pageUrl).hostname) ?? pageUrl;
+  const identifierValue = firstMicrodataValue(properties, 'identifier');
+  const identifier = microdataString(identifierValue);
+  const validThrough = microdataString(firstMicrodataValue(properties, 'validThrough'));
+  if (validThrough && Number.isFinite(Date.parse(validThrough)) && Date.parse(validThrough) < Date.now()) return null;
+  const datePosted = microdataString(firstMicrodataValue(properties, 'datePosted'));
+  const employmentType = properties.employmentType?.map(microdataString).filter((item): item is string => Boolean(item)) ?? [];
+  const jobType = employmentType.length ? employmentType : microdataString(firstMicrodataValue(properties, 'employmentType'));
+  return {
+    sourceJobId: (identifier ?? sourceUrl).slice(0, 300),
+    title: title.slice(0, 500),
+    employerName: employer.slice(0, 200),
+    locationText: location,
+    employmentType: parseEmploymentType(jobType),
+    employmentRelationship: parseRelationship(jobType),
+    workArrangement,
+    descriptionText: plainText(description),
+    postedAt: datePosted && Number.isFinite(Date.parse(datePosted)) ? new Date(datePosted).toISOString() : null,
+    sourceUrl,
+    applyUrl: sourceUrl,
+    hourlyPayRange: salaryRange(firstMicrodataValue(properties, 'baseSalary')) ?? null
+  };
+}
+
 function canonicalUrl(html: string, pageUrl: string): string {
   const link = /<link\b(?=[^>]*\brel\s*=\s*["'][^"']*canonical[^"']*["'])(?=[^>]*\bhref\s*=\s*["']([^"']+)["'])[^>]*>/i.exec(html);
   const raw = link?.[1];
@@ -330,6 +476,11 @@ export function extractJobPostingStructuredData(html: string, pageUrl: string, e
         hourlyPayRange: salaryRange(node.baseSalary) ?? null
       });
     }
+  }
+  const document = parse(html) as unknown as MicrodataNode;
+  for (const scope of findMicrodataJobPostingScopes(document)) {
+    const job = microdataJobPosting(scope, pageUrl, employerFallback, fallbackUrl);
+    if (job) jobs.push(job);
   }
   return jobs;
 }
