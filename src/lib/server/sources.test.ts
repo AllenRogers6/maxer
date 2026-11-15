@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -981,5 +981,58 @@ describe('CareerOneStop official Jobs V2 adapter', () => {
       searchQuery: 'sales associate', targetTitles: [], locationLabel: 'Bloomington, MN'
     });
     expect(jobs[0]?.isGovernment).toBe(false);
+  });
+});
+
+ 
+describe('Jooble public search API', () => {
+  it('sends the documented POST request and normalizes job results', async () => {
+    vi.stubEnv('JOOBLE_API_KEY', 'test-jooble-key');
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      totalCount: 1,
+      jobs: [{
+        id: 12345,
+        title: 'Retail Store Associate',
+        company: 'Example Retail',
+        location: 'Bloomington, MN',
+        type: 'Full-time',
+        snippet: 'Assist customers and maintain store operations.',
+        updated: '2026-11-14T12:00:00Z',
+        link: 'https://jobs.example.test/12345'
+      }]
+    }));
+    vi.stubGlobal('fetch', request);
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = await fetchJooble({ ...greenhouse, kind: 'jooble', identifier: 'us' }, {
+      searchQuery: 'retail associate',
+      targetTitles: [],
+      locationLabel: 'Bloomington, MN',
+      radiusMiles: 25
+    }, diagnostics);
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://jooble.org/api/test-jooble-key');
+    const init = request.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      keywords: 'retail associate',
+      location: 'Bloomington, MN',
+      ResultOnPage: 50,
+      companysearch: false
+    });
+    expect(jobs).toMatchObject([{
+      sourceJobId: '12345',
+      title: 'Retail Store Associate',
+      employerName: 'Example Retail',
+      employmentType: 'fulltime',
+      employmentRelationship: 'permanent',
+      sourceUrl: 'https://jobs.example.test/12345'
+    }]);
+    expect(diagnostics).toEqual({ recordsSeen: 1, recordsRejected: 0, recordsDeduplicated: 0 });
+  });
+
+  it('requires a configured API key', async () => {
+    vi.stubEnv('JOOBLE_API_KEY', '');
+    await expect(fetchJooble({ ...greenhouse, kind: 'jooble', identifier: 'us' }, {
+      searchQuery: '', targetTitles: [], locationLabel: 'United States'
+    })).rejects.toThrow('Set JOOBLE_API_KEY');
   });
 });
