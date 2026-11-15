@@ -311,7 +311,7 @@ function normalizePostingUrl(value: string | null | undefined): string | null {
       if (/^(?:utm_|fbclid$|gclid$|mc_[ce]id$|source$|ref$)/i.test(key)) url.searchParams.delete(key);
     }
     url.hostname = url.hostname.toLowerCase();
-    url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
+    url.pathname = url.pathname.replace(/\/+$/, '') || '/';
     url.searchParams.sort();
     return url.toString();
   } catch {
