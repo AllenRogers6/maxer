@@ -290,6 +290,83 @@ function isGovernmentEmployer(value: string): boolean {
   return /\b(?:united states|u\.?s\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\b|\b(?:[\w'’.-]+\s+){1,3}(?:county|city|township|borough)\b/i.test(value);
 }
 
+
+export async function fetchJooble(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const apiKey = process.env.JOOBLE_API_KEY?.trim();
+  if (!apiKey || apiKey.length > 300) throw new Error('Set JOOBLE_API_KEY to enable Jooble.');
+  const queryVariants = titleQueryVariants(options);
+  const queries = (queryVariants.length ? queryVariants : ['jobs']).slice(0, 3);
+  const location = options.locationLabel.trim().slice(0, 100) || 'United States';
+  const jobs = new Map<string, RemoteJob>();
+  let requestBudget = 6;
+
+  for (const keywords of queries) {
+    for (let page = 1; page <= 3 && requestBudget > 0; page++) {
+      const url = new URL('https://jooble.org/api/' + encodeURIComponent(apiKey));
+      const response = await fetchJson(url, {
+        'content-type': 'application/json',
+        accept: 'application/json'
+      }, {
+        method: 'POST',
+        body: JSON.stringify({
+          keywords,
+          location,
+          radius: String(Math.max(0, Math.min(80, Math.round((options.radiusMiles ?? 25) * 1.609)))),
+          page: String(page),
+          ResultOnPage: 50,
+          SearchMode: 0,
+          companysearch: false
+        })
+      });
+      requestBudget--;
+      const payload = record(response);
+      if (!payload || !Array.isArray(payload.jobs) || payload.jobs.length > 50) {
+        throw new Error('Jooble response did not match the expected job-search format.');
+      }
+      const items = payload.jobs;
+      if (diagnostics) diagnostics.recordsSeen += items.length;
+      let freshCount = 0;
+      for (const value of items) {
+        const item = record(value);
+        const idValue = item?.id;
+        const id = typeof idValue === 'string' || typeof idValue === 'number' ? String(idValue) : '';
+        const title = stringValue(item?.title);
+        const employer = stringValue(item?.company);
+        const link = safeUrl(item?.link);
+        if (!item || !id || !title || !employer || !link) {
+          if (diagnostics) diagnostics.recordsRejected++;
+          continue;
+        }
+        if (jobs.has(id)) {
+          if (diagnostics) diagnostics.recordsDeduplicated++;
+          continue;
+        }
+        freshCount++;
+        const updated = stringValue(item.updated);
+        const updatedAt = updated ? Date.parse(updated) : NaN;
+        jobs.set(id, {
+          sourceJobId: id,
+          title,
+          employerName: employer,
+          locationText: stringValue(item.location),
+          employmentType: employmentType(stringValue(item.type)),
+          employmentRelationship: relationship(stringValue(item.type)),
+          workArrangement: /remote/i.test(stringValue(item.type) ?? '') ? 'remote' : null,
+          descriptionText: textValue(item.snippet),
+          postedAt: Number.isFinite(updatedAt) ? new Date(updatedAt).toISOString() : null,
+          sourceUrl: link,
+          applyUrl: link,
+          isGovernment: isGovernmentEmployer(employer)
+        });
+      }
+      const total = Number(payload.totalCount);
+      if (items.length < 50 || freshCount === 0 || Number.isFinite(total) && total > 0 && page * 50 >= total) break;
+    }
+    if (requestBudget <= 0) break;
+  }
+  return [...jobs.values()];
+}
+
 export async function fetchCareerOneStop(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const token = process.env.CAREERONESTOP_API_TOKEN?.trim();
   const userId = process.env.CAREERONESTOP_USER_ID?.trim();
