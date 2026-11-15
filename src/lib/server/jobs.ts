@@ -646,8 +646,6 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
   };
 }
 
-}
-
 
 export interface SourceIngestionStats {
   periodDays: number;
