@@ -72,6 +72,7 @@
   let includeRemote = data.preferences.includeRemote;
   let preferredWorkArrangement = data.preferences.preferredWorkArrangement ?? 'any';
   let includeContract = data.preferences.includeContract;
+  let includeGovernmentJobs = data.preferences.includeGovernmentJobs ?? true;
   let minimumPay = data.preferences.minimumPayCents === null ? '' : String(data.preferences.minimumPayCents / 100);
   let searchQuery = data.preferences.searchQuery;
   let targetTitlesText = data.preferences.targetTitles.join('\n');
@@ -158,6 +159,7 @@
           includeRemote,
           preferredWorkArrangement,
           includeContract,
+          includeGovernmentJobs,
           minimumPayCents: minimum === null ? null : Math.round(minimum * 100),
           searchQuery,
           targetTitles: splitTerms(targetTitlesText).slice(0, 10),
@@ -1046,6 +1048,7 @@
         <label class="check-option"><input type="checkbox" bind:group={employmentTypes} value="temporary" /> Temporary / seasonal</label>
       </div>
       <label class="check-option"><input type="checkbox" bind:checked={includeContract} /> Include identified contract, temporary, and seasonal roles</label>
+      <label class="check-option"><input type="checkbox" bind:checked={includeGovernmentJobs} /> Include federal, state, and local government jobs</label>
       <label class="check-option"><input type="checkbox" bind:checked={includeRemote} /> Include remote positions</label>
       <label>Preferred work arrangement
         <select bind:value={preferredWorkArrangement}>
