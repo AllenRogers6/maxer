@@ -526,6 +526,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     input.recommendationSemanticEnabled === false ? 0 : 1,
     ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', now
   );
+  client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
   client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   invalidateRecommendationCache();
   enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:preferences', {}, 8);
