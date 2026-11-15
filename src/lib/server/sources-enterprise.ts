@@ -30,7 +30,7 @@ function listFrom(payload: unknown): unknown[] {
   if (Array.isArray(payload)) return payload;
   const root = asRecord(payload);
   if (!root) return [];
-  for (const key of ['jobs', 'data', 'items', 'results', 'JobOpenings', 'jobOpenings']) {
+  for (const key of ['jobs', 'data', 'items', 'results', 'result', 'JobOpenings', 'jobOpenings']) {
     const value = root[key];
     if (Array.isArray(value)) return value;
     const nested = asRecord(value);
@@ -45,21 +45,24 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
   const nested = asRecord(row.job) ?? asRecord(row.requisitionList) ?? row;
   const title = asText(nested.jobOpeningName) ?? asText(nested.jobTitle) ?? asText(nested.title)
     ?? asText(nested.ExternalTitle) ?? asText(nested.Title) ?? asText(nested.name);
-  const id = asText(nested.id) ?? asText(nested.jobId) ?? asText(nested.jobOpeningId)
+  const id = asText(nested.id) ?? asText(nested.uuid) ?? asText(nested.jobId) ?? asText(nested.jobOpeningId)
     ?? asText(nested.Id) ?? asText(nested.RequisitionNumber) ?? asText(nested.requisitionNumber) ?? fallbackId;
   if (!title || !id) return null;
   const locationValue = nested.location ?? nested.locationName ?? nested.primaryLocation
-    ?? nested.PrimaryLocation ?? nested.locations ?? nested.Location;
+    ?? nested.PrimaryLocation ?? nested.locations ?? nested.Location ?? nested.workLocation;
   const location = Array.isArray(locationValue)
-    ? locationValue.map((value) => asText(asRecord(value)?.name ?? asRecord(value)?.LocationName) ?? asText(value)).filter(Boolean).join(', ')
-    : asText(asRecord(locationValue)?.name ?? asRecord(locationValue)?.LocationName ?? locationValue);
+    ? locationValue.map((value) => asText(asRecord(value)?.name ?? asRecord(value)?.label ?? asRecord(value)?.LocationName) ?? asText(value)).filter(Boolean).join(', ')
+    : asText(asRecord(locationValue)?.name ?? asRecord(locationValue)?.label ?? asRecord(locationValue)?.LocationName)
+      ?? [asText(asRecord(locationValue)?.city), asText(asRecord(locationValue)?.state)].filter(Boolean).join(', ')
+      || asText(locationValue);
   const description = asText(nested.jobDescription) ?? asText(nested.description)
     ?? asText(nested.ExternalDescription) ?? asText(nested.externalDescription) ?? asText(nested.Description);
   const url = asUrl(nested.jobUrl, base) ?? asUrl(nested.applyUrl, base)
-    ?? asUrl(nested.ExternalApplyURL, base) ?? asUrl(nested.externalUrl, base) ?? asUrl(nested.url, base);
+    ?? asUrl(nested.ExternalApplyURL, base) ?? asUrl(nested.externalUrl, base) ?? asUrl(nested.url, base)
+    ?? (base && id ? asUrl('/careers/' + encodeURIComponent(id), base) : null);
   const posted = asText(nested.postedDate) ?? asText(nested.postingDate) ?? asText(nested.PostingDate)
     ?? asText(nested.createdAt) ?? asText(nested.updatedAt);
-  const employment = asText(nested.employmentStatus) ?? asText(nested.employmentType)
+  const employment = asText(nested.employmentStatus) ?? asText(nested.employmentStatusLabel) ?? asText(nested.employmentType)
     ?? asText(nested.workType) ?? asText(nested.EmploymentType);
   const lowerEmployment = employment?.toLowerCase() ?? '';
   return {
@@ -72,7 +75,7 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
         : /contract/.test(lowerEmployment) ? 'contract'
           : /intern/.test(lowerEmployment) ? 'internship' : null,
     employmentRelationship: /contract/.test(lowerEmployment) ? 'contract' : null,
-    workArrangement: /remote/i.test(location ?? '') ? 'remote' : /hybrid/i.test(location ?? '') ? 'hybrid' : null,
+    workArrangement: nested.isRemote === true || /remote/i.test(location ?? '') ? 'remote' : /hybrid/i.test(location ?? '') ? 'hybrid' : null,
     descriptionText: normalizeJobDescription(description),
     postedAt: posted,
     sourceUrl: url,
@@ -113,39 +116,8 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
   });
 }
 
-export async function fetchOracleRecruiting(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  const board = new URL(config.identifier);
-  if (!board.hostname.endsWith('.oraclecloud.com')) throw new Error('Oracle Recruiting source must use an oraclecloud.com Candidate Experience host.');
-  const match = /\/sites\/([a-z0-9_-]+)/i.exec(board.pathname);
-  if (!match?.[1]) throw new Error('Oracle Recruiting URL must include its Candidate Experience site identifier.');
-  const jobs = new Map<string, RemoteJob>();
-  for (let offset = 0; offset < 1000; offset += 200) {
-    const endpoint = new URL('/hcmRestApi/resources/latest/recruitingCEJobRequisitions', board.origin);
-    endpoint.searchParams.set('onlyData', 'true');
-    endpoint.searchParams.set('expand', 'requisitionList.secondaryLocations');
-    endpoint.searchParams.set('finder', 'findReqs;siteNumber=' + match[1]);
-    endpoint.searchParams.set('limit', '200');
-    endpoint.searchParams.set('offset', String(offset));
-    endpoint.searchParams.set('sortBy', 'POSTING_DATES_DESC');
-    const items = listFrom(await requestJson(endpoint));
-    if (diagnostics) diagnostics.recordsSeen += items.length;
-    for (let index = 0; index < items.length; index++) {
-      const outer = asRecord(items[index]);
-      const records = outer && Array.isArray(outer.requisitionList) ? outer.requisitionList : [items[index]];
-      for (const record of records) {
-        const job = normaliseRecord(config, record, String(offset + index), board.origin);
-        if (!job) {
-          if (diagnostics) diagnostics.recordsRejected++;
-          continue;
-        }
-        if (jobs.has(job.sourceJobId)) {
-          if (diagnostics) diagnostics.recordsDeduplicated++;
-        } else jobs.set(job.sourceJobId, job);
-      }
-    }
-    if (items.length < 200) break;
-  }
-  return [...jobs.values()];
+export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  return fetchPublicPageJobs(config, options);
 }
 
 export function fetchJazzHR(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
