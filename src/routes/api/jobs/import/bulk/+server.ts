@@ -10,7 +10,7 @@ const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 500;
 const inputSchema = z.object({
   format: z.enum(['csv', 'bookmarks']),
-  content: z.string().min(1).max(MAX_IMPORT_BYTES)
+  content: z.string().min(1).max(MAX_IMPORT_BYTES + 1)
 }).strict();
 
 const jobSchema = z.object({
