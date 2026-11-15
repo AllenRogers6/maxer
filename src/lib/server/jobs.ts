@@ -1074,11 +1074,13 @@ export function addManualJob(input: { title: string; employerName: string; locat
     ?? client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
   const id = existing?.id ?? randomUUID();
   const time = nowIso();
+  const descriptionText = input.descriptionText ? normalizeJobDescription(input.descriptionText) : null;
+  const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
   const isGovernment = isGovernmentEmployer(input.employerName) || isGovernmentUrl(input.url);
   if (existing) {
-    client.prepare('UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?, manual_url = ?, description_text = COALESCE(?, description_text), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, last_seen_at = ? WHERE id = ?').run(input.title, input.employerName, input.locationText || null, input.url, input.descriptionText ?? null, isGovernment ? 1 : 0, time, id);
+    client.prepare('UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?, manual_url = ?, description_text = CASE WHEN ? IS NOT NULL AND (description_hash IS NULL OR description_hash != ?) THEN ? ELSE description_text END, description_hash = COALESCE(?, description_hash), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, last_seen_at = ? WHERE id = ?').run(input.title, input.employerName, input.locationText || null, input.url, descriptionHash, descriptionHash, descriptionText, descriptionHash, isGovernment ? 1 : 0, time, id);
   } else {
-    client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, is_government, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, input.descriptionText ?? null, isGovernment ? 1 : 0, input.url, time, time);
+    client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, description_hash, is_government, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, descriptionText, descriptionHash, isGovernment ? 1 : 0, input.url, time, time);
   }
   const scoringContext = createScoringContext();
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
@@ -1276,6 +1278,8 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       }
       funnel.jobsParsed++;
       const isGovernment = isGovernmentPosting(job);
+      const descriptionText = job.descriptionText ? normalizeJobDescription(job.descriptionText) : null;
+      const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
       for (const candidateUrl of [job.applyUrl, job.sourceUrl]) {
         const discoveredBoard = detectEmployerBoardFromUrl(candidateUrl);
         if (!discoveredBoard) continue;
@@ -1342,21 +1346,22 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
           employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
           work_arrangement = COALESCE(?, work_arrangement), is_government = CASE WHEN ? = 1 THEN 1 ELSE is_government END, pay_min_cents = COALESCE(?, pay_min_cents),
           pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
-          description_text = COALESCE(?, description_text), posted_at = COALESCE(?, posted_at),
+          description_text = CASE WHEN ? IS NOT NULL AND (description_hash IS NULL OR description_hash != ?) THEN ? ELSE description_text END,
+          description_hash = COALESCE(?, description_hash), posted_at = COALESCE(?, posted_at),
           status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
           .run(job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement,
             isGovernment ? 1 : 0, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            job.descriptionText, job.postedAt, retrievedAt, retrievedAt, jobId);
+            descriptionHash, descriptionHash, descriptionText, descriptionHash, job.postedAt, retrievedAt, retrievedAt, jobId);
       } else {
         client.prepare(`INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, employment_type, employment_relationship,
-          work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, is_government, posted_at,
+          work_arrangement, pay_min_cents, pay_max_cents, pay_period, currency, description_text, description_hash, is_government, posted_at,
           status, first_seen_at, last_seen_at, last_verified_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
           .run(jobId, key, job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship,
             job.workArrangement, job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
-            job.descriptionText, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
+            descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
       }
       if (result.customFeed) {
         client.prepare(`INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at)
