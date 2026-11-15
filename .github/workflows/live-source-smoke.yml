@@ -6,6 +6,7 @@ on:
       boards:
         description: "Semicolon-separated kind=identifier entries"
         required: true
+        default: "rippling=https://ats.rippling.com/rippling/jobs"
         type: string
       query:
         description: "Search phrase sent to each provider"

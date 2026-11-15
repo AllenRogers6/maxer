@@ -108,11 +108,26 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
   const items = listFrom(await requestJson(endpoint));
   if (items.length > 5000) throw new Error('Rippling returned more than 5,000 postings.');
   if (diagnostics) diagnostics.recordsSeen += items.length;
-  return items.flatMap((item, index) => {
-    const job = normaliseRecord(config, item, String(index), board.origin + '/' + slug + '/jobs');
-    if (!job && diagnostics) diagnostics.recordsRejected++;
-    return job ? [job] : [];
-  });
+  const jobs = new Map<string, RemoteJob>();
+  for (let index = 0; index < items.length; index++) {
+    const job = normaliseRecord(config, items[index], String(index), board.origin + '/' + slug + '/jobs');
+    if (!job) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const existing = jobs.get(job.sourceJobId);
+    if (!existing) {
+      jobs.set(job.sourceJobId, job);
+      continue;
+    }
+    if (diagnostics) diagnostics.recordsDeduplicated++;
+    const locations = [...new Set([...(existing.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].map((value) => value.trim()).filter(Boolean))];
+    existing.locationText = locations.length ? locations.join(' · ') : null;
+    if (job.workArrangement === 'remote' || job.workArrangement === 'hybrid') existing.workArrangement = job.workArrangement;
+    if (!existing.sourceUrl && job.sourceUrl) existing.sourceUrl = job.sourceUrl;
+    if (!existing.applyUrl && job.applyUrl) existing.applyUrl = job.applyUrl;
+  }
+  return [...jobs.values()];
 }
 
 export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {

@@ -177,3 +177,16 @@ For authorized job-alert emails, configure your inbound email provider to POST i
 ## Posting availability verification
 
 The worker periodically checks source posting pages where public access permits. It checks robots.txt first, validates and pins DNS results to public addresses, refuses redirects and access challenges, and marks a posting closed only on HTTP 404/410 or an expired Schema.org `validThrough` date. A blocked, rate-limited, malformed, or unstructured response remains unknown and is retried later; it is never treated as proof the job closed.
+
+
+## Live external adapter verification
+
+On November 15, 2026, the public Rippling board endpoint for `https://ats.rippling.com/rippling/jobs` returned current JSON job records. The observed response includes `uuid`, `name`, `url`, and `workLocation.label`; some requisitions appear once per available location. Maxer's Rippling adapter maps those fields and consolidates rows with the same UUID into a single job with combined location labels.
+
+Use the live-source workflow with this verified public board as a smoke-test fixture:
+
+```
+rippling=https://ats.rippling.com/rippling/jobs
+```
+
+This verifies one real, currently reachable external employer board. It does not imply that all nine enterprise vendors have been live-verified: BambooHR, JazzHR, Paylocity, UKG, Oracle Recruiting, SuccessFactors, iCIMS, and NEOGOV still require employer-specific live URLs and, where applicable, credentials or tenant authorization. The other adapters are unit-tested against representative response shapes and use the bounded public-page collector where no documented public API is available.

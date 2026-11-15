@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
+import { fetchRippling } from './sources-enterprise.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -29,6 +30,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+describe('Rippling public ATS feed', () => {
+  it('merges multi-location rows for a requisition and keeps distinct UUIDs', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse([
+      {
+        uuid: 'posting-1',
+        name: 'Retail Account Associate',
+        url: 'https://ats.rippling.com/rippling/jobs/posting-1',
+        workLocation: { label: 'Boston, MA' }
+      },
+      {
+        uuid: 'posting-1',
+        name: 'Retail Account Associate',
+        url: 'https://ats.rippling.com/rippling/jobs/posting-1',
+        workLocation: { label: 'Remote (Boston, Massachusetts, US)' }
+      },
+      {
+        uuid: 'posting-2',
+        name: 'Customer Support Specialist',
+        url: 'https://ats.rippling.com/rippling/jobs/posting-2',
+        workLocation: { label: 'Minneapolis, MN' }
+      }
+    ]));
+    vi.stubGlobal('fetch', request);
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = await fetchRippling({
+      ...greenhouse,
+      kind: 'rippling',
+      identifier: 'https://ats.rippling.com/rippling/jobs'
+    }, { searchQuery: '', targetTitles: [], locationLabel: 'United States' }, diagnostics);
+
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'posting-1',
+      title: 'Retail Account Associate',
+      locationText: 'Boston, MA · Remote (Boston, Massachusetts, US)',
+      sourceUrl: 'https://ats.rippling.com/rippling/jobs/posting-1'
+    });
+    expect(diagnostics).toEqual({ recordsSeen: 3, recordsRejected: 0, recordsDeduplicated: 1 });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://api.rippling.com/platform/api/ats/v1/board/rippling/jobs');
+  });
 });
 
 describe('Greenhouse source adapter', () => {
