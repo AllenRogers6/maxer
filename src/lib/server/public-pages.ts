@@ -322,6 +322,13 @@ function firstMicrodataValue(properties: Record<string, unknown[]>, name: string
 }
 
 function microdataString(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const text = microdataString(item);
+      if (text) return text;
+    }
+    return null;
+  }
   if (typeof value === 'string' || typeof value === 'number') {
     const text = String(value).trim();
     return text || null;
@@ -329,11 +336,8 @@ function microdataString(value: unknown): string | null {
   const item = record(value);
   if (!item) return null;
   for (const key of ['value', 'name', 'text']) {
-    const candidate = item[key];
-    if (typeof candidate === 'string' || typeof candidate === 'number') {
-      const text = String(candidate).trim();
-      if (text) return text;
-    }
+    const text = microdataString(item[key]);
+    if (text) return text;
   }
   return null;
 }
@@ -395,9 +399,18 @@ function canonicalUrl(html: string, pageUrl: string): string {
 }
 
 function addressText(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    const addresses = [...new Set(value.map(addressText).filter((item): item is string => Boolean(item)))];
+    return addresses.join(' · ').slice(0, 250) || null;
+  }
   const item = record(value);
   if (!item) return typeof value === 'string' ? value.trim().slice(0, 250) || null : null;
-  const address = record(item.address) ?? item;
+  const nestedAddress = item.address;
+  if (Array.isArray(nestedAddress)) {
+    const nested = addressText(nestedAddress);
+    if (nested) return nested;
+  }
+  const address = record(nestedAddress) ?? item;
   const parts = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
     .map((key) => address[key]).filter((part): part is string => typeof part === 'string' && Boolean(part.trim()));
   const name = typeof item.name === 'string' ? item.name : '';
