@@ -24,6 +24,7 @@ export const preferences = sqliteTable('preferences', {
   includeRemote: integer('include_remote', { mode: 'boolean' }).notNull().default(false),
   preferredWorkArrangement: text('preferred_work_arrangement').notNull().default('any'),
   includeContract: integer('include_contract', { mode: 'boolean' }).notNull().default(false),
+  includeGovernmentJobs: integer('include_government_jobs', { mode: 'boolean' }).notNull().default(true),
   minimumPayCents: integer('minimum_pay_cents'),
   searchQuery: text('search_query').notNull().default(''),
   targetTitlesJson: text('target_titles_json').notNull().default('[]'),
@@ -194,7 +195,7 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastErrorCode: text('last_error_code'),
   lastTestedAt: text('last_tested_at'),
   lastTestError: text('last_test_error')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','public_page')`)]);
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','public_page')`)]);
 
 export const customBoards = sqliteTable('custom_boards', {
   id: text('id').primaryKey(),
@@ -245,6 +246,7 @@ export const jobPostings = sqliteTable('job_postings', {
   payPeriod: text('pay_period'),
   currency: text('currency'),
   descriptionText: text('description_text'),
+  isGovernment: integer('is_government', { mode: 'boolean' }).notNull().default(false),
   manualUrl: text('manual_url'),
   postedAt: text('posted_at'),
   status: text('status').notNull().default('unknown'),
