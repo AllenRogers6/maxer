@@ -122,14 +122,18 @@ Custom employer boards can be saved as manual links. Custom RSS 2.0, Atom, and J
 
 Feed retrieval accepts public HTTPS hosts only, checks DNS answers for private and non-public IP ranges, rejects redirects, applies a 12-second timeout and 5 MB response limit, validates response content types, and rejects XML document-type/entity declarations. Only recognized job entries with a title are normalized. Feed provenance is retained separately so source filters, deduplication, attribution, and data export continue to work. Curated public career pages can be added through the permission-reviewed public-page adapter, which extracts Schema.org JobPosting data from JSON-LD and HTML microdata on bounded public pages. Pages without usable structured data, and dynamic or otherwise unsupported career portals, remain manual links.
 
-Custom URLs must not enable arbitrary server-side fetching. Apply response-size limits, timeouts, bounded item counts, content-type validation, and strict URL validation. Credentials are not accepted for these public-feed connectors; future authenticated feed support must use the local secret store, not ordinary source configuration JSON.
+Custom URLs must not enable arbitrary server-side fetching. Apply response-size limits, timeouts, bounded item counts, content-type validation, and strict URL validation. Credentials are not accepted for these public-feed connectors; future authenticated feed support must use the local secret store, not ordinary source configuration JSON. A user-directed single-posting import may fetch one pasted HTTPS URL after public-address and robots checks, but rejects restricted hosts, redirects, access challenges, and pages without usable JobPosting structured data. A pasted ATS URL can register a supported employer feed disabled for review; detection is not permission or activation.
 
 ### 6.4 Source behavior and quality
 
 - Preserve canonical source URL, application URL, source identifier, and provider attribution.
 - Keep retrieval dates distinct from provider publication dates.
 - Store only fields allowed by source retention rules.
-- Deduplicate conservatively and preserve multiple source records for a canonical job.
+- Deduplicate conservatively using source requisition identity and exact posting/apply URLs before source-aware fallback keys; preserve multiple source records for a canonical job.
+- Keep a per-source ingestion funnel with returned, parsed, new, merged, excluded, malformed, and visible posting counts, including exclusion reasons.
+- Use the persistent worker queue for opt-in per-board scheduled crawls, with leases, inter-board spacing, hot/active/cold tiers, activity-aware refresh intervals, and bounded failure/empty-board backoff.
+- Discover supported ATS boards from observed job URLs, but register discoveries disabled so users review and enable them before crawling.
+- Expand aggregator searches across a small set of target-title synonyms and nearby ZIP locations, using bounded pagination and provider-side radius filters where documented.
 - Cache and use conditional requests where supported.
 - Use transparent, identifiable requests and source-specific request budgets.
 - Use bounded backoff for permitted transient errors only. Do not retry challenges or access denials to evade controls.
@@ -138,7 +142,7 @@ Custom URLs must not enable arbitrary server-side fetching. Apply response-size 
 
 ### 6.5 Initial source inventory
 
-Implemented feeds include Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable's public careers widget, Personio's employer-enabled XML feed, Breezy, Recruitee, Teamtailor, Jobicy, Remote OK, and user-configured RSS, Atom, and JSON feeds. Adzuna and USAJOBS are optional documented API integrations requiring user-provided keys. Curated retailer pages can be added to the permission-reviewed public-page collector. This is partial coverage, not a complete job-market index.
+Implemented feeds include Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable's public careers widget, Personio's employer-enabled XML feed, Breezy, Recruitee, Teamtailor, Jobicy, Remote OK, and user-configured RSS, Atom, and JSON feeds. Adzuna and USAJOBS are optional documented API integrations requiring user-provided keys. Pagination is bounded; SmartRecruiters and Workday use list-first ingestion and fetch only a capped number of details. User-pasted job URLs can import a single structured posting, and discovered ATS boards are registered disabled pending review. Curated retailer pages can be added to the permission-reviewed public-page collector. This is partial coverage, not a complete job-market index.
 
 The platform directory recognizes common ATS and job-board systems including Greenhouse, Lever, Workday, iCIMS, Oracle/Taleo, SAP SuccessFactors, SmartRecruiters, Ashby, Workable, BambooHR, ADP, UKG, Jobvite, Indeed, LinkedIn, ZipRecruiter, Glassdoor, Handshake, USAJOBS, NEOGOV, JazzHR, Breezy HR, Recruitee, Teamtailor, Pinpoint, Personio, Avature, Phenom, Eightfold, and others. Recognition is not an integration or permission claim. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require a permitted partner integration or other documented authorization; otherwise use manual links/imports.
 

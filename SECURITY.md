@@ -230,7 +230,7 @@ Known current limitations:
 - SQLite is not application-encrypted; use OS full-disk encryption and a private account.
 - The native website credential vault is implemented with encrypted local records, separate master/recovery key wrapping, masked UI controls, reauthentication, five-minute inactivity lock, and encrypted backup/restore. Read-only CLI integrations for KeePassXC, Bitwarden, 1Password, and Proton Pass are implemented with exact-origin, user-confirmed browser handoff. The native vault and handoff still require independent security review. Persistent account browser profiles are not yet implemented.
 - The current browser-assistance prototype uses a driver abstraction with Playwright as the default. An opt-in nodriver Python worker and authenticated, bounded Unix-domain IPC have protocol tests, but live headed-Chrome behavior, license compatibility, WebSocket/download/popup enforcement, worker crash recovery, and independent security review remain acceptance gates. The nodriver option is experimental, Unix-only, and not approved as a production default. Browser assistance remains limited to supported Greenhouse/Lever pages and does not submit forms.
-- The public-page collector is implemented for bounded, same-host Schema.org JobPosting extraction. It requires HTTPS and source-specific capability approval with evidence, checks robots and public-address restrictions, applies request/page/time limits, and stops on access challenges or denials. It is invoked by explicit source searches rather than scheduled crawling. It does not execute career-site JavaScript, call undocumented private endpoints, bypass access controls, or automate applications.
+- The public-page collector is implemented for bounded, same-host Schema.org JobPosting extraction and user-directed single-posting URL imports. It requires HTTPS, validates every resolved address against private/reserved ranges, checks robots, refuses redirects and access challenges, and applies response-size, request, page, and time limits. Generic career-page boards remain disabled until source-specific capabilities and evidence are reviewed and granted. Once explicitly enabled, they can participate in the opt-in, single-board-at-a-time scheduler. The importer fetches only the pasted posting page plus that host's robots.txt; it does not crawl the employer site. It does not execute career-site JavaScript, call undocumented private endpoints, bypass access controls, or automate applications.
 - The audit-event table exists, but comprehensive audit recording is not yet wired for every sensitive operation.
 - Requirements in this policy describe planned features; checklists remain unchecked until implementation and tests verify them.
 
@@ -239,7 +239,7 @@ Known current limitations:
 Perform a focused threat-model review before:
 - Enabling non-loopback or remote access.
 - Adding multiple users, hosted storage, or cloud sync.
-- Adding public-page crawling or arbitrary URL import.
+- Expanding public-page crawling, URL import, or browser-assisted page capture.
 - Changing the native credential vault cryptography or adding password-manager integrations.
 - Changing encrypted browser-profile storage, restore, lock hooks, or supporting remote browser displays.
 - Adding browser automation, autofill, or submission for a new platform.
