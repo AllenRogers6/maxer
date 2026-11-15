@@ -145,8 +145,78 @@ export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions,
 export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-export function fetchUKG(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
+export function parseUkgSearchResults(
+  config: SourceConfig,
+  payload: unknown,
+  companyCode: string,
+  boardId: string,
+  boardOrigin: string,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  const root = asRecord(payload);
+  const items = Array.isArray(payload) ? payload
+    : Array.isArray(root?.Opportunities) ? root.Opportunities
+      : Array.isArray(root?.opportunities) ? root.opportunities
+        : Array.isArray(root?.results) ? root.results
+          : Array.isArray(root?.Results) ? root.Results
+            : Array.isArray(root?.data) ? root.data : [];
+  if (items.length > 50) throw new Error('UKG returned more than the requested 50 postings.');
+  if (diagnostics) diagnostics.recordsSeen += items.length;
+  return items.flatMap((item) => {
+    const row = asRecord(item);
+    if (!row) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      return [];
+    }
+    const id = asText(row.Id) ?? asText(row.OpportunityId) ?? asText(row.RequisitionNumber) ?? asText(row.id);
+    const title = asText(row.Title) ?? asText(row.JobTitle) ?? asText(row.title);
+    if (!id || !title) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      return [];
+    }
+    const detailUrl = new URL('/' + encodeURIComponent(companyCode) + '/JobBoard/' + encodeURIComponent(boardId) + '/OpportunityDetail', boardOrigin);
+    detailUrl.searchParams.set('opportunityId', id);
+    const job = normaliseRecord(config, {
+      ...row, id, title,
+      jobUrl: asText(row.OpportunityDetailUrl) ?? detailUrl.toString(),
+      postedDate: asText(row.PostedDate) ?? asText(row.PostingDate),
+      location: row.PrimaryLocation ?? row.Location ?? row.location
+    }, id, boardOrigin);
+    return job ? [job] : [];
+  });
+}
+
+export async function fetchUKG(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  const segments = board.pathname.split('/').filter(Boolean);
+  const boardIndex = segments.findIndex((segment) => segment.toLowerCase() === 'jobboard');
+  const companyCode = segments[0];
+  const boardId = boardIndex >= 0 ? segments[boardIndex + 1] : null;
+  if (!companyCode || !boardId || !/^[a-z0-9_-]{3,80}$/i.test(companyCode) || !/^[a-f0-9-]{12,64}$/i.test(boardId)) {
+    throw new Error('UKG source must include a company code and JobBoard identifier.');
+  }
+  const endpoint = new URL('/' + encodeURIComponent(companyCode) + '/JobBoard/' + encodeURIComponent(boardId) + '/JobBoardView/LoadSearchResults', board.origin);
+  const jobs = new Map<string, RemoteJob>();
+  for (let page = 0; page < 10; page++) {
+    const payload = await fetchApprovedSourceJson(config, endpoint.toString(), 'POST', JSON.stringify({
+      opportunitySearch: {
+        Top: 50,
+        Skip: page * 50,
+        QueryString: options.searchQuery.slice(0, 100),
+        OrderBy: [{ Value: 'postedDateDesc', PropertyName: 'PostedDate', Ascending: false }]
+      }
+    }));
+    const mapped = parseUkgSearchResults(config, payload, companyCode, boardId, board.origin, diagnostics);
+    for (const job of mapped) {
+      if (jobs.has(job.sourceJobId)) {
+        if (diagnostics) diagnostics.recordsDeduplicated++;
+        continue;
+      }
+      jobs.set(job.sourceJobId, job);
+    }
+    if (mapped.length < 50) break;
+  }
+  return [...jobs.values()];
 }
 export function fetchSuccessFactors(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);

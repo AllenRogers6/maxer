@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
-import { mergeRipplingJobRows } from './sources-enterprise.js';
+import { mergeRipplingJobRows, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
 const greenhouse: SourceConfig = {
@@ -62,6 +62,30 @@ describe('JazzHR and NEOGOV public feeds', () => {
       postedAt: 'Sun, 15 Nov 2026 12:00:00 GMT'
     });
     expect(diagnostics.recordsSeen).toBe(1);
+  });
+});
+
+describe('UKG Pro Recruiting public job board parser', () => {
+  it('normalizes public list rows into stable detail-page URLs', () => {
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = parseUkgSearchResults({
+      ...greenhouse, kind: 'ukg',
+      identifier: 'https://recruiting.ultipro.com/ACM1000/JobBoard/12345678-1234-1234-1234-123456789012/Opportunity'
+    }, {
+      Opportunities: [
+        { Id: '12345', Title: 'Warehouse Associate', PostedDate: '2026-11-14', PrimaryLocation: 'Bloomington, MN' },
+        { Id: '12346', Title: 'Customer Service Representative', PostedDate: '2026-11-13', PrimaryLocation: 'Minneapolis, MN' }
+      ]
+    }, 'ACM1000', '12345678-1234-1234-1234-123456789012',
+    'https://recruiting.ultipro.com', diagnostics);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '12345',
+      title: 'Warehouse Associate',
+      locationText: 'Bloomington, MN',
+      sourceUrl: 'https://recruiting.ultipro.com/ACM1000/JobBoard/12345678-1234-1234-1234-123456789012/OpportunityDetail?opportunityId=12345'
+    });
+    expect(diagnostics.recordsSeen).toBe(2);
   });
 });
 

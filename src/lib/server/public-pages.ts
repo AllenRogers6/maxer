@@ -146,14 +146,15 @@ async function validatePageUrl(value: string, sourceHost: string): Promise<{ url
   return { url, addresses };
 }
 
-function requestPinnedHttps(url: URL, addresses: Address[]): Promise<PageResponse> {
+function requestPinnedHttps(url: URL, addresses: Address[], method = 'GET', body?: string): Promise<PageResponse> {
   const chosen = addresses[0];
   if (!chosen) throw new Error('The public-page host has no validated network address.');
   return new Promise((resolve, reject) => {
     const options: RequestOptions = {
-      method: 'GET',
+      method,
       headers: {
-        accept: 'text/html, application/xhtml+xml, application/xml, text/xml, text/plain;q=0.8',
+        accept: 'text/html, application/xhtml+xml, application/json, application/xml, text/xml, text/plain;q=0.8',
+        ...(body ? { 'content-type': 'application/json' } : {}),
         'user-agent': 'Maxer/0.1 (+https://maxer.app/source-access; public job listing collector)'
       },
       servername: isIP(url.hostname) ? undefined : url.hostname,
@@ -193,7 +194,7 @@ function requestPinnedHttps(url: URL, addresses: Address[]): Promise<PageRespons
     request.setTimeout(12000, () => request.destroy(new Error('Public-page request timed out.')));
     request.on('close', () => clearTimeout(hardTimeout));
     request.on('error', reject);
-    request.end();
+    request.end(body);
   });
 }
 
@@ -905,7 +906,7 @@ export async function fetchApprovedSourceText(
   return response;
 }
 
-export async function fetchApprovedSourceJson(config: SourceConfig, endpointValue: string): Promise<unknown> {
+export async function fetchApprovedSourceJson(config: SourceConfig, endpointValue: string, method: 'GET' | 'POST' = 'GET', body?: string): Promise<unknown> {
   const policy = getSourceAccessPolicy(config.id);
   if (!policy || policy.status !== 'approved') throw new Error('This employer API source requires current access approval.');
   assertSourceCapabilities(config.id, ['jobs.discover', 'jobs.fetch_details']);
@@ -944,7 +945,7 @@ export async function fetchApprovedSourceJson(config: SourceConfig, endpointValu
   if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) {
     throw new Error('Source request budget reached before the employer API request.');
   }
-  const response = await requestPinnedHttps(validated.url, validated.addresses);
+  const response = await requestPinnedHttps(validated.url, validated.addresses, method, body);
   if ([301, 302, 303, 307, 308].includes(response.status)) {
     throw new Error('Employer API redirected the request. Redirects are not followed.');
   }
