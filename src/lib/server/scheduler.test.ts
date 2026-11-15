@@ -176,3 +176,48 @@ describe('tiered source crawler', () => {
     expect(getSearchSchedule().enabled).toBe(false);
   });
 });
+
+
+describe('permanent dead-board pruning', () => {
+  it('disables a source after three consecutive HTTP 404 responses', () => {
+    resetCrawlState();
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Permanently Removed Board',
+      identifier: 'permanently-removed-board'
+    });
+    const client = getDatabase().sqlite;
+    const now = Date.now();
+    const task = {
+      sourceId: source.id,
+      sourceKind: 'greenhouse',
+      sourceName: 'Permanently Removed Board',
+      identifier: 'permanently-removed-board',
+      crawlTier: 'active' as const,
+      consecutiveFailures: 0,
+      zeroJobStreak: 0,
+      intervalMinutes: 60
+    };
+    client.prepare(`
+      INSERT INTO source_crawl_state (
+        source_configuration_id, crawl_tier, next_crawl_at, lease_owner, lease_expires_at, updated_at
+      ) VALUES (?, 'active', ?, 'dead-board-test', ?, ?)
+    `).run(source.id, new Date(now).toISOString(), new Date(now + 60000).toISOString(), new Date(now).toISOString());
+
+    for (let failure = 0; failure < 3; failure++) {
+      client.prepare('UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ? WHERE source_configuration_id = ?')
+        .run('dead-board-test', new Date(now + 60000 + failure * 1000).toISOString(), source.id);
+      completeSourceCrawl(
+        { ...task, consecutiveFailures: failure },
+        'dead-board-test',
+        { success: false, jobsReturned: 0, error: 'Source returned HTTP 404.' },
+        now + failure * 1000
+      );
+    }
+
+    expect(client.prepare('SELECT enabled FROM source_configurations WHERE id = ?').get(source.id))
+      .toEqual({ enabled: 0 });
+    expect(client.prepare('SELECT last_error_code AS errorCode FROM source_configurations WHERE id = ?').get(source.id))
+      .toEqual({ errorCode: 'PERMANENTLY_UNAVAILABLE' });
+  });
+});
