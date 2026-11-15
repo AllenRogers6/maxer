@@ -262,7 +262,7 @@ function microdataText(node: MicrodataNode): string {
     for (const child of current.childNodes ?? []) visit(child, depth + 1);
   };
   visit(node, 0);
-  return parts.join(' ').replace(/\\s+/g, ' ').trim();
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function microdataValue(node: MicrodataNode): unknown {
@@ -287,7 +287,7 @@ function microdataItemProperties(scope: MicrodataNode): Record<string, unknown[]
       const nestedScope = microdataAttribute(child, 'itemscope') !== undefined;
       if (itemprop) {
         const value = nestedScope ? microdataItemProperties(child) : microdataValue(child);
-        for (const name of itemprop.trim().split(/\\s+/).filter(Boolean)) {
+        for (const name of itemprop.trim().split(/\s+/).filter(Boolean)) {
           (properties[name] ??= []).push(value);
         }
       }
@@ -306,7 +306,7 @@ function findMicrodataJobPostingScopes(root: MicrodataNode): MicrodataNode[] {
     const itemtype = microdataAttribute(node, 'itemtype');
     if (
       microdataAttribute(node, 'itemscope') !== undefined
-      && itemtype?.split(/\\s+/).some((type) => /(?:^|\\/)JobPosting$/i.test(type))
+      && itemtype?.split(/\s+/).some((type) => /(?:^|\/)JobPosting$/i.test(type))
     ) {
       scopes.push(node);
       return;
