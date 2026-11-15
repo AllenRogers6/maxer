@@ -620,9 +620,11 @@ export async function collectPublicPageJobs(
     .get(config.id) as { cursorJson: string | null } | undefined;
   let checkpointPending: string[] = [];
   let checkpointCareerPages: string[] = [];
+  let checkpointSitemaps: string[] = [];
+  let checkpointVisitedSitemaps: string[] = [];
   if (cursorRow?.cursorJson) {
     try {
-      const saved = JSON.parse(cursorRow.cursorJson) as { version?: number; host?: string; pending?: unknown; careerPages?: unknown };
+      const saved = JSON.parse(cursorRow.cursorJson) as { version?: number; host?: string; pending?: unknown; careerPages?: unknown; pendingSitemaps?: unknown; visitedSitemaps?: unknown };
       if (saved.version === 1 && saved.host === sourceHost && Array.isArray(saved.pending)) {
         checkpointPending = saved.pending.flatMap((value) => {
           if (typeof value !== 'string') return [];
@@ -635,6 +637,20 @@ export async function collectPublicPageJobs(
             const safe = safeCandidate(value, new URL(initial), sourceHost);
             return safe && checkpointPending.includes(safe) ? [safe] : [];
           }).slice(0, MAX_DISCOVERY_URLS)
+          : [];
+        checkpointSitemaps = Array.isArray(saved.pendingSitemaps)
+          ? saved.pendingSitemaps.flatMap((value) => {
+            if (typeof value !== 'string') return [];
+            const safe = safeCandidate(value, new URL(initial), sourceHost);
+            return safe && /\\.xml(?:$|\\?)/i.test(new URL(safe).pathname + new URL(safe).search) ? [safe] : [];
+          }).slice(0, 10)
+          : [];
+        checkpointVisitedSitemaps = Array.isArray(saved.visitedSitemaps)
+          ? saved.visitedSitemaps.flatMap((value) => {
+            if (typeof value !== 'string') return [];
+            const safe = safeCandidate(value, new URL(initial), sourceHost);
+            return safe ? [safe] : [];
+          }).slice(0, 10)
           : [];
       }
     } catch { /* Discard malformed or stale page cursors. */ }
@@ -652,7 +668,10 @@ export async function collectPublicPageJobs(
   }
   const jobPages = new Set<string>();
   const careerPages = new Set<string>([initial, ...checkpointCareerPages]);
-  const persistCheckpoint = (pending: string[], additions: RemoteJob[] = []): void => {
+  const sitemapQueue: string[] = [];
+  const visitedSitemaps = new Set<string>(checkpointVisitedSitemaps);
+  let pendingSitemapUrls = [...checkpointSitemaps];
+  const persistCheckpoint = (pending: string[], additions: RemoteJob[] = [], pendingSitemaps = pendingSitemapUrls): void => {
     const time = new Date().toISOString();
     database.prepare(`
       INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
@@ -665,12 +684,14 @@ export async function collectPublicPageJobs(
         ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_json = excluded.job_json, updated_at = excluded.updated_at
       `);
       for (const job of additions.slice(0, 500)) insert.run(config.id, job.sourceJobId, JSON.stringify(job), time);
-      if (pending.length) {
+      if (pending.length || pendingSitemaps.length) {
         const payload = JSON.stringify({
           version: 1,
           host: sourceHost,
           pending: pending.slice(0, MAX_DISCOVERY_URLS),
-          careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS)
+          careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS),
+          pendingSitemaps: pendingSitemaps.slice(0, 10),
+          visitedSitemaps: [...visitedSitemaps].slice(-10)
         });
         database.prepare('UPDATE source_crawl_state SET cursor_json = ?, updated_at = ? WHERE source_configuration_id = ?')
           .run(payload, time, config.id);
@@ -681,8 +702,6 @@ export async function collectPublicPageJobs(
       }
     })();
   };
-  const sitemapQueue: string[] = [];
-  const visitedSitemaps = new Set<string>();
   let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
 
   const getPage = async (value: string, capability: 'jobs.discover' | 'jobs.fetch_details'): Promise<PageResponse | null> => {
@@ -731,9 +750,9 @@ export async function collectPublicPageJobs(
     if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
     if (isAccessChallengePage(robotsResponse.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
     robots = parseRobots(robotsResponse.body);
-    sitemapQueue.push(...robots.sitemaps);
   }
-  sitemapQueue.push(origin + '/sitemap.xml');
+  if (checkpointSitemaps.length) sitemapQueue.push(...checkpointSitemaps);
+  else sitemapQueue.push(...robots.sitemaps, origin + '/sitemap.xml');
 
   const startUrl = await validatePageUrl(initial, sourceHost).then((result) => result.url);
   if (isRobotsAllowed(startUrl, robots)) {
@@ -755,7 +774,8 @@ export async function collectPublicPageJobs(
     }
   }
 
-  for (let index = 0; index < sitemapQueue.length && index < 10; index++) {
+  let sitemapIndex = 0;
+  for (; sitemapIndex < sitemapQueue.length && sitemapIndex < 10; sitemapIndex++) {
     const raw = sitemapQueue[index];
     if (!raw || visitedSitemaps.has(raw) || state.requestLimitReached || state.pagesFetched >= maxPages) break;
     const sitemapUrl = safeCandidate(raw, startUrl, sourceHost);
@@ -779,10 +799,10 @@ export async function collectPublicPageJobs(
       }
     }
   }
-
+  pendingSitemapUrls = sitemapQueue.slice(sitemapIndex);
   const pageQueue = [...new Set([...checkpointPending, ...careerPages, ...jobPages])].filter((value) => value !== initial);
   const queuedPages = new Set(pageQueue);
-  persistCheckpoint(pageQueue, [...jobs.values()]);
+  persistCheckpoint(pageQueue, [...jobs.values()], pendingSitemapUrls);
   let index = 0;
   for (; index < pageQueue.length && index < MAX_DISCOVERY_URLS; index++) {
     if (state.requestLimitReached || state.pagesFetched >= maxPages || state.timeLimitReached) {
@@ -831,7 +851,7 @@ export async function collectPublicPageJobs(
     jobs: [...jobs.values()].slice(0, 500),
     pagesFetched: state.pagesFetched,
     requestLimitReached: state.requestLimitReached,
-    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages,
+    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages || pendingSitemapUrls.length > 0,
     timeLimitReached: state.timeLimitReached
   };
 }
