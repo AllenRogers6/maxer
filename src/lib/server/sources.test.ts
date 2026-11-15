@@ -624,8 +624,9 @@ describe('additional job feed adapters', () => {
     });
     vi.stubGlobal('fetch', request);
     const jobs = await fetchUsaJobs({ ...greenhouse, kind: 'usajobs' }, {
-      searchQuery: 'program support', targetTitles: [], locationLabel: 'Minneapolis, MN'
+      searchQuery: 'program support', targetTitles: [], locationLabel: 'Minneapolis, MN', radiusMiles: 40
     });
+    expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('Radius')).toBe('40');
     expect(jobs).toHaveLength(103);
     expect(request).toHaveBeenCalledTimes(2);
     expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('Page')).toBe('1');

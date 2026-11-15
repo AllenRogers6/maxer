@@ -183,6 +183,7 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
       url.searchParams.set('content-type', 'application/json');
       if (search.query) url.searchParams.set('what', search.query);
       if (search.location) url.searchParams.set('where', search.location.slice(0, 100));
+      if (search.location && options.radiusMiles) url.searchParams.set('distance', String(Math.max(1, Math.min(150, Math.round(options.radiusMiles)))));
       const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
       requestBudget--;
       if (!payload.success) throw new Error('Adzuna response did not match the expected format.');

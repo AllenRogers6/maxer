@@ -4,7 +4,7 @@ import { createBehaviorProfile, scoreStructuredJobMatch, type BehaviorProfile, t
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
-import { distanceFromSearchOrigin, isRemoteLocation, resolveSearchOrigin } from './geo.js';
+import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
 import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionError } from './source-access.js';
@@ -1129,7 +1129,13 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     const startedAt = new Date(requestStartedAt).toISOString();
     try {
       assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
-      const jobs = await fetchSourceJobs(source, { searchQuery, targetTitles: pref.targetTitles, locationLabel });
+      const jobs = await fetchSourceJobs(source, {
+        searchQuery,
+        targetTitles: pref.targetTitles,
+        locationLabel,
+        nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
+        radiusMiles: pref.radiusMiles
+      });
       return { source, customFeed: null as CustomFeed | null, jobs, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {

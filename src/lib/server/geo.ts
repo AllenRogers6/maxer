@@ -142,7 +142,8 @@ export function nearbyUsPostalCodes(
   if (!origin) return [];
   const radius = Math.max(1, Math.min(150, Number.isFinite(radiusMiles) ? radiusMiles : 25));
   const safeLimit = Math.max(1, Math.min(5, Math.floor(limit)));
-  const centerZip = normalizeUsZip(postalCode) ?? normalizeUsZip(locationLabel);
+  const requestedZip = normalizeUsZip(postalCode) ?? normalizeUsZip(locationLabel);
+  const centerZip = requestedZip && getZipCentroids().has(requestedZip) ? requestedZip : null;
   const nearby = [...getZipCentroids().entries()]
     .map(([zip, coordinates]) => ({ zip, distance: distanceMiles(origin, coordinates) }))
     .filter((item) => item.distance <= radius && item.zip !== centerZip)
