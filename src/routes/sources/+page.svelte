@@ -476,31 +476,40 @@
   }
 
   async function searchAllPublicPages() {
-    const sourceIds = enabledPublicPageSources.slice(0, 50).map((source) => source.id);
+    const sourceIds = enabledPublicPageSources.map((source) => source.id);
     if (!sourceIds.length || publicSearchAllBusy) return;
     publicSearchAllBusy = true;
     publicSearchNotice = '';
+    let searched = 0;
+    let failed = 0;
+    let retrieved = 0;
     try {
-      const response = await fetch('/api/searches', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sourceIds })
-      });
-      const result = await response.json() as {
-        error?: string;
-        sourceCount?: number;
-        successfulSourceCount?: number;
-        failedSourceCount?: number;
-        resultCount?: number;
-        status?: string;
-      };
-      if (!response.ok) throw new Error(result.error ?? 'Career-page sources could not be searched.');
-      if (!result.successfulSourceCount || result.status === 'failed') {
+      for (let offset = 0; offset < sourceIds.length; offset += 50) {
+        const batch = sourceIds.slice(offset, offset + 50);
+        publicSearchNotice = 'Searching career pages ' + (offset + 1) + '–' + (offset + batch.length) + ' of ' + sourceIds.length + '…';
+        const response = await fetch('/api/searches', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sourceIds: batch })
+        });
+        const result = await response.json() as {
+          error?: string;
+          sourceCount?: number;
+          successfulSourceCount?: number;
+          failedSourceCount?: number;
+          resultCount?: number;
+          status?: string;
+        };
+        if (!response.ok) throw new Error(result.error ?? 'Career-page sources could not be searched.');
+        searched += result.successfulSourceCount ?? 0;
+        failed += result.failedSourceCount ?? 0;
+        retrieved += result.resultCount ?? 0;
+      }
+      if (!searched) {
         throw new Error('No career-page sources returned results. Review permissions and source health history.');
       }
-      const failed = result.failedSourceCount ?? 0;
-      publicSearchNotice = 'Searched ' + (result.successfulSourceCount ?? 0) + ' of ' + (result.sourceCount ?? sourceIds.length)
-        + ' career pages and retrieved ' + (result.resultCount ?? 0) + ' postings.'
+      publicSearchNotice = 'Searched ' + searched + ' of ' + sourceIds.length
+        + ' career pages and retrieved ' + retrieved + ' postings.'
         + (failed ? ' ' + failed + ' sources need attention; see their source health history.' : '');
       location.assign('/?sort=newest');
     } catch (error) {
