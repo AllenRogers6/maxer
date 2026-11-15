@@ -508,6 +508,174 @@ function workdayLocation(value: unknown): string | null {
   return stringValue(value) ?? stringValue(location?.descriptor) ?? stringValue(location?.name);
 }
 
+
+function safeWorkableUrl(value: unknown): string | null {
+  const normalized = safeUrl(value);
+  if (!normalized) return null;
+  const hostname = new URL(normalized).hostname.toLowerCase();
+  return hostname === 'apply.workable.com' || hostname === 'www.workable.com' ? normalized : null;
+}
+
+function workableLocation(job: Record<string, unknown>): string | null {
+  const parts = ['city', 'state', 'country']
+    .map((key) => stringValue(job[key]))
+    .filter((value): value is string => Boolean(value));
+  if (parts.length) return [...new Set(parts)].join(', ');
+  const location = record(job.location);
+  return stringValue(location?.location_str)
+    ?? stringValue(location?.name)
+    ?? null;
+}
+
+function isoDate(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const timestamp = typeof value === 'number' ? value : Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+export async function fetchWorkable(config: SourceConfig): Promise<RemoteJob[]> {
+  const account = config.identifier.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(account)) {
+    throw new Error('Invalid Workable account identifier.');
+  }
+  const url = new URL('https://apply.workable.com/api/v1/widget/accounts/' + encodeURIComponent(account));
+  url.searchParams.set('details', 'true');
+  const payload = record(await fetchJson(url));
+  if (!Array.isArray(payload?.jobs) || payload.jobs.length > 5000) {
+    throw new Error('Workable response did not match the expected job-list format.');
+  }
+  const employer = stringValue(payload.name) ?? config.displayName;
+  return payload.jobs.flatMap((value): RemoteJob[] => {
+    const job = record(value);
+    const title = stringValue(job?.title);
+    const code = stringValue(job?.shortcode) ?? stringValue(job?.code);
+    if (!job || !title || !code) return [];
+    const sourceUrl = safeWorkableUrl(job.url)
+      ?? safeWorkableUrl(job.shortlink)
+      ?? 'https://apply.workable.com/' + encodeURIComponent(account) + '/j/' + encodeURIComponent(code);
+    const applyUrl = safeWorkableUrl(job.application_url) ?? safeWorkableUrl(job.url) ?? sourceUrl;
+    const workplace = stringValue(job.workplace_type);
+    const location = workableLocation(job);
+    return [{
+      sourceJobId: account + ':' + code,
+      title,
+      employerName: employer,
+      locationText: location,
+      employmentType: employmentType(stringValue(job.employment_type)),
+      employmentRelationship: relationship(stringValue(job.employment_type)),
+      workArrangement: workplaceFromText(workplace ?? '')
+        ?? (job.telecommuting === true ? 'remote' : workplaceFromText(location ?? '')),
+      descriptionText: textValue(job.description),
+      postedAt: isoDate(job.published_on) ?? isoDate(job.created_at),
+      sourceUrl,
+      applyUrl
+    }];
+  });
+}
+
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/&(#x[0-9a-f]+|#\\d+|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+      const normalized = entity.toLowerCase();
+      if (normalized === 'amp') return '&';
+      if (normalized === 'lt') return '<';
+      if (normalized === 'gt') return '>';
+      if (normalized === 'quot') return '"';
+      if (normalized === 'apos') return "'";
+      const codePoint = normalized.startsWith('#x')
+        ? Number.parseInt(normalized.slice(2), 16)
+        : Number.parseInt(normalized.slice(1), 10);
+      if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff || codePoint >= 0xd800 && codePoint <= 0xdfff) {
+        return match;
+      }
+      return String.fromCodePoint(codePoint);
+    });
+}
+
+function xmlElement(value: string, name: string): string | null {
+  const expression = new RegExp('<' + name + '\\b[^>]*>([\\s\\S]*?)<\\/' + name + '\\s*>', 'i');
+  const match = expression.exec(value);
+  return match ? decodeXmlText(match[1] ?? '').trim() || null : null;
+}
+
+function xmlElements(value: string, name: string): string[] {
+  const expression = new RegExp('<' + name + '\\b[^>]*>([\\s\\S]*?)<\\/' + name + '\\s*>', 'gi');
+  return [...value.matchAll(expression)].map((match) => match[1] ?? '');
+}
+
+async function fetchPersonioXml(account: string): Promise<string> {
+  const response = await fetch('https://' + account + '.jobs.personio.de/xml?language=en', {
+    headers: { accept: 'application/xml, text/xml;q=0.9', 'user-agent': 'Maxer/0.1 (local job search)' },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'error'
+  });
+  if ([401, 403, 429].includes(response.status)) {
+    throw new Error('Personio stopped the request with HTTP ' + response.status + '. Access denials and rate limits are never bypassed.');
+  }
+  if (!response.ok) throw new Error('Personio returned HTTP ' + response.status + '.');
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (contentType && !/xml|text\\/plain/.test(contentType)) {
+    throw new Error('Personio returned an unsupported content type.');
+  }
+  const body = await response.text();
+  if (new TextEncoder().encode(body).byteLength > 5 * 1024 * 1024) {
+    throw new Error('Personio response exceeded the size limit.');
+  }
+  if (/<!DOCTYPE|<!ENTITY/i.test(body)) {
+    throw new Error('Personio XML with document type or entity declarations is not supported.');
+  }
+  return body;
+}
+
+function personioDescription(position: string): string | null {
+  const sections = xmlElements(xmlElement(position, 'jobDescriptions') ?? '', 'jobDescription')
+    .flatMap((section) => {
+      const name = xmlElement(section, 'name');
+      const value = xmlElement(section, 'value');
+      const description = textValue(value);
+      if (!description) return [];
+      return [name ? name + '\\n' + description : description];
+    });
+  return sections.length ? sections.join('\\n\\n').slice(0, 100000) : null;
+}
+
+export async function fetchPersonio(config: SourceConfig): Promise<RemoteJob[]> {
+  const account = config.identifier.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(account)) {
+    throw new Error('Invalid Personio account identifier.');
+  }
+  const body = await fetchPersonioXml(account);
+  const positions = xmlElements(body, 'position');
+  if (positions.length > 2500) throw new Error('Personio returned more than 2,500 job postings.');
+  return positions.flatMap((position): RemoteJob[] => {
+    const id = xmlElement(position, 'id');
+    const title = xmlElement(position, 'name');
+    if (!id || !/^\\d{1,20}$/.test(id) || !title) return [];
+    const employment = xmlElement(position, 'employmentType');
+    const schedule = xmlElement(position, 'schedule');
+    const workType = [employment, schedule].filter(Boolean).join(' ');
+    const office = xmlElement(position, 'office');
+    const company = xmlElement(position, 'subcompany');
+    const url = 'https://' + account + '.jobs.personio.de/job/' + encodeURIComponent(id) + '?language=en';
+    return [{
+      sourceJobId: id,
+      title: title.slice(0, 500),
+      employerName: company || config.displayName,
+      locationText: office,
+      employmentType: employmentType(workType),
+      employmentRelationship: relationship(employment),
+      workArrangement: workplaceFromText(workType + ' ' + (office ?? '')),
+      descriptionText: personioDescription(position),
+      postedAt: isoDate(xmlElement(position, 'createdAt')),
+      sourceUrl: url,
+      applyUrl: url
+    }];
+  });
+}
+
 export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
   const board = workdayBoard(config.identifier);
   if (!board) throw new Error('Invalid Workday board host and site identifier.');
