@@ -15,7 +15,7 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
 
 export interface EmployerBoardSearchOptions {
   query?: string;
-  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'career_page';
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
   page?: number;
   pageSize?: number;
 }
@@ -45,7 +45,7 @@ function normalizedPublicPageUrl(value: string): string {
 
 function listConfiguredSources(): ConfiguredSource[] {
   return getDatabase().sqlite.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled, p.status AS permissionStatus FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','workable','personio','public_page')"
+    "SELECT s.id, s.kind, s.identifier, s.enabled, p.status AS permissionStatus FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','workable','personio','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','public_page')"
   ).all() as ConfiguredSource[];
 }
 

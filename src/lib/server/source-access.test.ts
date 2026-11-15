@@ -34,7 +34,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).sort()).toEqual([
-      'adzuna', 'ashby', 'breezy', 'careeronestop', 'greenhouse', 'jobicy', 'jooble', 'lever', 'personio', 'public_page', 'recruitee', 'remoteok', 'smartrecruiters', 'teamtailor', 'usajobs', 'workable', 'workday'
+      'adzuna', 'ashby', 'bamboohr', 'breezy', 'careeronestop', 'greenhouse', 'icims', 'jazzhr', 'jobicy', 'jooble', 'lever', 'neogov', 'oracle_recruiting', 'paylocity', 'personio', 'public_page', 'recruitee', 'remoteok', 'rippling', 'smartrecruiters', 'successfactors', 'teamtailor', 'ukg', 'usajobs', 'workable', 'workday'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
@@ -124,6 +124,8 @@ describe('source access policy registry', () => {
     });
     expect(saved.status).toBe('approved');
     expect(saved.reviewedAt).toBeTruthy();
+    expect(saved.approvalExpiresAt).toBeTruthy();
+    expect(Date.parse(saved.approvalExpiresAt!) > Date.now()).toBe(true);
     expect(saved.capabilities.every((item) => item.allowed && item.permissionBasis === 'written_authorization')).toBe(true);
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.store', 'jobs.display'])).not.toThrow();

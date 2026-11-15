@@ -14,7 +14,16 @@ describe('employer ATS discovery', () => {
     ['https://store.breezy.hr/p/123', 'breezy', 'store'],
     ['https://retailer.teamtailor.com/jobs/123', 'teamtailor', 'retailer'],
     ['https://retailer.jobs.personio.de/job/123', 'personio', 'retailer'],
-    ['https://kohls.wd504.myworkdayjobs.com/en-US/kohlscareers/job/123', 'workday', 'kohls.wd504.myworkdayjobs.com/kohlscareers']
+    ['https://kohls.wd504.myworkdayjobs.com/en-US/kohlscareers/job/123', 'workday', 'kohls.wd504.myworkdayjobs.com/kohlscareers'],
+    ['https://acme.bamboohr.com/careers/42', 'bamboohr', 'https://acme.bamboohr.com/careers/list'],
+    ['https://acme.applytojob.com/apply/role', 'jazzhr', 'https://acme.applytojob.com/apply'],
+    ['https://ats.rippling.com/acme/jobs/123', 'rippling', 'https://ats.rippling.com/acme/jobs'],
+    ['https://recruiting.paylocity.com/recruiting/jobs/All/abc123/details/123', 'paylocity', 'https://recruiting.paylocity.com/recruiting/jobs/All/abc123'],
+    ['https://recruiting.ultipro.com/ABC1000/JobBoard/abc123/Opportunity/123', 'ukg', 'https://recruiting.ultipro.com/ABC1000/JobBoard/abc123/Opportunity'],
+    ['https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs/123', 'oracle_recruiting', 'https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs'],
+    ['https://career4.successfactors.com/job/123', 'successfactors', 'https://career4.successfactors.com/job/123'],
+    ['https://acme.icims.com/jobs/123/job', 'icims', 'https://acme.icims.com/jobs/search'],
+    ['https://www.governmentjobs.com/careers/acme/jobs/123', 'neogov', 'https://www.governmentjobs.com/careers/acme']
   ])('detects %s', (url, kind, identifier) => {
     expect(detectEmployerBoardFromUrl(url)).toEqual({ kind, identifier });
   });
