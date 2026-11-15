@@ -7,7 +7,7 @@ import {
   type SourceKind,
   type SourceSearchOptions
 } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchPersonio, fetchWorkday } from './sources-additional.js';
 import type { SourceAdapter } from './source-adapter.js';
 import { fetchPublicPageJobs } from './public-pages.js';
 
@@ -106,6 +106,17 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     defaultRequestsPerMinute: 10,
     maxPages: 10,
     fetch: (config, options, diagnostics) => fetchUsaJobs(config, options, diagnostics)
+  },
+  careeronestop: {
+    kind: 'careeronestop',
+    label: 'CareerOneStop Jobs API',
+    accessType: 'official_api',
+    endpointHost: 'api.careeronestop.org',
+    documentationUrl: 'https://api.careeronestop.org/api-explorer/home/index/JobSearchV2_GetJobsByKeywordAndOnetCode',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 6,
+    maxPages: 6,
+    fetch: (config, options, diagnostics) => fetchCareerOneStop(config, options, diagnostics)
   },
   breezy: {
     kind: 'breezy',
