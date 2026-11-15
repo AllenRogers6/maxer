@@ -76,7 +76,7 @@ Sources may be unavailable, compromised, rate-limited, or restricted. A custom U
 Arbitrary server-side fetching can expose localhost, private network services, cloud metadata endpoints, or files.
 
 - Existing manual job URLs are stored and opened by the user's browser; they are not blindly fetched server-side.
-- Any future public-page collector must use a strict destination allowlist per source, HTTPS validation, DNS/IP checks, redirect revalidation, response limits, timeouts, and DNS-rebinding defenses.
+- The public-page collector validates HTTPS destinations, pins public DNS answers, rejects redirects and cross-host links, bounds response sizes/timeouts/pages/requests, checks robots rules, and stops on access challenges or denials. Source permissions are required before collection.
 - Custom source configuration must be tested before activation. Do not let a user-supplied hostname bypass network policy.
 
 ### 4.5 Local data, vault, and filesystem threats
