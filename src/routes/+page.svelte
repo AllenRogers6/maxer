@@ -20,6 +20,10 @@
   let manualEmployer = '';
   let manualLocation = '';
   let manualUrl = '';
+  let bulkImportFormat: 'csv' | 'bookmarks' = 'csv';
+  let bulkImporting = false;
+  let bulkImportNotice = '';
+  let bulkImportError = '';
   let filterQuery = data.searchFilters.query;
   let filterLocation = data.searchFilters.location;
   let filterEmploymentType = data.searchFilters.employmentType;
@@ -627,6 +631,39 @@
     } catch (error) {
       notice = error instanceof Error ? error.message : 'Could not save job.';
     } finally { working = false; }
+  }
+
+
+  async function importBulkJobs(event: SubmitEvent) {
+    event.preventDefault();
+    bulkImportNotice = '';
+    bulkImportError = '';
+    const input = document.getElementById('bulk-job-import-file') as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (!file) {
+      bulkImportError = 'Choose a CSV file or browser bookmarks export.';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      bulkImportError = 'Import files cannot exceed 2 MiB.';
+      return;
+    }
+    bulkImporting = true;
+    try {
+      const response = await fetch('/api/jobs/import/bulk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ format: bulkImportFormat, content: await file.text() })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Could not import these jobs.');
+      bulkImportNotice = result.imported + ' jobs imported; ' + result.rejected + ' rows skipped.';
+      if (result.imported > 0) location.reload();
+    } catch (error) {
+      bulkImportError = error instanceof Error ? error.message : 'Could not import these jobs.';
+    } finally {
+      bulkImporting = false;
+    }
   }
 
   function paginationHref(page: number): string {
@@ -1308,6 +1345,26 @@
           </form>
         </section>
 </DisclosureSection>
+
+        <DisclosureSection id="jobs-bulk-import" title="Bulk import jobs" summary="Import a CSV file or browser bookmarks export" tier="more" description="Imports only the job details and URLs in your file. Maxer does not crawl those websites as part of a bulk import.">
+          <section class="panel">
+            <div class="section-heading"><div><p class="eyebrow">USER-SUPPLIED IMPORT</p><h2>Import saved postings</h2></div></div>
+            <form class="compact-form" onsubmit={importBulkJobs}>
+              <label for="bulk-job-import-format">Import format</label>
+              <select id="bulk-job-import-format" bind:value={bulkImportFormat}>
+                <option value="csv">CSV spreadsheet</option>
+                <option value="bookmarks">Netscape browser bookmarks HTML</option>
+              </select>
+              <label for="bulk-job-import-file">Import file</label>
+              <input id="bulk-job-import-file" type="file" accept={bulkImportFormat === 'csv' ? '.csv,text/csv' : '.html,text/html'} required />
+              <p class="muted">CSV columns: title, url, company, location, description. Up to 500 jobs and 2 MiB per file.</p>
+              <button class="secondary" disabled={bulkImporting}>{bulkImporting ? 'Importing…' : 'Import jobs'}</button>
+              {#if bulkImportNotice}<p class="notice" role="status">{bulkImportNotice}</p>{/if}
+              {#if bulkImportError}<p class="error" role="alert">{bulkImportError}</p>{/if}
+            </form>
+          </section>
+        </DisclosureSection>
+
       </div>
     </main>
     <footer class="footer">Maxer · Local-first job discovery · Phase 1 foundation</footer>
