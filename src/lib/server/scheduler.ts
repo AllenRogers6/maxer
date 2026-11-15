@@ -3,7 +3,6 @@ import { getSourceAdapter } from './source-adapters.js';
 import type { SourceKind } from './sources.js';
 
 const TASK_ID = 'scheduled-search';
-const CRAWL_CONTROL_ID = 'primary';
 const HEARTBEAT_ACTIVE_MS = 90000;
 const LEASE_MS = 10 * 60 * 1000;
 const SOURCE_CRAWL_SPACING_MS = Math.max(1000, Math.min(60000, Number(process.env.MAXER_SOURCE_CRAWL_SPACING_MS) || 3000));
