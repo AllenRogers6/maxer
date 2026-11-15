@@ -48,6 +48,14 @@ References: [Lever Postings API](https://github.com/lever/postings-api), [Lever 
 
 Current adapters normalize Jobicy's public jobs API and Remote OK's public JSON feed. Preserve provider name, required attribution, and original posting link. Confirm current use, retention, and link-back conditions before changing storage or display behavior.
 
+### Jooble
+
+Maxer supports Jooble's documented REST job-search API through `POST https://jooble.org/api/{api_key}`. The API requires a country-specific key. The adapter submits keyword and location searches, caps each crawl at six requests, paginates recent results, retains Jooble's original vacancy URL, and only creates the built-in source when `JOOBLE_API_KEY` is configured.
+
+Jooble's free plan documents a 100-request daily limit per country key. Maxer therefore does not run an unbounded query fan-out or treat the employer/ATS integration API as a job-search endpoint.
+
+References: [Jooble REST API documentation](https://help.jooble.org/en/support/solutions/articles/60001448238), [Jooble API connection guide](https://help.jooble.org/en/support/solutions/articles/60000922689-how-to-connect-to-the-jooble-rest-api).
+
 ### CareerOneStop
 
 Maxer uses CareerOneStop's documented Jobs V2 API at `/v2/jobsearch/{userId}/{keyword}/{location}/{radius}/{sortColumns}/{sortOrder}/{startRecord}/{pageSize}/{days}`. Requests require the API token in the `Authorization: Bearer` header and a registered user ID. Results retain CareerOneStop's original job URL and are tagged as government only when the employer name clearly identifies a public agency or public institution. Search requests are bounded to a small number of recent-first pages.
