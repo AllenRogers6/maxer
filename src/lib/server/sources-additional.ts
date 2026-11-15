@@ -613,7 +613,8 @@ export async function fetchWorkable(config: SourceConfig): Promise<RemoteJob[]> 
       employmentType: employmentType(stringValue(job.employment_type)),
       employmentRelationship: relationship(stringValue(job.employment_type)),
       workArrangement: workplaceFromText(workplace ?? '')
-        ?? (job.telecommuting === true ? 'remote' : workplaceFromText(location ?? '')),
+        ?? (/on[_ -]?site/i.test(workplace ?? '') ? 'onsite'
+          : job.telecommuting === true ? 'remote' : workplaceFromText(location ?? '')),
       descriptionText: textValue(job.description),
       postedAt: isoDate(job.published_on) ?? isoDate(job.created_at),
       sourceUrl,
