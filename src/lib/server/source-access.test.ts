@@ -275,6 +275,23 @@ describe('retailer employer board imports', () => {
     expect(configured.count).toBe(1);
   });
 
+  it('connects the curated Blufox Mobile retailer board through Workable', () => {
+    const result = searchEmployerBoardDirectory({ query: 'Blufox Mobile', provider: 'workable', page: 1, pageSize: 10 });
+    expect(result.total).toBe(1);
+    const board = setEmployerBoardEnabled(result.boards[0]!.id, true);
+    expect(board).toMatchObject({
+      name: 'Blufox Mobile',
+      kind: 'workable',
+      identifier: 'blufox-mobile',
+      configured: true,
+      enabled: true
+    });
+    expect(board.sourceId).toBeTruthy();
+    expect(getDatabase().sqlite.prepare(
+      "SELECT enabled FROM source_configurations WHERE id = ? AND kind = 'workable'"
+    ).get(board.sourceId!) as { enabled: number }).toEqual({ enabled: 1 });
+  });
+
   it.each([
     ['Target', 'target.wd5.myworkdayjobs.com/targetcareers'],
     ["Kohl's", 'kohls.wd504.myworkdayjobs.com/kohlscareers'],
