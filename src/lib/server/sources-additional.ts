@@ -67,9 +67,33 @@ async function fetchJson(url: URL, headers: Record<string, string> = {}, init: P
   catch { throw new Error('Job provider returned invalid JSON.'); }
 }
 function phrase(options: SourceSearchOptions): string {
-  const query = options.searchQuery.trim();
-  const targetTitles = [...new Set(options.targetTitles.map((title) => title.trim()).filter(Boolean))];
-  return (query || targetTitles.slice(0, 3).join(' ')).slice(0, 100);
+  const targetTitle = options.targetTitles.map((title) => title.trim()).find(Boolean);
+  return (targetTitle || options.searchQuery.trim()).slice(0, 100);
+}
+
+function titleQueryVariants(options: SourceSearchOptions): string[] {
+  const titles = [...new Set(options.targetTitles.map((title) => title.trim()).filter(Boolean))];
+  if (titles.length === 0) return [options.searchQuery.trim().slice(0, 100)].filter(Boolean);
+  const variants = titles.slice(0, 3);
+  const synonymRules: Array<[RegExp, string[]]> = [
+    [/\b(retail|store|sales associate|team member|sales floor)\b/i, ['cashier', 'stock associate', 'store associate']],
+    [/\bcashier\b/i, ['front end associate', 'retail associate', 'guest services']],
+    [/\b(stocker|stock associate|inventory associate)\b/i, ['merchandise associate', 'fulfillment associate', 'warehouse associate']],
+    [/\b(customer service|customer support)\b/i, ['guest services', 'service desk associate', 'call center representative']],
+    [/\b(warehouse|fulfillment)\b/i, ['picker packer', 'material handler', 'stocker']],
+    [/\b(administrative assistant|office assistant)\b/i, ['receptionist', 'administrative coordinator', 'office coordinator']],
+    [/\b(security guard|security officer)\b/i, ['loss prevention associate', 'asset protection']],
+    [/\b(driver|delivery)\b/i, ['route driver', 'delivery associate', 'courier']]
+  ];
+  for (const title of titles.slice(0, 2)) {
+    const rule = synonymRules.find(([pattern]) => pattern.test(title));
+    for (const synonym of rule?.[1] ?? []) {
+      if (variants.length >= 3) break;
+      if (!variants.some((item) => item.toLowerCase() === synonym.toLowerCase())) variants.push(synonym);
+    }
+    if (variants.length >= 3) break;
+  }
+  return variants.map((item) => item.slice(0, 100));
 }
 
 export async function fetchJobicy(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
@@ -133,9 +157,10 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
   const appKey = process.env.ADZUNA_APP_KEY?.trim();
   if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
   const country = /^[a-z]{2}$/i.test(config.identifier) ? config.identifier.toLowerCase() : 'us';
-  const query = phrase(options);
+  const queries = titleQueryVariants(options);
   const jobs: RemoteJob[] = [];
-  for (let page = 1; page <= 5; page++) {
+  for (const query of queries) {
+    for (let page = 1; page <= 3; page++) {
     const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/' + page);
     url.searchParams.set('app_id', appId);
     url.searchParams.set('app_key', appKey);
@@ -162,7 +187,8 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
         sourceUrl: link, applyUrl: link
       }];
     }));
-    if (payload.data.results.length < 100) break;
+      if (payload.data.results.length < 100) break;
+    }
   }
   return jobs;
 }
@@ -172,9 +198,10 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
   const apiKey = process.env.USAJOBS_API_KEY?.trim();
   const email = process.env.USAJOBS_USER_AGENT_EMAIL?.trim();
   if (!apiKey || !email) throw new Error('Set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL to enable this source.');
-  const query = phrase(options);
+  const queries = titleQueryVariants(options);
   const jobs: RemoteJob[] = [];
-  for (let page = 1; page <= 5; page++) {
+  for (const query of queries) {
+    for (let page = 1; page <= 3; page++) {
     const url = new URL('https://data.usajobs.gov/api/Search');
     url.searchParams.set('ResultsPerPage', '100');
     url.searchParams.set('Page', String(page));
@@ -214,7 +241,8 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
       }];
     }));
     const numberOfPages = Number(search?.NumberOfPages);
-    if (items.length < 100 || Number.isFinite(numberOfPages) && numberOfPages > 0 && page >= numberOfPages) break;
+      if (items.length < 100 || Number.isFinite(numberOfPages) && numberOfPages > 0 && page >= numberOfPages) break;
+    }
   }
   return jobs;
 }
@@ -315,11 +343,12 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
     if (payload.data.content.length < 50 || totalFound !== undefined && (page + 1) * 50 >= totalFound) break;
   }
   const jobs: RemoteJob[] = [];
+  const detailLimit = 40;
   for (let offset = 0; offset < postings.length; offset += 4) {
-    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (posting) => {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (posting, index) => {
       let detail: Record<string, unknown> | null = null;
       try {
-        detail = record(await fetchJson(new URL(base + '/' + encodeURIComponent(posting.id))));
+        if (offset + index < detailLimit) detail = record(await fetchJson(new URL(base + '/' + encodeURIComponent(posting.id))));
       } catch {
         // Keep the public list record when a detail endpoint is unavailable.
       }
@@ -778,8 +807,9 @@ export async function fetchWorkday(config: SourceConfig, options: SourceSearchOp
     if (payload.jobPostings.length < 20 || Number.isFinite(total) && total > 0 && postings.length >= total) break;
   }
   const jobs: RemoteJob[] = [];
+  const detailLimit = 40;
   for (let offset = 0; offset < postings.length; offset += 4) {
-    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value): Promise<RemoteJob | null> => {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value, index): Promise<RemoteJob | null> => {
       const posting = record(value);
       const externalPath = stringValue(posting?.externalPath);
       if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) return null;
@@ -793,8 +823,10 @@ export async function fetchWorkday(config: SourceConfig, options: SourceSearchOp
       let info: Record<string, unknown> | null = null;
       const detailUrl = new URL('/wday/cxs/' + board.tenant + '/' + board.site + jobUrl.pathname, origin);
       try {
-        const detail = record(await fetchJson(detailUrl));
-        info = record(detail?.jobPostingInfo);
+        if (offset + index < detailLimit) {
+          const detail = record(await fetchJson(detailUrl));
+          info = record(detail?.jobPostingInfo);
+        }
       } catch {
         // The list result remains usable when an individual detail request fails.
       }

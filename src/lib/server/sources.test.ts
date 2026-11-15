@@ -476,6 +476,32 @@ describe('additional job feed adapters', () => {
     expect(new URL(String(request.mock.calls[1]?.[0])).pathname).toMatch(/\/search\/2$/);
   });
 
+  it('expands retail target titles into bounded distinct search variants', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn((input: string | URL | Request) => {
+      const query = new URL(String(input)).searchParams.get('what') ?? '';
+      return Promise.resolve(jsonResponse({
+        results: [{
+          id: 'adzuna-' + query.toLowerCase().replace(/\s+/g, '-'),
+          title: query,
+          company: { display_name: 'Paged Retailer' },
+          location: { display_name: 'Minneapolis, MN' },
+          redirect_url: 'https://www.adzuna.com/details/' + encodeURIComponent(query)
+        }]
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: '',
+      targetTitles: ['Retail Associate'],
+      locationLabel: 'Minneapolis, MN'
+    });
+    const queries = request.mock.calls.map(([input]) => new URL(String(input)).searchParams.get('what'));
+    expect(queries).toEqual(['Retail Associate', 'cashier', 'stock associate']);
+    expect(jobs).toHaveLength(3);
+  });
+
   it('uses the authenticated public-search USAJOBS contract', async () => {
     vi.stubEnv('USAJOBS_API_KEY', 'test-key');
     vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');

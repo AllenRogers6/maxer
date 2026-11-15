@@ -58,7 +58,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://developers.smartrecruiters.com/docs/endpoints',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 1,
+    maxPages: 5,
     fetch: (config, options) => fetchSmartRecruiters(config, options)
   },
   jobicy: {
@@ -91,7 +91,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://developer.adzuna.com/',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 1,
+    maxPages: 9,
     fetch: (config, options) => fetchAdzuna(config, options)
   },
   usajobs: {
@@ -102,7 +102,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://developer.usajobs.gov/',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 1,
+    maxPages: 9,
     fetch: (config, options) => fetchUsaJobs(config, options)
   },
   breezy: {
@@ -168,7 +168,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://github.com/Mersetti/ats-job-board-apis',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4,
-    maxPages: 1,
+    maxPages: 5,
     fetch: (config, options) => fetchWorkday(config, options)
   },
   public_page: {
