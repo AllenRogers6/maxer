@@ -77,7 +77,7 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
     kind = 'oracle_recruiting';
     const siteIndex = parts.indexOf('sites');
     if (siteIndex >= 0 && parts[siteIndex + 1]) identifier = url.origin + '/' + parts.slice(0, siteIndex + 2).map(encodeURIComponent).join('/') + '/jobs';
-  } else if (/(?:^|\.)successfactors\.(?:com|eu|uk|de|cn)$/i.test(host) || host.endsWith('.jobs2web.com')) {
+  } else if (/(?:^|\.)successfactors\.(?:com|eu|uk|de|cn)$/i.test(host) || host.endsWith('.jobs2web.com') || host.endsWith('.jobs.hr.cloud.sap')) {
     kind = 'successfactors'; identifier = url.origin + url.pathname;
   } else if (host.endsWith('.icims.com') && parts[0] === 'jobs') {
     kind = 'icims'; identifier = url.origin + '/jobs/search';

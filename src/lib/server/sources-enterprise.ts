@@ -145,6 +145,15 @@ export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions,
 export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
+function countUkgSearchRows(payload: unknown): number {
+  if (Array.isArray(payload)) return payload.length;
+  const root = asRecord(payload);
+  for (const key of ['Opportunities', 'opportunities', 'results', 'Results', 'data']) {
+    if (Array.isArray(root?.[key])) return (root[key] as unknown[]).length;
+  }
+  return 0;
+}
+
 export function parseUkgSearchResults(
   config: SourceConfig,
   payload: unknown,
@@ -206,15 +215,19 @@ export async function fetchUKG(config: SourceConfig, options: SourceSearchOption
         OrderBy: [{ Value: 'postedDateDesc', PropertyName: 'PostedDate', Ascending: false }]
       }
     }));
+    const rawCount = countUkgSearchRows(payload);
     const mapped = parseUkgSearchResults(config, payload, companyCode, boardId, board.origin, diagnostics);
     for (const job of mapped) {
-      if (jobs.has(job.sourceJobId)) {
+      const existing = jobs.get(job.sourceJobId);
+      if (existing) {
         if (diagnostics) diagnostics.recordsDeduplicated++;
+        const locations = [...new Set([...(existing.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].map((value) => value.trim()).filter(Boolean))];
+        existing.locationText = locations.length ? locations.join(' · ') : null;
         continue;
       }
       jobs.set(job.sourceJobId, job);
     }
-    if (mapped.length < 50) break;
+    if (rawCount < 50) break;
   }
   return [...jobs.values()];
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
-import { mergeRipplingJobRows, parseUkgSearchResults } from './sources-enterprise.js';
+import { countUkgSearchRows, mergeRipplingJobRows, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
 const greenhouse: SourceConfig = {
@@ -86,6 +86,7 @@ describe('UKG Pro Recruiting public job board parser', () => {
       sourceUrl: 'https://recruiting.ultipro.com/ACM1000/JobBoard/12345678-1234-1234-1234-123456789012/OpportunityDetail?opportunityId=12345'
     });
     expect(diagnostics.recordsSeen).toBe(2);
+    expect(countUkgSearchRows({ Opportunities: [{ Id: 1 }, null, { Id: 2 }] })).toBe(3);
   });
 });
 
