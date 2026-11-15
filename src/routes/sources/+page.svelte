@@ -134,6 +134,7 @@
   }
 
   async function setEmployerBoardEnabled(id: string, enabled: boolean) {
+    const selectedBoard = employerBoardResults.find((board) => board.id === id);
     employerBoardBusy = id;
     employerBoardNotice = '';
     try {
@@ -145,6 +146,9 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Employer board could not be updated.');
       await loadEmployerBoards(employerBoardPage);
+      if (enabled && selectedBoard?.kind === 'career_page') {
+        employerBoardNotice = selectedBoard.name + ' was added to Sources. Review its access policy, test the page, enable it, and use Search this source to import available postings.';
+      }
     } catch (error) {
       employerBoardNotice = error instanceof Error ? error.message : 'Employer board could not be updated.';
     } finally { employerBoardBusy = ''; }
@@ -529,7 +533,7 @@
     <div class="section-heading">
       <div>
         <h2>Employer board directory</h2>
-        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across seven importable ATS platforms, plus official career pages that Maxer cannot import yet. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
+        <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across seven importable ATS platforms, plus official career pages that can be added for permission-reviewed structured job-posting imports. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
       </div>
     </div>
     <form class="compact-form" onsubmit={searchEmployerBoards}>
@@ -561,10 +565,18 @@
             <div class="check-option">
               <span>
                 <strong>{board.name}</strong>
-                <small>Official career page · browse only · Board: {board.identifier}</small>
-                <small>Career page link · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Official portal'}</small>
+                <small>Official career page · structured job-posting import where permitted</small>
+                {#if board.configured}
+                  <small>{board.permissionStatus === 'approved' ? 'Added · access approved; test and enable below' : 'Added · access review required (' + (board.permissionStatus ?? 'unreviewed') + ')'}</small>
+                  {#if board.sourceId}<a href={'#source-' + board.sourceId}>Manage import source</a>{/if}
+                {:else}
+                  <small>Not connected · source review and test required before importing</small>
+                {/if}
                 <a href={board.careersUrl} target="_blank" rel="noopener noreferrer">Open {board.name} careers</a>
               </span>
+              {#if !board.configured}
+                <button class="secondary" type="button" disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onclick={() => setEmployerBoardEnabled(board.id, true)}>{employerBoardBusy === board.id ? 'Adding…' : 'Add for import review'}</button>
+              {/if}
             </div>
           {:else}
             <label class="check-option">
@@ -810,7 +822,7 @@
     <div class="source-card-grid">
       {#each filteredSources as source}
         {@const draft = policyDrafts[source.id]}
-        <article class="job-card source-card">
+        <article class="job-card source-card" id={'source-' + source.id}>
           <div class="source-card-heading">
             <div>
               <h3>{source.displayName}</h3>
