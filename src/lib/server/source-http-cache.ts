@@ -74,6 +74,74 @@ async function readResponseBody(response: Response, limit: number): Promise<stri
   return body + decoder.decode();
 }
 
+
+function hostMinimumGapMs(): number {
+  const configured = Number(process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.max(100, Math.min(10000, Math.round(configured)))
+    : 1500;
+}
+
+function reserveHostRequestSlot(host: string, nowMs = Date.now()): number {
+  const client = getDatabase().sqlite;
+  const now = new Date(nowMs).toISOString();
+  const gap = hostMinimumGapMs();
+  return client.transaction(() => {
+    const row = client.prepare(
+      'SELECT next_request_at AS nextRequestAt, cooldown_until AS cooldownUntil FROM source_http_host_limits WHERE host = ?'
+    ).get(host) as { nextRequestAt: string | null; cooldownUntil: string | null } | undefined;
+    const nextAt = Math.max(
+      nowMs,
+      row?.nextRequestAt ? Date.parse(row.nextRequestAt) || nowMs : nowMs,
+      row?.cooldownUntil ? Date.parse(row.cooldownUntil) || nowMs : nowMs
+    );
+    const nextRequestAt = new Date(nextAt + gap).toISOString();
+    client.prepare(`
+      INSERT INTO source_http_host_limits (host, next_request_at, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(host) DO UPDATE SET next_request_at = excluded.next_request_at, updated_at = excluded.updated_at
+    `).run(host, nextRequestAt, now);
+    return Math.max(0, nextAt - nowMs);
+  }).immediate();
+}
+
+async function waitForHostSlot(host: string): Promise<void> {
+  const waitMs = reserveHostRequestSlot(host);
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+}
+
+function recordHostThrottle(host: string, retryAfter: string | null): void {
+  const client = getDatabase().sqlite;
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const row = client.prepare(
+    'SELECT throttle_streak AS throttleStreak FROM source_http_host_limits WHERE host = ?'
+  ).get(host) as { throttleStreak: number } | undefined;
+  const streak = Math.min(10, (row?.throttleStreak ?? 0) + 1);
+  const retrySeconds = retryAfter ? Number(retryAfter) : NaN;
+  const retryDate = retryAfter && !Number.isFinite(retrySeconds) ? Date.parse(retryAfter) : NaN;
+  const requestedDelay = Number.isFinite(retrySeconds) && retrySeconds >= 0
+    ? retrySeconds * 1000
+    : Number.isFinite(retryDate) ? retryDate - nowMs : 0;
+  const backoff = Math.max(15000, Math.min(900000, 15000 * (2 ** Math.min(streak - 1, 6))));
+  const cooldownUntil = new Date(nowMs + Math.max(backoff, Math.min(900000, requestedDelay))).toISOString();
+  client.prepare(`
+    INSERT INTO source_http_host_limits (host, next_request_at, cooldown_until, throttle_streak, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(host) DO UPDATE SET
+      next_request_at = excluded.next_request_at,
+      cooldown_until = excluded.cooldown_until,
+      throttle_streak = excluded.throttle_streak,
+      updated_at = excluded.updated_at
+  `).run(host, cooldownUntil, cooldownUntil, streak, now);
+}
+
+function clearHostThrottle(host: string): void {
+  getDatabase().sqlite.prepare(
+    'UPDATE source_http_host_limits SET throttle_streak = 0, cooldown_until = NULL, updated_at = ? WHERE host = ?'
+  ).run(new Date().toISOString(), host);
+}
+
 export async function fetchJsonWithCache(
   input: string | URL,
   options: CacheOptions = {}
@@ -91,6 +159,8 @@ export async function fetchJsonWithCache(
   if (cached?.etag) headers.set('If-None-Match', cached.etag);
   if (cached?.lastModified) headers.set('If-Modified-Since', cached.lastModified);
 
+  const host = new URL(url).hostname.toLowerCase();
+  await waitForHostSlot(host);
   const response = await fetch(input, {
     method,
     ...(options.body ? { body: options.body } : {}),
@@ -98,6 +168,12 @@ export async function fetchJsonWithCache(
     signal: AbortSignal.timeout(15000),
     redirect: 'error'
   });
+
+  if (response.status === 429 || response.status === 503) {
+    recordHostThrottle(host, response.headers.get('retry-after'));
+  } else if (response.ok || response.status === 304) {
+    clearHostThrottle(host);
+  }
 
   if (response.status === 304) {
     if (!cached) throw new Error('Provider returned HTTP 304 without a cached response.');
