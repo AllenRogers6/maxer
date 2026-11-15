@@ -18,6 +18,25 @@ on:
         required: false
         default: "United States"
         type: string
+      authorized_to_test:
+        description: "Confirm you are authorized to test every tenant-specific board"
+        required: false
+        default: false
+        type: boolean
+      permission_evidence_url:
+        description: "HTTPS evidence URL supporting the authorization"
+        required: false
+        type: string
+      permission_basis:
+        description: "Basis for the authorization"
+        required: false
+        default: "written_authorization"
+        type: choice
+        options:
+          - api_documentation
+          - terms_of_service
+          - partner_agreement
+          - written_authorization
 
 permissions:
   contents: read
@@ -46,6 +65,10 @@ jobs:
           MAXER_LIVE_SOURCE_BOARDS: ${{ inputs.boards }}
           MAXER_LIVE_SOURCE_QUERY: ${{ inputs.query }}
           MAXER_LIVE_SOURCE_LOCATION: ${{ inputs.location }}
+          MAXER_LIVE_SOURCE_AUTHORIZED: ${{ inputs.authorized_to_test }}
+          MAXER_LIVE_SOURCE_POLICY_EVIDENCE_URL: ${{ inputs.permission_evidence_url }}
+          MAXER_LIVE_SOURCE_PERMISSION_BASIS: ${{ inputs.permission_basis }}
+          MAXER_DATA_DIR: ${{ runner.temp }}/maxer-live-source-smoke
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}

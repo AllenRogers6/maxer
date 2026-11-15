@@ -190,3 +190,6 @@ rippling=https://ats.rippling.com/rippling/jobs
 ```
 
 This verifies one real, currently reachable external employer board. It does not imply that all nine enterprise vendors have been live-verified: BambooHR, JazzHR, Paylocity, UKG, Oracle Recruiting, SuccessFactors, iCIMS, and NEOGOV still require employer-specific live URLs and, where applicable, credentials or tenant authorization. The other adapters are unit-tested against representative response shapes and use the bounded public-page collector where no documented public API is available.
+
+
+The live smoke runner now uses a temporary SQLite database, creates disabled source configurations, and enforces the same job-read access policy before each tenant-specific test. For a source that requires manual approval, the workflow requires an explicit authorization checkbox, a permission basis, and an HTTPS evidence URL; the one-off approval expires after 24 hours. The runner never enables scheduled crawling or persists fetched job postings. The prefilled Rippling fixture is a public endpoint check, not blanket permission for unrelated employer boards.
