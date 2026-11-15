@@ -197,7 +197,7 @@ export function listSourceAdapters(): SourceAdapter[] {
 export async function fetchSourceJobs(
   config: SourceConfig,
   options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' },
-  diagnostics: SourceFetchDiagnostics = { recordsSeen: 0, recordsRejected: 0 }
+  diagnostics: SourceFetchDiagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 }
 ): Promise<RemoteJob[]> {
   const jobs = await getSourceAdapter(config.kind).fetch(config, options, diagnostics);
   diagnostics.recordsSeen = Math.max(diagnostics.recordsSeen, jobs.length);

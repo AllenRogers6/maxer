@@ -450,6 +450,32 @@ describe('additional job feed adapters', () => {
   });
 
 
+  it('counts overlapping aggregator query results as provider-level duplicates', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn((input: string | URL | Request) => {
+      const query = new URL(String(input)).searchParams.get('what') ?? '';
+      return Promise.resolve(jsonResponse({
+        results: [{
+          id: query === 'stock associate' ? 'adzuna-distinct' : 'adzuna-shared',
+          title: 'Retail Associate',
+          company: { display_name: 'Overlap Retailer' },
+          location: { display_name: 'Minneapolis, MN' },
+          redirect_url: 'https://www.adzuna.com/details/' + (query === 'stock associate' ? 'distinct' : 'shared')
+        }]
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: '',
+      targetTitles: ['Retail Associate'],
+      locationLabel: ''
+    }, diagnostics);
+    expect(jobs).toHaveLength(2);
+    expect(diagnostics).toEqual({ recordsSeen: 3, recordsRejected: 0, recordsDeduplicated: 1 });
+  });
+
   it('paginates Adzuna results beyond the first 100 postings', async () => {
     vi.stubEnv('ADZUNA_APP_ID', 'test-id');
     vi.stubEnv('ADZUNA_APP_KEY', 'test-key');

@@ -15,6 +15,7 @@ export interface SourceConfig {
 export interface SourceFetchDiagnostics {
   recordsSeen: number;
   recordsRejected: number;
+  recordsDeduplicated: number;
 }
 
 export interface RemoteJob {

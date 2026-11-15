@@ -199,7 +199,10 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
           continue;
         }
         const sourceJobId = String(id);
-        if (seenIds.has(sourceJobId)) continue;
+        if (seenIds.has(sourceJobId)) {
+          if (diagnostics) diagnostics.recordsDeduplicated++;
+          continue;
+        }
         seenIds.add(sourceJobId);
         freshCount++;
         const location = stringValue(record(job?.location)?.display_name);
@@ -262,7 +265,10 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
           if (diagnostics) diagnostics.recordsRejected++;
           continue;
         }
-        if (seenIds.has(id)) continue;
+        if (seenIds.has(id)) {
+          if (diagnostics) diagnostics.recordsDeduplicated++;
+          continue;
+        }
         seenIds.add(id);
         freshCount++;
         const schedule = Array.isArray(descriptor?.PositionSchedule)
