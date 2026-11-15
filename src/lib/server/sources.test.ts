@@ -591,7 +591,12 @@ describe('expanded public employer board adapters', () => {
 
 describe('Workable and Personio public job adapters', () => {
   it('normalizes the Workable public jobs widget, description, dates and destination links', async () => {
-    const request = vi.fn().mockResolvedValue(jsonResponse({
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response(null, {
+        status: 302,
+        headers: { location: 'https://apply.workable.com/api/v1/widget/accounts/example-retail?details=true' }
+      }))
+      .mockResolvedValueOnce(jsonResponse({
       name: 'Example Retail',
       jobs: [{
         title: 'Store Associate',
@@ -613,7 +618,8 @@ describe('Workable and Personio public job adapters', () => {
     }));
     vi.stubGlobal('fetch', request);
     const jobs = await fetchWorkable({ ...greenhouse, kind: 'workable', identifier: 'example-retail' });
-    expect(String(request.mock.calls[0]?.[0])).toBe('https://apply.workable.com/api/v1/widget/accounts/example-retail?details=true');
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://www.workable.com/api/accounts/example-retail?details=true');
+    expect(String(request.mock.calls[1]?.[0])).toBe('https://apply.workable.com/api/v1/widget/accounts/example-retail?details=true');
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({
       sourceJobId: 'example-retail:STOR123',
@@ -627,6 +633,17 @@ describe('Workable and Personio public job adapters', () => {
       sourceUrl: 'https://www.workable.com/jobs/123',
       applyUrl: 'https://www.workable.com/jobs/123/candidates/new'
     });
+  });
+
+  it('rejects Workable redirects to hosts outside the public widget endpoint', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(null, {
+      status: 302,
+      headers: { location: 'https://attacker.example/api/v1/widget/accounts/example-retail?details=true' }
+    }));
+    vi.stubGlobal('fetch', request);
+    await expect(fetchWorkable({ ...greenhouse, kind: 'workable', identifier: 'example-retail' }))
+      .rejects.toThrow('Workable redirected outside its documented public job feed.');
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid Workable account names before making a request', async () => {
@@ -676,7 +693,7 @@ describe('Workable and Personio public job adapters', () => {
       locationText: 'Bloomington, MN',
       employmentType: 'parttime',
       employmentRelationship: 'permanent',
-      descriptionText: 'Responsibilities\\nHelp customers and maintain store standards.\\n\\nRequirements\\nCustomer service experience is helpful.',
+      descriptionText: 'Responsibilities\nHelp customers and maintain store standards.\n\nRequirements\nCustomer service experience is helpful.',
       postedAt: new Date('2026-11-12T10:00:00Z').toISOString(),
       sourceUrl: 'https://example-retail.jobs.personio.de/job/98765?language=en'
     });
