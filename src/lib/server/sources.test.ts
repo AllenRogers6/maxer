@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchJobicy, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 
 const greenhouse: SourceConfig = {
   id: 'greenhouse-source',
@@ -585,6 +585,113 @@ describe('expanded public employer board adapters', () => {
     await expect(fetchTeamtailor({ ...greenhouse, kind: 'teamtailor', identifier: 'bad/url' }))
       .rejects.toThrow('Invalid Teamtailor board identifier.');
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Workable and Personio public job adapters', () => {
+  it('normalizes the Workable public jobs widget, description, dates and destination links', async () => {
+    const request = vi.fn().mockResolvedValue(jsonResponse({
+      name: 'Example Retail',
+      jobs: [{
+        title: 'Store Associate',
+        shortcode: 'STOR123',
+        code: 'R-123',
+        city: 'Bloomington',
+        state: 'MN',
+        country: 'United States',
+        employment_type: 'Part-time',
+        workplace_type: 'on_site',
+        telecommuting: false,
+        published_on: '2026-11-13',
+        created_at: '2026-11-12T08:00:00Z',
+        description: '<p>Assist customers and restock shelves.</p>',
+        url: 'https://www.workable.com/jobs/123',
+        application_url: 'https://www.workable.com/jobs/123/candidates/new',
+        shortlink: 'https://apply.workable.com/j/STOR123'
+      }]
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchWorkable({ ...greenhouse, kind: 'workable', identifier: 'example-retail' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://apply.workable.com/api/v1/widget/accounts/example-retail?details=true');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: 'example-retail:STOR123',
+      title: 'Store Associate',
+      employerName: 'Example Retail',
+      locationText: 'Bloomington, MN, United States',
+      employmentType: 'parttime',
+      workArrangement: 'onsite',
+      descriptionText: 'Assist customers and restock shelves.',
+      postedAt: new Date('2026-11-13').toISOString(),
+      sourceUrl: 'https://www.workable.com/jobs/123',
+      applyUrl: 'https://www.workable.com/jobs/123/candidates/new'
+    });
+  });
+
+  it('rejects invalid Workable account names before making a request', async () => {
+    const request = vi.fn();
+    vi.stubGlobal('fetch', request);
+    await expect(fetchWorkable({ ...greenhouse, kind: 'workable', identifier: '../private' }))
+      .rejects.toThrow('Invalid Workable account identifier.');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('normalizes Personio XML career feeds without credentials', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <workzag-jobs>
+        <position>
+          <id>98765</id>
+          <subcompany>Example Retail Stores</subcompany>
+          <office>Bloomington, MN</office>
+          <department>Retail Operations</department>
+          <name>Retail Team Member</name>
+          <jobDescriptions>
+            <jobDescription>
+              <name>Responsibilities</name>
+              <value><![CDATA[<p>Help customers and maintain store standards.</p>]]></value>
+            </jobDescription>
+            <jobDescription>
+              <name>Requirements</name>
+              <value><![CDATA[<p>Customer service experience is helpful.</p>]]></value>
+            </jobDescription>
+          </jobDescriptions>
+          <employmentType>permanent</employmentType>
+          <schedule>part-time</schedule>
+          <createdAt>2026-11-12T10:00:00Z</createdAt>
+        </position>
+      </workzag-jobs>`;
+    const request = vi.fn().mockResolvedValue(new Response(xml, {
+      status: 200,
+      headers: { 'content-type': 'application/xml; charset=utf-8' }
+    }));
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchPersonio({ ...greenhouse, kind: 'personio', identifier: 'example-retail' });
+    expect(String(request.mock.calls[0]?.[0])).toBe('https://example-retail.jobs.personio.de/xml?language=en');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '98765',
+      title: 'Retail Team Member',
+      employerName: 'Example Retail Stores',
+      locationText: 'Bloomington, MN',
+      employmentType: 'parttime',
+      employmentRelationship: 'permanent',
+      descriptionText: 'Responsibilities\\nHelp customers and maintain store standards.\\n\\nRequirements\\nCustomer service experience is helpful.',
+      postedAt: new Date('2026-11-12T10:00:00Z').toISOString(),
+      sourceUrl: 'https://example-retail.jobs.personio.de/job/98765?language=en'
+    });
+  });
+
+  it('rejects Personio XML entity declarations and invalid account names', async () => {
+    const request = vi.fn().mockResolvedValue(new Response('<!DOCTYPE x [<!ENTITY secret "x">]><workzag-jobs/>', {
+      status: 200,
+      headers: { 'content-type': 'application/xml' }
+    }));
+    vi.stubGlobal('fetch', request);
+    await expect(fetchPersonio({ ...greenhouse, kind: 'personio', identifier: 'example-retail' }))
+      .rejects.toThrow(/document type or entity declarations/i);
+    await expect(fetchPersonio({ ...greenhouse, kind: 'personio', identifier: '../private' }))
+      .rejects.toThrow('Invalid Personio account identifier.');
   });
 });
 
