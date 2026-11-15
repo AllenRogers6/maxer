@@ -3,7 +3,7 @@ import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchJsonWithCache } from './source-http-cache.js';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
-export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'jooble' | 'public_page';
+export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'jooble' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'public_page';
 
 export interface SourceConfig {
   id: string;

@@ -7,6 +7,15 @@ const HEARTBEAT_ACTIVE_MS = 90000;
 const LEASE_MS = 10 * 60 * 1000;
 const SOURCE_CRAWL_SPACING_MS = Math.max(1000, Math.min(60000, Number(process.env.MAXER_SOURCE_CRAWL_SPACING_MS) || 3000));
 const SOURCE_CRAWL_HOST_CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.MAXER_SOURCE_CRAWL_HOST_CONCURRENCY) || 2));
+const QUEUE_SHARD_COUNT = Math.max(1, Math.min(256, Number.parseInt(process.env.MAXER_QUEUE_SHARD_COUNT ?? '1', 10) || 1));
+const QUEUE_SHARD_INDEX = Math.max(0, Math.min(QUEUE_SHARD_COUNT - 1, Number.parseInt(process.env.MAXER_QUEUE_SHARD_INDEX ?? '0', 10) || 0));
+let shardAssignmentsInitialized = false;
+function assignedShard(kind: string, identifier: string): number {
+  const value = kind + ':' + identifier.toLocaleLowerCase();
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) { hash ^= value.charCodeAt(index); hash = Math.imul(hash, 16777619); }
+  return (hash >>> 0) % QUEUE_SHARD_COUNT;
+}
 
 export interface SearchSchedule {
   enabled: boolean;
@@ -103,16 +112,23 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       ORDER BY created_at LIMIT 50
     `).run(now, now);
 
+    if (!shardAssignmentsInitialized) {
+      const configured = client.prepare(`
+        SELECT state.source_configuration_id AS sourceId, source.kind, source.identifier
+        FROM source_crawl_state state JOIN source_configurations source ON source.id = state.source_configuration_id
+      `).all() as Array<{ sourceId: string; kind: string; identifier: string }>;
+      const assign = client.prepare('UPDATE source_crawl_state SET crawl_shard = ?, crawl_host = ? WHERE source_configuration_id = ?');
+      for (const source of configured) assign.run(assignedShard(source.kind, source.identifier), sourceHostKey(source.kind, source.identifier), source.sourceId);
+      shardAssignmentsInitialized = true;
+    }
     const unassigned = client.prepare(`
       SELECT state.source_configuration_id AS sourceId, source.kind, source.identifier
-      FROM source_crawl_state state
-      JOIN source_configurations source ON source.id = state.source_configuration_id
-      WHERE state.crawl_host = '' AND source.enabled = 1
-      LIMIT 100
+      FROM source_crawl_state state JOIN source_configurations source ON source.id = state.source_configuration_id
+      WHERE state.crawl_host = '' AND source.enabled = 1 LIMIT 100
     `).all() as Array<{ sourceId: string; kind: string; identifier: string }>;
     for (const source of unassigned) {
-      client.prepare('UPDATE source_crawl_state SET crawl_host = ? WHERE source_configuration_id = ? AND crawl_host = \'\'')
-        .run(sourceHostKey(source.kind, source.identifier), source.sourceId);
+      client.prepare('UPDATE source_crawl_state SET crawl_host = ?, crawl_shard = ? WHERE source_configuration_id = ? AND crawl_host = \'\'')
+        .run(sourceHostKey(source.kind, source.identifier), assignedShard(source.kind, source.identifier), source.sourceId);
     }
 
     const source = client.prepare(`
@@ -125,7 +141,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       JOIN source_configurations source ON source.id = state.source_configuration_id
       JOIN scheduled_tasks task ON task.id = ?
       LEFT JOIN source_crawl_host_state host ON host.crawl_host = state.crawl_host
-      WHERE source.enabled = 1 AND state.next_crawl_at <= ?
+      WHERE source.enabled = 1 AND state.crawl_shard = ? AND state.next_crawl_at <= ?
         AND (state.lease_expires_at IS NULL OR state.lease_expires_at <= ?)
         AND (host.next_start_at IS NULL OR host.next_start_at <= ?)
         AND (
@@ -135,7 +151,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         state.next_crawl_at, source.created_at
       LIMIT 1
-    `).get(TASK_ID, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
+    `).get(TASK_ID, QUEUE_SHARD_INDEX, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
     if (!source) return null;
     const state = client.prepare(`
       UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?

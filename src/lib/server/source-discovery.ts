@@ -63,6 +63,26 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
   } else if (host.endsWith('.jobs.personio.de') && host.split('.').length === 4) {
     kind = 'personio';
     identifier = host.slice(0, -'.jobs.personio.de'.length);
+  } else if (host.endsWith('.bamboohr.com') && parts[0] === 'careers') {
+    kind = 'bamboohr'; identifier = url.origin + '/careers/list';
+  } else if (host.endsWith('.applytojob.com') && parts[0] === 'apply') {
+    kind = 'jazzhr'; identifier = url.origin + '/apply';
+  } else if (host === 'ats.rippling.com' && parts.length >= 1) {
+    kind = 'rippling'; identifier = url.origin + '/' + parts[0] + '/jobs';
+  } else if (host === 'recruiting.paylocity.com' && parts[0] === 'recruiting' && parts[1] === 'jobs' && parts[2] === 'All' && parts[3]) {
+    kind = 'paylocity'; identifier = url.origin + '/recruiting/jobs/All/' + parts[3];
+  } else if (host.endsWith('.ultipro.com') && parts.length >= 1) {
+    kind = 'ukg'; identifier = url.origin + '/' + parts.slice(0, Math.min(parts.length, 4)).map(encodeURIComponent).join('/');
+  } else if (host.endsWith('.oraclecloud.com') && parts.includes('CandidateExperience')) {
+    kind = 'oracle_recruiting';
+    const siteIndex = parts.indexOf('sites');
+    if (siteIndex >= 0 && parts[siteIndex + 1]) identifier = url.origin + '/' + parts.slice(0, siteIndex + 2).map(encodeURIComponent).join('/') + '/jobs';
+  } else if (/successfactors\.(?:com|eu|uk|de|cn)$/i.test(host) || host.endsWith('.jobs2web.com')) {
+    kind = 'successfactors'; identifier = url.origin + url.pathname;
+  } else if (host.endsWith('.icims.com') && parts[0] === 'jobs') {
+    kind = 'icims'; identifier = url.origin + '/jobs/search';
+  } else if ((host === 'governmentjobs.com' || host === 'www.governmentjobs.com') && parts[0] === 'careers' && parts[1]) {
+    kind = 'neogov'; identifier = url.origin + '/careers/' + encodeURIComponent(parts[1]);
   } else {
     const workday = /^([a-z0-9-]+\.wd\d+)\.myworkdayjobs\.com$/i.exec(host);
     if (workday) {
@@ -72,7 +92,14 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
     }
   }
 
-  if (!kind || !validSlug(identifier ?? undefined)) {
+  if (!kind) return null;
+  if (["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"].includes(kind)) {
+    if (!identifier) return null;
+    try { const board = new URL(identifier); if (board.protocol !== 'https:' || board.username || board.password || board.port) return null; }
+    catch { return null; }
+    return { kind, identifier };
+  }
+  if (!validSlug(identifier ?? undefined)) {
     if (kind !== 'workday' || !identifier) return null;
   }
   return identifier ? { kind, identifier } : null;
