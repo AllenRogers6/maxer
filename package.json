@@ -33,7 +33,8 @@
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
     "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts",
     "smoke:browser-assistance": "tsx scripts/smoke-browser-assistance.ts",
-    "test:browser-worker": "python -m unittest discover -s python/tests -v"
+    "test:browser-worker": "python -m unittest discover -s python/tests -v",
+    "verify:live-sources": "tsx scripts/verify-live-source-adapters.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
