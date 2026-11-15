@@ -535,14 +535,61 @@ function isoDate(value: unknown): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
+async function fetchWorkablePayload(account: string): Promise<unknown> {
+  const url = new URL('https://www.workable.com/api/accounts/' + encodeURIComponent(account));
+  url.searchParams.set('details', 'true');
+  const response = await fetch(url, {
+    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local job search)' },
+    signal: AbortSignal.timeout(15000),
+    redirect: 'manual'
+  });
+  if ([301, 302, 303, 307, 308].includes(response.status)) {
+    const location = response.headers.get('location');
+    if (!location) throw new Error('Workable redirected without a destination.');
+    let target: URL;
+    try { target = new URL(location, url); }
+    catch { throw new Error('Workable returned an invalid redirect.'); }
+    if (
+      target.protocol !== 'https:'
+      || target.hostname !== 'apply.workable.com'
+      || target.port
+      || target.username
+      || target.password
+      || target.pathname !== '/api/v1/widget/accounts/' + account
+      || target.searchParams.get('details') !== 'true'
+      || target.hash
+    ) throw new Error('Workable redirected outside its documented public job feed.');
+    return fetchJson(target);
+  }
+  if (!response.ok) throw new Error('Workable returned HTTP ' + response.status + '.');
+  if (Number(response.headers.get('content-length') ?? 0) > 5 * 1024 * 1024) {
+    throw new Error('Workable response exceeded the size limit.');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Workable returned an empty response.');
+  const decoder = new TextDecoder();
+  let body = '';
+  let bytes = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > 5 * 1024 * 1024) {
+      await reader.cancel();
+      throw new Error('Workable response exceeded the size limit.');
+    }
+    body += decoder.decode(part.value, { stream: true });
+  }
+  try { return JSON.parse(body + decoder.decode()) as unknown; }
+  catch { throw new Error('Workable returned invalid JSON.'); }
+}
+
 export async function fetchWorkable(config: SourceConfig): Promise<RemoteJob[]> {
   const account = config.identifier.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(account)) {
     throw new Error('Invalid Workable account identifier.');
   }
-  const url = new URL('https://apply.workable.com/api/v1/widget/accounts/' + encodeURIComponent(account));
-  url.searchParams.set('details', 'true');
-  const payload = record(await fetchJson(url));
+  const payload = record(await fetchWorkablePayload(account));
   if (!Array.isArray(payload?.jobs) || payload.jobs.length > 5000) {
     throw new Error('Workable response did not match the expected job-list format.');
   }
@@ -620,10 +667,25 @@ async function fetchPersonioXml(account: string): Promise<string> {
   if (contentType && !/xml|text\/plain/.test(contentType)) {
     throw new Error('Personio returned an unsupported content type.');
   }
-  const body = await response.text();
-  if (new TextEncoder().encode(body).byteLength > 5 * 1024 * 1024) {
+  if (Number(response.headers.get('content-length') ?? 0) > 5 * 1024 * 1024) {
     throw new Error('Personio response exceeded the size limit.');
   }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Personio returned an empty response.');
+  const decoder = new TextDecoder();
+  let body = '';
+  let bytes = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > 5 * 1024 * 1024) {
+      await reader.cancel();
+      throw new Error('Personio response exceeded the size limit.');
+    }
+    body += decoder.decode(part.value, { stream: true });
+  }
+  body += decoder.decode();
   if (/<!DOCTYPE|<!ENTITY/i.test(body)) {
     throw new Error('Personio XML with document type or entity declarations is not supported.');
   }
