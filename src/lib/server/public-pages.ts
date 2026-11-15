@@ -773,7 +773,7 @@ export async function importJobPostingFromUrl(value: string, employerFallback = 
     throw new Error('The host redirected, denied, or rate-limited the robots.txt check. Import was stopped.');
   }
   if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
-    if (!/^text\\/plain(?:;|$)/.test(robotsResponse.contentType)) {
+    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType)) {
       throw new Error('The host returned an unsupported robots.txt content type.');
     }
     if (isAccessChallengePage(robotsResponse.body)) throw new Error('The host returned an access challenge. Import was stopped.');
@@ -788,7 +788,7 @@ export async function importJobPostingFromUrl(value: string, employerFallback = 
   }
   if (response.status === 404 || response.status === 410) throw new Error('This job posting is no longer available.');
   if (response.status < 200 || response.status >= 300) throw new Error('The posting URL returned HTTP ' + response.status + '.');
-  if (!/text\\/html|application\\/xhtml\\+xml/.test(response.contentType)) {
+  if (!/text\/html|application\/xhtml\+xml/.test(response.contentType)) {
     throw new Error('The posting URL did not return an HTML job page.');
   }
   if (isAccessChallengePage(response.body)) throw new Error('The posting site returned a bot challenge or access-denied page.');
