@@ -27,6 +27,7 @@ function resetCrawlState(): void {
   updateSearchSchedule(false, 60);
   client.prepare('UPDATE source_configurations SET enabled = 0').run();
   client.prepare('DELETE FROM source_crawl_state').run();
+  client.prepare("UPDATE source_crawl_control SET next_start_at = NULL, lease_owner = NULL, lease_expires_at = NULL WHERE id = 'primary'").run();
 }
 
 describe('tiered source crawler', () => {
