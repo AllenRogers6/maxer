@@ -227,7 +227,7 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
       url.searchParams.set('WhoMayApply', 'Public');
       if (search.query) url.searchParams.set('Keyword', search.query);
       if (search.location) url.searchParams.set('LocationName', search.location.slice(0, 100));
-      url.searchParams.set('Radius', String(Math.max(1, Math.min(150, Math.round(options.radiusMiles ?? 25))));
+      url.searchParams.set('Radius', String(Math.max(1, Math.min(150, Math.round(options.radiusMiles ?? 25)))));
       const payload = await fetchJson(url, {
         'User-Agent': email,
         'Authorization-Key': apiKey
