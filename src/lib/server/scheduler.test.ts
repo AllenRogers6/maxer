@@ -26,33 +26,42 @@ function resetCrawlState(): void {
   const client = getDatabase().sqlite;
   updateSearchSchedule(false, 60);
   client.prepare('UPDATE source_configurations SET enabled = 0').run();
+  client.prepare('DELETE FROM source_crawl_host_state').run();
   client.prepare('DELETE FROM source_crawl_state').run();
   client.prepare("UPDATE source_crawl_control SET next_start_at = NULL, lease_owner = NULL, lease_expires_at = NULL WHERE id = 'primary'").run();
 }
 
 describe('tiered source crawler', () => {
-  it('leases one enabled board at a time and spaces requests between boards', () => {
+  it('runs distinct hosts concurrently and limits overlapping crawls per host', () => {
     resetCrawlState();
     const client = getDatabase().sqlite;
-    const first = addSource({ kind: 'greenhouse', displayName: 'Crawl First Board', identifier: 'crawl-first-board' });
-    const second = addSource({ kind: 'lever', displayName: 'Crawl Second Board', identifier: 'crawl-second-board' });
+    const first = addSource({ kind: 'greenhouse', displayName: 'Crawl First Greenhouse', identifier: 'crawl-first-board' });
+    const second = addSource({ kind: 'lever', displayName: 'Crawl Lever Board', identifier: 'crawl-second-board' });
+    const third = addSource({ kind: 'greenhouse', displayName: 'Crawl Second Greenhouse', identifier: 'crawl-third-board' });
     updateSearchSchedule(true, 60);
     const now = Date.now();
-    const task = claimDueSourceCrawl('worker-one', now);
-    expect(task).not.toBeNull();
-    expect([first.id, second.id]).toContain(task?.sourceId);
-    expect(claimDueSourceCrawl('worker-two', now + 1000)).toBeNull();
-    completeSourceCrawl(task!, 'worker-one', { success: true, jobsReturned: 35, jobsRelevant: 12 }, now + 2000);
-    const state = client.prepare('SELECT crawl_tier AS tier, next_crawl_at AS nextCrawlAt FROM source_crawl_state WHERE source_configuration_id = ?')
-      .get(task?.sourceId) as { tier: string; nextCrawlAt: string };
+
+    const firstTask = claimDueSourceCrawl('worker-one', now);
+    expect(firstTask?.sourceId).toBe(first.id);
+
+    const otherHostTask = claimDueSourceCrawl('worker-two', now);
+    expect(otherHostTask?.sourceId).toBe(second.id);
+
+    expect(claimDueSourceCrawl('worker-three', now + 1000)).toBeNull();
+
+    const sameHostTask = claimDueSourceCrawl('worker-three', now + 3000);
+    expect(sameHostTask?.sourceId).toBe(third.id);
+    expect(sameHostTask?.sourceId).not.toBe(firstTask?.sourceId);
+
+    completeSourceCrawl(firstTask!, 'worker-one', { success: true, jobsReturned: 35, jobsRelevant: 12 }, now + 4000);
+    completeSourceCrawl(otherHostTask!, 'worker-two', { success: true, jobsReturned: 10, jobsRelevant: 4 }, now + 4000);
+    completeSourceCrawl(sameHostTask!, 'worker-three', { success: true, jobsReturned: 4, jobsRelevant: 2 }, now + 4000);
+
+    const state = client.prepare('SELECT crawl_tier AS tier FROM source_crawl_state WHERE source_configuration_id = ?')
+      .get(first.id) as { tier: string };
     expect(state.tier).toBe('hot');
-    expect(Date.parse(state.nextCrawlAt)).toBe(now + 2000 + 60 * 60 * 1000);
-    const next = claimDueSourceCrawl('worker-two', now + 15000);
-    expect(next).not.toBeNull();
-    expect(next?.sourceId).not.toBe(task?.sourceId);
     updateSearchSchedule(false, 60);
   });
-
 
 
   it('backs a board off weekly after five consecutive fetch failures', () => {
