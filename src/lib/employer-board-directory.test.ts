@@ -12,9 +12,9 @@ describe('employer board directory', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.filter((entry) => !entry.curated)).toHaveLength(22122);
     expect(EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT).toBe(18164);
     expect(EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT).toBe(3958);
-    expect(EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT).toBe(31);
+    expect(EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT).toBe(40);
     expect(EMPLOYER_BOARD_DIRECTORY_AS_OF).toBe('2026-09-03');
-    expect(EMPLOYER_BOARD_DIRECTORY).toHaveLength(22153);
+    expect(EMPLOYER_BOARD_DIRECTORY).toHaveLength(22162);
   });
 
   it('has unique provider and board identifiers', () => {
@@ -25,9 +25,9 @@ describe('employer board directory', () => {
     expect(EMPLOYER_BOARD_DIRECTORY.every((entry) => entry.name.trim() && entry.identifier.trim())).toBe(true);
   });
 
-  it('includes indexed ATS providers, Workday, and browse-only career pages', () => {
+  it('includes indexed ATS providers, Workday, Workable, and career pages', () => {
     expect(new Set(EMPLOYER_BOARD_DIRECTORY.map((entry) => entry.kind))).toEqual(
-      new Set(['greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'career_page'])
+      new Set(['greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'workable', 'career_page'])
     );
   });
 
@@ -42,7 +42,9 @@ describe('employer board directory', () => {
     })).toBe(true);
     expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === 'Walmart')?.kind).toBe('career_page');
     expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === 'Target')?.kind).toBe('workday');
-    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === "Kohl's")?.kind).toBe('career_page');
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === "Kohl's")?.kind).toBe('workday');
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === 'Nordstrom')?.kind).toBe('workday');
+    expect(EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.name === 'Blufox Mobile')?.kind).toBe('workable');
   });
 
   it('sorts live boards by current open posting count ahead of empty boards', () => {
