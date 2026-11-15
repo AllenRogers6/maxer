@@ -1132,10 +1132,11 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
   const pref = getSearchPreferences();
   const searchQuery = typeof input.searchQuery === 'string' ? input.searchQuery.trim().slice(0, 120) : pref.searchQuery;
   const locationLabel = typeof input.locationLabel === 'string' ? input.locationLabel.trim().slice(0, 100) : pref.locationLabel;
-  const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs' | 'careeronestop'; displayName: string; identifier: string }> = [];
+  const optionalSources: Array<{ id: string; kind: 'adzuna' | 'usajobs' | 'careeronestop' | 'jooble'; displayName: string; identifier: string }> = [];
   if (process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()) optionalSources.push({ id: 'builtin-adzuna-us', kind: 'adzuna', displayName: 'Adzuna', identifier: 'us' });
   if (process.env.USAJOBS_API_KEY?.trim() && process.env.USAJOBS_USER_AGENT_EMAIL?.trim()) optionalSources.push({ id: 'builtin-usajobs', kind: 'usajobs', displayName: 'USAJOBS', identifier: 'us' });
   if (process.env.CAREERONESTOP_API_TOKEN?.trim() && process.env.CAREERONESTOP_USER_ID?.trim()) optionalSources.push({ id: 'builtin-careeronestop-us', kind: 'careeronestop', displayName: 'CareerOneStop', identifier: 'us' });
+  if (process.env.JOOBLE_API_KEY?.trim()) optionalSources.push({ id: 'builtin-jooble-us', kind: 'jooble', displayName: 'Jooble', identifier: 'us' });
   for (const source of optionalSources) {
     client.prepare('INSERT OR IGNORE INTO source_configurations (id, kind, display_name, identifier, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)').run(source.id, source.kind, source.displayName, source.identifier, nowIso());
   }
