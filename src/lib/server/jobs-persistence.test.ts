@@ -6,7 +6,7 @@ import { getDatabase } from './db/index.js';
 import { createOwner } from './auth.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
-import { addManualJob, addSource, createApplication, getJobMatchSummary, getSearchPreferences, getSearchSuggestions, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, recordRecommendationEvents, recordRecommendationFeedback, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
+import { addManualJob, addSource, createApplication, getJobMatchSummary, getSourceIngestionStats, getSearchPreferences, getSearchSuggestions, listApplications, listHiddenJobs, listJobs, searchJobs, listSources, listSourceHealthHistory, recordRecommendationEvents, recordRecommendationFeedback, runSearch, updateApplication, updateDisposition, updateSearchPreferences, updateSourceEnabled } from './jobs.js';
 import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom-feeds.js';
 import { getAnalyticsSnapshot } from './analytics.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
@@ -220,6 +220,77 @@ describe('multi-source retailer search', () => {
       updateSourceEnabled(second.id, false);
     }
   });
+
+  it('tracks each ingestion stage and keeps same-title requisitions distinct', async () => {
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Ingestion Collision Employer',
+      identifier: 'ingestion-collision-board'
+    });
+    const payload = {
+      jobs: [101, 102].map((id) => ({
+        id,
+        title: 'Sales Associate',
+        absolute_url: 'https://boards.greenhouse.io/ingestion-collision-board/jobs/' + id,
+        location: { name: 'Minneapolis, MN' },
+        content: 'Help customers and maintain store inventory.'
+      }))
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    })));
+    try {
+      const first = await runSearch({ sourceIds: [source.id] });
+      expect(first).toMatchObject({ resultCount: 2, uniqueResultCount: 2 });
+      expect(first.sourceResults[0]).toMatchObject({
+        jobsReturned: 2,
+        jobsParsed: 2,
+        jobsStored: 2,
+        jobsDeduplicated: 0,
+        rejectedJobs: 0
+      });
+      const stored = getDatabase().sqlite.prepare(`
+        SELECT COUNT(*) AS count FROM job_postings j
+        JOIN job_source_records r ON r.job_posting_id = j.id
+        WHERE r.source_configuration_id = ?
+      `).get(source.id) as { count: number };
+      expect(stored.count).toBe(2);
+
+      const second = await runSearch({ sourceIds: [source.id] });
+      expect(second.sourceResults[0]).toMatchObject({
+        jobsReturned: 2,
+        jobsParsed: 2,
+        jobsStored: 0,
+        jobsDeduplicated: 2
+      });
+      const events = listSourceHealthHistory(source.id, 3).events;
+      expect(events[0]).toMatchObject({
+        jobsReturned: 2,
+        jobsParsed: 2,
+        jobsStored: 0,
+        jobsDeduplicated: 2
+      });
+      expect(events[1]).toMatchObject({
+        jobsReturned: 2,
+        jobsParsed: 2,
+        jobsStored: 2,
+        jobsDeduplicated: 0
+      });
+      const summary = getSourceIngestionStats(source.id);
+      expect(summary).toMatchObject({
+        fetchAttempts: 2,
+        successfulFetches: 2,
+        jobsReturned: 4,
+        jobsParsed: 4,
+        jobsStored: 2,
+        jobsDeduplicated: 2
+      });
+    } finally {
+      updateSourceEnabled(source.id, false);
+    }
+  });
+
 });
 
 describe('search-specific relevance ranking', () => {

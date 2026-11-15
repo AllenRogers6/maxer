@@ -104,6 +104,12 @@ export interface SourceHealthHistoryItem {
   completedAt: string;
   durationMs: number;
   jobsReturned: number;
+  jobsParsed: number;
+  jobsStored: number;
+  jobsDeduplicated: number;
+  jobsExcluded: number;
+  rejectedJobs: number;
+  exclusionReasons: Array<{ reason: string; count: number }>;
   errorCode: string | null;
   errorMessage: string | null;
 }
@@ -265,11 +271,19 @@ async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number
   return results;
 }
 
-export function canonicalJobKey(employer: string, title: string, location: string | null, unknownLocationDisambiguator: string | null = null): string {
+export function canonicalJobKey(
+  employer: string,
+  title: string,
+  location: string | null,
+  unknownLocationDisambiguator: string | null = null,
+  sourceIdentity: string | null = null
+): string {
   const normalize = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const normalizedLocation = normalize(location ?? '');
   const locationKey = normalizedLocation || 'unknown:' + normalize(unknownLocationDisambiguator ?? '');
-  return [normalize(employer), normalize(title), locationKey].join('|');
+  const parts = [normalize(employer), normalize(title), locationKey];
+  if (sourceIdentity) parts.push('source:' + normalize(sourceIdentity));
+  return parts.join('|');
 }
 
 function confirmedCandidateEvidence(): CandidateEvidence {
@@ -594,6 +608,8 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     ? getDatabase().sqlite.prepare(`
         SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
           completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          jobs_parsed AS jobsParsed, jobs_stored AS jobsStored, jobs_deduplicated AS jobsDeduplicated,
+          jobs_excluded AS jobsExcluded, rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
           error_code AS errorCode, error_message AS errorMessage
         FROM source_health_events
         WHERE source_configuration_id = ?
@@ -602,6 +618,8 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     : getDatabase().sqlite.prepare(`
         SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
           completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          jobs_parsed AS jobsParsed, jobs_stored AS jobsStored, jobs_deduplicated AS jobsDeduplicated,
+          jobs_excluded AS jobsExcluded, rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
           error_code AS errorCode, error_message AS errorMessage
         FROM source_health_events
         WHERE source_configuration_id = ? AND id < ?
@@ -609,8 +627,116 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
       `);
   const rows = (beforeId === undefined
     ? query.all(sourceId, safeLimit + 1)
-    : query.all(sourceId, beforeId, safeLimit + 1)) as SourceHealthHistoryItem[];
-  return { events: rows.slice(0, safeLimit), hasMore: rows.length > safeLimit };
+    : query.all(sourceId, beforeId, safeLimit + 1)) as Array<SourceHealthHistoryItem & { exclusionReasonsJson?: string }>;
+  return {
+    events: rows.slice(0, safeLimit).map(({ exclusionReasonsJson, ...event }) => {
+      let exclusionReasons: Array<{ reason: string; count: number }> = [];
+      try {
+        const parsed: unknown = JSON.parse(exclusionReasonsJson ?? '{}');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          exclusionReasons = Object.entries(parsed as Record<string, unknown>)
+            .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
+            .map(([reason, count]) => ({ reason, count }))
+            .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+        }
+      } catch { /* Older or malformed event data has no exclusion breakdown. */ }
+      return { ...event, exclusionReasons };
+    }),
+    hasMore: rows.length > safeLimit
+  };
+}
+
+}
+
+
+export interface SourceIngestionStats {
+  periodDays: number;
+  fetchAttempts: number;
+  successfulFetches: number;
+  failedFetches: number;
+  jobsReturned: number;
+  jobsParsed: number;
+  jobsStored: number;
+  jobsDeduplicated: number;
+  jobsExcluded: number;
+  rejectedJobs: number;
+  jobsShown: number;
+  exclusionReasons: Array<{ reason: string; count: number }>;
+  lastFetchedAt: string | null;
+}
+
+export function getSourceIngestionStats(sourceId: string, periodDays = 30): SourceIngestionStats {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(periodDays)));
+  const client = getDatabase().sqlite;
+  const since = new Date(Date.now() - safeDays * 86400000).toISOString();
+  const aggregate = client.prepare(`
+    SELECT COUNT(*) AS fetchAttempts,
+      SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successfulFetches,
+      SUM(CASE WHEN status = 'failure' THEN 1 ELSE 0 END) AS failedFetches,
+      SUM(jobs_returned) AS jobsReturned,
+      SUM(jobs_parsed) AS jobsParsed,
+      SUM(jobs_stored) AS jobsStored,
+      SUM(jobs_deduplicated) AS jobsDeduplicated,
+      SUM(jobs_excluded) AS jobsExcluded,
+      SUM(rejected_jobs) AS rejectedJobs,
+      MAX(completed_at) AS lastFetchedAt
+    FROM source_health_events
+    WHERE source_configuration_id = ? AND completed_at >= ?
+  `).get(sourceId, since) as {
+    fetchAttempts: number;
+    successfulFetches: number | null;
+    failedFetches: number | null;
+    jobsReturned: number | null;
+    jobsParsed: number | null;
+    jobsStored: number | null;
+    jobsDeduplicated: number | null;
+    jobsExcluded: number | null;
+    rejectedJobs: number | null;
+    lastFetchedAt: string | null;
+  };
+  const reasonRows = client.prepare(`
+    SELECT exclusion_reasons_json AS exclusionReasonsJson
+    FROM source_health_events
+    WHERE source_configuration_id = ? AND completed_at >= ? AND status = 'success'
+  `).all(sourceId, since) as Array<{ exclusionReasonsJson: string }>;
+  const reasonCounts = new Map<string, number>();
+  for (const row of reasonRows) {
+    try {
+      const parsed: unknown = JSON.parse(row.exclusionReasonsJson);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      for (const [reason, count] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) {
+          reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + count);
+        }
+      }
+    } catch { /* Ignore malformed historical summaries. */ }
+  }
+  const jobsShown = (client.prepare(`
+    SELECT COUNT(DISTINCT j.id) AS count
+    FROM job_source_records r
+    JOIN job_postings j ON j.id = r.job_posting_id
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE r.source_configuration_id = ?
+      AND COALESCE(m.excluded, 0) = 0
+      AND COALESCE(d.state, '') != 'hidden'
+  `).get(sourceId) as { count: number }).count;
+  return {
+    periodDays: safeDays,
+    fetchAttempts: aggregate.fetchAttempts,
+    successfulFetches: aggregate.successfulFetches ?? 0,
+    failedFetches: aggregate.failedFetches ?? 0,
+    jobsReturned: aggregate.jobsReturned ?? 0,
+    jobsParsed: aggregate.jobsParsed ?? 0,
+    jobsStored: aggregate.jobsStored ?? 0,
+    jobsDeduplicated: aggregate.jobsDeduplicated ?? 0,
+    jobsExcluded: aggregate.jobsExcluded ?? 0,
+    rejectedJobs: aggregate.rejectedJobs ?? 0,
+    jobsShown,
+    exclusionReasons: [...reasonCounts].map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
+    lastFetchedAt: aggregate.lastFetchedAt
+  };
 }
 
 export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string }) {
@@ -669,7 +795,7 @@ export function getJobMatchSummary(): JobMatchSummary {
     WHERE excluded = 1
     GROUP BY exclusion_reason
     ORDER BY count DESC, reason ASC
-    LIMIT 5
+    LIMIT 10
   `).all() as Array<{ reason: string; count: number }>;
   return {
     totalPostings: counts.totalPostings,
@@ -947,6 +1073,12 @@ export interface SearchSourceResult {
   sourceName: string;
   status: 'success' | 'failed';
   jobsReturned: number;
+  jobsParsed: number;
+  jobsStored: number;
+  jobsDeduplicated: number;
+  jobsExcluded: number;
+  rejectedJobs: number;
+  exclusionReasons: Array<{ reason: string; count: number }>;
   errorCode: string | null;
   error: string | null;
 }
@@ -1041,6 +1173,12 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     sourceName: result.source.displayName,
     status: result.error ? 'failed' : 'success',
     jobsReturned: result.jobs.length,
+    jobsParsed: 0,
+    jobsStored: 0,
+    jobsDeduplicated: 0,
+    jobsExcluded: 0,
+    rejectedJobs: 0,
+    exclusionReasons: [],
     errorCode: result.errorCode,
     error: result.error
   }));
@@ -1083,41 +1221,68 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: result.jobs.length, error: null });
     } else {
       client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
-      client.prepare(`
-        INSERT INTO source_health_events (
-          source_configuration_id, search_run_id, status, started_at, completed_at,
-          duration_ms, jobs_returned
-        ) VALUES (?, ?, 'success', ?, ?, ?, ?)
-      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs, result.jobs.length);
       successfulSourceIds.push(result.source.id);
     }
+    const funnel = { jobsParsed: 0, jobsStored: 0, jobsDeduplicated: 0, jobsExcluded: 0, rejectedJobs: 0 };
+    const exclusionReasons = new Map<string, number>();
     for (const job of result.jobs) {
-      const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : result.source.id + ':' + job.sourceJobId);
+      if (!job || typeof job.sourceJobId !== 'string' || !job.sourceJobId.trim() ||
+        typeof job.title !== 'string' || !job.title.trim() ||
+        typeof job.employerName !== 'string' || !job.employerName.trim()) {
+        funnel.rejectedJobs++;
+        continue;
+      }
+      funnel.jobsParsed++;
+      const sourceIdentity = result.source.id + ':' + job.sourceJobId;
+      const key = canonicalJobKey(job.employerName, job.title, job.locationText, job.locationText ? null : sourceIdentity, sourceIdentity);
+      let prior = (result.customFeed
+        ? client.prepare('SELECT job_posting_id AS id FROM custom_feed_job_records WHERE feed_id = ? AND source_job_id = ?')
+          .get(result.customFeed.id, job.sourceJobId)
+        : client.prepare('SELECT job_posting_id AS id FROM job_source_records WHERE source_configuration_id = ? AND source_job_id = ?')
+          .get(result.source.id, job.sourceJobId)) as { id: string } | undefined;
+      if (!prior && job.sourceUrl) {
+        prior = client.prepare(`
+          SELECT job_posting_id AS id FROM job_source_records
+          WHERE source_url = ? OR apply_url = ?
+          UNION
+          SELECT job_posting_id AS id FROM custom_feed_job_records
+          WHERE source_url = ? OR apply_url = ?
+          LIMIT 1
+        `).get(job.sourceUrl, job.sourceUrl, job.sourceUrl, job.sourceUrl) as { id: string } | undefined;
+      }
+      if (!prior) prior = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
       uniqueJobKeys.add(key);
-      const prior = client.prepare(`SELECT id, pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
-        pay_period AS payPeriod, currency FROM job_postings WHERE canonical_key = ?`).get(key) as {
-          id: string;
+      const priorDetails = prior ? client.prepare(`SELECT pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
+        pay_period AS payPeriod, currency FROM job_postings WHERE id = ?`).get(prior.id) as {
           payMinCents: number | null;
           payMaxCents: number | null;
           payPeriod: string | null;
           currency: string | null;
-        } | undefined;
-      const storedHourlyPayRange = prior?.payPeriod === 'hour' && prior.currency === 'USD'
-        && typeof prior.payMinCents === 'number' && Number.isSafeInteger(prior.payMinCents)
-        && typeof prior.payMaxCents === 'number' && Number.isSafeInteger(prior.payMaxCents)
-        && prior.payMinCents >= 0 && prior.payMaxCents >= prior.payMinCents
-        ? { minCents: prior.payMinCents, maxCents: prior.payMaxCents }
+        } | undefined : undefined;
+      const storedHourlyPayRange = priorDetails?.payPeriod === 'hour' && priorDetails.currency === 'USD'
+        && typeof priorDetails.payMinCents === 'number' && Number.isSafeInteger(priorDetails.payMinCents)
+        && typeof priorDetails.payMaxCents === 'number' && Number.isSafeInteger(priorDetails.payMaxCents)
+        && priorDetails.payMinCents >= 0 && priorDetails.payMaxCents >= priorDetails.payMinCents
+        ? { minCents: priorDetails.payMinCents, maxCents: priorDetails.payMaxCents }
         : null;
       const match = scoreJob({ ...job, status: 'active', hourlyPayRange: job.hourlyPayRange ?? storedHourlyPayRange }, pref, scoringContext.candidate, scoringContext);
       const jobId = prior?.id ?? randomUUID();
+      if (prior) funnel.jobsDeduplicated++;
+      else funnel.jobsStored++;
+      if (match.excluded) {
+        funnel.jobsExcluded++;
+        const reason = match.exclusionReason ?? 'Unspecified filter';
+        exclusionReasons.set(reason, (exclusionReasons.get(reason) ?? 0) + 1);
+      }
       if (!prior && !match.excluded) newlyMatchedJobs.push(job.title + ' — ' + job.employerName);
       if (prior) {
-        client.prepare(`UPDATE job_postings SET employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
+        client.prepare(`UPDATE job_postings SET title = ?, employer_name = ?, location_text = ?,
+          employment_type = COALESCE(?, employment_type), employment_relationship = COALESCE(?, employment_relationship),
           work_arrangement = COALESCE(?, work_arrangement), pay_min_cents = COALESCE(?, pay_min_cents),
           pay_max_cents = COALESCE(?, pay_max_cents), pay_period = COALESCE(?, pay_period), currency = COALESCE(?, currency),
           description_text = COALESCE(?, description_text), posted_at = COALESCE(?, posted_at),
           status = 'active', last_seen_at = ?, last_verified_at = ? WHERE id = ?`)
-          .run(job.employmentType, job.employmentRelationship, job.workArrangement,
+          .run(job.title, job.employerName, job.locationText, job.employmentType, job.employmentRelationship, job.workArrangement,
             job.hourlyPayRange?.minCents ?? null, job.hourlyPayRange?.maxCents ?? null,
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
             job.descriptionText, job.postedAt, retrievedAt, retrievedAt, jobId);
@@ -1151,6 +1316,27 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at`)
         .run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons), JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, retrievedAt);
       resultCount++;
+    }
+    const resultStats = sourceResults.find((item) => item.sourceId === result.source.id);
+    if (resultStats) {
+      resultStats.jobsParsed = funnel.jobsParsed;
+      resultStats.jobsStored = funnel.jobsStored;
+      resultStats.jobsDeduplicated = funnel.jobsDeduplicated;
+      resultStats.jobsExcluded = funnel.jobsExcluded;
+      resultStats.rejectedJobs = funnel.rejectedJobs;
+      resultStats.exclusionReasons = [...exclusionReasons].map(([reason, count]) => ({ reason, count }))
+        .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+    }
+    if (!result.customFeed) {
+      client.prepare(`
+        INSERT INTO source_health_events (
+          source_configuration_id, search_run_id, status, started_at, completed_at,
+          duration_ms, jobs_returned, jobs_parsed, jobs_stored, jobs_deduplicated,
+          jobs_excluded, rejected_jobs, exclusion_reasons_json
+        ) VALUES (?, ?, 'success', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs,
+        result.jobs.length, funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
+        funnel.jobsExcluded, funnel.rejectedJobs, JSON.stringify(Object.fromEntries(exclusionReasons)));
     }
   }
   if (successfulSourceIds.length > 0) {

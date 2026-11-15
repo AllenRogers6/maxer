@@ -158,7 +158,7 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
     if (!(error instanceof Error) || error.message !== 'Source response exceeded the size limit.') throw error;
     response = await requestJson(endpoint);
   }
-  const board = z.object({ jobs: z.array(z.unknown()).max(5000) }).safeParse(response);
+  const board = z.object({ jobs: z.array(z.unknown()).max(20000) }).safeParse(response);
   if (!board.success) throw new Error('Greenhouse response did not match the expected format.');
   const jobs = board.data.jobs.flatMap((item) => {
     const parsed = greenhouseJob.safeParse(item);
@@ -190,18 +190,27 @@ export async function fetchGreenhouse(config: SourceConfig): Promise<RemoteJob[]
 
 export async function fetchLever(config: SourceConfig): Promise<RemoteJob[]> {
   if (!/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(config.identifier)) throw new Error('Invalid Lever site identifier.');
-  const response = await requestJson('https://api.lever.co/v0/postings/' + encodeURIComponent(config.identifier) + '?mode=json');
-  const payload = z.array(leverJob).max(2000).safeParse(response);
-  if (!payload.success) throw new Error('Lever response did not match the expected format.');
-  return payload.data.map((job) => ({
-    sourceJobId: job.id, title: job.text, employerName: config.displayName,
-    locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
-    employmentRelationship: normalizeRelationship(job.categories?.commitment),
-    workArrangement: normalizeWorkArrangement(job.workplaceType),
-    descriptionText: plainText(job.descriptionPlain ?? job.description),
-    postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
-    sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
-  }));
+  const jobs: RemoteJob[] = [];
+  for (let page = 0; page < 10; page++) {
+    const url = new URL('https://api.lever.co/v0/postings/' + encodeURIComponent(config.identifier));
+    url.searchParams.set('mode', 'json');
+    url.searchParams.set('limit', '100');
+    url.searchParams.set('skip', String(page * 100));
+    const response = await requestJson(url.toString());
+    const payload = z.array(leverJob).max(100).safeParse(response);
+    if (!payload.success) throw new Error('Lever response did not match the expected format.');
+    jobs.push(...payload.data.map((job) => ({
+      sourceJobId: job.id, title: job.text, employerName: config.displayName,
+      locationText: job.categories?.location ?? null, employmentType: normalizeEmploymentType(job.categories?.commitment),
+      employmentRelationship: normalizeRelationship(job.categories?.commitment),
+      workArrangement: normalizeWorkArrangement(job.workplaceType),
+      descriptionText: plainText(job.descriptionPlain ?? job.description),
+      postedAt: typeof job.createdAt === 'number' ? new Date(job.createdAt).toISOString() : null,
+      sourceUrl: safeExternalUrl(job.hostedUrl), applyUrl: safeExternalUrl(job.applyUrl)
+    })));
+    if (payload.data.length < 100) break;
+  }
+  return jobs;
 }
 
 export interface SourceSearchOptions {

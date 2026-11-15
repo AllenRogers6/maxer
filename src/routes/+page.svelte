@@ -671,6 +671,33 @@
     else notice = result.error ?? 'Could not create application tracker.';
   }
 
+  async function relaxSearchFilters(mode: 'radius' | 'keywords') {
+    const current = data.preferences;
+    if (!current) return;
+    const next = mode === 'radius'
+      ? { ...current, radiusMiles: Math.min(150, current.radiusMiles + 10) }
+      : {
+          ...current,
+          requiredKeywords: [],
+          softRequiredKeywords: [...new Set([...(current.softRequiredKeywords ?? []), ...current.requiredKeywords])]
+        };
+    try {
+      const response = await fetch('/api/preferences', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(next)
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Search preferences could not be updated.');
+      notice = mode === 'radius'
+        ? 'Search radius widened to ' + next.radiusMiles + ' miles.'
+        : 'Required keywords are now soft preferences.';
+      await invalidateAll();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : 'Search preferences could not be updated.';
+    }
+  }
+
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     location.reload();
@@ -825,6 +852,34 @@
         <article><span>Eligible matches</span><strong>{data.matchSummary.matchedPostings.toLocaleString()}</strong></article>
         <article><span>Tracked applications</span><strong>{data.applications.length}</strong></article>
       </section>
+      {#if data.matchSummary.excludedPostings > 0 || data.matchSummary.unscoredPostings > 0}
+        <details class="panel ingestion-diagnostics">
+          <summary>
+            <strong>Why aren't there more jobs?</strong>
+            <span class="muted">{data.matchSummary.visiblePostings.toLocaleString()} visible · {data.matchSummary.excludedPostings.toLocaleString()} excluded · {data.matchSummary.unscoredPostings.toLocaleString()} unscored</span>
+          </summary>
+          <div class="diagnostics-content">
+            <p class="muted">These postings are already stored. Some are hidden by hard filters or still need matching.</p>
+            {#if data.matchSummary.exclusionReasons.length}
+              <ul>
+                {#each data.matchSummary.exclusionReasons as item}
+                  <li><span>{item.reason}</span><strong>{item.count.toLocaleString()}</strong></li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="fine-print">No current scoring exclusions were recorded.</p>
+            {/if}
+            <div class="job-actions">
+              {#if data.preferences && data.preferences.radiusMiles < 150}
+                <button type="button" class="secondary" onclick={() => relaxSearchFilters('radius')}>Widen radius by 10 miles</button>
+              {/if}
+              {#if data.preferences?.requiredKeywords.length}
+                <button type="button" class="secondary" onclick={() => relaxSearchFilters('keywords')}>Treat required keywords as soft</button>
+              {/if}
+            </div>
+          </div>
+        </details>
+      {/if}
       <section class="section job-results-section">
         <div class="section-heading">
           <div><p class="eyebrow">MATCHED OPENINGS</p><h2 id="job-results">Job results</h2><p class="muted">{data.searchResults.total.toLocaleString()} matching jobs · sorted by {data.searchFilters.sort === 'relevance' ? 'best match' : data.searchFilters.sort.replace('_', ' ')}</p></div>

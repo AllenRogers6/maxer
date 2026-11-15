@@ -133,77 +133,90 @@ export async function fetchAdzuna(config: SourceConfig, options: SourceSearchOpt
   const appKey = process.env.ADZUNA_APP_KEY?.trim();
   if (!appId || !appKey) throw new Error('Set ADZUNA_APP_ID and ADZUNA_APP_KEY to enable this source.');
   const country = /^[a-z]{2}$/i.test(config.identifier) ? config.identifier.toLowerCase() : 'us';
-  const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/1');
-  url.searchParams.set('app_id', appId);
-  url.searchParams.set('app_key', appKey);
-  url.searchParams.set('results_per_page', '100');
-  url.searchParams.set('content-type', 'application/json');
   const query = phrase(options);
-  if (query) url.searchParams.set('what', query);
-  if (options.locationLabel.trim()) url.searchParams.set('where', options.locationLabel.trim().slice(0, 100));
-  const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
-  if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
-  return payload.data.results.flatMap((item) => {
-    const job = record(item);
-    const company = stringValue(record(job?.company)?.display_name);
-    const title = stringValue(job?.title);
-    const id = job?.id;
-    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
-    const location = stringValue(record(job?.location)?.display_name);
-    const link = safeUrl(job?.redirect_url);
-    return [{
-      sourceJobId: String(id), title, employerName: company, locationText: location,
-      employmentType: employmentType(stringValue(job?.contract_time)),
-      employmentRelationship: relationship(stringValue(job?.contract_type)),
-      workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
-      descriptionText: textValue(job?.description), postedAt: stringValue(job?.created),
-      sourceUrl: link, applyUrl: link
-    }];
-  });
+  const jobs: RemoteJob[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = new URL('https://api.adzuna.com/v1/api/jobs/' + country + '/search/' + page);
+    url.searchParams.set('app_id', appId);
+    url.searchParams.set('app_key', appKey);
+    url.searchParams.set('results_per_page', '100');
+    url.searchParams.set('content-type', 'application/json');
+    if (query) url.searchParams.set('what', query);
+    if (options.locationLabel.trim()) url.searchParams.set('where', options.locationLabel.trim().slice(0, 100));
+    const payload = z.object({ results: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(url));
+    if (!payload.success) throw new Error('Adzuna response did not match the expected format.');
+    jobs.push(...payload.data.results.flatMap((item) => {
+      const job = record(item);
+      const company = stringValue(record(job?.company)?.display_name);
+      const title = stringValue(job?.title);
+      const id = job?.id;
+      if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company) return [];
+      const location = stringValue(record(job?.location)?.display_name);
+      const link = safeUrl(job?.redirect_url);
+      return [{
+        sourceJobId: String(id), title, employerName: company, locationText: location,
+        employmentType: employmentType(stringValue(job?.contract_time)),
+        employmentRelationship: relationship(stringValue(job?.contract_type)),
+        workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+        descriptionText: textValue(job?.description), postedAt: stringValue(job?.created),
+        sourceUrl: link, applyUrl: link
+      }];
+    }));
+    if (payload.data.results.length < 100) break;
+  }
+  return jobs;
 }
+
 
 export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
   const apiKey = process.env.USAJOBS_API_KEY?.trim();
   const email = process.env.USAJOBS_USER_AGENT_EMAIL?.trim();
   if (!apiKey || !email) throw new Error('Set USAJOBS_API_KEY and USAJOBS_USER_AGENT_EMAIL to enable this source.');
-  const url = new URL('https://data.usajobs.gov/api/Search');
-  url.searchParams.set('ResultsPerPage', '100');
-  url.searchParams.set('Fields', 'Full');
-  url.searchParams.set('WhoMayApply', 'Public');
   const query = phrase(options);
-  if (query) url.searchParams.set('Keyword', query);
-  if (options.locationLabel.trim()) url.searchParams.set('LocationName', options.locationLabel.trim().slice(0, 100));
-  const payload = await fetchJson(url, {
-    'User-Agent': email,
-    'Authorization-Key': apiKey
-  });
-  const search = record(record(payload)?.SearchResult);
-  const items = search?.SearchResultItems;
-  if (!Array.isArray(items) || items.length > 500) throw new Error('USAJOBS response did not match the expected format.');
-  return items.flatMap((item) => {
-    const descriptor = record(record(item)?.MatchedObjectDescriptor);
-    const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
-    const title = stringValue(descriptor?.PositionTitle);
-    const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
-    if (!id || !title || !company) return [];
-    const schedule = Array.isArray(descriptor?.PositionSchedule)
-      ? descriptor.PositionSchedule.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
-      : '';
-    const offering = Array.isArray(descriptor?.PositionOfferingType)
-      ? descriptor.PositionOfferingType.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
-      : '';
-    const details = record(record(descriptor?.UserArea)?.Details);
-    const location = stringValue(descriptor?.PositionLocationDisplay);
-    const link = safeUrl(descriptor?.PositionURI);
-    const description = [stringValue(details?.JobSummary), stringValue(details?.MajorDuties), stringValue(descriptor?.QualificationSummary)].filter(Boolean).join(' ');
-    return [{
-      sourceJobId: id, title, employerName: company, locationText: location,
-      employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
-      workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
-      descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
-      sourceUrl: link, applyUrl: link
-    }];
-  });
+  const jobs: RemoteJob[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = new URL('https://data.usajobs.gov/api/Search');
+    url.searchParams.set('ResultsPerPage', '100');
+    url.searchParams.set('Page', String(page));
+    url.searchParams.set('Fields', 'Full');
+    url.searchParams.set('WhoMayApply', 'Public');
+    if (query) url.searchParams.set('Keyword', query);
+    if (options.locationLabel.trim()) url.searchParams.set('LocationName', options.locationLabel.trim().slice(0, 100));
+    const payload = await fetchJson(url, {
+      'User-Agent': email,
+      'Authorization-Key': apiKey
+    });
+    const search = record(record(payload)?.SearchResult);
+    const items = search?.SearchResultItems;
+    if (!Array.isArray(items) || items.length > 100) throw new Error('USAJOBS response did not match the expected format.');
+    jobs.push(...items.flatMap((item) => {
+      const descriptor = record(record(item)?.MatchedObjectDescriptor);
+      const id = stringValue(descriptor?.PositionID) ?? stringValue(record(item)?.MatchedObjectId);
+      const title = stringValue(descriptor?.PositionTitle);
+      const company = stringValue(descriptor?.OrganizationName) ?? stringValue(descriptor?.DepartmentName);
+      if (!id || !title || !company) return [];
+      const schedule = Array.isArray(descriptor?.PositionSchedule)
+        ? descriptor.PositionSchedule.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
+        : '';
+      const offering = Array.isArray(descriptor?.PositionOfferingType)
+        ? descriptor.PositionOfferingType.map((v) => stringValue(record(v)?.Name)).filter(Boolean).join(' ')
+        : '';
+      const details = record(record(descriptor?.UserArea)?.Details);
+      const location = stringValue(descriptor?.PositionLocationDisplay);
+      const link = safeUrl(descriptor?.PositionURI);
+      const description = [stringValue(details?.JobSummary), stringValue(details?.MajorDuties), stringValue(descriptor?.QualificationSummary)].filter(Boolean).join(' ');
+      return [{
+        sourceJobId: id, title, employerName: company, locationText: location,
+        employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
+        workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
+        descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
+        sourceUrl: link, applyUrl: link
+      }];
+    }));
+    const numberOfPages = Number(search?.NumberOfPages);
+    if (items.length < 100 || Number.isFinite(numberOfPages) && numberOfPages > 0 && page >= numberOfPages) break;
+  }
+  return jobs;
 }
 
 
@@ -282,37 +295,46 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
     throw new Error('Invalid SmartRecruiters company identifier.');
   }
   const base = 'https://api.smartrecruiters.com/v1/companies/' + encodeURIComponent(config.identifier) + '/postings';
-  const listUrl = new URL(base);
-  listUrl.searchParams.set('limit', '50');
-  listUrl.searchParams.set('offset', '0');
   const query = [phrase(options), options.locationLabel.trim()].filter(Boolean).join(' ').slice(0, 100);
-  if (query) listUrl.searchParams.set('q', query);
-  const payload = z.object({ content: z.array(z.unknown()).max(100) }).passthrough().safeParse(await fetchJson(listUrl));
-  if (!payload.success) throw new Error('SmartRecruiters response did not match the expected format.');
-  const postings = payload.data.content.flatMap((item) => {
-    const posting = record(item);
-    const id = stringValue(posting?.id) ?? stringValue(posting?.uuid);
-    const title = stringValue(posting?.name);
-    if (!posting || !id || !title) return [];
-    return [{ id, title, listRecord: posting }];
-  });
+  const postings: Array<{ id: string; title: string; listRecord: Record<string, unknown> }> = [];
+  for (let page = 0; page < 5; page++) {
+    const listUrl = new URL(base);
+    listUrl.searchParams.set('limit', '50');
+    listUrl.searchParams.set('offset', String(page * 50));
+    if (query) listUrl.searchParams.set('q', query);
+    const payload = z.object({ content: z.array(z.unknown()).max(50), totalFound: z.number().int().nonnegative().optional() }).passthrough().safeParse(await fetchJson(listUrl));
+    if (!payload.success) throw new Error('SmartRecruiters response did not match the expected format.');
+    postings.push(...payload.data.content.flatMap((item) => {
+      const posting = record(item);
+      const id = stringValue(posting?.id) ?? stringValue(posting?.uuid);
+      const title = stringValue(posting?.name);
+      if (!posting || !id || !title) return [];
+      return [{ id, title, listRecord: posting }];
+    }));
+    const totalFound = payload.data.totalFound;
+    if (payload.data.content.length < 50 || totalFound !== undefined && (page + 1) * 50 >= totalFound) break;
+  }
   const jobs: RemoteJob[] = [];
-  for (let offset = 0; offset < postings.length; offset += 5) {
-    const batch = await Promise.all(postings.slice(offset, offset + 5).map(async (posting) => {
+  for (let offset = 0; offset < postings.length; offset += 4) {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (posting) => {
+      let detail: Record<string, unknown> | null = null;
       try {
-        const detailUrl = new URL(base + '/' + encodeURIComponent(posting.id));
-        const detail = record(await fetchJson(detailUrl));
-        if (!detail) return null;
-      const companyName = stringValue(record(detail.company)?.name) ?? config.displayName;
-      const title = stringValue(detail.name) ?? posting.title;
-      const location = record(detail.location) ?? record(posting.listRecord.location);
+        detail = record(await fetchJson(new URL(base + '/' + encodeURIComponent(posting.id))));
+      } catch {
+        // Keep the public list record when a detail endpoint is unavailable.
+      }
+      const list = posting.listRecord;
+      const data = detail ?? list;
+      const companyName = stringValue(record(data.company)?.name) ?? config.displayName;
+      const title = stringValue(data.name) ?? posting.title;
+      const location = record(data.location) ?? record(list.location);
       const locationParts = [
         stringValue(location?.city),
         stringValue(location?.region),
         stringValue(location?.country)
       ].filter(Boolean);
       const locationText = locationParts.join(', ') || null;
-      const sections = record(record(detail.jobAd)?.sections);
+      const sections = record(record(data.jobAd)?.sections);
       const description = sections
         ? Object.entries(sections).flatMap(([key, value]) => {
             const section = record(value);
@@ -321,26 +343,24 @@ export async function fetchSmartRecruiters(config: SourceConfig, options: Source
             return [(stringValue(section?.title) ?? key) + '\n' + text];
           }).join('\n\n')
         : '';
-      const url = safeUrl(detail.applyUrl);
+      const url = safeUrl(data.applyUrl) ?? safeUrl(list.ref) ??
+        safeUrl('https://jobs.smartrecruiters.com/' + encodeURIComponent(config.identifier) + '/' + encodeURIComponent(posting.id));
       if (!title || !url) return null;
-      const type = stringValue(record(detail.typeOfEmployment)?.label) ??
-        stringValue(record(posting.listRecord.typeOfEmployment)?.label);
+      const type = stringValue(record(data.typeOfEmployment)?.label) ??
+        stringValue(record(list.typeOfEmployment)?.label);
       return {
         sourceJobId: posting.id,
         title,
         employerName: companyName,
-        locationText: locationText ?? stringValue(record(posting.listRecord.location)?.city),
+        locationText: locationText ?? stringValue(record(list.location)?.city),
         employmentType: employmentType(type),
         employmentRelationship: relationship(type),
         workArrangement: location?.remote === true ? 'remote' : null,
         descriptionText: textValue(description),
-        postedAt: stringValue(detail.releasedDate) ?? stringValue(posting.listRecord.releasedDate),
-        sourceUrl: safeUrl(detail.jobAdUrl) ?? safeUrl(detail.jobUrl) ?? url,
+        postedAt: stringValue(data.releasedDate) ?? stringValue(list.releasedDate),
+        sourceUrl: safeUrl(data.jobAdUrl) ?? safeUrl(data.jobUrl) ?? url,
         applyUrl: url
-        } satisfies RemoteJob;
-      } catch {
-        return null;
-      }
+      } satisfies RemoteJob;
     }));
     jobs.push(...batch.filter((job): job is NonNullable<typeof job> => job !== null));
   }
@@ -740,6 +760,79 @@ export async function fetchPersonio(config: SourceConfig): Promise<RemoteJob[]> 
 }
 
 export async function fetchWorkday(config: SourceConfig, options: SourceSearchOptions): Promise<RemoteJob[]> {
+  const board = workdayBoard(config.identifier);
+  if (!board) throw new Error('Invalid Workday board host and site identifier.');
+  const origin = 'https://' + board.host;
+  const listUrl = new URL(origin + '/wday/cxs/' + board.tenant + '/' + board.site + '/jobs');
+  const postings: unknown[] = [];
+  for (let page = 0; page < 5; page++) {
+    const payload = record(await fetchJson(listUrl, { 'content-type': 'application/json' }, {
+      method: 'POST',
+      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: page * 20, searchText: phrase(options) })
+    }));
+    if (!Array.isArray(payload?.jobPostings) || payload.jobPostings.length > 20) {
+      throw new Error('Workday response did not match the expected job-list format.');
+    }
+    postings.push(...payload.jobPostings);
+    const total = Number(payload.total);
+    if (payload.jobPostings.length < 20 || Number.isFinite(total) && total > 0 && postings.length >= total) break;
+  }
+  const jobs: RemoteJob[] = [];
+  for (let offset = 0; offset < postings.length; offset += 4) {
+    const batch = await Promise.all(postings.slice(offset, offset + 4).map(async (value): Promise<RemoteJob | null> => {
+      const posting = record(value);
+      const externalPath = stringValue(posting?.externalPath);
+      if (!posting || !externalPath || externalPath.includes('..') || externalPath.includes('?') || externalPath.includes('#')) return null;
+      let jobUrl: URL;
+      try {
+        jobUrl = new URL(externalPath, origin);
+        if (jobUrl.origin !== origin || !jobUrl.pathname.startsWith('/job/')) return null;
+      } catch {
+        return null;
+      }
+      let info: Record<string, unknown> | null = null;
+      const detailUrl = new URL('/wday/cxs/' + board.tenant + '/' + board.site + jobUrl.pathname, origin);
+      try {
+        const detail = record(await fetchJson(detailUrl));
+        info = record(detail?.jobPostingInfo);
+      } catch {
+        // The list result remains usable when an individual detail request fails.
+      }
+      const title = stringValue(info?.title) ?? stringValue(posting.title);
+      if (!title) return null;
+      const bullets = Array.isArray(posting.bulletFields)
+        ? posting.bulletFields.filter((item): item is string => typeof item === 'string').join(' ')
+        : '';
+      const type = stringValue(info?.timeType) ?? bullets;
+      const locations = [
+        workdayLocation(info?.location),
+        ...(Array.isArray(info?.additionalLocations) ? info.additionalLocations.map(workdayLocation) : [])
+      ].filter((item): item is string => Boolean(item));
+      const location = [...new Set(locations)].join(' · ') || stringValue(posting.locationsText);
+      const sourceJobId = stringValue(info?.jobReqId) ?? externalPath.split('/').at(-1) ?? jobUrl.pathname;
+      const description = textValue(info?.jobDescription);
+      const arrangement = workplaceFromText([
+        stringValue(info?.workplaceType),
+        description
+      ].filter((item): item is string => Boolean(item)).join(' '));
+      return {
+        sourceJobId,
+        title,
+        employerName: stringValue(info?.companyName) ?? config.displayName,
+        locationText: location,
+        employmentType: employmentType(type),
+        employmentRelationship: relationship(type),
+        workArrangement: arrangement,
+        descriptionText: description,
+        postedAt: relativeWorkdayDate(posting.postedOn),
+        sourceUrl: jobUrl.toString(),
+        applyUrl: safeUrl(info?.externalUrl) ?? jobUrl.toString()
+      };
+    }));
+    jobs.push(...batch.filter((job): job is RemoteJob => job !== null));
+  }
+  return jobs;
+}, options: SourceSearchOptions): Promise<RemoteJob[]> {
   const board = workdayBoard(config.identifier);
   if (!board) throw new Error('Invalid Workday board host and site identifier.');
   const origin = 'https://' + board.host;

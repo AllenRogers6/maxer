@@ -348,6 +348,12 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   completedAt: text('completed_at').notNull(),
   durationMs: integer('duration_ms').notNull(),
   jobsReturned: integer('jobs_returned').notNull().default(0),
+  jobsParsed: integer('jobs_parsed').notNull().default(0),
+  jobsStored: integer('jobs_stored').notNull().default(0),
+  jobsDeduplicated: integer('jobs_deduplicated').notNull().default(0),
+  jobsExcluded: integer('jobs_excluded').notNull().default(0),
+  rejectedJobs: integer('rejected_jobs').notNull().default(0),
+  exclusionReasonsJson: text('exclusion_reasons_json').notNull().default('{}'),
   errorCode: text('error_code'),
   errorMessage: text('error_message')
 }, (table) => [

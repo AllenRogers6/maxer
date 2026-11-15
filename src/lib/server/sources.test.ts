@@ -449,6 +449,33 @@ describe('additional job feed adapters', () => {
     });
   });
 
+
+  it('paginates Adzuna results beyond the first 100 postings', async () => {
+    vi.stubEnv('ADZUNA_APP_ID', 'test-id');
+    vi.stubEnv('ADZUNA_APP_KEY', 'test-key');
+    const request = vi.fn((input: string | URL | Request) => {
+      const page = Number(new URL(String(input)).pathname.split('/').at(-1));
+      const count = page === 1 ? 100 : 4;
+      return Promise.resolve(jsonResponse({
+        results: Array.from({ length: count }, (_, index) => ({
+          id: 'adzuna-' + page + '-' + index,
+          title: 'Retail Associate',
+          company: { display_name: 'Paged Retailer' },
+          location: { display_name: 'Minneapolis, MN' },
+          redirect_url: 'https://www.adzuna.com/details/' + page + '-' + index
+        }))
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchAdzuna({ ...greenhouse, kind: 'adzuna', identifier: 'us' }, {
+      searchQuery: 'retail associate', targetTitles: [], locationLabel: 'Minneapolis, MN'
+    });
+    expect(jobs).toHaveLength(104);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(new URL(String(request.mock.calls[0]?.[0])).pathname).toMatch(/\/search\/1$/);
+    expect(new URL(String(request.mock.calls[1]?.[0])).pathname).toMatch(/\/search\/2$/);
+  });
+
   it('uses the authenticated public-search USAJOBS contract', async () => {
     vi.stubEnv('USAJOBS_API_KEY', 'test-key');
     vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');
@@ -485,6 +512,39 @@ describe('additional job feed adapters', () => {
     });
   });
 });
+
+  it('paginates USAJOBS search results and honors the API page count', async () => {
+    vi.stubEnv('USAJOBS_API_KEY', 'test-key');
+    vi.stubEnv('USAJOBS_USER_AGENT_EMAIL', 'maxer@example.com');
+    const request = vi.fn((input: string | URL | Request) => {
+      const page = Number(new URL(String(input)).searchParams.get('Page'));
+      const count = page === 1 ? 100 : 3;
+      return Promise.resolve(jsonResponse({
+        SearchResult: {
+          NumberOfPages: 2,
+          SearchResultItems: Array.from({ length: count }, (_, index) => ({
+            MatchedObjectId: 'usajobs-' + page + '-' + index,
+            MatchedObjectDescriptor: {
+              PositionID: 'usajobs-' + page + '-' + index,
+              PositionTitle: 'Program Support Assistant',
+              OrganizationName: 'Example Agency',
+              PositionLocationDisplay: 'Minneapolis, Minnesota',
+              PositionURI: 'https://www.usajobs.gov/job/' + page + '-' + index
+            }
+          }))
+        }
+      }));
+    });
+    vi.stubGlobal('fetch', request);
+    const jobs = await fetchUsaJobs({ ...greenhouse, kind: 'usajobs' }, {
+      searchQuery: 'program support', targetTitles: [], locationLabel: 'Minneapolis, MN'
+    });
+    expect(jobs).toHaveLength(103);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(new URL(String(request.mock.calls[0]?.[0])).searchParams.get('Page')).toBe('1');
+    expect(new URL(String(request.mock.calls[1]?.[0])).searchParams.get('Page')).toBe('2');
+  });
+
 });
 
 describe('expanded public employer board adapters', () => {

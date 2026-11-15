@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { listSources, listSourceHealthHistory } from '#lib/server/jobs.js';
+import { listSources, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import { getSourceAccessPolicy, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
@@ -14,6 +14,7 @@ export const load: PageServerLoad = ({ locals }) => {
     sources: listSources().map((source) => ({
       ...source,
       healthHistory: listSourceHealthHistory(source.id, 5),
+      ingestionStats: getSourceIngestionStats(source.id, 30),
       accessPolicy: requiresSourceAccessPolicy(source.kind) ? getSourceAccessPolicy(source.id) : null
     })),
     employerBoards: employerBoardDirectory.boards,

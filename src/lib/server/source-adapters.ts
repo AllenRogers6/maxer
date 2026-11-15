@@ -36,7 +36,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     documentationUrl: 'https://github.com/lever/postings-api',
     capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 10,
-    maxPages: 1,
+    maxPages: 10,
     fetch: (config) => fetchLever(config)
   },
   ashby: {

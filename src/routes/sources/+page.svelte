@@ -887,6 +887,15 @@
               <p>{source.kind} · {source.identifier}</p>
               <small>{source.lastSuccessAt ? 'Last successful retrieval: ' + new Date(source.lastSuccessAt).toLocaleString() : 'Not searched yet'}</small>
               {#if source.lastErrorAt}<small class="error">Most recent failure: {source.lastErrorCode ?? 'Unknown error'}</small>{/if}
+              <div class="source-ingestion-funnel">
+                <strong>Last {source.ingestionStats.periodDays} days</strong>
+                <small>{source.ingestionStats.fetchAttempts} attempts · {source.ingestionStats.successfulFetches} successful · {source.ingestionStats.failedFetches} failed</small>
+                <small>{source.ingestionStats.jobsReturned.toLocaleString()} returned · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsStored.toLocaleString()} new · {source.ingestionStats.jobsDeduplicated.toLocaleString()} merged</small>
+                <small>{source.ingestionStats.jobsExcluded.toLocaleString()} excluded · {source.ingestionStats.jobsShown.toLocaleString()} currently visible · {source.ingestionStats.rejectedJobs.toLocaleString()} rejected</small>
+                {#if source.ingestionStats.exclusionReasons.length}
+                  <small>Exclusions: {source.ingestionStats.exclusionReasons.slice(0, 3).map((item) => item.reason + ' (' + item.count + ')').join(' · ')}</small>
+                {/if}
+              </div>
             </div>
             <div class="job-actions">
               <span class="status-dot" class:status-on={source.enabled}>{source.enabled ? 'Enabled' : 'Disabled'}</span>
@@ -982,7 +991,11 @@
                       <strong>{event.status === 'success' ? 'Successful fetch' : 'Failed fetch'}</strong>
                       <time datetime={event.completedAt}>{new Date(event.completedAt).toLocaleString()}</time>
                     </div>
-                    <p>{event.jobsReturned} postings · {formatDuration(event.durationMs)}</p>
+                    <p>{event.jobsReturned} returned · {event.jobsParsed} parsed · {event.jobsStored} new · {event.jobsDeduplicated} merged · {event.jobsExcluded} excluded · {formatDuration(event.durationMs)}</p>
+                    {#if event.rejectedJobs > 0}<small>{event.rejectedJobs} malformed records rejected.</small>{/if}
+                    {#if event.exclusionReasons.length}
+                      <small>{event.exclusionReasons.slice(0, 3).map((item) => item.reason + ' (' + item.count + ')').join(' · ')}</small>
+                    {/if}
                     {#if event.errorMessage}<small class="error">{event.errorCode}: {event.errorMessage}</small>{/if}
                   </li>
                 {/each}
