@@ -25,7 +25,9 @@
   let pendingDelete: { id: string; kind: 'board' | 'feed'; name: string } | null = null;
   let deleteDialogOpen = false;
   let publicSearchBusyId = '';
+  let publicSearchAllBusy = false;
   let publicSearchNotice = '';
+  $: enabledPublicPageSources = data.sources.filter((source) => source.kind === 'public_page' && source.enabled);
   $: filteredSources = data.sources.filter((source) => {
     const query = sourceSearch.trim().toLowerCase();
     const matchesQuery = !query || [source.displayName, source.kind, source.identifier].join(' ').toLowerCase().includes(query);
@@ -473,6 +475,41 @@
     pendingDelete = null;
   }
 
+  async function searchAllPublicPages() {
+    const sourceIds = enabledPublicPageSources.slice(0, 50).map((source) => source.id);
+    if (!sourceIds.length || publicSearchAllBusy) return;
+    publicSearchAllBusy = true;
+    publicSearchNotice = '';
+    try {
+      const response = await fetch('/api/searches', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sourceIds })
+      });
+      const result = await response.json() as {
+        error?: string;
+        sourceCount?: number;
+        successfulSourceCount?: number;
+        failedSourceCount?: number;
+        resultCount?: number;
+        status?: string;
+      };
+      if (!response.ok) throw new Error(result.error ?? 'Career-page sources could not be searched.');
+      if (!result.successfulSourceCount || result.status === 'failed') {
+        throw new Error('No career-page sources returned results. Review permissions and source health history.');
+      }
+      const failed = result.failedSourceCount ?? 0;
+      publicSearchNotice = 'Searched ' + (result.successfulSourceCount ?? 0) + ' of ' + (result.sourceCount ?? sourceIds.length)
+        + ' career pages and retrieved ' + (result.resultCount ?? 0) + ' postings.'
+        + (failed ? ' ' + failed + ' sources need attention; see their source health history.' : '');
+      location.assign('/?sort=newest');
+    } catch (error) {
+      publicSearchNotice = error instanceof Error ? error.message : 'Career-page sources could not be searched.';
+    } finally {
+      publicSearchAllBusy = false;
+    }
+  }
+
   async function searchPublicPage(id: string) {
     publicSearchBusyId = id;
     publicSearchNotice = '';
@@ -537,6 +574,12 @@
         <h2>Employer board directory</h2>
         <p class="fine-print">Browse {employerBoardTotal.toLocaleString()} employer boards across seven importable ATS platforms, plus official career pages that can be added for permission-reviewed structured job-posting imports. {data.employerBoardLiveCount.toLocaleString()} snapshot boards had open postings and {data.employerBoardEmptyCount.toLocaleString()} were verified but empty; {data.employerBoardCuratedCount} curated retail and legacy entries are additional.</p>
       </div>
+    </div>
+    <div class="job-actions">
+      <button class="primary" type="button" disabled={!enabledPublicPageSources.length || publicSearchAllBusy || employerBoardSearchBusy} onclick={searchAllPublicPages}>
+        {publicSearchAllBusy ? 'Searching career pages…' : 'Search all enabled career pages (' + enabledPublicPageSources.length + ')'}
+      </button>
+      <span class="fine-print">Searches enabled, permission-approved career pages together and adds supported postings to your unified job results.</span>
     </div>
     <form class="compact-form" onsubmit={searchEmployerBoards}>
       <label for="employer-board-search">Search employer or board identifier
