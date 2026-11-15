@@ -145,7 +145,7 @@ export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions,
 export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
-function countUkgSearchRows(payload: unknown): number {
+export function countUkgSearchRows(payload: unknown): number {
   if (Array.isArray(payload)) return payload.length;
   const root = asRecord(payload);
   for (const key of ['Opportunities', 'opportunities', 'results', 'Results', 'data']) {
