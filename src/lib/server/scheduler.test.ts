@@ -96,6 +96,28 @@ describe('tiered source crawler', () => {
     updateSearchSchedule(false, 60);
   });
 
+  it('eventually seeds enabled boards beyond the first fifty', () => {
+    resetCrawlState();
+    const sources = Array.from({ length: 51 }, (_, index) => addSource({
+      kind: 'greenhouse',
+      displayName: 'Queued Board ' + index,
+      identifier: 'queued-board-' + index
+    }));
+    updateSearchSchedule(true, 60);
+    const client = getDatabase().sqlite;
+    const first = claimDueSourceCrawl('worker-one');
+    expect(first).not.toBeNull();
+    const initialCount = (client.prepare('SELECT COUNT(*) AS count FROM source_crawl_state').get() as { count: number }).count;
+    expect(initialCount).toBe(50);
+    completeSourceCrawl(first!, 'worker-one', { success: true, jobsReturned: 0 });
+    const second = claimDueSourceCrawl('worker-two', Date.now() + 16000);
+    expect(second).not.toBeNull();
+    const allQueuedCount = (client.prepare('SELECT COUNT(*) AS count FROM source_crawl_state').get() as { count: number }).count;
+    expect(allQueuedCount).toBe(51);
+    updateSearchSchedule(false, 60);
+    expect(sources).toHaveLength(51);
+  });
+
   it('does not claim or schedule board work while automatic crawling is disabled', () => {
     resetCrawlState();
     expect(claimDueSourceCrawl('worker')).toBeNull();

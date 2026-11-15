@@ -14,7 +14,7 @@ function pathSegments(pathname: string): string[] {
 }
 
 function validSlug(value: string | undefined): value is string {
-  return Boolean(value && /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(value));
+  return Boolean(value && /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value));
 }
 
 export function detectEmployerBoardFromUrl(value: string | null | undefined): DetectedEmployerBoard | null {

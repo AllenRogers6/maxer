@@ -43,6 +43,10 @@
   let atsIdentifier = '';
   let atsBusy = false;
   let atsNotice = '';
+  let atsUrlName = '';
+  let atsUrl = '';
+  let atsUrlBusy = false;
+  let atsUrlNotice = '';
   let feedName = '';
   let feedUrl = '';
   let feedFormat: 'auto' | 'rss' | 'atom' | 'json' = 'auto';
@@ -267,6 +271,27 @@
       atsNotice = error instanceof Error ? error.message : 'Public ATS source could not be added.';
     } finally {
       atsBusy = false;
+    }
+  }
+
+  async function addAtsUrl(event: SubmitEvent) {
+    event.preventDefault();
+    atsUrlBusy = true;
+    atsUrlNotice = '';
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'detect_url', displayName: atsUrlName, url: atsUrl })
+      });
+      const result = await response.json() as { error?: string; kind?: string; identifier?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Employer board could not be detected.');
+      atsUrlNotice = 'Detected ' + result.kind + ' board ' + result.identifier + '. Added disabled for review.';
+      location.reload();
+    } catch (error) {
+      atsUrlNotice = error instanceof Error ? error.message : 'Employer board could not be detected.';
+    } finally {
+      atsUrlBusy = false;
     }
   }
 
@@ -665,6 +690,15 @@
         <p class="fine-print">Connect company boards through their documented public job-postings APIs. This fetches published listings and does not automate applications.</p>
       </div>
     </div>
+    <form class="compact-form" onsubmit={addAtsUrl}>
+      <label for="ats-url-name">Employer name</label>
+      <input id="ats-url-name" bind:value={atsUrlName} maxlength="100" required placeholder="Company name" />
+      <label for="ats-url">Job or employer careers URL</label>
+      <input id="ats-url" type="url" bind:value={atsUrl} maxlength="2048" required placeholder="https://jobs.lever.co/company/…" />
+      <p class="fine-print">Paste a supported ATS job link or employer board URL. Maxer detects the provider and adds its board disabled for review. This does not import or apply to the individual posting.</p>
+      <button class="secondary" type="submit" disabled={atsUrlBusy || !atsUrlName.trim() || !atsUrl.trim()}>{atsUrlBusy ? 'Detecting…' : 'Detect and add employer board'}</button>
+    </form>
+    {#if atsUrlNotice}<p class="error" role="alert">{atsUrlNotice}</p>{/if}
     <form class="compact-form" onsubmit={addAtsSource}>
       <label for="ats-provider">Provider
         <select id="ats-provider" bind:value={atsKind}>

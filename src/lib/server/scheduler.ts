@@ -89,7 +89,9 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
     client.prepare(`
       INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
       SELECT id, 'active', ?, ? FROM source_configurations
-      WHERE enabled = 1 ORDER BY created_at LIMIT 50
+      WHERE enabled = 1
+        AND id NOT IN (SELECT source_configuration_id FROM source_crawl_state)
+      ORDER BY created_at LIMIT 50
     `).run(now, now);
     const control = client.prepare('SELECT next_start_at AS nextStartAt, lease_expires_at AS leaseExpiresAt FROM source_crawl_control WHERE id = ?')
       .get(CRAWL_CONTROL_ID) as { nextStartAt: string | null; leaseExpiresAt: string | null } | undefined;
