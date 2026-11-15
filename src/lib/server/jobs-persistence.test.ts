@@ -998,3 +998,29 @@ describe('government job visibility preference', () => {
     }
   });
 });
+
+ 
+describe('incremental job description updates', () => {
+  it('keeps the same hash for unchanged descriptions and updates it when text changes', () => {
+    const input = {
+      title: 'Description Hash Test',
+      employerName: 'Hash Test Employer',
+      locationText: 'Bloomington, MN',
+      url: 'https://jobs.example.com/hash-test'
+    };
+    const job = addManualJob({ ...input, descriptionText: 'First version of the job description.' });
+    const readHash = () => getDatabase().sqlite.prepare(
+      'SELECT description_text AS descriptionText, description_hash AS descriptionHash FROM job_postings WHERE id = ?'
+    ).get(job.id) as { descriptionText: string; descriptionHash: string };
+    const first = readHash();
+    expect(first.descriptionHash).toMatch(/^[a-f0-9]{64}$/);
+
+    addManualJob({ ...input, descriptionText: 'First version of the job description.' });
+    expect(readHash().descriptionHash).toBe(first.descriptionHash);
+
+    addManualJob({ ...input, descriptionText: 'Updated duties and required qualifications.' });
+    const updated = readHash();
+    expect(updated.descriptionHash).not.toBe(first.descriptionHash);
+    expect(updated.descriptionText).toContain('Updated duties');
+  });
+});
