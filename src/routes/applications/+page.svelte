@@ -307,8 +307,22 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Unable to update this application.');
-      await invalidateAll();
+      const updatedAt = new Date().toISOString();
+      data = {
+        ...data,
+        applications: data.applications.map((application) => application.id !== id ? application : {
+          ...application,
+          status,
+          updatedAt,
+          appliedAt: status === 'applied' ? application.appliedAt ?? updatedAt : application.appliedAt,
+          history: status === application.status ? application.history : [
+            ...application.history,
+            { fromStatus: application.status, toStatus: status, occurredAt: updatedAt }
+          ]
+        })
+      };
       statusInputs = { ...statusInputs, [id]: status };
+      void invalidateAll().catch(() => undefined);
       showToast('Application stage updated.', {
         tone: 'success',
         actionLabel: 'Undo',
