@@ -290,7 +290,7 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
           employmentType: employmentType(schedule), employmentRelationship: relationship(offering),
           workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
           descriptionText: textValue(description), postedAt: stringValue(descriptor?.PublicationStartDate),
-          sourceUrl: link, applyUrl: link
+          sourceUrl: link, applyUrl: link, isGovernment: true
         });
       }
       const numberOfPages = Number(searchResult?.NumberOfPages);
@@ -302,6 +302,76 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
   return [...jobs.values()];
 }
 
+
+
+function isGovernmentEmployer(value: string): boolean {
+  return /\\b(?:united states|u\\.?s\\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\\b|\\b(?:[\\w'’.-]+\\s+){1,3}(?:county|city|township|borough)\\b/i.test(value);
+}
+
+export async function fetchCareerOneStop(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const token = process.env.CAREERONESTOP_API_TOKEN?.trim();
+  const userId = process.env.CAREERONESTOP_USER_ID?.trim();
+  if (!token || !userId) throw new Error('Set CAREERONESTOP_API_TOKEN and CAREERONESTOP_USER_ID to enable this source.');
+  const queries = titleQueryVariants(options);
+  const locations = [...new Set([...(options.nearbyPostalCodes ?? []), options.locationLabel.trim()].filter(Boolean))].slice(0, 3);
+  const searches = (queries.length ? queries : ['jobs']).flatMap((query) =>
+    (locations.length ? locations : ['United States']).map((location) => ({ query, location }))
+  );
+  const jobs = new Map<string, RemoteJob>();
+  const seenIds = new Set<string>();
+  const pageSize = 25;
+  let requestBudget = 6;
+
+  for (const search of searches) {
+    for (let page = 0; page < 3 && requestBudget > 0; page++) {
+      const segments = [userId, search.query, search.location,
+        String(Math.max(1, Math.min(150, Math.round(options.radiusMiles ?? 25)))),
+        'acquisitiondate', 'DESC', String(page * pageSize), String(pageSize), '60'];
+      const url = new URL('https://api.careeronestop.org/v2/jobsearch/' + segments.map(encodeURIComponent).join('/'));
+      url.searchParams.set('enableJobDescriptionSnippet', 'true');
+      const payload = record(await fetchJson(url, { Authorization: 'Bearer ' + token }));
+      requestBudget--;
+      if (!payload || !Array.isArray(payload.Jobs) || payload.Jobs.length > pageSize) {
+        const message = stringValue(payload?.ErrorMessage);
+        throw new Error(message ? 'CareerOneStop: ' + message.slice(0, 180) : 'CareerOneStop response did not match the expected format.');
+      }
+      const items = payload.Jobs;
+      if (diagnostics) diagnostics.recordsSeen += items.length;
+      let freshCount = 0;
+      for (const value of items) {
+        const item = record(value);
+        const id = stringValue(item?.JvId);
+        const title = stringValue(item?.JobTitle);
+        const employer = stringValue(item?.Company);
+        if (!item || !id || !title || !employer) {
+          if (diagnostics) diagnostics.recordsRejected++;
+          continue;
+        }
+        if (seenIds.has(id)) {
+          if (diagnostics) diagnostics.recordsDeduplicated++;
+          continue;
+        }
+        seenIds.add(id);
+        freshCount++;
+        const rawDate = stringValue(item.AcquisitionDate);
+        const parsedDate = rawDate ? Date.parse(rawDate) : NaN;
+        const link = safeUrl(item.URL);
+        jobs.set(id, {
+          sourceJobId: id, title, employerName: employer,
+          locationText: stringValue(item.Location),
+          employmentType: null, employmentRelationship: null, workArrangement: null,
+          descriptionText: textValue(item.DescriptionSnippet),
+          postedAt: Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString() : null,
+          sourceUrl: link, applyUrl: link, isGovernment: isGovernmentEmployer(employer)
+        });
+      }
+      const total = Number(payload.TotalJobCount);
+      if (items.length < pageSize || freshCount === 0 || (Number.isFinite(total) && total > 0 && (page + 1) * pageSize >= total)) break;
+    }
+    if (requestBudget <= 0) break;
+  }
+  return [...jobs.values()];
+}
 
 function ashbyHourlyPayRange(value: unknown): { minCents: number; maxCents: number } | null {
   const compensation = record(value);
