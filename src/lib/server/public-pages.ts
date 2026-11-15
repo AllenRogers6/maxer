@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { parse } from 'parse5';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy } from './source-access.js';
+import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy, recordSourceRobotsEvidence } from './source-access.js';
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
 
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
@@ -662,6 +662,7 @@ export async function collectPublicPageJobs(
 
   const origin = new URL(initial).origin;
   const robotsResponse = await getPage(origin + '/robots.txt', 'jobs.discover');
+  recordSourceRobotsEvidence(config.id, robotsResponse?.status ?? 'not_checked', robotsResponse?.body ?? '');
   if (robotsResponse) {
     if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType)) throw new Error('robots.txt returned an unsupported content type.');
     if (isAccessChallengePage(robotsResponse.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');

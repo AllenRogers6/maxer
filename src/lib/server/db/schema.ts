@@ -384,6 +384,7 @@ export const sourceCrawlState = sqliteTable('source_crawl_state', {
   lastAttemptAt: text('last_attempt_at'),
   lastSucceededAt: text('last_succeeded_at'),
   lastJobCount: integer('last_job_count').notNull().default(0),
+  crawlShard: integer('crawl_shard').notNull().default(0),
   leaseOwner: text('lease_owner'),
   leaseExpiresAt: text('lease_expires_at'),
   updatedAt: text('updated_at').notNull()

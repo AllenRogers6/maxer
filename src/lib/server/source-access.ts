@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getSourceAdapter } from './source-adapters.js';
 import type {
@@ -32,6 +32,10 @@ export interface SourceAccessPolicy {
   maxPages: number;
   reviewNotes: string | null;
   reviewedAt: string | null;
+  approvalExpiresAt: string | null;
+  robotsCheckedAt: string | null;
+  robotsStatus: string | null;
+  robotsEvidenceHash: string | null;
   capabilities: SourceAccessCapabilityState[];
 }
 
@@ -44,6 +48,7 @@ export interface SourceAccessPolicyInput {
   requestsPerMinute: number;
   maxPages: number;
   reviewNotes: string | null;
+  approvalExpiresAt?: string | null;
   capabilities: Array<{
     capability: SourceCapability;
     allowed: boolean;
@@ -76,6 +81,10 @@ type SourceRow = {
   maxPages: number;
   reviewNotes: string | null;
   reviewedAt: string | null;
+  approvalExpiresAt: string | null;
+  robotsCheckedAt: string | null;
+  robotsStatus: string | null;
+  robotsEvidenceHash: string | null;
 };
 
 type CapabilityRow = {
@@ -100,7 +109,8 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
   const adapter = getSourceAdapter(kind);
   const source = client.prepare('SELECT kind, identifier FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind; identifier: string } | undefined;
   if (!source) throw new Error('Source configuration was not found.');
-  const host = source.kind === 'public_page'
+  const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
+  const host = source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
     ? new URL(source.identifier).hostname
     : source.kind === 'workday'
       ? source.identifier.split('/')[0]!
@@ -136,7 +146,9 @@ function readSourceRow(sourceConfigurationId: string): SourceRow | null {
       p.evidence_url AS evidenceUrl, p.terms_url AS termsUrl,
       p.attribution_text AS attributionText, p.retention_days AS retentionDays,
       p.requests_per_minute AS requestsPerMinute, p.max_pages AS maxPages,
-      p.review_notes AS reviewNotes, p.reviewed_at AS reviewedAt
+      p.review_notes AS reviewNotes, p.reviewed_at AS reviewedAt,
+      p.approval_expires_at AS approvalExpiresAt, p.robots_checked_at AS robotsCheckedAt,
+      p.robots_status AS robotsStatus, p.robots_evidence_hash AS robotsEvidenceHash
     FROM source_access_policies p
     JOIN source_configurations s ON s.id = p.source_configuration_id
     WHERE s.id = ?
@@ -165,7 +177,7 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
     identifier: row.identifier,
     accessType: row.accessType,
     host: row.host,
-    status: row.status,
+    status: row.status === 'approved' && row.approvalExpiresAt && Date.parse(row.approvalExpiresAt) <= Date.now() ? 'expired' : row.status,
     evidenceUrl: row.evidenceUrl,
     termsUrl: row.termsUrl,
     attributionText: row.attributionText,
@@ -174,6 +186,10 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
     maxPages: row.maxPages,
     reviewNotes: row.reviewNotes,
     reviewedAt: row.reviewedAt,
+    approvalExpiresAt: row.approvalExpiresAt,
+    robotsCheckedAt: row.robotsCheckedAt,
+    robotsStatus: row.robotsStatus,
+    robotsEvidenceHash: row.robotsEvidenceHash,
     capabilities: adapter.capabilities.map((capability) => {
       const item = storedByCapability.get(capability);
       return {
@@ -227,15 +243,22 @@ export function saveSourceAccessPolicy(
   const policy = readSourceRow(sourceConfigurationId);
   if (!policy) throw new Error('Source access policy was not found.');
   const time = nowIso();
+  const requestedExpiry = input.approvalExpiresAt ? Date.parse(input.approvalExpiresAt) : NaN;
+  const approvalExpiresAt = input.status === 'approved'
+    ? new Date(Number.isFinite(requestedExpiry) ? requestedExpiry : Date.now() + 90 * 86400000).toISOString()
+    : null;
+  if (approvalExpiresAt && (Date.parse(approvalExpiresAt) <= Date.now() || Date.parse(approvalExpiresAt) > Date.now() + 730 * 86400000)) {
+    throw new Error('Approval expiration must be in the future and no more than two years away.');
+  }
   client.transaction(() => {
     client.prepare(`
       UPDATE source_access_policies SET status = ?, evidence_url = ?, terms_url = ?,
         attribution_text = ?, retention_days = ?, requests_per_minute = ?, max_pages = ?,
-        review_notes = ?, reviewed_at = ?, updated_at = ? WHERE id = ?
+        review_notes = ?, reviewed_at = ?, approval_expires_at = ?, updated_at = ? WHERE id = ?
     `).run(
       input.status, input.evidenceUrl, input.termsUrl, input.attributionText,
       input.retentionDays, input.requestsPerMinute, input.maxPages, input.reviewNotes,
-      input.status === 'approved' ? time : null, time, policy.id
+      input.status === 'approved' ? time : null, approvalExpiresAt, time, policy.id
     );
     const upsertCapability = client.prepare(`
       INSERT INTO source_access_capabilities (
@@ -317,4 +340,15 @@ function isHttpsUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+
+export function recordSourceRobotsEvidence(sourceConfigurationId: string, status: number | 'not_checked', body = ''): void {
+  const now = nowIso();
+  const hash = body ? createHash('sha256').update(body).digest('hex') : null;
+  getDatabase().sqlite.prepare(`
+    UPDATE source_access_policies
+    SET robots_checked_at = ?, robots_status = ?, robots_evidence_hash = ?, updated_at = ?
+    WHERE source_configuration_id = ?
+  `).run(now, String(status), hash, now, sourceConfigurationId);
 }

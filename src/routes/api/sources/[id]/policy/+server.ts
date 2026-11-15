@@ -17,6 +17,7 @@ const schema = z.object({
   requestsPerMinute: z.number().int().min(1).max(120),
   maxPages: z.number().int().min(1).max(100),
   reviewNotes: z.string().trim().max(4000).nullable(),
+  approvalExpiresAt: z.string().max(40).nullable().optional(),
   capabilities: z.array(z.object({
     capability: z.enum(SOURCE_CAPABILITIES),
     allowed: z.boolean(),

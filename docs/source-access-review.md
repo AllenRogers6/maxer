@@ -154,3 +154,14 @@ Run `npm run verify:live-sources` with `MAXER_LIVE_SOURCE_TESTS=1` and `MAXER_LI
 
 The live smoke workflow is manual by design: provider availability and credentials are external inputs, and routine pull-request CI remains deterministic. A board returning zero postings is reported as empty; a provider returning records that all fail normalization is a parse warning and fails the audit.
 
+
+
+## Enterprise ATS and access evidence
+
+BambooHR, JazzHR, Rippling, Paylocity, UKG, Oracle Recruiting, SAP SuccessFactors, iCIMS, and NEOGOV sources are tenant-specific. They require a canonical employer career-board URL; the dedicated feed/API adapters are used for BambooHR, Rippling, and Oracle Recruiting, while the other vendors use the existing bounded robots-aware public-page collector and Schema.org extraction. These integrations do not bypass authentication, access denials, rate limits, or robots.txt.
+
+Approvals expire after 90 days by default. A reviewer may set a shorter or longer expiry (maximum two years). Expired approvals block collection until reviewed. Public-page collection stores the robots.txt check time, HTTP result, and SHA-256 evidence fingerprint. A robots observation is technical evidence, not legal permission.
+
+## Distributed queue shard assignment
+
+Set the same `MAXER_QUEUE_SHARD_COUNT` on every Maxer node and a unique zero-based `MAXER_QUEUE_SHARD_INDEX` on each. A stable hash of provider kind plus tenant identifier assigns each employer board to one node, using local crawl leases and independent SQLite databases. Keep the same source configurations and shard count on each node. Changing shard count moves ownership; stop workers during rebalancing. This shards crawl execution, not the job database or search index.
