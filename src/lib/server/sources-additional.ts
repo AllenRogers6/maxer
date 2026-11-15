@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.js';
 import type { SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
+import { fetchJsonWithCache } from './source-http-cache.js';
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -39,33 +40,14 @@ function relationship(value: string | null): string | null {
   return null;
 }
 async function fetchJson(url: URL, headers: Record<string, string> = {}, init: Pick<RequestInit, 'method' | 'body'> = {}): Promise<unknown> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { accept: 'application/json', 'user-agent': 'Maxer/0.1 (local-first job search)', ...headers },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error'
+  return fetchJsonWithCache(url, {
+    headers,
+    method: init.method ?? 'GET',
+    body: typeof init.body === 'string' ? init.body : null,
+    errorLabel: 'provider'
   });
-  if (!response.ok) throw new Error('Job provider returned HTTP ' + response.status + '.');
-  const length = Number(response.headers.get('content-length') ?? 0);
-  if (length > 5 * 1024 * 1024) throw new Error('Job provider response exceeded the size limit.');
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Job provider returned an empty response.');
-  const decoder = new TextDecoder();
-  let body = '';
-  let bytes = 0;
-  while (true) {
-    const part = await reader.read();
-    if (part.done) break;
-    bytes += part.value.byteLength;
-    if (bytes > 5 * 1024 * 1024) {
-      await reader.cancel();
-      throw new Error('Job provider response exceeded the size limit.');
-    }
-    body += decoder.decode(part.value, { stream: true });
-  }
-  try { return JSON.parse(body + decoder.decode()) as unknown; }
-  catch { throw new Error('Job provider returned invalid JSON.'); }
 }
+
 function phrase(options: SourceSearchOptions): string {
   const targetTitle = options.targetTitles.map((title) => title.trim()).find(Boolean);
   return (options.searchQuery.trim() || targetTitle || '').slice(0, 100);
