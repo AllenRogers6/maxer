@@ -305,7 +305,7 @@ export async function fetchUsaJobs(_config: SourceConfig, options: SourceSearchO
 
 
 function isGovernmentEmployer(value: string): boolean {
-  return /\\b(?:united states|u\\.?s\\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\\b|\\b(?:[\\w'’.-]+\\s+){1,3}(?:county|city|township|borough)\\b/i.test(value);
+  return /\b(?:united states|u\.?s\.? (?:department|government|army|navy|air force|marine corps)|federal government|department of|state of|city of|county of|town of|village of|tribal government|school district|public schools|public library|municipal(?:ity| government)?|transit authority|port authority)\b|\b(?:[\w'’.-]+\s+){1,3}(?:county|city|township|borough)\b/i.test(value);
 }
 
 export async function fetchCareerOneStop(_config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
