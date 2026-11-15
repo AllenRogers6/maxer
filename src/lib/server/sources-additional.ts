@@ -577,8 +577,8 @@ export async function fetchWorkable(config: SourceConfig): Promise<RemoteJob[]> 
 
 function decodeXmlText(value: string): string {
   return value
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
-    .replace(/&(#x[0-9a-f]+|#\\d+|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
       const normalized = entity.toLowerCase();
       if (normalized === 'amp') return '&';
       if (normalized === 'lt') return '<';
@@ -617,7 +617,7 @@ async function fetchPersonioXml(account: string): Promise<string> {
   }
   if (!response.ok) throw new Error('Personio returned HTTP ' + response.status + '.');
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
-  if (contentType && !/xml|text\\/plain/.test(contentType)) {
+  if (contentType && !/xml|text\/plain/.test(contentType)) {
     throw new Error('Personio returned an unsupported content type.');
   }
   const body = await response.text();
@@ -637,9 +637,9 @@ function personioDescription(position: string): string | null {
       const value = xmlElement(section, 'value');
       const description = textValue(value);
       if (!description) return [];
-      return [name ? name + '\\n' + description : description];
+      return [name ? name + '\n' + description : description];
     });
-  return sections.length ? sections.join('\\n\\n').slice(0, 100000) : null;
+  return sections.length ? sections.join('\n\n').slice(0, 100000) : null;
 }
 
 export async function fetchPersonio(config: SourceConfig): Promise<RemoteJob[]> {
@@ -653,7 +653,7 @@ export async function fetchPersonio(config: SourceConfig): Promise<RemoteJob[]> 
   return positions.flatMap((position): RemoteJob[] => {
     const id = xmlElement(position, 'id');
     const title = xmlElement(position, 'name');
-    if (!id || !/^\\d{1,20}$/.test(id) || !title) return [];
+    if (!id || !(/^\d{1,20}$/.test(id)) || !title) return [];
     const employment = xmlElement(position, 'employmentType');
     const schedule = xmlElement(position, 'schedule');
     const workType = [employment, schedule].filter(Boolean).join(' ');
