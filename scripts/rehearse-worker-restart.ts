@@ -74,45 +74,42 @@ try {
 
   const first = startWorker();
   await waitFor(first, () => {
-    const task = database?.prepare('SELECT attempts, last_error, lease_owner FROM scheduled_tasks WHERE id = ?')
-      .get('scheduled-search') as { attempts: number; last_error: string | null; lease_owner: string | null } | undefined;
-    return task?.attempts === 1 && Boolean(task.last_error) && task.lease_owner === null;
-  }, 'failed-source backoff');
+    const state = database?.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
+      .get('worker-smoke-source') as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string } | undefined;
+    return state?.consecutive_failures === 1 && state.lease_owner === null && Date.parse(state.next_crawl_at) > Date.now();
+  }, 'failed-source crawl backoff');
   const firstWorkerId = (database.prepare('SELECT worker_id FROM worker_heartbeats ORDER BY started_at DESC LIMIT 1').get() as { worker_id: string }).worker_id;
-  const retry = database.prepare('SELECT next_run_at, attempts FROM scheduled_tasks WHERE id = ?').get('scheduled-search') as { next_run_at: string; attempts: number };
-  assert.equal(retry.attempts, 1);
-  assert.ok(Date.parse(retry.next_run_at) > Date.now());
+  const retry = database.prepare('SELECT consecutive_failures, next_crawl_at, lease_owner FROM source_crawl_state WHERE source_configuration_id = ?')
+    .get('worker-smoke-source') as { consecutive_failures: number; next_crawl_at: string; lease_owner: string | null };
+  assert.equal(retry.consecutive_failures, 1);
+  assert.equal(retry.lease_owner, null);
+  assert.ok(Date.parse(retry.next_crawl_at) > Date.now());
   await stopWorker(first);
   assert.match(first.stdout, /worker started/i);
   assert.match(first.stdout, /worker stopped/i);
 
-  database.prepare('DELETE FROM source_configurations WHERE id = ?').run('worker-smoke-source');
-  database.prepare("UPDATE scheduled_tasks SET next_run_at = ?, attempts = 1, last_error = 'previous failure' WHERE id = ?")
-    .run(new Date(Date.now() - 1000).toISOString(), 'scheduled-search');
-
   const second = startWorker();
   await waitFor(second, () => {
-    const task = database?.prepare('SELECT attempts, last_completed_at FROM scheduled_tasks WHERE id = ?')
-      .get('scheduled-search') as { attempts: number; last_completed_at: string | null } | undefined;
+    const state = database?.prepare('SELECT consecutive_failures, lease_owner FROM source_crawl_state WHERE source_configuration_id = ?')
+      .get('worker-smoke-source') as { consecutive_failures: number; lease_owner: string | null } | undefined;
     const newHeartbeat = database?.prepare('SELECT 1 FROM worker_heartbeats WHERE worker_id <> ?').get(firstWorkerId);
-    return task?.attempts === 0 && Boolean(task.last_completed_at) && Boolean(newHeartbeat);
-  }, 'worker restart and persisted scheduled-task recovery');
+    return state?.consecutive_failures === 1 && state.lease_owner === null && Boolean(newHeartbeat);
+  }, 'worker restart and persisted source-crawl backoff recovery');
 
   const runs = database.prepare('SELECT status FROM search_runs ORDER BY started_at').all() as Array<{ status: string }>;
-  assert.deepEqual(runs.map((run) => run.status), ['failed', 'completed']);
-  const recovered = database.prepare('SELECT attempts, last_error, lease_owner, next_run_at FROM scheduled_tasks WHERE id = ?')
-    .get('scheduled-search') as { attempts: number; last_error: string | null; lease_owner: string | null; next_run_at: string };
-  assert.deepEqual({ attempts: recovered.attempts, last_error: recovered.last_error, lease_owner: recovered.lease_owner }, {
-    attempts: 0,
-    last_error: null,
-    lease_owner: null
-  });
-  assert.ok(Date.parse(recovered.next_run_at) > Date.now());
+  assert.deepEqual(runs.map((run) => run.status), ['failed']);
+  const recovered = database.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
+    .get('worker-smoke-source') as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
+  assert.equal(recovered.consecutive_failures, 1);
+  assert.equal(recovered.lease_owner, null);
+  assert.ok(Date.parse(recovered.next_crawl_at) > Date.now());
+  const control = database.prepare('SELECT lease_owner FROM source_crawl_control WHERE id = ?').get('primary') as { lease_owner: string | null };
+  assert.equal(control.lease_owner, null);
 
   await stopWorker(second);
   assert.match(second.stdout, /worker started/i);
   assert.match(second.stdout, /worker stopped/i);
-  process.stdout.write('Worker restart rehearsal passed: scheduled failure backoff, clean shutdown, persisted task recovery, heartbeat renewal, and successful rescheduling.\n');
+  process.stdout.write('Worker restart rehearsal passed: source crawl failure backoff, clean shutdown, persistent queue recovery, heartbeat renewal, and lease release.\n');
 } finally {
   for (const worker of workers) {
     if (worker.child.exitCode === null && worker.child.signalCode === null) {

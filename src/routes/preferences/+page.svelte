@@ -295,7 +295,7 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Schedule could not be saved.');
-      scheduleNotice = scheduleEnabled ? 'Scheduled searches enabled.' : 'Scheduled searches disabled.';
+      scheduleNotice = scheduleEnabled ? 'Automatic source crawling enabled.' : 'Automatic source crawling disabled.';
     } catch (error) {
       scheduleError = error instanceof Error ? error.message : 'Schedule could not be saved.';
     } finally {
@@ -781,16 +781,16 @@
     <p class="fine-print">Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
 </DisclosureSection>
-  <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · every ' + intervalMinutes + ' minutes' : 'Off · enable only when you want background searches'} tier="more">
+  <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
 <section class="panel" id="scheduled-search">
-    <h2>Scheduled search</h2>
-      <p class="muted">The separate worker must be running for scheduled searches to execute.</p>
+    <h2>Automatic source crawling</h2>
+      <p class="muted">The separate worker crawls enabled boards one at a time, prioritizing active employers. Hot boards refresh at the selected interval, active boards daily, and quiet boards weekly. Newly enabled boards are queued automatically; repeated failures back off instead of being retried continuously.</p>
       <p class="fine-print">{data.schedule.workerActive ? 'Worker detected' : 'Worker not detected — start it with npm run worker.'}</p>
-      {#if data.schedule.lastCompletedAt}<p class="fine-print">Last scheduled run: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
+      {#if data.schedule.lastCompletedAt}<p class="fine-print">Last board crawl: {new Date(data.schedule.lastCompletedAt).toLocaleString()}</p>{/if}
       {#if data.schedule.lastError}<p class="error">Last worker error: {data.schedule.lastError}</p>{/if}
       <form class="schedule-form" onsubmit={saveSchedule}>
-        <label class="check-option"><input type="checkbox" bind:checked={scheduleEnabled} /> Enable scheduled searches</label>
-        <label>Search interval
+        <label class="check-option"><input type="checkbox" bind:checked={scheduleEnabled} /> Enable automatic source crawling</label>
+        <label>Hot-board refresh interval
           <select bind:value={intervalMinutes}>
             <option value={60}>Every hour</option>
             <option value={360}>Every 6 hours</option>

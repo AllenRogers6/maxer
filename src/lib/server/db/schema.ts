@@ -364,6 +364,31 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   index('source_health_history_run_idx').on(table.searchRunId)
 ]);
 
+export const sourceCrawlState = sqliteTable('source_crawl_state', {
+  sourceConfigurationId: text('source_configuration_id').primaryKey().references(() => sourceConfigurations.id, { onDelete: 'cascade' }),
+  crawlTier: text('crawl_tier').notNull().default('active'),
+  nextCrawlAt: text('next_crawl_at').notNull(),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  zeroJobStreak: integer('zero_job_streak').notNull().default(0),
+  lastAttemptAt: text('last_attempt_at'),
+  lastSucceededAt: text('last_succeeded_at'),
+  lastJobCount: integer('last_job_count').notNull().default(0),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('source_crawl_tier_check', sql`${table.crawlTier} in ('hot','active','cold')`),
+  index('source_crawl_due_idx').on(table.nextCrawlAt, table.crawlTier)
+]);
+
+export const sourceCrawlControl = sqliteTable('source_crawl_control', {
+  id: text('id').primaryKey(),
+  nextStartAt: text('next_start_at'),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [check('source_crawl_control_singleton', sql`${table.id} = 'primary'`)]);
+
 export const auditEvents = sqliteTable('audit_events', {
   id: text('id').primaryKey(),
   eventType: text('event_type').notNull(),
@@ -835,4 +860,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlControl, customBoards, customFeeds, jobPostings, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

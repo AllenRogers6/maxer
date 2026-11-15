@@ -1,8 +1,10 @@
 import { getDatabase } from './db/index.js';
 
 const TASK_ID = 'scheduled-search';
+const CRAWL_CONTROL_ID = 'primary';
 const HEARTBEAT_ACTIVE_MS = 90000;
-const LEASE_MS = 120000;
+const LEASE_MS = 10 * 60 * 1000;
+const SOURCE_CRAWL_SPACING_MS = 15000;
 
 export interface SearchSchedule {
   enabled: boolean;
@@ -13,10 +15,15 @@ export interface SearchSchedule {
   workerActive: boolean;
 }
 
-export interface ClaimedTask {
-  id: string;
+export interface SourceCrawlTask {
+  sourceId: string;
+  sourceKind: string;
+  sourceName: string;
+  identifier: string;
+  crawlTier: 'hot' | 'active' | 'cold';
+  consecutiveFailures: number;
+  zeroJobStreak: number;
   intervalMinutes: number;
-  attempts: number;
 }
 
 export function getSearchSchedule(): SearchSchedule {
@@ -25,10 +32,16 @@ export function getSearchSchedule(): SearchSchedule {
     .get(TASK_ID) as { enabled: number; interval_minutes: number; next_run_at: string | null; last_completed_at: string | null; last_error: string | null } | undefined;
   const heartbeat = client.prepare('SELECT MAX(heartbeat_at) AS heartbeat_at FROM worker_heartbeats').get() as { heartbeat_at: string | null };
   const heartbeatAt = heartbeat.heartbeat_at ? Date.parse(heartbeat.heartbeat_at) : 0;
+  const nextCrawl = client.prepare(`
+    SELECT MIN(state.next_crawl_at) AS next_crawl_at
+    FROM source_crawl_state state
+    JOIN source_configurations source ON source.id = state.source_configuration_id
+    WHERE source.enabled = 1
+  `).get() as { next_crawl_at: string | null };
   return {
     enabled: Boolean(task?.enabled),
     intervalMinutes: task?.interval_minutes ?? 1440,
-    nextRunAt: task?.next_run_at ?? null,
+    nextRunAt: task?.enabled ? nextCrawl.next_crawl_at ?? task.next_run_at : null,
     lastCompletedAt: task?.last_completed_at ?? null,
     lastError: task?.last_error ?? null,
     workerActive: heartbeatAt > 0 && Date.now() - heartbeatAt < HEARTBEAT_ACTIVE_MS
@@ -38,14 +51,21 @@ export function getSearchSchedule(): SearchSchedule {
 export function updateSearchSchedule(enabled: boolean, intervalMinutes: number): void {
   const now = new Date();
   const timestamp = now.toISOString();
-  const nextRunAt = enabled ? new Date(now.getTime() + intervalMinutes * 60000).toISOString() : null;
-  getDatabase().sqlite.prepare(`
+  const nextRunAt = enabled ? timestamp : null;
+  const client = getDatabase().sqlite;
+  client.prepare(`
     INSERT INTO scheduled_tasks (id, task_type, enabled, interval_minutes, next_run_at, created_at, updated_at)
     VALUES (?, 'search', ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, interval_minutes = excluded.interval_minutes,
       next_run_at = excluded.next_run_at, lease_owner = NULL, lease_expires_at = NULL, attempts = 0,
       last_error = NULL, updated_at = excluded.updated_at
   `).run(TASK_ID, enabled ? 1 : 0, intervalMinutes, nextRunAt, timestamp, timestamp);
+  if (!enabled) {
+    client.prepare('UPDATE source_crawl_state SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE lease_owner IS NOT NULL')
+      .run(timestamp);
+    client.prepare('UPDATE source_crawl_control SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?')
+      .run(timestamp, CRAWL_CONTROL_ID);
+  }
 }
 
 export function heartbeatWorker(workerId: string, startedAt: string): void {
@@ -59,47 +79,106 @@ export function heartbeatWorker(workerId: string, startedAt: string): void {
   client.prepare('DELETE FROM worker_heartbeats WHERE heartbeat_at < ?').run(cutoff);
 }
 
-export function claimDueTask(workerId: string): ClaimedTask | null {
+export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): SourceCrawlTask | null {
   const client = getDatabase().sqlite;
-  const now = new Date().toISOString();
-  const leaseExpiresAt = new Date(Date.now() + LEASE_MS).toISOString();
+  const now = new Date(nowMs).toISOString();
+  const leaseExpiresAt = new Date(nowMs + LEASE_MS).toISOString();
   return client.transaction(() => {
-    const task = client.prepare(`
-      SELECT id, interval_minutes, attempts FROM scheduled_tasks
-      WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?
-        AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-      ORDER BY next_run_at LIMIT 1
-    `).get(now, now) as { id: string; interval_minutes: number; attempts: number } | undefined;
-    if (!task) return null;
-    const result = client.prepare(`
-      UPDATE scheduled_tasks SET lease_owner = ?, lease_expires_at = ?, updated_at = ?
-      WHERE id = ? AND enabled = 1 AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-    `).run(workerId, leaseExpiresAt, now, task.id, now);
-    return result.changes === 1 ? { id: task.id, intervalMinutes: task.interval_minutes, attempts: task.attempts } : null;
+    const schedule = client.prepare('SELECT enabled FROM scheduled_tasks WHERE id = ?').get(TASK_ID) as { enabled: number } | undefined;
+    if (!schedule?.enabled) return null;
+    client.prepare(`
+      INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
+      SELECT id, 'active', ?, ? FROM source_configurations
+      WHERE enabled = 1 ORDER BY created_at LIMIT 50
+    `).run(now, now);
+    const control = client.prepare('SELECT next_start_at AS nextStartAt, lease_expires_at AS leaseExpiresAt FROM source_crawl_control WHERE id = ?')
+      .get(CRAWL_CONTROL_ID) as { nextStartAt: string | null; leaseExpiresAt: string | null } | undefined;
+    if (!control) throw new Error('Source crawl control state is missing.');
+    if (control.leaseExpiresAt && control.leaseExpiresAt > now) return null;
+    if (control.nextStartAt && control.nextStartAt > now) return null;
+    const source = client.prepare(`
+      SELECT state.source_configuration_id AS sourceId, source.kind AS sourceKind,
+        source.display_name AS sourceName, source.identifier AS identifier,
+        state.crawl_tier AS crawlTier, state.consecutive_failures AS consecutiveFailures,
+        state.zero_job_streak AS zeroJobStreak, task.interval_minutes AS intervalMinutes
+      FROM source_crawl_state state
+      JOIN source_configurations source ON source.id = state.source_configuration_id
+      JOIN scheduled_tasks task ON task.id = ?
+      WHERE source.enabled = 1 AND state.next_crawl_at <= ?
+        AND (state.lease_expires_at IS NULL OR state.lease_expires_at <= ?)
+      ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+        state.next_crawl_at, source.created_at
+      LIMIT 1
+    `).get(TASK_ID, now, now) as SourceCrawlTask | undefined;
+    if (!source) return null;
+    const state = client.prepare(`
+      UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?
+      WHERE source_configuration_id = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+    `).run(workerId, leaseExpiresAt, now, now, source.sourceId, now);
+    if (state.changes !== 1) return null;
+    client.prepare(`
+      UPDATE source_crawl_control SET lease_owner = ?, lease_expires_at = ?, next_start_at = ?, updated_at = ?
+      WHERE id = ?
+    `).run(workerId, leaseExpiresAt, new Date(nowMs + SOURCE_CRAWL_SPACING_MS).toISOString(), now, CRAWL_CONTROL_ID);
+    return source;
   }).immediate();
 }
 
-export function completeTask(task: ClaimedTask, workerId: string): void {
-  const now = new Date();
-  const completedAt = now.toISOString();
-  const nextRunAt = new Date(now.getTime() + task.intervalMinutes * 60000).toISOString();
-  getDatabase().sqlite.prepare(`
-    UPDATE scheduled_tasks SET next_run_at = ?, lease_owner = NULL, lease_expires_at = NULL,
-      attempts = 0, last_error = NULL, last_completed_at = ?, updated_at = ?
+export function heartbeatSourceCrawl(task: SourceCrawlTask, workerId: string, nowMs = Date.now()): void {
+  const now = new Date(nowMs).toISOString();
+  const expires = new Date(nowMs + LEASE_MS).toISOString();
+  const client = getDatabase().sqlite;
+  client.prepare(`
+    UPDATE source_crawl_state SET lease_expires_at = ?, updated_at = ?
+    WHERE source_configuration_id = ? AND lease_owner = ?
+  `).run(expires, now, task.sourceId, workerId);
+  client.prepare(`
+    UPDATE source_crawl_control SET lease_expires_at = ?, updated_at = ?
     WHERE id = ? AND lease_owner = ?
-  `).run(nextRunAt, completedAt, completedAt, task.id, workerId);
+  `).run(expires, now, CRAWL_CONTROL_ID, workerId);
 }
 
-export function failTask(task: ClaimedTask, workerId: string, failure: unknown): void {
-  const attempts = task.attempts + 1;
-  const delayMinutes = Math.min(5 * (2 ** Math.min(attempts - 1, 4)), 60);
-  const now = new Date();
+export function completeSourceCrawl(
+  task: SourceCrawlTask,
+  workerId: string,
+  result: { success: boolean; jobsReturned: number; error?: string | null },
+  nowMs = Date.now()
+): void {
+  const now = new Date(nowMs);
   const timestamp = now.toISOString();
-  const nextRunAt = new Date(now.getTime() + delayMinutes * 60000).toISOString();
-  const message = failure instanceof Error ? failure.message.slice(0, 250) : 'Scheduled search failed.';
-  getDatabase().sqlite.prepare(`
-    UPDATE scheduled_tasks SET next_run_at = ?, lease_owner = NULL, lease_expires_at = NULL,
-      attempts = ?, last_error = ?, updated_at = ?
-    WHERE id = ? AND lease_owner = ?
-  `).run(nextRunAt, attempts, message, timestamp, task.id, workerId);
+  const client = getDatabase().sqlite;
+  const success = result.success;
+  const jobCount = Math.max(0, Math.floor(result.jobsReturned));
+  const failures = success ? 0 : task.consecutiveFailures + 1;
+  const zeroStreak = success && jobCount > 0 ? 0 : success ? task.zeroJobStreak + 1 : task.zeroJobStreak;
+  const tier: SourceCrawlTask['crawlTier'] = !success && failures >= 5
+    ? 'cold'
+    : success && jobCount >= 20
+      ? 'hot'
+      : success && zeroStreak >= 3
+        ? 'cold'
+        : success ? 'active' : task.crawlTier;
+  const delayMinutes = success
+    ? tier === 'hot' ? Math.max(60, task.intervalMinutes)
+      : tier === 'cold' ? Math.max(10080, task.intervalMinutes)
+        : Math.max(1440, task.intervalMinutes)
+    : Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
+  const next = new Date(now.getTime() + delayMinutes * 60000).toISOString();
+  client.prepare(`
+    UPDATE source_crawl_state SET crawl_tier = ?, next_crawl_at = ?,
+      consecutive_failures = ?, zero_job_streak = ?,
+      last_succeeded_at = CASE WHEN ? = 1 THEN ? ELSE last_succeeded_at END,
+      last_job_count = ?, lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+    WHERE source_configuration_id = ? AND lease_owner = ?
+  `).run(tier, next, failures, zeroStreak, success ? 1 : 0, timestamp, jobCount, timestamp, task.sourceId, workerId);
+  client.prepare('UPDATE source_crawl_control SET lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ? AND lease_owner = ?')
+    .run(timestamp, CRAWL_CONTROL_ID, workerId);
+  const nextDue = client.prepare(`
+    SELECT MIN(state.next_crawl_at) AS nextRunAt
+    FROM source_crawl_state state
+    JOIN source_configurations source ON source.id = state.source_configuration_id
+    WHERE source.enabled = 1
+  `).get() as { nextRunAt: string | null };
+  client.prepare('UPDATE scheduled_tasks SET last_completed_at = ?, last_error = ?, next_run_at = ?, updated_at = ? WHERE id = ?')
+    .run(timestamp, success ? null : (result.error ?? 'Source crawl failed.').slice(0, 250), nextDue.nextRunAt, timestamp, TASK_ID);
 }

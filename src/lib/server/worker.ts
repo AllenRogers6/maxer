@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ownerExists } from './auth.js';
 import { getSearchSuggestions, runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
-import { claimDueTask, completeTask, failTask, heartbeatWorker } from './scheduler.js';
+import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule } from './scheduler.js';
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
@@ -10,6 +10,7 @@ import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommenda
 const workerId = randomUUID();
 const startedAt = new Date().toISOString();
 const POLL_INTERVAL_MS = 5000;
+const CRAWL_LEASE_HEARTBEAT_MS = 45000;
 let stopping = false;
 let busy = false;
 let lastNotificationEmailCheck = 0;
@@ -17,6 +18,42 @@ let recommendationTasksSinceSearch = 0;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function enqueuePostSearchTasks(resultCount: number): void {
+  if (resultCount <= 0) return;
+  const batchKey = new Date().toISOString().slice(0, 16);
+  enqueueRecommendationTask('quality_batch', 'quality-batch:search:' + batchKey, {}, 2, 1000);
+  enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:search:' + batchKey, {}, 2, 1000);
+  const semantic = getRecommendationEmbeddingStatus();
+  if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {
+    enqueueRecommendationTask('job_embedding_batch', 'job-embedding-search:' + batchKey, {}, 2, 1000);
+    enqueueRecommendationTask('profile_embedding', 'profile-embedding-search:' + batchKey, {}, 2, 1000);
+  }
+}
+
+async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>>): Promise<void> {
+  busy = true;
+  const leaseHeartbeat = setInterval(() => heartbeatSourceCrawl(task, workerId), CRAWL_LEASE_HEARTBEAT_MS);
+  try {
+    const result = await runSearch({ sourceIds: [task.sourceId] });
+    const sourceResult = result.sourceResults.find((item) => item.sourceId === task.sourceId);
+    if (!sourceResult || sourceResult.status === 'failed') {
+      throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
+    }
+    completeSourceCrawl(task, workerId, { success: true, jobsReturned: sourceResult.jobsReturned });
+    enqueuePostSearchTasks(result.resultCount);
+  } catch (error) {
+    completeSourceCrawl(task, workerId, {
+      success: false,
+      jobsReturned: 0,
+      error: error instanceof Error ? error.message : 'Source crawl failed.'
+    });
+  } finally {
+    clearInterval(leaseHeartbeat);
+    busy = false;
+    recommendationTasksSinceSearch = 0;
+  }
 }
 
 async function poll(): Promise<void> {
@@ -27,30 +64,10 @@ async function poll(): Promise<void> {
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
   }
   if (busy) return;
-  if (recommendationTasksSinceSearch >= 3) {
-    const prioritySearchTask = claimDueTask(workerId);
-    if (prioritySearchTask) {
-      busy = true;
-      try {
-        const result = await runSearch();
-        if (result.status !== 'failed' && result.resultCount > 0) {
-          const batchKey = new Date().toISOString().slice(0, 16);
-          enqueueRecommendationTask('quality_batch', 'quality-batch:search:' + batchKey, {}, 2, 1000);
-          enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:search:' + batchKey, {}, 2, 1000);
-          const semantic = getRecommendationEmbeddingStatus();
-          if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {
-            enqueueRecommendationTask('job_embedding_batch', 'job-embedding-search:' + batchKey, {}, 2, 1000);
-            enqueueRecommendationTask('profile_embedding', 'profile-embedding-search:' + batchKey, {}, 2, 1000);
-          }
-        }
-        if (result.status === 'failed') failTask(prioritySearchTask, workerId, new Error('All ' + result.errorCount + ' configured job source(s) failed.'));
-        else completeTask(prioritySearchTask, workerId);
-      } catch (error) {
-        failTask(prioritySearchTask, workerId, error);
-      } finally {
-        busy = false;
-        recommendationTasksSinceSearch = 0;
-      }
+  if (recommendationTasksSinceSearch >= 3 && getSearchSchedule().enabled) {
+    const priorityCrawl = claimDueSourceCrawl(workerId);
+    if (priorityCrawl) {
+      await runCrawl(priorityCrawl);
       return;
     }
   }
@@ -96,32 +113,9 @@ async function poll(): Promise<void> {
     }
     return;
   }
-  const task = claimDueTask(workerId);
-  if (!task) return;
-  busy = true;
-  try {
-    const result = await runSearch();
-    if (result.status !== 'failed' && result.resultCount > 0) {
-      const batchKey = new Date().toISOString().slice(0, 16);
-      enqueueRecommendationTask('quality_batch', 'quality-batch:search:' + batchKey, {}, 2, 1000);
-      enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:search:' + batchKey, {}, 2, 1000);
-      const semantic = getRecommendationEmbeddingStatus();
-      if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {
-        enqueueRecommendationTask('job_embedding_batch', 'job-embedding-search:' + batchKey, {}, 2, 1000);
-        enqueueRecommendationTask('profile_embedding', 'profile-embedding-search:' + batchKey, {}, 2, 1000);
-      }
-    }
-    if (result.status === 'failed') {
-      failTask(task, workerId, new Error('All ' + result.errorCount + ' configured job source(s) failed.'));
-    } else {
-      completeTask(task, workerId);
-    }
-  } catch (error) {
-    failTask(task, workerId, error);
-  } finally {
-    busy = false;
-    recommendationTasksSinceSearch = 0;
-  }
+  if (!getSearchSchedule().enabled) return;
+  const crawlTask = claimDueSourceCrawl(workerId);
+  if (crawlTask) await runCrawl(crawlTask);
 }
 
 async function main(): Promise<void> {
@@ -141,12 +135,12 @@ async function main(): Promise<void> {
     }
     enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:worker-start:' + new Date().toISOString().slice(0,10), {}, 1);
   }
-  process.stdout.write('Maxer recommendation and scheduled-search worker started.\n');
+  process.stdout.write('Maxer recommendation and tiered source-crawl worker started.\n');
   while (!stopping) {
     await poll();
     await wait(POLL_INTERVAL_MS);
   }
-  process.stdout.write('Maxer recommendation and scheduled-search worker stopped.\n');
+  process.stdout.write('Maxer recommendation and tiered source-crawl worker stopped.\n');
 }
 
 process.once('SIGINT', () => { stopping = true; });
