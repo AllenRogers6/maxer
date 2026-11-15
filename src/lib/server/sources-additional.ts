@@ -297,6 +297,9 @@ export async function fetchJooble(_config: SourceConfig, options: SourceSearchOp
   const queryVariants = titleQueryVariants(options);
   const queries = (queryVariants.length ? queryVariants : ['jobs']).slice(0, 3);
   const location = options.locationLabel.trim().slice(0, 100) || 'United States';
+  const requestedRadius = Math.max(0, Math.min(80, Math.round((options.radiusMiles ?? 25) * 1.609)));
+  const joobleRadius = [0, 4, 8, 16, 26, 40, 80].reduce((nearest, value) =>
+    Math.abs(value - requestedRadius) < Math.abs(nearest - requestedRadius) ? value : nearest, 0);
   const jobs = new Map<string, RemoteJob>();
   let requestBudget = 6;
 
@@ -311,7 +314,7 @@ export async function fetchJooble(_config: SourceConfig, options: SourceSearchOp
         body: JSON.stringify({
           keywords,
           location,
-          radius: String(Math.max(0, Math.min(80, Math.round((options.radiusMiles ?? 25) * 1.609)))),
+          radius: String(joobleRadius),
           page: String(page),
           ResultOnPage: 50,
           SearchMode: 0,
@@ -350,7 +353,7 @@ export async function fetchJooble(_config: SourceConfig, options: SourceSearchOp
           employerName: employer,
           locationText: stringValue(item.location),
           employmentType: employmentType(stringValue(item.type)),
-          employmentRelationship: relationship(stringValue(item.type)),
+          employmentRelationship: relationship(stringValue(item.type)) ?? (employmentType(stringValue(item.type)) ? 'permanent' : null),
           workArrangement: /remote/i.test(stringValue(item.type) ?? '') ? 'remote' : null,
           descriptionText: textValue(item.snippet),
           postedAt: Number.isFinite(updatedAt) ? new Date(updatedAt).toISOString() : null,
