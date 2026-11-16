@@ -69,17 +69,20 @@ describe('tiered source crawler', () => {
     const first = addSource({
       kind: 'jazzhr',
       displayName: 'JazzHR Tenant One',
-      identifier: 'https://tenant-one.applytojob.com/apply'
+      identifier: 'https://tenant-one.applytojob.com/apply',
+      enabled: true
     });
     const second = addSource({
       kind: 'jazzhr',
       displayName: 'JazzHR Tenant Two',
-      identifier: 'https://tenant-two.applytojob.com/apply'
+      identifier: 'https://tenant-two.applytojob.com/apply',
+      enabled: true
     });
     const third = addSource({
       kind: 'jazzhr',
       displayName: 'JazzHR Tenant Three',
-      identifier: 'https://tenant-three.applytojob.com/apply'
+      identifier: 'https://tenant-three.applytojob.com/apply',
+      enabled: true
     });
     updateSearchSchedule(true, 60);
     const now = Date.now();

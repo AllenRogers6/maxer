@@ -648,13 +648,13 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
     .get(id) as { kind: SourceConfig['kind']; lastTestedAt: string | null; lastTestError: string | null } | undefined;
   if (!source) return false;
   if (enabled && requiresSourceAccessPolicy(source.kind)) {
-    assertSourceCapabilities(id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
     if (source.kind === 'public_page') {
       const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
       if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
         throw new Error('Test and preview this public career page successfully within the last 7 days before enabling it.');
       }
     }
+    assertSourceCapabilities(id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
   }
   const result = client.prepare('UPDATE source_configurations SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id);
   return result.changes > 0;
