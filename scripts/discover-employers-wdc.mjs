@@ -29,7 +29,7 @@ for (const input of inputs) {
     if (++linesRead > maxLines) throw new Error('WDC line safety cap reached; split the input or raise MAXER_WDC_MAX_LINES explicitly.');
     if (!/schema\.org\/JobPosting/i.test(line) || !/22-rdf-syntax-ns#type|\/type\s/i.test(line)) continue;
     // WDC's fourth N-Quads term is the final provenance URL; the subject may be a blank node.
-    const sourceUrl = /<(https?:\\/\\/[^>\\s]+)>\\s*\\.?\\s*$/.exec(line)?.[1];
+    const sourceUrl = /<(https?:\/\/[^>\s]+)>\s*\.?\s*$/.exec(line)?.[1];
     if (!sourceUrl) continue;
     let url;
     try { url = new URL(sourceUrl); } catch { continue; }
