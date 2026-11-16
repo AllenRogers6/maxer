@@ -64,6 +64,36 @@ describe('tiered source crawler', () => {
   });
 
 
+  it('shares the JazzHR vendor API host limit across employer tenants', () => {
+    resetCrawlState();
+    const first = addSource({
+      kind: 'jazzhr',
+      displayName: 'JazzHR Tenant One',
+      identifier: 'https://tenant-one.applytojob.com/apply'
+    });
+    const second = addSource({
+      kind: 'jazzhr',
+      displayName: 'JazzHR Tenant Two',
+      identifier: 'https://tenant-two.applytojob.com/apply'
+    });
+    const third = addSource({
+      kind: 'jazzhr',
+      displayName: 'JazzHR Tenant Three',
+      identifier: 'https://tenant-three.applytojob.com/apply'
+    });
+    updateSearchSchedule(true, 60);
+    const now = Date.now();
+    const firstTask = claimDueSourceCrawl('worker-one', now);
+    expect(firstTask?.sourceId).toBe(first.id);
+    const secondTask = claimDueSourceCrawl('worker-two', now + 3000);
+    expect(secondTask?.sourceId).toBe(second.id);
+    expect(claimDueSourceCrawl('worker-three', now + 6000)).toBeNull();
+    completeSourceCrawl(firstTask!, 'worker-one', { success: true, jobsReturned: 1 }, now + 7000);
+    completeSourceCrawl(secondTask!, 'worker-two', { success: true, jobsReturned: 1 }, now + 7000);
+    updateSearchSchedule(false, 60);
+    expect(third.id).not.toBe(firstTask?.sourceId);
+  });
+
   it('backs a board off weekly after five consecutive fetch failures', () => {
     resetCrawlState();
     const source = addSource({ kind: 'greenhouse', displayName: 'Dead Board', identifier: 'dead-crawl-board' });
