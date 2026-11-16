@@ -85,9 +85,9 @@ function extractPostings() {
       const url = resolveUrl(anchor.href);
       if (!url) continue;
       const parsedUrl = new URL(url);
-      if (!/(?:^|\/)(?:jobs?|requisitions?|positions?|openings?|opportunities)(?:\\/|$)/i.test(parsedUrl.pathname)) continue;
+      if (!/(?:^|\/)(?:jobs?|requisitions?|positions?|openings?|opportunities)(?:\/|$)/i.test(parsedUrl.pathname)) continue;
       const title = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
-      const wordCount = title.split(/\\s+/).filter(Boolean).length;
+      const wordCount = title.split(/\s+/).filter(Boolean).length;
       if (title.length < 4 || title.length > 160 || wordCount > 18 || /^(apply|apply now|view all|learn more|read more|search jobs)$/i.test(title)) continue;
       const card = anchor.closest('article,li,[data-testid*="job" i],[class*="job" i],[class*="career" i],[class*="opening" i]') || anchor.parentElement;
       const descriptionText = clean(card?.innerText || '', 20000);
