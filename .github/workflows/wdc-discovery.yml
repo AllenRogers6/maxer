@@ -1,0 +1,107 @@
+name: Web Data Commons employer discovery
+
+on:
+  schedule:
+    - cron: '31 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      shard_urls:
+        description: 'Newline-separated HTTPS WDC JobPosting .gz shard URLs (overrides repository variable)'
+        required: false
+        type: string
+      source_release:
+        description: 'WDC release label'
+        required: false
+        default: 'wdc-jobposting'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wdc-employer-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Resolve configured WDC shards
+        id: shards
+        env:
+          INPUT_SHARDS: ${{ inputs.shard_urls }}
+          CONFIGURED_SHARDS: ${{ vars.MAXER_WDC_JOBPOSTING_SHARD_URLS }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from 'node:fs';
+          const raw = process.env.INPUT_SHARDS?.trim() || process.env.CONFIGURED_SHARDS?.trim() || '';
+          const urls = [...new Set(raw.split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean))];
+          if (urls.length > 14) throw new Error('At most 14 WDC JobPosting shards may be processed per run.');
+          for (const value of urls) {
+            const url = new URL(value);
+            if (url.protocol !== 'https:' || !/(^|\.)webdatacommons\.org$/i.test(url.hostname) || !/\.gz$/i.test(url.pathname)) {
+              throw new Error('WDC shard URLs must be HTTPS .gz files hosted by webdatacommons.org.');
+            }
+          }
+          writeFileSync(process.env.GITHUB_OUTPUT, 'count=' + urls.length + '\n', { flag: 'a' });
+          writeFileSync('/tmp/wdc-shard-urls.txt', urls.join('\n') + (urls.length ? '\n' : ''));
+          NODE
+      - name: Skip until WDC JobPosting shard URLs are configured
+        if: steps.shards.outputs.count == '0'
+        run: |
+          echo 'Set repository variable MAXER_WDC_JOBPOSTING_SHARD_URLS or provide shard_urls to enable scheduled ingestion.'
+          echo 'WDC releases are multi-gigabyte archives; this workflow intentionally processes only explicitly selected JobPosting shards.'
+      - name: Download selected WDC shards
+        if: steps.shards.outputs.count != '0'
+        run: |
+          mkdir -p "$RUNNER_TEMP/wdc"
+          index=0
+          while IFS= read -r url; do
+            [ -n "$url" ] || continue
+            index=$((index + 1))
+            curl --fail --location --retry 2 --max-time 900 --max-filesize 400000000 "$url" -o "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
+            gzip -t "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
+          done < /tmp/wdc-shard-urls.txt
+      - name: Scan JobPosting N-Quads shards
+        if: steps.shards.outputs.count != '0'
+        env:
+          RELEASE: ${{ inputs.source_release || 'wdc-jobposting' }}
+        run: |
+          files=("$RUNNER_TEMP"/wdc/*.nq.gz)
+          node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "${files[@]}"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = process.env.RUNNER_TEMP + '/wdc/employers.json';
+          const data = JSON.parse(readFileSync(path, 'utf8'));
+          data.sourceRelease = (process.env.RELEASE || 'wdc-jobposting').slice(0, 100);
+          writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+          NODE
+      - name: Import discoveries into Maxer
+        if: steps.shards.outputs.count != '0' && vars.MAXER_WDC_IMPORT_URL != '' && secrets.MAXER_WDC_IMPORT_TOKEN != ''
+        env:
+          IMPORT_URL: ${{ vars.MAXER_WDC_IMPORT_URL }}
+          IMPORT_TOKEN: ${{ secrets.MAXER_WDC_IMPORT_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/wdc/employers.json', 'utf8'));
+          const response = await fetch(process.env.IMPORT_URL.replace(/\/$/, '') + '/api/external/employer-discoveries/import', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.IMPORT_TOKEN },
+            body: JSON.stringify(data)
+          });
+          if (!response.ok) throw new Error('Maxer discovery import failed: HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
+          process.stdout.write(await response.text() + '\n');
+          NODE
+      - name: Store discovery output for local import
+        if: steps.shards.outputs.count != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wdc-employer-discoveries
+          path: ${{ runner.temp }}/wdc/employers.json
+          retention-days: 14
