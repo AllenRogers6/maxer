@@ -195,6 +195,8 @@ export function parsePaylocityJobFeed(
       if (diagnostics) diagnostics.recordsRejected++;
       continue;
     }
+    mapped.sourceUrl = displayUrl ?? applyUrl;
+    mapped.applyUrl = applyUrl ?? displayUrl;
     const prior = jobs.get(id);
     if (prior) {
       if (diagnostics) diagnostics.recordsDeduplicated++;
