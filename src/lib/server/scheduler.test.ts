@@ -90,9 +90,9 @@ describe('tiered source crawler', () => {
       { source: second, identifier: 'https://tenant-two.applytojob.com/apply' },
       { source: third, identifier: 'https://tenant-three.applytojob.com/apply' }
     ];
-    for (const { source } of tenants) {
+    for (const { source, identifier } of tenants) {
       const initial = getSourceAccessPolicy(source.id)!;
-      const evidenceUrl = new URL('/terms', tenants.find((tenant) => tenant.source.id === source.id)!.identifier).toString();
+      const evidenceUrl = new URL('/terms', identifier).toString();
       saveSourceAccessPolicy(source.id, {
         status: 'approved',
         evidenceUrl,
