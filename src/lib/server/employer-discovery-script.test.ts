@@ -15,7 +15,7 @@ describe('offline WDC employer discovery scanner', () => {
         '<https://www.retailer.example/jobs/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .',
         '<https://www.retailer.example/jobs/2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .',
         '<https://shop.example/jobs/3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .'
-      ].join('\\n') + '\\n';
+      ].join('\n') + '\n';
       writeFileSync(shardPath, gzipSync(records));
       execFileSync(process.execPath, [
         join(process.cwd(), 'scripts/discover-employers-wdc.mjs'),
