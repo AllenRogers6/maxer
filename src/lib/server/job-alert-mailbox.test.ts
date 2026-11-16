@@ -57,6 +57,7 @@ afterEach(() => {
   setMailboxSocketFactoryForTests(null);
   clearMailboxOAuthTokenCacheForTests();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   if (originalEnvFile === undefined) delete process.env.MAXER_ENV_FILE;
   else process.env.MAXER_ENV_FILE = originalEnvFile;
   for (const [key, value] of originalMailboxEnv) {
@@ -140,6 +141,26 @@ describe('mailbox OAuth refresh and IMAP/POP3 XOAUTH2 exchanges', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+
+  it('refreshes an access token after its cached expiration window', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-16T12:00:00.000Z'));
+    process.env.MAXER_EMAIL_IMAP_OAUTH_REFRESH_TOKEN = 'refresh-token';
+    process.env.MAXER_EMAIL_IMAP_OAUTH_CLIENT_ID = 'native-client';
+    let refreshCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      refreshCount++;
+      return new Response(JSON.stringify({
+        access_token: 'access-token-' + refreshCount,
+        expires_in: 120
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    await expect(resolveMailboxAuth('IMAP')).resolves.toEqual({ mode: 'oauth2', accessToken: 'access-token-1' });
+    await vi.advanceTimersByTimeAsync(61000);
+    await expect(resolveMailboxAuth('IMAP')).resolves.toEqual({ mode: 'oauth2', accessToken: 'access-token-2' });
+    expect(refreshCount).toBe(2);
   });
 
   it('reports refresh-token expiry without leaking the provider response body', async () => {

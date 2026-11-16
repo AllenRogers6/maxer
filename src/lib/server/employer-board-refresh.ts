@@ -111,7 +111,7 @@ export async function refreshEmployerBoardDirectory(
   ].map((entry) => entry.kind + ':' + entry.identifier.toLocaleLowerCase()));
   const configuredPublicRows = client.prepare(
     'SELECT id AS sourceId, display_name AS name, kind, identifier FROM source_configurations ' +
-    'WHERE enabled = 1 AND kind IN (\\'greenhouse\\',\\'lever\\',\\'ashby\\',\\'smartrecruiters\\',\\'breezy\\',\\'recruitee\\',\\'teamtailor\\',\\'workable\\',\\'personio\\')'
+    'WHERE enabled = 1 AND kind IN (\'greenhouse\',\'lever\',\'ashby\',\'smartrecruiters\',\'breezy\',\'recruitee\',\'teamtailor\',\'workable\',\'personio\')'
   ).all() as Array<{ sourceId: string; name: string; kind: SourceKind; identifier: string }>;
   const configuredPublicCandidates: RefreshCandidate[] = configuredPublicRows
     .filter((entry) => !representedBoards.has(entry.kind + ':' + entry.identifier.toLocaleLowerCase()))

@@ -153,4 +153,19 @@ describe('searchable employer board directory', () => {
     expect(disabled).toMatchObject({ sourceId: source.id, configured: true, enabled: false });
   });
 
+  it('does not misclassify shared ATS or job aggregator hosts as employers', () => {
+    expect(recordEmployerDiscoveryFromJobPosting(
+      'https://jobs.lever.co/retailco/123',
+      'RetailCo'
+    )).toBeNull();
+    expect(recordEmployerDiscoveryFromJobPosting(
+      'https://www.indeed.com/viewjob?jk=123',
+      'RetailCo'
+    )).toBeNull();
+    expect(recordEmployerDiscoveryFromJobPosting(
+      'https://boards-api.greenhouse.io/v1/boards/retailco/jobs/123',
+      'RetailCo'
+    )).toBeNull();
+  });
+
 });

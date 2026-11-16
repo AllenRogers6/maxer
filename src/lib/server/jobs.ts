@@ -1552,7 +1552,18 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       const isGovernment = isGovernmentPosting(job);
       const descriptionText = job.descriptionText ? normalizeJobDescription(job.descriptionText) : null;
       const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
-      recordEmployerDiscoveryFromJobPosting(job.sourceUrl ?? job.applyUrl, job.employerName);
+      const seenDiscoveryHosts = new Set<string>();
+      for (const discoveryUrl of [job.sourceUrl, job.applyUrl]) {
+        if (!discoveryUrl) continue;
+        try {
+          const host = new URL(discoveryUrl).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+          if (seenDiscoveryHosts.has(host)) continue;
+          const discoveredDomain = recordEmployerDiscoveryFromJobPosting(discoveryUrl, job.employerName);
+          if (discoveredDomain) seenDiscoveryHosts.add(host);
+        } catch {
+          continue;
+        }
+      }
       for (const candidateUrl of [job.applyUrl, job.sourceUrl]) {
         const discoveredBoard = detectEmployerBoardFromUrl(candidateUrl);
         if (!discoveredBoard) continue;

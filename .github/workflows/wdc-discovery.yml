@@ -136,6 +136,8 @@ jobs:
         if: steps.cache.outputs.skip != 'true'
         env:
           RELEASE: ${{ steps.shards.outputs.release }}
+          MAXER_WDC_MAX_LINES: ${{ vars.MAXER_WDC_MAX_LINES || '1000000000' }}
+          MAXER_WDC_CHECKPOINT_LINES: '10000'
         run: |
           files=("$RUNNER_TEMP"/wdc/*.nq.gz)
           mkdir -p "$RUNNER_TEMP/wdc-checkpoint"

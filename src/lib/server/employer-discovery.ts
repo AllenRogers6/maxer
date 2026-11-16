@@ -39,8 +39,15 @@ export function recordEmployerDiscoveryFromJobPosting(value: string | null | und
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname.length > 253) return null;
   const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
   const sharedHosts = [
-    'boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co',
-    'jobs.ashbyhq.com', 'careers.smartrecruiters.com'
+    'boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards-api.greenhouse.io',
+    'jobs.lever.co', 'jobs.ashbyhq.com', 'careers.smartrecruiters.com',
+    'jobs.smartrecruiters.com', 'apply.workable.com', 'ats.rippling.com',
+    'recruiting.paylocity.com', 'governmentjobs.com', 'successfactors.com',
+    'indeed.com', 'linkedin.com', 'glassdoor.com', 'ziprecruiter.com',
+    'monster.com', 'careerbuilder.com', 'adzuna.com', 'jooble.org',
+    'successfactors.eu', 'successfactors.uk', 'successfactors.de', 'successfactors.cn',
+    'jobs2web.com', 'jobs.hr.cloud.sap', 'recruiting.ultipro.com',
+    'talent.com', 'simplyhired.com', 'usajobs.gov'
   ];
   if (sharedHosts.some((host) => hostname === host || hostname.endsWith('.' + host))) return null;
   const domain = hostname.replace(/^www\./, '');
