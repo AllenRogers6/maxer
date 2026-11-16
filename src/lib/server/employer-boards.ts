@@ -5,6 +5,7 @@ import {
 } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource, updateSourceEnabled } from './jobs.js';
+import { resolveEmployerDiscovery } from './employer-discovery.js';
 
 export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
   configured: boolean;
@@ -17,7 +18,7 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
 
 export interface EmployerBoardSearchOptions {
   query?: string;
-  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
+  provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
   page?: number;
   pageSize?: number;
 }
@@ -42,20 +43,24 @@ const directoryById = new Map(EMPLOYER_BOARD_DIRECTORY.map((entry) => [entry.id,
 
 function listDiscoveredDirectoryEntries(): EmployerBoardDirectoryEntry[] {
   const rows = getDatabase().sqlite.prepare(
-    'SELECT domain FROM employer_board_discoveries ORDER BY job_posting_records DESC, domain'
-  ).all() as Array<{ domain: string }>;
-  return rows.map((row) => ({
-    id: 'wdc:' + row.domain,
-    name: row.domain,
-    kind: 'career_page',
-    identifier: 'https://' + row.domain + '/',
-    openJobs: null,
-    status: 'curated',
-    lastVerifiedAt: null,
-    careersUrl: 'https://' + row.domain + '/',
-    curated: false,
-    nameFromSlug: true
-  }));
+    'SELECT domain, sample_url AS sampleUrl, resolved_kind AS resolvedKind, resolved_identifier AS resolvedIdentifier FROM employer_board_discoveries ORDER BY job_posting_records DESC, domain'
+  ).all() as Array<{ domain: string; sampleUrl: string; resolvedKind: string | null; resolvedIdentifier: string | null }>;
+  return rows.flatMap((row) => {
+    const resolved = resolveEmployerDiscovery(row.sampleUrl, row.domain);
+    if (!resolved) return [];
+    return [{
+      id: 'wdc:' + row.domain,
+      name: row.domain,
+      kind: (row.resolvedKind ?? resolved.kind) as EmployerBoardDirectoryEntry['kind'],
+      identifier: row.resolvedIdentifier ?? resolved.identifier,
+      openJobs: null,
+      status: 'curated',
+      lastVerifiedAt: null,
+      careersUrl: resolved.listingUrl,
+      curated: false,
+      nameFromSlug: true
+    }];
+  });
 }
 
 function allDirectoryEntries(): EmployerBoardDirectoryEntry[] {

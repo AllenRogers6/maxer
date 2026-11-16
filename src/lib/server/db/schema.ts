@@ -213,7 +213,11 @@ export const employerBoardDiscoveries = sqliteTable('employer_board_discoveries'
   filesJson: text('files_json').notNull().default('[]'),
   sourceRelease: text('source_release').notNull().default('wdc-jobposting'),
   firstSeenAt: text('first_seen_at').notNull(),
-  lastSeenAt: text('last_seen_at').notNull()
+  lastSeenAt: text('last_seen_at').notNull(),
+  resolvedKind: text('resolved_kind'),
+  resolvedIdentifier: text('resolved_identifier'),
+  resolutionStatus: text('resolution_status').notNull().default('unresolved'),
+  lastResolvedAt: text('last_resolved_at')
 }, (table) => [
   check('employer_discovery_domain_check', sql`length(${table.domain}) between 3 and 253`),
   check('employer_discovery_count_check', sql`${table.jobPostingRecords} >= 0`),
