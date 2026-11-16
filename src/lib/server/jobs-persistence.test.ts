@@ -1220,4 +1220,127 @@ describe('cross-source near-duplicate ingestion', () => {
       .all(feedC.id) as Array<{ jobPostingId: string }>;
     expect(distinctRecords).toHaveLength(2);
   });
+
+  it('does not merge near matches with different locations, employment types, arrangements, or role titles', async () => {
+    const fixtures = [
+      { key: 'base', title: 'Retail Customer Service Associate', employer: 'Northstar Retail LLC', location: 'Minneapolis, MN', type: 'Full-time', arrangement: 'On-site', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a clean customer area throughout each shift.' },
+      { key: 'near', title: 'Retail Customer Service Assoc.', employer: 'NORTHSTAR RETAIL, Inc.', location: 'Minneapolis, MN', type: 'Full-time', arrangement: 'On-site', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a tidy customer area throughout each shift.' },
+      { key: 'location', title: 'Retail Customer Service Associate', employer: 'Northstar Retail Corporation', location: 'Saint Paul, MN', type: 'Full-time', arrangement: 'On-site', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a clean customer area throughout each shift.' },
+      { key: 'type', title: 'Retail Customer Service Associate', employer: 'Northstar Retail Inc.', location: 'Minneapolis, MN', type: 'Part-time', arrangement: 'On-site', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a clean customer area throughout each shift.' },
+      { key: 'arrangement', title: 'Retail Customer Service Associate', employer: 'Northstar Retail LLC', location: 'Minneapolis, MN', type: 'Full-time', arrangement: 'Remote', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a clean customer area throughout each shift.' },
+      { key: 'title', title: 'Retail Store Manager', employer: 'Northstar Retail LLC', location: 'Minneapolis, MN', type: 'Full-time', arrangement: 'On-site', description: 'Welcome shoppers, answer product questions, process purchases, resolve service issues, restock shelves, and maintain a clean customer area throughout each shift.' }
+    ];
+    const feeds = fixtures.map((fixture) => addCustomFeed({
+      displayName: 'Dedup Accuracy ' + fixture.key,
+      feedUrl: 'https://feeds.dedup-accuracy-' + fixture.key + '.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.dedup-accuracy-' + fixture.key + '.integration.net/terms',
+      accessConfirmed: true
+    }));
+    const payloads = new Map(feeds.map((feed, index) => {
+      const fixture = fixtures[index]!;
+      return [feed.feedUrl, { items: [{
+        id: 'dedup-' + fixture.key,
+        title: fixture.title,
+        employer: fixture.employer,
+        location: fixture.location,
+        employment_type: fixture.type,
+        work_arrangement: fixture.arrangement,
+        content_text: fixture.description,
+        url: 'https://jobs.northstar-retail.example/' + fixture.key
+      }] }];
+    }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const key = input instanceof Request ? input.url : String(input);
+      const payload = [...payloads].find(([url]) => key.startsWith(url))?.[1] ?? { items: [] };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/feed+json' } });
+    }));
+    const checkedAt = new Date().toISOString();
+    for (const feed of feeds) {
+      recordCustomFeedCheck(feed.id, { checkedAt, jobCount: 1, error: null });
+      expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+    }
+    for (const feed of feeds) {
+      const result = await runSearch({ sourceIds: [feed.id] });
+      expect(result.status).toBe('completed');
+    }
+    const records = getDatabase().sqlite.prepare(`
+      SELECT f.display_name AS feedName, r.job_posting_id AS jobId
+      FROM custom_feed_job_records r
+      JOIN custom_feeds f ON f.id = r.feed_id
+      WHERE f.display_name LIKE 'Dedup Accuracy %'
+      ORDER BY f.display_name
+    `).all() as Array<{ feedName: string; jobId: string }>;
+    expect(records).toHaveLength(6);
+    const byKey = new Map(records.map((record) => [record.feedName.replace('Dedup Accuracy ', ''), record.jobId]));
+    expect(byKey.get('base')).toBe(byKey.get('near'));
+    for (const key of ['location', 'type', 'arrangement', 'title']) {
+      expect(byKey.get(key)).not.toBe(byKey.get('base'));
+    }
+    const distinct = getDatabase().sqlite.prepare(`
+      SELECT COUNT(DISTINCT job_posting_id) AS count
+      FROM custom_feed_job_records r
+      JOIN custom_feeds f ON f.id = r.feed_id
+      WHERE f.display_name LIKE 'Dedup Accuracy %'
+    `).get() as { count: number };
+    expect(distinct.count).toBe(5);
+  });
+
+  it('uses the indexed employer/location lookup for a 5,000-posting deduplication fixture', () => {
+    const client = getDatabase().sqlite;
+    const timestamp = new Date().toISOString();
+    const insertPosting = client.prepare(`
+      INSERT INTO job_postings (
+        id, canonical_key, title, employer_name, location_text,
+        employment_type, work_arrangement, description_text, first_seen_at, last_seen_at
+      ) VALUES (?, ?, ?, ?, ?, 'fulltime', 'onsite', ?, ?, ?)
+    `);
+    const insertSignature = client.prepare(`
+      INSERT INTO job_posting_dedup_signatures (
+        job_posting_id, employer_key, title_key, location_key,
+        title_tokens_json, description_tokens_json, description_hash, updated_at
+      ) VALUES (?, 'northstar retail', 'store associate', 'minneapolis mn',
+        '[\"store\",\"associate\"]', '[\"inventory\",\"customer\",\"service\",\"retail\"]', NULL, ?)
+    `);
+    client.transaction(() => {
+      for (let index = 0; index < 5000; index++) {
+        const id = 'dedup-scale-' + index;
+        insertPosting.run(
+          id,
+          'dedup-scale-key-' + index,
+          'Store Associate ' + index,
+          'Northstar Retail',
+          'Minneapolis, MN',
+          'Assist customers and maintain store inventory.',
+          timestamp,
+          timestamp
+        );
+        insertSignature.run(id, timestamp);
+      }
+    })();
+
+    const plan = client.prepare(`
+      EXPLAIN QUERY PLAN
+      SELECT p.id
+      FROM job_posting_dedup_signatures s
+      JOIN job_postings p ON p.id = s.job_posting_id
+      WHERE s.employer_key = ? AND (s.location_key = ? OR s.location_key = '')
+      ORDER BY s.updated_at DESC
+      LIMIT 500
+    `).all('northstar retail', 'minneapolis mn') as Array<{ detail: string }>;
+    expect(plan.some((step) => step.detail.includes('job_posting_dedup_lookup_idx'))).toBe(true);
+
+    const startedAt = Date.now();
+    const candidates = client.prepare(`
+      SELECT p.id
+      FROM job_posting_dedup_signatures s
+      JOIN job_postings p ON p.id = s.job_posting_id
+      WHERE s.employer_key = ? AND (s.location_key = ? OR s.location_key = '')
+      ORDER BY s.updated_at DESC
+      LIMIT 500
+    `).all('northstar retail', 'minneapolis mn');
+    expect(candidates).toHaveLength(500);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
 });

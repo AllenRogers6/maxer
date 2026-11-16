@@ -20,7 +20,7 @@ concurrency:
 jobs:
   validate:
     name: Typecheck, tests (2 passes), and production build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out repository

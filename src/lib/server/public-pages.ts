@@ -609,9 +609,15 @@ export interface PublicPageCollection {
   timeLimitReached: boolean;
 }
 
+export interface PublicPageCrawlHooks {
+  afterSitemapResponse?: (url: string) => void | Promise<void>;
+  afterPageResponse?: (url: string) => void | Promise<void>;
+}
+
 export async function collectPublicPageJobs(
   config: SourceConfig,
-  _options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' }
+  _options: SourceSearchOptions = { searchQuery: '', targetTitles: [], locationLabel: '' },
+  hooks: PublicPageCrawlHooks = {}
 ): Promise<PublicPageCollection> {
   const initial = normalizePublicHttpsUrl(config.identifier);
   if (!initial) throw new Error('Configure a public HTTPS career-page URL.');
@@ -626,6 +632,7 @@ export async function collectPublicPageJobs(
   const database = getDatabase().sqlite;
   const cursorRow = database.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
     .get(config.id) as { cursorJson: string | null } | undefined;
+  let expectedCursorJson = cursorRow?.cursorJson ?? null;
   let checkpointPending: string[] = [];
   let checkpointCareerPages: string[] = [];
   let checkpointSitemaps: string[] = [];
@@ -732,6 +739,18 @@ export async function collectPublicPageJobs(
       INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
       VALUES (?, 'active', ?, ?)
     `).run(config.id, time, time);
+    const payload = phase === 'ready' || pending.length || pendingSitemaps.length
+      ? JSON.stringify({
+        version: 2,
+        phase,
+        host: sourceHost,
+        pending: pending.slice(0, MAX_DISCOVERY_URLS),
+        careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS),
+        pendingSitemaps: pendingSitemaps.slice(0, 10),
+        visitedSitemaps: [...visitedSitemaps].slice(-10),
+        updatedAt: time
+      })
+      : null;
     database.transaction(() => {
       const insert = database.prepare(`
         INSERT INTO source_crawl_checkpoint_jobs (source_configuration_id, source_job_id, job_json, updated_at)
@@ -739,24 +758,13 @@ export async function collectPublicPageJobs(
         ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_json = excluded.job_json, updated_at = excluded.updated_at
       `);
       for (const job of additions.slice(0, 500)) insert.run(config.id, job.sourceJobId, JSON.stringify(job), time);
-      if (phase === 'ready' || pending.length || pendingSitemaps.length) {
-        const payload = JSON.stringify({
-          version: 2,
-          phase,
-          host: sourceHost,
-          pending: pending.slice(0, MAX_DISCOVERY_URLS),
-          careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS),
-          pendingSitemaps: pendingSitemaps.slice(0, 10),
-          visitedSitemaps: [...visitedSitemaps].slice(-10),
-          updatedAt: time
-        });
-        database.prepare('UPDATE source_crawl_state SET cursor_json = ?, updated_at = ? WHERE source_configuration_id = ?')
-          .run(payload, time, config.id);
-      } else {
-        database.prepare('UPDATE source_crawl_state SET cursor_json = NULL, updated_at = ? WHERE source_configuration_id = ?')
-          .run(time, config.id);
+      const updated = database.prepare('UPDATE source_crawl_state SET cursor_json = ?, updated_at = ? WHERE source_configuration_id = ? AND cursor_json IS ?')
+        .run(payload, time, config.id, expectedCursorJson);
+      if (updated.changes !== 1) {
+        throw new Error('Public-page crawl checkpoint changed during collection; refusing to overwrite another worker\'s progress.');
       }
     })();
+    expectedCursorJson = payload;
   };
   let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
 
@@ -849,6 +857,7 @@ export async function collectPublicPageJobs(
     }
     persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex));
     const response = await getPage(sitemapUrl, 'jobs.discover');
+    await hooks.afterSitemapResponse?.(sitemapUrl);
     if (!response && (state.requestLimitReached || state.pageLimitReached || state.timeLimitReached)) break;
     visitedSitemaps.add(sitemapUrl);
     if (response && /xml|text\/plain/.test(response.contentType)) {
@@ -887,6 +896,7 @@ export async function collectPublicPageJobs(
     // Keep the current page at the head until its result and new cursor commit together.
     persistCheckpoint(pageQueue.slice(index));
     const response = await getPage(pageUrl, 'jobs.fetch_details');
+    await hooks.afterPageResponse?.(pageUrl);
     if (!response) {
       const interrupted = state.requestLimitReached || state.pageLimitReached || state.timeLimitReached;
       persistCheckpoint(pageQueue.slice(interrupted ? index : index + 1));
