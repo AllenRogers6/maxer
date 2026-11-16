@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
-import { searchEmployerBoardDirectory } from './employer-boards.js';
+import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -110,6 +110,47 @@ describe('searchable employer board directory', () => {
       'SELECT display_name AS displayName, name_source AS nameSource, canonical_careers_url AS careersUrl FROM employer_board_discoveries WHERE domain = ?'
     ).get(domain) as { displayName: string; nameSource: string; careersUrl: string | null };
     expect(stored).toEqual({ displayName: 'RetailCo', nameSource: 'job_posting', careersUrl: null });
+  });
+
+  it('surfaces discovered shared-ATS tenants as separate searchable employer entries', () => {
+    const source = addSource({
+      kind: 'lever',
+      displayName: 'RetailCo Careers',
+      identifier: 'retailco-tenant',
+      enabled: false
+    });
+    const result = searchEmployerBoardDirectory({
+      query: 'RetailCo',
+      provider: 'lever',
+      verification: 'unverified',
+      page: 1,
+      pageSize: 10
+    });
+    expect(result.boards).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'source:' + source.id,
+        name: 'RetailCo Careers',
+        kind: 'lever',
+        identifier: 'retailco-tenant',
+        careersUrl: 'https://jobs.lever.co/retailco-tenant',
+        configured: true,
+        enabled: false,
+        verificationStatus: null
+      })
+    ]));
+  });
+
+  it('can enable and disable a dynamically discovered generic career page', () => {
+    const source = addSource({
+      kind: 'public_page',
+      displayName: 'New Employer Careers',
+      identifier: 'https://careers.new-employer.example/',
+      enabled: false
+    });
+    const enabled = setEmployerBoardEnabled('source:' + source.id, true);
+    expect(enabled).toMatchObject({ sourceId: source.id, configured: true, enabled: true });
+    const disabled = setEmployerBoardEnabled('source:' + source.id, false);
+    expect(disabled).toMatchObject({ sourceId: source.id, configured: true, enabled: false });
   });
 
 });

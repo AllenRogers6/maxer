@@ -35,6 +35,7 @@ export interface EmployerBoardSearchResult {
 interface ConfiguredSource {
   id: string;
   kind: string;
+  displayName: string;
   identifier: string;
   enabled: number;
   permissionStatus: string | null;
@@ -77,7 +78,45 @@ function directoryIdentity(entry: EmployerBoardDirectoryEntry): string {
     : entry.kind + ':' + entry.identifier.toLocaleLowerCase();
 }
 
-function allDirectoryEntries(): EmployerBoardDirectoryEntry[] {
+function sourceCareersUrl(kind: string, identifier: string): string {
+  if (kind === 'public_page') return identifier;
+  if (/^https:\/\//i.test(identifier)) return identifier;
+  const slug = identifier.replace(/^\/+|\/+$/g, '');
+  switch (kind) {
+    case 'greenhouse': return 'https://boards.greenhouse.io/' + slug;
+    case 'lever': return 'https://jobs.lever.co/' + slug;
+    case 'ashby': return 'https://jobs.ashbyhq.com/' + slug;
+    case 'smartrecruiters': return 'https://careers.smartrecruiters.com/' + slug;
+    case 'workable': return 'https://apply.workable.com/' + slug + '/';
+    case 'personio': return 'https://' + slug + '.jobs.personio.de/';
+    case 'breezy': return 'https://' + slug + '.breezy.hr/';
+    case 'recruitee': return 'https://' + slug + '.recruitee.com/';
+    case 'teamtailor': return 'https://' + slug + '.teamtailor.com/';
+    case 'workday': return 'https://' + slug;
+    default: return identifier;
+  }
+}
+
+function listConfiguredDirectoryEntries(sources: ConfiguredSource[]): EmployerBoardDirectoryEntry[] {
+  return sources.map((source) => {
+    const kind = (source.kind === 'public_page' ? 'career_page' : source.kind) as EmployerBoardDirectoryEntry['kind'];
+    const careersUrl = sourceCareersUrl(source.kind, source.identifier);
+    return {
+      id: 'source:' + source.id,
+      name: source.displayName,
+      kind,
+      identifier: source.identifier,
+      openJobs: null,
+      status: 'curated',
+      lastVerifiedAt: null,
+      careersUrl,
+      curated: false,
+      nameFromSlug: !source.displayName || source.displayName.toLowerCase() === source.identifier.toLowerCase()
+    };
+  });
+}
+
+function allDirectoryEntries(sources: ConfiguredSource[]): EmployerBoardDirectoryEntry[] {
   const seen = new Set(EMPLOYER_BOARD_DIRECTORY.map(directoryIdentity));
   const discovered = listDiscoveredDirectoryEntries().filter((entry) => {
     const identity = directoryIdentity(entry);
@@ -85,7 +124,13 @@ function allDirectoryEntries(): EmployerBoardDirectoryEntry[] {
     seen.add(identity);
     return true;
   });
-  return [...discovered, ...EMPLOYER_BOARD_DIRECTORY];
+  const configured = listConfiguredDirectoryEntries(sources).filter((entry) => {
+    const identity = directoryIdentity(entry);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+  return [...discovered, ...configured, ...EMPLOYER_BOARD_DIRECTORY];
 }
 
 function normalizedPublicPageUrl(value: string): string {
@@ -95,7 +140,7 @@ function normalizedPublicPageUrl(value: string): string {
 
 function listConfiguredSources(): ConfiguredSource[] {
   return getDatabase().sqlite.prepare(
-    "SELECT s.id, s.kind, s.identifier, s.enabled, p.status AS permissionStatus FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','workable','personio','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','public_page')"
+    "SELECT s.id, s.kind, s.display_name AS displayName, s.identifier, s.enabled, p.status AS permissionStatus FROM source_configurations s LEFT JOIN source_access_policies p ON p.source_configuration_id = s.id WHERE s.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','workable','personio','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','public_page')"
   ).all() as ConfiguredSource[];
 }
 
@@ -151,10 +196,11 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const provider = options.provider ?? 'all';
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
-  const sources = indexConfiguredSources(listConfiguredSources());
-  const verifications = listBoardVerifications();
   const verification = options.verification ?? 'all';
-  const matching = allDirectoryEntries().map((entry) => mapBoard(entry, sources, verifications)).filter((board) => {
+  const configuredSources = listConfiguredSources();
+  const sources = indexConfiguredSources(configuredSources);
+  const verifications = listBoardVerifications();
+  const matching = allDirectoryEntries(configuredSources).map((entry) => mapBoard(entry, sources, verifications)).filter((board) => {
     if (provider !== 'all' && board.kind !== provider) return false;
     if (verification === 'configured' && !board.configured) return false;
     if (verification === 'not_configured' && board.configured) return false;
@@ -168,22 +214,25 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
 }
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
-  const sources = indexConfiguredSources(listConfiguredSources());
+  const configuredSources = listConfiguredSources();
+  const sources = indexConfiguredSources(configuredSources);
   const verifications = listBoardVerifications();
-  return allDirectoryEntries().map((entry) => mapBoard(entry, sources, verifications));
+  return allDirectoryEntries(configuredSources).map((entry) => mapBoard(entry, sources, verifications));
 }
 
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
-  const entry = directoryById.get(id) ?? listDiscoveredDirectoryEntries().find((item) => item.id === id);
+  const entry = directoryById.get(id) ?? allDirectoryEntries(listConfiguredSources()).find((item) => item.id === id);
   if (!entry) throw new Error('Choose an employer from the built-in directory.');
   const sources = indexConfiguredSources(listConfiguredSources());
   const source = sourceForEntry(entry, sources);
 
   if (entry.kind === 'career_page') {
-    if (enabled && !source) {
+    if (source) {
+      if (source.enabled !== Number(enabled) && !updateSourceEnabled(source.id, enabled)) {
+        throw new Error('Employer career page could not be updated.');
+      }
+    } else if (enabled) {
       addSource({ kind: 'public_page', displayName: entry.name, identifier: entry.careersUrl });
-    } else if (!enabled && source?.enabled === 1) {
-      updateSourceEnabled(source.id, false);
     }
     return mapBoard(entry, indexConfiguredSources(listConfiguredSources()), listBoardVerifications());
   }

@@ -159,4 +159,24 @@ describe('employer board freshness refresh', () => {
     expect(verification).toEqual({ status: 'live', openJobs: 1 });
   });
 
+  it('automatically verifies enabled shared-ATS tenants discovered outside the static catalog', async () => {
+    const source = addSource({
+      kind: 'lever',
+      displayName: 'ZZZ Shared ATS Refresh Tenant',
+      identifier: 'refresh-shared-ats-tenant',
+      enabled: true
+    });
+    const attempted: string[] = [];
+    const result = await refreshEmployerBoardDirectory(1, async (config) => {
+      attempted.push(config.id);
+      return [sampleJob];
+    });
+    expect(result).toMatchObject({ checked: 1, live: 1, failed: 0 });
+    expect(attempted).toContain(source.id);
+    const verification = getDatabase().sqlite.prepare(
+      'SELECT status, open_jobs AS openJobs FROM employer_board_verifications WHERE directory_id = ?'
+    ).get('source:' + source.id);
+    expect(verification).toEqual({ status: 'live', openJobs: 1 });
+  });
+
 });

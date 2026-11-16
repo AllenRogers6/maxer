@@ -105,9 +105,26 @@ export async function refreshEmployerBoardDirectory(
   ).all(now.toISOString()) as Array<{
     directoryId: string; sourceId: string; name: string; kind: SourceKind; identifier: string;
   }>;
+  const representedBoards = new Set([
+    ...staticCandidates,
+    ...discoveredCandidates
+  ].map((entry) => entry.kind + ':' + entry.identifier.toLocaleLowerCase()));
+  const configuredPublicRows = client.prepare(
+    'SELECT id AS sourceId, display_name AS name, kind, identifier FROM source_configurations ' +
+    'WHERE enabled = 1 AND kind IN (\\'greenhouse\\',\\'lever\\',\\'ashby\\',\\'smartrecruiters\\',\\'breezy\\',\\'recruitee\\',\\'teamtailor\\',\\'workable\\',\\'personio\\')'
+  ).all() as Array<{ sourceId: string; name: string; kind: SourceKind; identifier: string }>;
+  const configuredPublicCandidates: RefreshCandidate[] = configuredPublicRows
+    .filter((entry) => !representedBoards.has(entry.kind + ':' + entry.identifier.toLocaleLowerCase()))
+    .map((entry) => ({
+      directoryId: 'source:' + entry.sourceId,
+      sourceId: entry.sourceId,
+      name: entry.name,
+      kind: entry.kind,
+      identifier: entry.identifier
+    }));
 
   const deduplicatedCandidates = new Map<string, RefreshCandidate>();
-  for (const entry of [...enterpriseCandidates, ...discoveredCandidates, ...staticCandidates]) {
+  for (const entry of [...enterpriseCandidates, ...discoveredCandidates, ...configuredPublicCandidates, ...staticCandidates]) {
     if (!recentlyVerified.has(entry.directoryId) && !deduplicatedCandidates.has(entry.directoryId)) {
       deduplicatedCandidates.set(entry.directoryId, entry);
     }
