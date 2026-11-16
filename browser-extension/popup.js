@@ -12,7 +12,7 @@ function extractPostings() {
   const clean = (value, limit = 40000) => String(value || '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, limit);
   const asArray = (value) => Array.isArray(value) ? value : value ? [value] : [];
@@ -85,7 +85,7 @@ function extractPostings() {
       const url = resolveUrl(anchor.href);
       if (!url) continue;
       const parsedUrl = new URL(url);
-      if (!/(?:^|\\/)(?:jobs?|requisitions?|positions?|openings?|opportunities)(?:\\/|$)/i.test(parsedUrl.pathname)) continue;
+      if (!/(?:^|\/)(?:jobs?|requisitions?|positions?|openings?|opportunities)(?:\\/|$)/i.test(parsedUrl.pathname)) continue;
       const title = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
       const wordCount = title.split(/\\s+/).filter(Boolean).length;
       if (title.length < 4 || title.length > 160 || wordCount > 18 || /^(apply|apply now|view all|learn more|read more|search jobs)$/i.test(title)) continue;
