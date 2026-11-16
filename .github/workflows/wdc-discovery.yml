@@ -34,22 +34,22 @@ jobs:
       - name: Discover the newest official WDC JobPosting release
         id: shards
         env:
-          INPUT_SHARDS: \${{ inputs.shard_urls }}
-          CONFIGURED_SHARDS: \${{ vars.MAXER_WDC_JOBPOSTING_SHARD_URLS }}
-          INDEX_URL: \${{ vars.MAXER_WDC_JOBPOSTING_INDEX_URL }}
-          RELEASE_OVERRIDE: \${{ inputs.source_release }}
-          RUNNER_TEMP: \${{ runner.temp }}
+          INPUT_SHARDS: ${{ inputs.shard_urls }}
+          CONFIGURED_SHARDS: ${{ vars.MAXER_WDC_JOBPOSTING_SHARD_URLS }}
+          INDEX_URL: ${{ vars.MAXER_WDC_JOBPOSTING_INDEX_URL }}
+          RELEASE_OVERRIDE: ${{ inputs.source_release }}
+          RUNNER_TEMP: ${{ runner.temp }}
         run: |
           node --input-type=module <<'NODE'
           import { mkdirSync, writeFileSync } from 'node:fs';
           const base = 'https://data.dws.informatik.uni-mannheim.de/structureddata/';
           const explicit = process.env.INPUT_SHARDS?.trim() || process.env.CONFIGURED_SHARDS?.trim() || '';
-          let urls = [...new Set(explicit.split(/[\\r\\n,]+/).map((value) => value.trim()).filter(Boolean))];
+          let urls = [...new Set(explicit.split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean))];
           let release = process.env.RELEASE_OVERRIDE?.trim() || '';
           const validateShard = (value) => {
             const url = new URL(value);
             if (url.protocol !== 'https:' || url.hostname !== 'data.dws.informatik.uni-mannheim.de' ||
-                !/\\/structureddata\\/\\d{4}-\\d{2}\\/quads\\/classspecific\\/JobPosting\\/part_\\d+\\.gz$/i.test(url.pathname)) {
+                !/\/structureddata\/\d{4}-\d{2}\/quads\/classspecific\/JobPosting\/part_\d+\.gz$/i.test(url.pathname)) {
               throw new Error('WDC shards must be HTTPS files in an official JobPosting subset release.');
             }
             return url.toString();
@@ -59,16 +59,16 @@ jobs:
             if (process.env.INDEX_URL?.trim()) {
               indexUrl = new URL(process.env.INDEX_URL.trim());
               if (indexUrl.protocol !== 'https:' || indexUrl.hostname !== 'data.dws.informatik.uni-mannheim.de' ||
-                  !/\\/structureddata\\/\\d{4}-\\d{2}\\/quads\\/classspecific\\/JobPosting\\/?$/i.test(indexUrl.pathname)) {
+                  !/\/structureddata\/\d{4}-\d{2}\/quads\/classspecific\/JobPosting\/?$/i.test(indexUrl.pathname)) {
                 throw new Error('MAXER_WDC_JOBPOSTING_INDEX_URL must point to an official JobPosting directory.');
               }
-              release ||= /\\/structureddata\\/(\\d{4}-\\d{2})\\//.exec(indexUrl.pathname)?.[1] || '';
+              release ||= /\/structureddata\/(\d{4}-\d{2})\//.exec(indexUrl.pathname)?.[1] || '';
             } else {
               const root = new URL(base);
               const response = await fetch(root, { redirect: 'error', signal: AbortSignal.timeout(30000) });
               if (!response.ok) throw new Error('WDC release index returned HTTP ' + response.status + '.');
               const html = await response.text();
-              const releases = [...new Set([...html.matchAll(/href=["'](\\d{4}-\\d{2})\\//gi)].map((match) => match[1]))]
+              const releases = [...new Set([...html.matchAll(/href=["'](\d{4}-\d{2})\//gi)].map((match) => match[1]))]
                 .filter(Boolean).sort();
               if (!releases.length) throw new Error('No dated WDC releases were found in the official directory.');
               release ||= releases.at(-1);
@@ -77,37 +77,37 @@ jobs:
             const indexResponse = await fetch(indexUrl, { redirect: 'error', signal: AbortSignal.timeout(30000) });
             if (!indexResponse.ok) throw new Error('WDC JobPosting index returned HTTP ' + indexResponse.status + '.');
             const indexHtml = await indexResponse.text();
-            const names = [...new Set([...indexHtml.matchAll(/href=["'](part_\\d+\\.gz)["']/gi)].map((match) => match[1]))]
+            const names = [...new Set([...indexHtml.matchAll(/href=["'](part_\d+\.gz)["']/gi)].map((match) => match[1]))]
               .filter(Boolean)
-              .sort((a, b) => Number(a.match(/\\d+/)?.[0]) - Number(b.match(/\\d+/)?.[0]));
+              .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
             if (!names.length || names.length > 32) throw new Error('Expected between 1 and 32 JobPosting shards.');
             urls = names.map((name) => new URL(name, indexUrl).toString());
           }
           if (urls.length < 1 || urls.length > 32) throw new Error('At most 32 WDC shards may be processed per run.');
           urls = [...new Set(urls.map(validateShard))];
-          release ||= /\\/structureddata\\/(\\d{4}-\\d{2})\\//.exec(new URL(urls[0]).pathname)?.[1] || 'wdc-jobposting';
+          release ||= /\/structureddata\/(\d{4}-\d{2})\//.exec(new URL(urls[0]).pathname)?.[1] || 'wdc-jobposting';
           release = release.slice(0, 100);
           mkdirSync(process.env.RUNNER_TEMP + '/wdc-release-marker', { recursive: true });
-          writeFileSync(process.env.RUNNER_TEMP + '/wdc-release-marker/release.txt', release + '\\n');
-          writeFileSync('/tmp/wdc-shard-urls.txt', urls.join('\\n') + '\\n');
-          writeFileSync(process.env.GITHUB_OUTPUT, 'count=' + urls.length + '\\nrelease=' + release + '\\n', { flag: 'a' });
-          process.stdout.write('Resolved ' + urls.length + ' WDC JobPosting shards for release ' + release + '.\\n');
+          writeFileSync(process.env.RUNNER_TEMP + '/wdc-release-marker/release.txt', release + '\n');
+          writeFileSync('/tmp/wdc-shard-urls.txt', urls.join('\n') + '\n');
+          writeFileSync(process.env.GITHUB_OUTPUT, 'count=' + urls.length + '\nrelease=' + release + '\n', { flag: 'a' });
+          process.stdout.write('Resolved ' + urls.length + ' WDC JobPosting shards for release ' + release + '.\n');
           NODE
       - name: Restore processed-release marker
         id: release-cache
         uses: actions/cache/restore@v4
         with:
-          path: \${{ runner.temp }}/wdc-release-marker
-          key: maxer-wdc-jobposting-\${{ steps.shards.outputs.release }}
+          path: ${{ runner.temp }}/wdc-release-marker
+          key: maxer-wdc-jobposting-${{ steps.shards.outputs.release }}
       - name: Decide whether this release needs processing
         id: cache
         env:
-          CACHE_HIT: \${{ steps.release-cache.outputs.cache-hit }}
-          FORCE_REFRESH: \${{ inputs.force_refresh || 'false' }}
+          CACHE_HIT: ${{ steps.release-cache.outputs.cache-hit }}
+          FORCE_REFRESH: ${{ inputs.force_refresh || 'false' }}
         run: |
           if [ "$FORCE_REFRESH" != "true" ] && [ "$CACHE_HIT" = "true" ]; then
             echo 'skip=true' >> "$GITHUB_OUTPUT"
-            echo "WDC release \${{ steps.shards.outputs.release }} was already processed; skipping unchanged data."
+            echo "WDC release ${{ steps.shards.outputs.release }} was already processed; skipping unchanged data."
           else
             echo 'skip=false' >> "$GITHUB_OUTPUT"
           fi
@@ -119,14 +119,14 @@ jobs:
           while IFS= read -r url; do
             [ -n "$url" ] || continue
             index=$((index + 1))
-            printf 'Downloading official WDC shard %s\\n' "$index"
+            printf 'Downloading official WDC shard %s\n' "$index"
             curl --fail --proto '=https' --proto-redir '=https' --max-redirs 0 --retry 2 --max-time 5400 --max-filesize 1500000000 "$url" -o "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
             gzip -t "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
           done < /tmp/wdc-shard-urls.txt
       - name: Scan JobPosting N-Quads shards
         if: steps.cache.outputs.skip != 'true'
         env:
-          RELEASE: \${{ steps.shards.outputs.release }}
+          RELEASE: ${{ steps.shards.outputs.release }}
         run: |
           files=("$RUNNER_TEMP"/wdc/*.nq.gz)
           node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "\${files[@]}"
@@ -135,13 +135,13 @@ jobs:
           const path = process.env.RUNNER_TEMP + '/wdc/employers.json';
           const data = JSON.parse(readFileSync(path, 'utf8'));
           data.sourceRelease = (process.env.RELEASE || 'wdc-jobposting').slice(0, 100);
-          writeFileSync(path, JSON.stringify(data, null, 2) + '\\n');
+          writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           NODE
       - name: Import discoveries into Maxer
         if: steps.cache.outputs.skip != 'true'
         env:
-          IMPORT_URL: \${{ vars.MAXER_WDC_IMPORT_URL }}
-          IMPORT_TOKEN: \${{ secrets.MAXER_WDC_IMPORT_TOKEN }}
+          IMPORT_URL: ${{ vars.MAXER_WDC_IMPORT_URL }}
+          IMPORT_TOKEN: ${{ secrets.MAXER_WDC_IMPORT_TOKEN }}
         run: |
           if [ -z "$IMPORT_URL" ] || [ -z "$IMPORT_TOKEN" ]; then
             echo 'Remote import credentials are missing; the JSON artifact will be available instead.'
@@ -159,18 +159,18 @@ jobs:
             signal: AbortSignal.timeout(120000)
           });
           if (!response.ok) throw new Error('Maxer discovery import failed: HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
-          process.stdout.write(await response.text() + '\\n');
+          process.stdout.write(await response.text() + '\n');
           NODE
       - name: Store discovery output for local import
         if: steps.cache.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: wdc-employer-discoveries-\${{ steps.shards.outputs.release }}
-          path: \${{ runner.temp }}/wdc/employers.json
+          name: wdc-employer-discoveries-${{ steps.shards.outputs.release }}
+          path: ${{ runner.temp }}/wdc/employers.json
           retention-days: 14
       - name: Mark release as processed
         if: success() && steps.cache.outputs.skip != 'true'
         uses: actions/cache/save@v4
         with:
-          path: \${{ runner.temp }}/wdc-release-marker
-          key: maxer-wdc-jobposting-\${{ steps.shards.outputs.release }}
+          path: ${{ runner.temp }}/wdc-release-marker
+          key: maxer-wdc-jobposting-${{ steps.shards.outputs.release }}
