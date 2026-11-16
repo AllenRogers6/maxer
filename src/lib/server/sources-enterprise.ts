@@ -184,7 +184,7 @@ function careerCardContext(html: string, index: number): string {
     item.tag === 'div' && /class\s*=\s*["'][^"']*(?:job|result|card|listing)[^"']*["']/i.test(item.attributes)
   ) ?? [...stack].reverse().find((item) => item.tag === 'div');
   if (!selected) return html.slice(Math.max(0, index - 1200), Math.min(html.length, index + 1600));
-  const elementPattern = new RegExp('<\\\\/?' + selected.tag + '\\\\b[^>]*>', 'gi');
+  const elementPattern = new RegExp('</?' + selected.tag + '\\b[^>]*>', 'gi');
   elementPattern.lastIndex = selected.start;
   let depth = 0;
   let end = html.length;
@@ -286,11 +286,13 @@ export function parseOracleRecruitingSearchResults(
 }
 
 function nextCareerPage(html: string, baseUrl: string): string | null {
-  for (const match of html.matchAll(/<(?:a|link)\b([^>]*)>/gi)) {
-    const attributes = match[1] ?? '';
+  for (const match of html.matchAll(/<(?:a|link)\b([^>]*)>([\s\S]*?)<\/a\s*>|<(?:a|link)\b([^>]*)\/?>/gi)) {
+    const attributes = match[1] ?? match[3] ?? '';
     const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1] ?? '';
-    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1] ?? '';
-    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label)) continue;
+    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1]
+      ?? /\btitle\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1] ?? '';
+    const text = careerHtmlText(match[2] ?? '');
+    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label) && !/^\s*(?:next|›|»|→)\s*$/i.test(text)) continue;
     const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1];
     if (!href) continue;
     const candidate = sameBoardUrl(decodeCareerHtml(href), baseUrl);
@@ -298,7 +300,6 @@ function nextCareerPage(html: string, baseUrl: string): string | null {
   }
   return null;
 }
-
 export async function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (board.protocol !== 'https:' || !board.hostname.toLowerCase().endsWith('.oraclecloud.com')) {
@@ -431,9 +432,11 @@ export async function fetchSuccessFactors(config: SourceConfig, options: SourceS
     return page.toString();
   };
   const pages = await fetchApprovedSourceHtmlPages(config, buildEndpoint(0), board.hostname, (pageIndex, html) => {
+    const explicitNext = nextCareerPage(html, buildEndpoint(pageIndex * 25));
+    if (explicitNext) return explicitNext;
     if (!/\/search-jobs\/?$/i.test(search.pathname)) return null;
-    const jobs = parseSuccessFactorsSearchResults(config, html, buildEndpoint(pageIndex * 25));
-    return jobs.length >= 25 ? buildEndpoint((pageIndex + 1) * 25) : null;
+    const jobsOnPage = parseSuccessFactorsSearchResults(config, html, buildEndpoint(pageIndex * 25));
+    return jobsOnPage.length >= 25 ? buildEndpoint((pageIndex + 1) * 25) : null;
   });
   const jobs = new Map<string, RemoteJob>();
   for (const [index, html] of pages.entries()) {
@@ -454,14 +457,9 @@ export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOpt
   search.searchParams.set('ss', '1');
   search.searchParams.set('in_iframe', '1');
   search.searchParams.set('pr', '0');
-  const pages = await fetchApprovedSourceHtmlPages(config, search.toString(), board.hostname, (pageIndex, html) => {
-    const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
-    const hasNext = /<(?:link|a)\b[^>]*rel\s*=\s*["']next["']/i.test(withoutComments);
-    if (!hasNext) return null;
-    const next = new URL(search.toString());
-    next.searchParams.set('pr', String(pageIndex + 1));
-    return next.toString();
-  });
+  const pages = await fetchApprovedSourceHtmlPages(config, search.toString(), board.hostname, (_pageIndex, html) =>
+    nextCareerPage(html, search.toString())
+  );
   const jobs = new Map<string, RemoteJob>();
   for (const [index, html] of pages.entries()) {
     const pageUrl = new URL(search.toString());

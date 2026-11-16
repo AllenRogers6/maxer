@@ -6,11 +6,13 @@ const mocks = vi.hoisted(() => ({
   html: vi.fn(),
   crawler: vi.fn(),
   htmlPages: vi.fn(),
-  jsonPages: vi.fn()
+  jsonPages: vi.fn(),
+  structured: vi.fn(() => [] as unknown[])
 }));
 
 vi.mock('./public-pages.js', () => ({
   fetchApprovedSourceJson: mocks.json,
+  extractJobPostingStructuredData: mocks.structured,
   fetchApprovedSourceJsonPages: mocks.jsonPages,
   fetchApprovedSourceHtml: mocks.html,
   fetchApprovedSourceHtmlPages: mocks.htmlPages,
@@ -47,6 +49,7 @@ afterEach(() => {
   mocks.crawler.mockReset();
   mocks.htmlPages.mockReset();
   mocks.jsonPages.mockReset();
+  mocks.structured.mockClear();
 });
 
 describe('Oracle Recruiting Candidate Experience adapter', () => {
@@ -87,17 +90,20 @@ describe('Oracle Recruiting Candidate Experience adapter', () => {
   });
 
   it('enriches listing cards with public JobPosting structured data', () => {
-    const html = listing + '<script type="application/ld+json">' + JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'JobPosting',
-      identifier: { '@type': 'PropertyValue', value: '4321' },
+    mocks.structured.mockReturnValue([{
+      sourceJobId: 'structured-id',
       title: 'Retail Operations Associate',
-      description: '<p>Support store operations.</p>',
-      datePosted: '2026-11-14',
-      url: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321',
-      hiringOrganization: { '@type': 'Organization', name: 'Example Employer' }
-    }) + '</script>';
-    const jobs = parseOracleRecruitingSearchResults(config, html,
+      employerName: 'Example Employer',
+      locationText: 'Bloomington, MN',
+      employmentType: 'fulltime',
+      employmentRelationship: null,
+      workArrangement: null,
+      descriptionText: 'Support store operations.',
+      postedAt: new Date('2026-11-14').toISOString(),
+      sourceUrl: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321',
+      applyUrl: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321'
+    }]);
+    const jobs = parseOracleRecruitingSearchResults(config, listing,
       'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs');
     expect(jobs[0]).toMatchObject({
       sourceJobId: '4321',
@@ -192,6 +198,20 @@ describe('iCIMS hosted career-site adapter', () => {
       { sourceJobId: '2891447', title: 'Store Operations Manager', locationText: 'Bloomington, MN', employmentType: 'fulltime' },
       { sourceJobId: '2891448', title: 'Customer Service Associate', locationText: 'Minneapolis, MN' }
     ]);
+  });
+
+  it('follows public zero-based next-page links and combines results', async () => {
+    const first = '<a href="/jobs/2891447/store-operations-manager/job">Store Operations Manager</a>' +
+      '<a rel="next" href="/jobs/search?ss=1&in_iframe=1&pr=1">Next</a>';
+    const second = '<a href="/jobs/2891448/customer-service-associate/job">Customer Service Associate</a>';
+    mocks.htmlPages.mockResolvedValue([first, second]);
+    const jobs = await fetchICIMS({
+      ...config,
+      kind: 'icims',
+      identifier: 'https://careers-example.icims.com/jobs/search'
+    }, { searchQuery: '', targetTitles: [], locationLabel: '' });
+    expect(mocks.htmlPages.mock.calls[0]?.[3]).toBeTypeOf('function');
+    expect(jobs.map((job) => job.sourceJobId)).toEqual(['2891447', '2891448']);
   });
 
   it('rejects non-iCIMS hosts before making a request', async () => {
