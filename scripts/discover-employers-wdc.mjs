@@ -40,7 +40,7 @@ const inputKey = JSON.stringify({ release, inputs: inputMetadata });
 const domains = new Map();
 const sharedAtsHosts = new Set([
   'boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co',
-  'jobs.ashbyhq.com', 'careers.smartrecruiters.com', 'governmentjobs.com'
+  'jobs.ashbyhq.com', 'careers.smartrecruiters.com', 'jobs.smartrecruiters.com', 'boards-api.greenhouse.io', 'governmentjobs.com'
 ]);
 const processedInputs = new Set();
 let linesRead = 0;

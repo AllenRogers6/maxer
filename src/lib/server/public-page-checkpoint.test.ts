@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
-import { collectPublicPageJobs } from './public-pages.js';
+import { collectPublicPageJobs, verifyDiscoveredEmployerPage } from './public-pages.js';
 
 const mockHttpsRequest = vi.hoisted(() => vi.fn());
 vi.mock('node:https', () => ({ request: mockHttpsRequest }));
@@ -23,6 +23,32 @@ let testDirectory: string | undefined;
 
 function responseFor(value: URL): { contentType: string; body: string } {
   const jobUrl = value.origin + '/jobs/customer-support-1';
+  if (value.hostname === 'verify.fixture.test' && value.pathname === '/robots.txt') {
+    return { contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n' };
+  }
+  if (value.hostname === 'verify.fixture.test' && value.pathname === '/posting/42') {
+    const posting = '<script type="application/ld+json">' + JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Store Associate',
+      hiringOrganization: { '@type': 'Organization', name: 'RetailCo' },
+      url: value.toString()
+    }) + '</script>';
+    return {
+      contentType: 'text/html',
+      body: '<html><head><meta property="og:site_name" content="RetailCo"><title>RetailCo Jobs</title>' +
+        '<link rel="canonical" href="/careers"></head><body>' + posting +
+        '<a href="/careers">Careers</a><iframe src="https://retailco.bamboohr.com/careers/list"></iframe></body></html>'
+    };
+  }
+  if (value.hostname === 'verify.fixture.test' && value.pathname === '/careers') {
+    const posting = '<script type="application/ld+json">' + JSON.stringify({
+      '@type': 'JobPosting',
+      title: 'Store Associate',
+      hiringOrganization: { '@type': 'Organization', name: 'RetailCo' },
+      url: value.origin + '/jobs/1'
+    }) + '</script>';
+    return { contentType: 'text/html', body: '<html><head>' + posting + '</head><body>Current vacancies</body></html>' };
+  }
   if (value.pathname === '/robots.txt') {
     return { contentType: 'text/plain', body: 'User-agent: *\\nAllow: /\\nSitemap: ' + value.origin + '/sitemap.xml' };
   }
@@ -232,6 +258,24 @@ describe('public-page interruption recovery', () => {
     const stored = client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
       .get(source.id) as { cursorJson: string };
     expect(JSON.parse(stored.cursorJson).phase).toBe('ready');
+  });
+
+  it('enriches a discovered employer page and counts its structured public vacancies', async () => {
+    const result = await verifyDiscoveredEmployerPage(
+      'https://verify.fixture.test/posting/42',
+      'verify.fixture.test'
+    );
+    expect(result).toEqual({
+      companyName: 'RetailCo',
+      nameSource: 'job_posting',
+      canonicalCareersUrl: 'https://verify.fixture.test/careers',
+      detectedBoard: {
+        kind: 'bamboohr',
+        identifier: 'https://retailco.bamboohr.com/careers/list',
+        occurrences: 1
+      },
+      openJobs: 1
+    });
   });
 
 });

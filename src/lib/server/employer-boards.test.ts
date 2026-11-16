@@ -107,9 +107,9 @@ describe('searchable employer board directory', () => {
       })
     ]));
     const stored = getDatabase().sqlite.prepare(
-      'SELECT display_name AS displayName, name_source AS nameSource, canonical_careers_url AS careersUrl FROM employer_board_discoveries WHERE domain = ?'
-    ).get(domain) as { displayName: string; nameSource: string; careersUrl: string | null };
-    expect(stored).toEqual({ displayName: 'RetailCo', nameSource: 'job_posting', careersUrl: null });
+      'SELECT display_name AS displayName, name_source AS nameSource, canonical_careers_url AS careersUrl, job_posting_records AS postingCount FROM employer_board_discoveries WHERE domain = ?'
+    ).get(domain) as { displayName: string; nameSource: string; careersUrl: string | null; postingCount: number };
+    expect(stored).toEqual({ displayName: 'RetailCo', nameSource: 'job_posting', careersUrl: null, postingCount: 1 });
   });
 
   it('surfaces discovered shared-ATS tenants as separate searchable employer entries', () => {

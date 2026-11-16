@@ -58,10 +58,11 @@ export function recordEmployerDiscoveryFromJobPosting(value: string | null | und
     'domain, sample_url, job_posting_records, samples_json, files_json, source_release, ' +
     'first_seen_at, last_seen_at, resolved_kind, resolved_identifier, resolution_status, ' +
     'last_resolved_at, display_name, canonical_careers_url, name_source' +
-    ') VALUES (?, ?, 0, ?, \'[]\', \'live-posting-discovery\', ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    ') VALUES (?, ?, 1, ?, \'[]\', \'live-posting-discovery\', ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(domain) DO UPDATE SET ' +
     'sample_url = CASE WHEN excluded.resolved_kind IS NOT NULL THEN excluded.sample_url ELSE employer_board_discoveries.sample_url END, ' +
     'last_seen_at = excluded.last_seen_at, ' +
+    'job_posting_records = MIN(employer_board_discoveries.job_posting_records + 1, 10000000), ' +
     'resolved_kind = COALESCE(excluded.resolved_kind, employer_board_discoveries.resolved_kind), ' +
     'resolved_identifier = COALESCE(excluded.resolved_identifier, employer_board_discoveries.resolved_identifier), ' +
     'resolution_status = CASE WHEN excluded.resolved_kind IS NOT NULL THEN \'provider_detected\' ELSE employer_board_discoveries.resolution_status END, ' +
