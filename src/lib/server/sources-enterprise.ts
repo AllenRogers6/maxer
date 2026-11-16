@@ -72,8 +72,10 @@ function normaliseRecord(config: SourceConfig, item: unknown, fallbackId: string
     employmentType: /full/.test(lowerEmployment) ? 'fulltime'
       : /part/.test(lowerEmployment) ? 'parttime'
         : /contract/.test(lowerEmployment) ? 'contract'
-          : /intern/.test(lowerEmployment) ? 'internship' : null,
-    employmentRelationship: /contract/.test(lowerEmployment) ? 'contract' : null,
+          : /intern/.test(lowerEmployment) ? 'internship'
+            : /temporary|seasonal|casual/.test(lowerEmployment) ? 'temporary' : null,
+    employmentRelationship: /contract/.test(lowerEmployment) ? 'contract'
+      : /temporary|seasonal|casual/.test(lowerEmployment) ? 'temporary' : null,
     workArrangement: nested.isRemote === true || /remote/i.test(location ?? '') ? 'remote' : /hybrid/i.test(location ?? '') ? 'hybrid' : null,
     descriptionText: normalizeJobDescription(description),
     postedAt: posted,
@@ -166,18 +168,24 @@ export function parsePaylocityJobFeed(
       continue;
     }
     const location = asRecord(row.jobLocation) ?? asRecord(row.JobLocation);
-    const locationText = asText(location?.locationDisplayName) ?? asText(location?.name)
-      ?? [asText(location?.city), asText(location?.state), asText(location?.zip)].filter(Boolean).join(', ');
+    const displayLocation = asText(location?.locationDisplayName) ?? asText(location?.name);
+    const postalLocation = [asText(location?.city), asText(location?.state), asText(location?.zip)].filter(Boolean).join(', ');
+    const locationText = [...new Set([displayLocation, postalLocation].filter(Boolean))].join(' — ');
     const applyUrl = asUrl(row.applyUrl ?? row.ApplyUrl);
     const displayUrl = asUrl(row.displayUrl ?? row.DisplayUrl);
     const typeValues = Array.isArray(row.jobTypesArray) ? row.jobTypesArray.map(asText).filter(Boolean)
       : asText(row.jobTypes ?? row.JobTypes)?.split(',').map((value) => value.trim()).filter(Boolean) ?? [];
+    const descriptionParts = [
+      asText(row.description ?? row.Description),
+      asText(row.requirements ?? row.Requirements),
+      asText(row.salaryDescription ?? row.SalaryDescription) ? 'Pay: ' + asText(row.salaryDescription ?? row.SalaryDescription) : null
+    ].filter(Boolean);
     const mapped = normaliseRecord(config, {
       id,
       title,
       companyName: displayName,
       location: locationText,
-      description: row.description ?? row.Description,
+      description: descriptionParts.join('\\n\\n'),
       postedDate: row.publishedDate ?? row.PublishedDate ?? row.createdUtc ?? row.CreatedUtc,
       employmentType: typeValues.join(', '),
       jobUrl: displayUrl ?? applyUrl,
