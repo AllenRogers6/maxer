@@ -200,7 +200,7 @@ export function parsePaylocityJobFeed(
 export async function fetchPaylocity(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (board.hostname !== 'recruiting.paylocity.com') throw new Error('Paylocity source must use recruiting.paylocity.com.');
-  const match = /^\\/recruiting\\/jobs\\/All\\/([a-z0-9-]{6,100})(?:\\/|$)/i.exec(board.pathname);
+    const match = /^\/recruiting\/jobs\/All\/([a-z0-9-]{6,100})(?:\/|$)/i.exec(board.pathname);
   if (!match?.[1]) throw new Error('Paylocity source must include its employer job-feed GUID.');
   const endpoint = new URL('/recruiting/v2/api/feed/jobs/' + encodeURIComponent(match[1]), board.origin);
   const payload = await fetchApprovedSourceJson(config, endpoint.toString());
