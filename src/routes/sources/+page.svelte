@@ -185,7 +185,7 @@
       bulkPolicyNotice = (result.approved ?? 0) + ' source policies approved. ' +
         (failures.length ? failures.length + ' require attention: ' + failures.map((item) => item.error).join('; ') : 'All selected sources were approved.');
       selectedBulkPolicySourceIds = failures.map((item) => item.sourceId);
-      location.reload();
+      if (!failures.length) location.reload();
     } catch (error) {
       bulkPolicyNotice = error instanceof Error ? error.message : 'Batch source review failed.';
     } finally {

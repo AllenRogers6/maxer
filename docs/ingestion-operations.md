@@ -30,4 +30,4 @@ The workflow `.github/workflows/live-source-smoke.yml` remains an explicit opt-i
 
 The Chromium extension runs on the active tab after the page has rendered and reads JobPosting JSON-LD and Microdata only after the user clicks its capture action. It can save multiple postings from the current page. It does not bypass access controls or submit applications.
 
-The existing authenticated CSV/bookmark importer and allowlisted inbound job-alert webhook remain available. Email forwarding providers can POST parsed email fields to `/api/inbound/job-alert`; the endpoint requires a high-entropy bearer token and exact sender allowlisting.
+The existing authenticated CSV/bookmark importer and allowlisted inbound job-alert webhook remain available. Email forwarding providers can POST parsed email fields or a raw RFC 822/MIME message (`message/rfc822`) to `/api/inbound/job-alert`; Maxer decodes multipart plain-text/HTML bodies, checks the exact sender allowlist, and imports bounded HTTPS links. Direct IMAP/POP mailbox polling is not enabled; use an inbound forwarding rule or mail-provider webhook.
