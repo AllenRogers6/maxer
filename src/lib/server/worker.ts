@@ -20,7 +20,7 @@ let recommendationBusy = false;
 let lastNotificationEmailCheck = 0;
 let lastAvailabilityCheck = 0;
 let availabilityCheckBusy = false;
-let lastEmployerDirectoryRefresh = 0;
+let lastEmployerDirectoryRefresh = Date.now();
 let employerDirectoryRefreshBusy = false;
 
 function wait(milliseconds: number): Promise<void> {

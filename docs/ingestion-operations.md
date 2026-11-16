@@ -14,7 +14,7 @@ WDC discoveries remain unverified and disabled. They do not grant collection per
 
 ## Employer directory freshness
 
-The worker checks a bounded batch of up to 20 supported public ATS directory entries every 30 minutes. Successful checks update the live posting count and verification timestamp. Failures are retained as diagnostics and do not delete or disable a board. Tenant-specific ATS and generic career-page entries are excluded from automated probing.
+The worker checks a bounded batch of up to 20 supported public ATS directory entries every 30 minutes, starting 30 minutes after process startup so routine restarts and graceful shutdowns are not held open by optional background verification. Successful checks update the live posting count and verification timestamp. Failures are retained as diagnostics and do not delete or disable a board. Tenant-specific ATS and generic career-page entries are excluded from automated probing.
 
 ## Batch source-policy review
 
