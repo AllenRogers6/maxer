@@ -54,7 +54,7 @@ describe('offline WDC employer discovery scanner', () => {
       const outputPath = join(directory, 'employers.json');
       const records = Array.from({ length: 1000 }, (_, index) =>
         '_:posting' + index + ' <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://employer-' + index + '.example/jobs/' + 'a'.repeat(400) + '> .'
-      ).join('\\n') + '\\n';
+      ).join('\n') + '\n';
       writeFileSync(shardPath, gzipSync(records));
       execFileSync(process.execPath, [
         join(process.cwd(), 'scripts/discover-employers-wdc.mjs'),
