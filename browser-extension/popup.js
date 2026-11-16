@@ -9,41 +9,52 @@ chrome.storage.local.get(['maxerBaseUrl', 'maxerImportToken'], (values) => {
 });
 
 function extractPostings() {
-  const clean = (value, limit = 40000) => String(value || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
+  const clean = (value, limit = 40000) => String(value || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
   const asArray = (value) => Array.isArray(value) ? value : value ? [value] : [];
   const resolveUrl = (value) => {
     try {
-      const url = new URL(value || location.href, location.href);
+      const url = new URL(value || document.location.href, document.location.href);
       return url.protocol === 'https:' ? url.href : '';
     } catch { return ''; }
   };
-  const postingFromJsonLd = (value, output) => {
-    if (Array.isArray(value)) { for (const item of value) postingFromJsonLd(item, output); return; }
+  const employerFromPage = clean(
+    document.querySelector('meta[property="og:site_name"]')?.content || document.location.hostname,
+    200
+  );
+  const jobs = [];
+  const postingFromJsonLd = (value) => {
+    if (Array.isArray(value)) { for (const item of value) postingFromJsonLd(item); return; }
     if (!value || typeof value !== 'object') return;
-    if (value['@graph']) postingFromJsonLd(value['@graph'], output);
+    if (value['@graph']) postingFromJsonLd(value['@graph']);
     const types = asArray(value['@type']).map((type) => String(type).toLowerCase());
     if (!types.includes('jobposting')) return;
     const organization = value.hiringOrganization;
-    const location = asArray(value.jobLocation)[0] || value.jobLocation;
-    const address = location?.address || {};
-    const jobUrl = resolveUrl(value.url || value.mainEntityOfPage?.['@id'] || location?.url);
-    if (!jobUrl || !value.title) return;
-    output.push({
-      url: jobUrl,
+    const locationValue = asArray(value.jobLocation)[0] || value.jobLocation;
+    const address = locationValue?.address || {};
+    const url = resolveUrl(value.url || value.mainEntityOfPage?.['@id'] || value.mainEntityOfPage);
+    if (!url || !value.title) return;
+    jobs.push({
+      url,
       title: clean(value.title, 500),
-      employerName: clean(typeof organization === 'string' ? organization : organization?.name || document.querySelector('meta[property="og:site_name"]')?.content || 'Unknown employer', 200),
+      employerName: clean(typeof organization === 'string' ? organization : organization?.name || employerFromPage, 200),
       locationText: clean([address.addressLocality, address.addressRegion, address.addressCountry].filter(Boolean).join(', '), 500),
       descriptionText: clean(value.description)
     });
   };
 
-  const jobs = [];
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
-    try { postingFromJsonLd(JSON.parse(script.textContent || 'null'), jobs); } catch {}
+    try { postingFromJsonLd(JSON.parse(script.textContent || 'null')); } catch {}
   }
 
   const propertyValue = (root, name) => {
-    const node = root.querySelector('[itemprop~="' + name + '"]');
+    const node = root.matches?.('[itemprop~="' + name + '"]')
+      ? root
+      : root.querySelector('[itemprop~="' + name + '"]');
     if (!node) return '';
     return node.getAttribute('content') || node.getAttribute('datetime') || node.getAttribute('href') || node.textContent || '';
   };
@@ -52,12 +63,12 @@ function extractPostings() {
     const url = resolveUrl(propertyValue(root, 'url') || root.getAttribute('itemid'));
     if (!title || !url) continue;
     const organization = root.querySelector('[itemprop~="hiringOrganization"]');
-    const location = root.querySelector('[itemprop~="jobLocation"]');
-    const address = location?.querySelector('[itemprop~="address"]') || location;
+    const locationNode = root.querySelector('[itemprop~="jobLocation"]');
+    const address = locationNode?.querySelector('[itemprop~="address"]') || locationNode;
     jobs.push({
       url,
       title: clean(title, 500),
-      employerName: clean(propertyValue(organization || root, 'name') || document.querySelector('meta[property="og:site_name"]')?.content || 'Unknown employer', 200),
+      employerName: clean(propertyValue(organization || root, 'name') || employerFromPage, 200),
       locationText: clean([
         propertyValue(address || root, 'addressLocality'),
         propertyValue(address || root, 'addressRegion'),
@@ -65,6 +76,30 @@ function extractPostings() {
       ].filter(Boolean).join(', '), 500),
       descriptionText: clean(propertyValue(root, 'description'))
     });
+  }
+
+  // Capture rendered job-card links from JavaScript-driven boards that omit structured data.
+  if (jobs.length < 50) {
+    for (const anchor of document.querySelectorAll('a[href]')) {
+      if (anchor.getClientRects().length === 0) continue;
+      const url = resolveUrl(anchor.href);
+      if (!url) continue;
+      const parsedUrl = new URL(url);
+      if (!/(?:^|\\/)(?:jobs?|requisitions?|positions?|openings?|opportunities)(?:\\/|$)/i.test(parsedUrl.pathname)) continue;
+      const title = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
+      const wordCount = title.split(/\\s+/).filter(Boolean).length;
+      if (title.length < 4 || title.length > 160 || wordCount > 18 || /^(apply|apply now|view all|learn more|read more|search jobs)$/i.test(title)) continue;
+      const card = anchor.closest('article,li,[data-testid*="job" i],[class*="job" i],[class*="career" i],[class*="opening" i]') || anchor.parentElement;
+      const descriptionText = clean(card?.innerText || '', 20000);
+      jobs.push({
+        url,
+        title,
+        employerName: employerFromPage,
+        locationText: '',
+        descriptionText
+      });
+      if (jobs.length >= 50) break;
+    }
   }
 
   const unique = new Map();
@@ -75,11 +110,11 @@ function extractPostings() {
   if (!unique.size) {
     const title = document.querySelector('meta[property="og:title"]')?.content || document.title;
     const description = document.querySelector('meta[name="description"]')?.content || '';
-    const url = resolveUrl(document.querySelector('link[rel="canonical"]')?.href || location.href);
+    const url = resolveUrl(document.querySelector('link[rel="canonical"]')?.href || document.location.href);
     if (title && url) unique.set(url.toLowerCase(), {
       url,
       title: clean(title, 500),
-      employerName: clean(document.querySelector('meta[property="og:site_name"]')?.content || location.hostname, 200),
+      employerName: employerFromPage,
       locationText: '',
       descriptionText: clean(description)
     });
