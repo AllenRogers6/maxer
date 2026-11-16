@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getDatabase } from '#lib/server/db/index.js';
 import { readBoundedRequestText } from '#lib/server/external-import-auth.js';
+import { isDiscoverySampleOnDomain } from '#lib/server/employer-discovery.js';
 import type { RequestHandler } from './$types.js';
 
 const candidateSchema = z.object({
@@ -12,8 +13,7 @@ const candidateSchema = z.object({
 }).strict().superRefine((candidate, ctx) => {
   for (const sample of candidate.samples) {
     try {
-      const url = new URL(sample);
-      if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname.toLowerCase() !== candidate.domain) {
+      if (!isDiscoverySampleOnDomain(sample, candidate.domain)) {
         ctx.addIssue({ code: 'custom', message: 'Sample URL must be HTTPS on the discovered domain.' });
         return;
       }

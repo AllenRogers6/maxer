@@ -104,6 +104,40 @@
   let employerBoardPageCount = data.employerBoardPageCount;
   let employerBoardSearchBusy = false;
   let employerBoardSearchError = '';
+  let employerDiscoveryBusy = false;
+  let employerDiscoveryNotice = '';
+
+  async function importEmployerDiscoveries(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    employerDiscoveryBusy = true;
+    employerDiscoveryNotice = '';
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error('Discovery JSON exceeds the 2 MiB upload limit. Run the scanner with --limit 1000.');
+      const payload = JSON.parse(await file.text()) as { candidates?: unknown; sourceRelease?: string };
+      if (!Array.isArray(payload.candidates) || payload.candidates.length < 1 || payload.candidates.length > 1000) {
+        throw new Error('Choose a WDC discovery JSON file containing 1–1,000 candidate domains.');
+      }
+      const response = await fetch('/api/employer-boards/discoveries', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sourceRelease: typeof payload.sourceRelease === 'string' ? payload.sourceRelease.slice(0, 100) : 'wdc-jobposting',
+          candidates: payload.candidates
+        })
+      });
+      const result = await response.json() as { imported?: number; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Employer discoveries could not be imported.');
+      await loadEmployerBoards(1);
+      employerDiscoveryNotice = 'Imported ' + (result.imported ?? payload.candidates.length).toLocaleString() + ' candidate domains. They remain unverified and disabled until reviewed.';
+    } catch (error) {
+      employerDiscoveryNotice = error instanceof Error ? error.message : 'Employer discoveries could not be imported.';
+    } finally {
+      input.value = '';
+      employerDiscoveryBusy = false;
+    }
+  }
 
   async function loadEmployerBoards(page: number) {
     employerBoardSearchBusy = true;
@@ -642,6 +676,14 @@
         {publicSearchAllBusy ? 'Searching career pages…' : 'Search all enabled career pages (' + enabledPublicPageSources.length + ')'}
       </button>
       <span class="fine-print">Searches enabled, permission-approved career pages together and adds supported postings to your unified job results.</span>
+    </div>
+    <div class="compact-form">
+      <label for="employer-discovery-file">Import Web Data Commons discoveries
+        <input id="employer-discovery-file" type="file" accept=".json,application/json" onchange={importEmployerDiscoveries} disabled={employerDiscoveryBusy || employerBoardSearchBusy} />
+      </label>
+      <p class="fine-print">Upload the JSON created by <code>scripts/discover-employers-wdc.mjs --out employers.json --limit 1000</code>. Imported domains are searchable candidates only; they are not enabled or permission-approved automatically.</p>
+      {#if employerDiscoveryBusy}<p class="fine-print" aria-live="polite">Importing employer discoveries…</p>{/if}
+      {#if employerDiscoveryNotice}<p class="fine-print" role="status" aria-live="polite">{employerDiscoveryNotice}</p>{/if}
     </div>
     <form class="compact-form" onsubmit={searchEmployerBoards}>
       <label for="employer-board-search">Search employer or board identifier

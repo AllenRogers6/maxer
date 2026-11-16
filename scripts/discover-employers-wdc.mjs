@@ -7,10 +7,16 @@ import { basename } from 'node:path';
 
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
+const limitIndex = args.indexOf('--limit');
 const output = outIndex >= 0 ? args[outIndex + 1] : null;
-const inputs = args.filter((value, index) => value.endsWith('.gz') && index !== outIndex + 1);
+const requestedLimit = limitIndex >= 0
+  ? Number.parseInt(args[limitIndex + 1] ?? '', 10)
+  : Number.parseInt(process.env.MAXER_WDC_MAX_CANDIDATES ?? '1000', 10);
+const candidateLimit = Number.isSafeInteger(requestedLimit) ? Math.max(1, Math.min(1000, requestedLimit)) : 1000;
+const optionValues = new Set([outIndex + 1, limitIndex + 1]);
+const inputs = args.filter((value, index) => value.endsWith('.gz') && !optionValues.has(index));
 if (!output || inputs.length === 0) {
-  process.stderr.write('Usage: node scripts/discover-employers-wdc.mjs --out employers.json <jobposting-shard.nq.gz> [...shards]\n');
+  process.stderr.write('Usage: node scripts/discover-employers-wdc.mjs --out employers.json [--limit 1000] <jobposting-shard.nq.gz> [...shards]\\n');
   process.exit(2);
 }
 const maxLines = Math.max(1000, Number.parseInt(process.env.MAXER_WDC_MAX_LINES ?? '250000000', 10) || 250000000);
@@ -38,7 +44,13 @@ for (const input of inputs) {
   }
   process.stderr.write('Scanned ' + basename(input) + '; lines=' + linesRead + '; candidate domains=' + domains.size + '\n');
 }
-const result = { generatedAt: new Date().toISOString(), source: 'Web Data Commons Schema.org JobPosting N-Quads', inputs, linesRead, matchingTriples, candidateDomains: domains.size,
-  candidates: [...domains.values()].sort((a, b) => b.jobPostingRecords - a.jobPostingRecords || a.domain.localeCompare(b.domain)) };
+const rankedCandidates = [...domains.values()].sort((a, b) => b.jobPostingRecords - a.jobPostingRecords || a.domain.localeCompare(b.domain));
+const candidates = rankedCandidates.slice(0, candidateLimit).map((item) => ({
+  ...item,
+  samples: item.samples.slice(0, 5),
+  files: item.files.slice(0, 20).map((name) => name.slice(0, 200))
+}));
+const result = { generatedAt: new Date().toISOString(), source: 'Web Data Commons Schema.org JobPosting N-Quads', sourceRelease: 'wdc-jobposting', inputs, linesRead, matchingTriples, candidateDomains: domains.size, exportedCandidates: candidates.length, candidateLimit,
+  candidates };
 await writeFile(output, JSON.stringify(result, null, 2) + '\n', 'utf8');
 process.stdout.write('Wrote ' + result.candidateDomains + ' employer-domain candidates to ' + output + '. Verify them before configuring sources.\n');
