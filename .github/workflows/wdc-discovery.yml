@@ -152,7 +152,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/wdc-checkpoint
-          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}
+          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Import discoveries into Maxer
         id: import
         if: steps.cache.outputs.skip != 'true'

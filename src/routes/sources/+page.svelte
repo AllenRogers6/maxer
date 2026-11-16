@@ -1150,7 +1150,7 @@
               <div class="source-ingestion-funnel">
                 <strong>Last {source.ingestionStats.periodDays} days</strong>
                 <small>{source.ingestionStats.fetchAttempts} attempts · {source.ingestionStats.successfulFetches} successful · {source.ingestionStats.failedFetches} failed</small>
-                <small>{source.ingestionStats.jobsReturned.toLocaleString()} fetched · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsStored.toLocaleString()} inserted · {source.ingestionStats.jobsDeduplicated.toLocaleString()} merged</small>
+                <small>{source.ingestionStats.jobsFetched.toLocaleString()} fetched · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsInserted.toLocaleString()} inserted · {source.ingestionStats.jobsMerged.toLocaleString()} merged</small>
                 <small>{source.ingestionStats.rejectedJobs.toLocaleString()} rejected · {source.ingestionStats.jobsExcluded.toLocaleString()} excluded · {source.ingestionStats.jobsShown.toLocaleString()} currently visible</small>
                 {#if source.ingestionStats.exclusionReasons.length}
                   <small>Exclusions: {source.ingestionStats.exclusionReasons.slice(0, 3).map((item) => item.reason + ' (' + item.count + ')').join(' · ')}</small>

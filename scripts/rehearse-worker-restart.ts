@@ -61,6 +61,16 @@ async function stopWorker(worker: WorkerProcess): Promise<void> {
   assert.equal(result.code, 0, worker.stderr || 'Worker did not stop cleanly.');
 }
 
+async function killWorker(worker: WorkerProcess): Promise<void> {
+  if (worker.child.exitCode !== null || worker.child.signalCode !== null) return;
+  const exited = new Promise<{ signal: NodeJS.Signals | null }>((resolve) => {
+    worker.child.once('exit', (_code, signal) => resolve({ signal }));
+  });
+  worker.child.kill('SIGKILL');
+  const result = await exited;
+  assert.equal(result.signal, 'SIGKILL');
+}
+
 try {
   process.env.MAXER_DATA_DIR = dataDirectory;
   database = getDatabase().sqlite;
@@ -86,9 +96,16 @@ try {
   assert.equal(retry.consecutive_failures, 1);
   assert.equal(retry.lease_owner, null);
   assert.ok(Date.parse(retry.next_crawl_at) > Date.now());
-  await stopWorker(first);
+  await killWorker(first);
   assert.match(first.stdout, /worker started/i);
-  assert.match(first.stdout, /worker stopped/i);
+  const persistedAfterKill = new Database(join(dataDirectory, 'maxer.sqlite'));
+  try {
+    const persisted = persistedAfterKill.prepare('SELECT consecutive_failures, lease_owner, next_crawl_at FROM source_crawl_state WHERE source_configuration_id = ?')
+      .get(smokeSourceId) as { consecutive_failures: number; lease_owner: string | null; next_crawl_at: string };
+    assert.equal(persisted.consecutive_failures, 1);
+    assert.equal(persisted.lease_owner, null);
+    assert.ok(Date.parse(persisted.next_crawl_at) > Date.now());
+  } finally { persistedAfterKill.close(); }
 
   const second = startWorker();
   await waitFor(second, () => {
@@ -114,7 +131,7 @@ try {
   await stopWorker(second);
   assert.match(second.stdout, /worker started/i);
   assert.match(second.stdout, /worker stopped/i);
-  process.stdout.write('Worker restart rehearsal passed: source crawl failure backoff, clean shutdown, persistent queue recovery, heartbeat renewal, and lease release.\n');
+  process.stdout.write('Worker SIGKILL restart rehearsal passed: persisted source backoff survived abrupt process termination, and a replacement worker renewed its heartbeat without repeating the failed crawl.\n');
 } finally {
   for (const worker of workers) {
     if (worker.child.exitCode === null && worker.child.signalCode === null) {

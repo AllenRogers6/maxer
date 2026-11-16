@@ -1287,7 +1287,7 @@ describe('cross-source near-duplicate ingestion', () => {
     expect(distinct.count).toBe(5);
   });
 
-  it('uses the indexed employer/location lookup for a 5,000-posting deduplication fixture', () => {
+  it('uses the indexed employer/location lookup for a 50,000-posting deduplication fixture', () => {
     const client = getDatabase().sqlite;
     const timestamp = new Date().toISOString();
     const insertPosting = client.prepare(`
@@ -1304,7 +1304,7 @@ describe('cross-source near-duplicate ingestion', () => {
         '[\"store\",\"associate\"]', '[\"inventory\",\"customer\",\"service\",\"retail\"]', NULL, ?)
     `);
     client.transaction(() => {
-      for (let index = 0; index < 5000; index++) {
+      for (let index = 0; index < 50000; index++) {
         const id = 'dedup-scale-' + index;
         insertPosting.run(
           id,

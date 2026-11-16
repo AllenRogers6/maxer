@@ -110,7 +110,7 @@ describe('offline WDC employer discovery scanner', () => {
       expect(checkpoint.domains.map((item) => item.domain)).toContain('first-retailer.example');
 
       writeFileSync(secondPath, secondGzip);
-      const resumed = execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, RELEASE: '2026-09' } });
+      const resumed = execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' });
       const result = JSON.parse(readFileSync(outputPath, 'utf8')) as {
         candidateDomains: number;
         processedShards: number;
