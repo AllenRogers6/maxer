@@ -78,10 +78,10 @@ async function poll(): Promise<void> {
     void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
       .finally(() => { availabilityCheckBusy = false; });
   }
-  if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 60 * 60 * 1000) {
+  if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 30 * 60 * 1000) {
     lastEmployerDirectoryRefresh = Date.now();
     employerDirectoryRefreshBusy = true;
-    void refreshEmployerBoardDirectory(12).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
+    void refreshEmployerBoardDirectory(20).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
       .finally(() => { employerDirectoryRefreshBusy = false; });
   }
   if (recommendationBusy) return;

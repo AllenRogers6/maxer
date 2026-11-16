@@ -6,13 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       shard_urls:
-        description: 'Newline-separated HTTPS WDC JobPosting .gz shard URLs (overrides repository variable)'
+        description: 'Optional newline-separated official WDC JobPosting shard URLs; leave blank to resolve the official index'
         required: false
         type: string
       source_release:
-        description: 'WDC release label'
+        description: 'Optional WDC release label; inferred from the official index when blank'
         required: false
-        default: 'wdc-jobposting'
         type: string
 
 permissions:
@@ -25,52 +24,68 @@ concurrency:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - name: Resolve configured WDC shards
+      - name: Resolve the official WDC JobPosting shards
         id: shards
         env:
           INPUT_SHARDS: ${{ inputs.shard_urls }}
           CONFIGURED_SHARDS: ${{ vars.MAXER_WDC_JOBPOSTING_SHARD_URLS }}
+          INDEX_URL: ${{ vars.MAXER_WDC_JOBPOSTING_INDEX_URL }}
+          RELEASE_OVERRIDE: ${{ inputs.source_release }}
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from 'node:fs';
-          const raw = process.env.INPUT_SHARDS?.trim() || process.env.CONFIGURED_SHARDS?.trim() || '';
-          const urls = [...new Set(raw.split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean))];
-          if (urls.length > 14) throw new Error('At most 14 WDC JobPosting shards may be processed per run.');
+          const officialIndex = process.env.INDEX_URL?.trim() || 'https://data.dws.informatik.uni-mannheim.de/structureddata/2024-12/quads/classspecific/JobPosting/';
+          const configured = process.env.INPUT_SHARDS?.trim() || process.env.CONFIGURED_SHARDS?.trim() || '';
+          let urls = [...new Set(configured.split(/[\r\n,]+/).map((value) => value.trim()).filter(Boolean))];
+          let release = process.env.RELEASE_OVERRIDE?.trim() || '';
+          if (urls.length === 0) {
+            const index = new URL(officialIndex);
+            if (index.protocol !== 'https:' || index.hostname !== 'data.dws.informatik.uni-mannheim.de' ||
+                !/\/structureddata\/[^/]+\/quads\/classspecific\/JobPosting\/?$/i.test(index.pathname)) {
+              throw new Error('WDC index must be the official JobPosting class-subset directory.');
+            }
+            const response = await fetch(index, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+            if (!response.ok) throw new Error('Official WDC index request failed: HTTP ' + response.status);
+            const html = await response.text();
+            const names = [...html.matchAll(/href=["'](part_\d+\.gz)["']/gi)].map((match) => match[1]);
+            if (names.length !== 14 || new Set(names).size !== 14) {
+              throw new Error('Expected the 14 official JobPosting shards; the WDC index format or release changed.');
+            }
+            urls = names.map((name) => new URL(name, index).toString());
+            release ||= /\/structureddata\/([^/]+)\//.exec(index.pathname)?.[1] || 'wdc-jobposting';
+          }
+          if (urls.length < 1 || urls.length > 14) throw new Error('At most 14 official JobPosting shards may be processed per run.');
           for (const value of urls) {
             const url = new URL(value);
-            if (url.protocol !== 'https:' || !/(^|\.)webdatacommons\.org$/i.test(url.hostname) || !/\.gz$/i.test(url.pathname)) {
-              throw new Error('WDC shard URLs must be HTTPS .gz files hosted by webdatacommons.org.');
+            if (url.protocol !== 'https:' || url.hostname !== 'data.dws.informatik.uni-mannheim.de' ||
+                !/\/structureddata\/[^/]+\/quads\/classspecific\/JobPosting\/part_\d+\.gz$/i.test(url.pathname)) {
+              throw new Error('Shard URLs must be HTTPS files from the official WDC JobPosting subset directory.');
             }
           }
-          writeFileSync(process.env.GITHUB_OUTPUT, 'count=' + urls.length + '\n', { flag: 'a' });
-          writeFileSync('/tmp/wdc-shard-urls.txt', urls.join('\n') + (urls.length ? '\n' : ''));
+          writeFileSync('/tmp/wdc-shard-urls.txt', urls.join('\n') + '\n');
+          writeFileSync(process.env.GITHUB_OUTPUT, 'count=' + urls.length + '\nrelease=' + (release || 'wdc-jobposting') + '\n', { flag: 'a' });
+          process.stdout.write('Resolved ' + urls.length + ' official WDC JobPosting shards for ' + (release || 'wdc-jobposting') + '.\n');
           NODE
-      - name: Skip until WDC JobPosting shard URLs are configured
-        if: steps.shards.outputs.count == '0'
-        run: |
-          echo 'Set repository variable MAXER_WDC_JOBPOSTING_SHARD_URLS or provide shard_urls to enable scheduled ingestion.'
-          echo 'WDC releases are multi-gigabyte archives; this workflow intentionally processes only explicitly selected JobPosting shards.'
-      - name: Download selected WDC shards
-        if: steps.shards.outputs.count != '0'
+      - name: Download and validate official WDC shards
         run: |
           mkdir -p "$RUNNER_TEMP/wdc"
           index=0
           while IFS= read -r url; do
             [ -n "$url" ] || continue
             index=$((index + 1))
-            curl --fail --proto '=https' --proto-redir '=https' --max-redirs 0 --retry 2 --max-time 900 --max-filesize 400000000 "$url" -o "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
+            printf 'Downloading official WDC shard %s\n' "$index"
+            curl --fail --proto '=https' --retry 2 --max-time 2700 --max-filesize 700000000 "$url" -o "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
             gzip -t "$RUNNER_TEMP/wdc/shard-$index.nq.gz"
           done < /tmp/wdc-shard-urls.txt
       - name: Scan JobPosting N-Quads shards
-        if: steps.shards.outputs.count != '0'
         env:
-          RELEASE: ${{ inputs.source_release || 'wdc-jobposting' }}
+          RELEASE: ${{ steps.shards.outputs.release }}
         run: |
           files=("$RUNNER_TEMP"/wdc/*.nq.gz)
           node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "${files[@]}"
@@ -82,28 +97,29 @@ jobs:
           writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           NODE
       - name: Import discoveries into Maxer
-        if: steps.shards.outputs.count != '0'
         env:
           IMPORT_URL: ${{ vars.MAXER_WDC_IMPORT_URL }}
           IMPORT_TOKEN: ${{ secrets.MAXER_WDC_IMPORT_TOKEN }}
         run: |
           if [ -z "$IMPORT_URL" ] || [ -z "$IMPORT_TOKEN" ]; then
-            echo 'Remote import credentials are not configured; publishing the artifact for manual import.'
+            echo 'Remote import credentials are not configured; publishing the discovery artifact for manual import.'
             exit 0
           fi
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
           const data = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/wdc/employers.json', 'utf8'));
-          const response = await fetch(process.env.IMPORT_URL.replace(/\/$/, '') + '/api/external/employer-discoveries/import', {
+          const endpoint = new URL('/api/external/employer-discoveries/import', process.env.IMPORT_URL);
+          if (endpoint.protocol !== 'https:') throw new Error('Maxer WDC import endpoint must use HTTPS.');
+          const response = await fetch(endpoint, {
             method: 'POST',
             headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.IMPORT_TOKEN },
-            body: JSON.stringify(data)
+            body: JSON.stringify(data),
+            signal: AbortSignal.timeout(120000)
           });
           if (!response.ok) throw new Error('Maxer discovery import failed: HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
           process.stdout.write(await response.text() + '\n');
           NODE
       - name: Store discovery output for local import
-        if: steps.shards.outputs.count != '0'
         uses: actions/upload-artifact@v4
         with:
           name: wdc-employer-discoveries

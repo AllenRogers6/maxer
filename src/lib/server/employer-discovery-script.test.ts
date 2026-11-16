@@ -6,15 +6,15 @@ import { join, basename } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('offline WDC employer discovery scanner', () => {
-  it('parses N-Quads subjects, exports the ranked limit, and omits local paths', () => {
+  it('uses WDC provenance URLs, normalizes HTTP samples to HTTPS, and omits local paths', () => {
     const directory = mkdtempSync(join(tmpdir(), 'maxer-wdc-scanner-'));
     try {
       const shardPath = join(directory, 'sample-jobposting.nq.gz');
       const outputPath = join(directory, 'employers.json');
       const records = [
-        '<https://www.retailer.example/jobs/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .',
-        '<https://www.retailer.example/jobs/2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .',
-        '<https://shop.example/jobs/3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://dataset.example/graph> .'
+        '<https://id.example/posting/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <http://www.retailer.example/jobs/1> .',
+        '<https://id.example/posting/2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://www.retailer.example/jobs/2> .',
+        '<https://id.example/posting/3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://shop.example/jobs/3> .'
       ].join('\n') + '\n';
       writeFileSync(shardPath, gzipSync(records));
       execFileSync(process.execPath, [

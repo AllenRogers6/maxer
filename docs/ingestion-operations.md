@@ -2,18 +2,19 @@
 
 ## Web Data Commons refresh
 
-The scheduled **Web Data Commons employer discovery** workflow scans selected official WDC JobPosting N-Quads shards and imports unverified candidate domains.
+The weekly **Web Data Commons employer discovery** workflow resolves the official JobPosting subset index, downloads its 14 compressed N-Quads shards, scans posting provenance URLs, and imports up to 1,000 unverified employer domains.
 
-1. Add the repository variable `MAXER_WDC_JOBPOSTING_SHARD_URLS` with newline-separated HTTPS `.gz` JobPosting shard URLs from the WDC Schema.org subset release. Keep the list to 14 or fewer shards per run.
-2. Set the repository variable `MAXER_WDC_IMPORT_URL` to the Maxer base URL and secret `MAXER_WDC_IMPORT_TOKEN` to a random value with at least 32 bytes of entropy. Configure the same token as `MAXER_WDC_IMPORT_TOKEN` in Maxer.
-3. The workflow runs weekly. It stores an artifact even when the remote import is not configured, so local instances can use the existing Sources-page import.
-4. Discovered domains remain unverified and disabled. WDC counts are historical discovery signals, not current vacancy counts or proof of collection permission.
+- The default index is the December 2024 WDC JobPosting subset. Override it with repository variable `MAXER_WDC_JOBPOSTING_INDEX_URL` when a newer official release is published.
+- Set repository variable `MAXER_WDC_IMPORT_URL` and secret `MAXER_WDC_IMPORT_TOKEN`; configure the same token in Maxer to enable automatic hosted import.
+- Without import credentials, the workflow uploads a JSON artifact for import through the Sources page.
+- The full subset is approximately 4.86 GB compressed. Its counts are historical Common Crawl discovery data, not current vacancy counts.
 
-The official WDC Schema.org JobPosting subset is several gigabytes. The workflow intentionally requires selected shard URLs instead of downloading the full corpus on every run. WDC's published corpus is not a live feed; a refresh cannot make its underlying crawl date newer than the latest WDC release.
+WDC discoveries remain unverified and disabled. They do not grant collection permission or create enabled sources.
+
 
 ## Employer directory freshness
 
-The worker checks a bounded batch of up to 12 supported public ATS directory entries per hour. Successful checks update the live posting count and verification timestamp. Failures are retained as diagnostics and do not delete or disable a board. Tenant-specific ATS and generic career-page entries are excluded from automated probing.
+The worker checks a bounded batch of up to 20 supported public ATS directory entries every 30 minutes. Successful checks update the live posting count and verification timestamp. Failures are retained as diagnostics and do not delete or disable a board. Tenant-specific ATS and generic career-page entries are excluded from automated probing.
 
 ## Batch source-policy review
 

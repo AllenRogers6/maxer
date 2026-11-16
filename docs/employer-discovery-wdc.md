@@ -1,19 +1,13 @@
 # Web Data Commons employer discovery
 
-Maxer can mine locally downloaded Web Data Commons structured-data JobPosting N-Quads shards to discover domains that publish JobPosting markup. The scanner is offline: it does not download the corpus, crawl discovered hosts, or auto-enable any source.
+Maxer has a scheduled workflow that resolves and scans the official Web Data Commons (WDC) Schema.org JobPosting subset. The default source is the December 2024 class-specific dataset index. It contains 14 N-Quads chunks (approximately 4.86 GB compressed). The scanner reads the fourth quad term as the source-page URL, aggregates candidate employer domains, and exports at most 1,000 candidates.
 
-Download selected JobPosting N-Quads shards from a Schema.org structured-data release, then run:
+The weekly workflow resolves the official WDC JobPosting directory index itself; no shard URL list is required. To use a different official release, set the repository variable `MAXER_WDC_JOBPOSTING_INDEX_URL` to the release's JobPosting subset directory. Alternatively, provide explicit shard URLs with the workflow_dispatch input or `MAXER_WDC_JOBPOSTING_SHARD_URLS`; supplied URLs must remain inside the official WDC JobPosting directory.
 
-```sh
-node scripts/discover-employers-wdc.mjs --out employers.json --limit 1000 /path/to/shard-0001.nq.gz /path/to/shard-0002.nq.gz
-```
+## Importing discoveries
 
-The output contains candidate domains, observed JobPosting record counts, and sample URLs. Counts are discovery signals, not active-vacancy counts. The corpus is historical and may include expired postings, duplicate pages, and inactive domains. Verify each employer and current careers page, then complete source-policy approval before configuring a board. Process selected shards locally rather than loading the full multi-terabyte corpus into Maxer's database.
+For automatic insertion into a hosted Maxer instance, set repository variable `MAXER_WDC_IMPORT_URL` and secret `MAXER_WDC_IMPORT_TOKEN`. Configure the same high-entropy token (at least 32 bytes of entropy) as `MAXER_WDC_IMPORT_TOKEN` in Maxer. Without those settings, the workflow still publishes a 14-day artifact that can be imported using **Import Web Data Commons discoveries** on the Sources page.
 
+The dataset is a historical Common Crawl-derived snapshot, not a live job feed. Its observed record counts are discovery signals only; they may include expired jobs, duplicates, inactive employers, and pages that are no longer accessible. WDC publication dates do not update daily.
 
-## Importing WDC employer discoveries into Maxer
-
-After scanning shards, POST the resulting candidate list to the authenticated `/api/employer-boards/discoveries` endpoint. Maxer stores candidate domains as unverified career-page entries in the searchable employer directory. They are not automatically enabled or treated as authorized feeds; operators must verify the employer's canonical careers URL and complete source access review before crawling.
-
-
-The scanner exports at most 1,000 ranked candidates by default (and never more than the import endpoint's 1,000-candidate limit). It also caps sample/file metadata to keep the JSON upload bounded. On the Sources page, use **Import Web Data Commons discoveries** to upload the generated JSON. The import creates searchable, unverified candidates; it does not add enabled sources or approve collection.
+Discovered domains are stored as unverified, disabled career-page candidates. They are never auto-enabled, fetched, or granted source permissions. Verify each employer's canonical careers URL and complete the source-access review before crawling.
