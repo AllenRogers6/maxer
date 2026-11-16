@@ -154,6 +154,10 @@
       bulkPolicyNotice = 'Select at least one source for review.';
       return;
     }
+    if (selected.length > 25) {
+      bulkPolicyNotice = 'Bulk review is limited to 25 sources per batch.';
+      return;
+    }
     const entries = selected.map((source) => ({
       sourceId: source.id,
       evidenceUrl: (bulkPolicyEvidence[source.id] ?? '').trim(),
