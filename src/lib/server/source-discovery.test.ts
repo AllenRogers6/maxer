@@ -22,6 +22,7 @@ describe('employer ATS discovery', () => {
     ['https://recruiting.ultipro.com/ABC1000/JobBoard/abc123/Opportunity/123', 'ukg', 'https://recruiting.ultipro.com/ABC1000/JobBoard/abc123/Opportunity'],
     ['https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs/123', 'oracle_recruiting', 'https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs'],
     ['https://career4.successfactors.com/job/123', 'successfactors', 'https://career4.successfactors.com/job/123'],
+    ['https://career4.successfactors.com/career?company=ACME&career_job_req_id=40121', 'successfactors', 'https://career4.successfactors.com/career?company=ACME&career_job_req_id=40121'],
     ['https://acme.icims.com/jobs/123/job', 'icims', 'https://acme.icims.com/jobs/search'],
     ['https://www.governmentjobs.com/careers/acme/jobs/123', 'neogov', 'https://www.governmentjobs.com/careers/acme']
   ])('detects %s', (url, kind, identifier) => {
