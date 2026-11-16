@@ -4,6 +4,7 @@ import { getSearchSuggestions, runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { runJobAvailabilityChecks } from './job-availability.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
+import { syncConfiguredJobAlertMailboxes } from './job-alert-mailbox.js';
 import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule } from './scheduler.js';
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
@@ -22,6 +23,8 @@ let lastAvailabilityCheck = 0;
 let availabilityCheckBusy = false;
 let lastEmployerDirectoryRefresh = Date.now();
 let employerDirectoryRefreshBusy = false;
+let lastMailboxSync = 0;
+let mailboxSyncBusy = false;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -77,6 +80,12 @@ async function poll(): Promise<void> {
     availabilityCheckBusy = true;
     void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
       .finally(() => { availabilityCheckBusy = false; });
+  }
+  if (!mailboxSyncBusy && Date.now() - lastMailboxSync >= 5 * 60 * 1000) {
+    lastMailboxSync = Date.now();
+    mailboxSyncBusy = true;
+    void syncConfiguredJobAlertMailboxes(20).catch(() => ({ configured: 0, checked: 0, imported: 0, failed: 0 }))
+      .finally(() => { mailboxSyncBusy = false; });
   }
   if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 30 * 60 * 1000) {
     lastEmployerDirectoryRefresh = Date.now();

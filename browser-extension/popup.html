@@ -9,16 +9,18 @@
     label{display:block;font-weight:600;margin:10px 0 4px}
     input{box-sizing:border-box;width:100%;padding:8px;border:1px solid #aab4be;border-radius:6px}
     button{width:100%;margin-top:14px;padding:9px;border:0;border-radius:6px;background:#0d9488;color:white;font-weight:600}
+    #resume{background:#334155}
     #status{min-height:20px;margin-top:10px;color:#425466}
   </style>
 </head>
 <body>
-  <strong>Save jobs from the active page</strong>
+  <strong>Capture jobs from a career site</strong>
   <label for="baseUrl">Maxer URL</label>
   <input id="baseUrl" type="url" placeholder="https://maxer.example.com">
   <label for="token">Import token</label>
   <input id="token" type="password" autocomplete="off">
-  <button id="save">Capture jobs from page</button>
+  <button id="save">Start career-page crawl</button>
+  <button id="resume" type="button">Resume crawl</button>
   <div id="status" role="status"></div>
   <script src="popup.js"></script>
 </body>

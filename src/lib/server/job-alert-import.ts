@@ -94,6 +94,7 @@ function collectMimeText(raw: string, output: { text: string[]; html: string[] }
 export function parseRawEmailMessage(raw: string): {
   sender: string | null;
   subject: string;
+  messageId: string | null;
   text: string;
   html: string;
 } {
@@ -104,6 +105,7 @@ export function parseRawEmailMessage(raw: string): {
   return {
     sender: decodeMimeHeader(headers.get('from') ?? ''),
     subject: decodeMimeHeader(headers.get('subject') ?? ''),
+    messageId: decodeMimeHeader(headers.get('message-id') ?? '') || null,
     text: content.text.join('\n\n').slice(0, 500000),
     html: content.html.join('\n').slice(0, 1000000)
   };

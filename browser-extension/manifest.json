@@ -2,9 +2,24 @@
   "manifest_version": 3,
   "name": "Maxer Job Saver",
   "version": "1.0.0",
-  "description": "Save the active job posting to your Maxer instance.",
-  "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://127.0.0.1:5173/*", "http://localhost:5173/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
-  "action": { "default_popup": "popup.html" }
+  "description": "Capture and import public job listings from the active career site with resumable same-origin pagination.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:5173/*",
+    "http://localhost:5173/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
 }

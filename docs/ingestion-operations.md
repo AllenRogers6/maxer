@@ -30,3 +30,13 @@ The workflow `.github/workflows/live-source-smoke.yml` remains an explicit opt-i
 The Chromium extension runs on the active tab after the page has rendered and reads JobPosting JSON-LD and Microdata only after the user clicks its capture action. It can save up to 50 postings from the current page, including job cards that lack structured markup when the page exposes semantic card/link cues. It does not bypass access controls or submit applications.
 
 The existing authenticated CSV/bookmark importer and allowlisted inbound job-alert webhook remain available. Email forwarding providers can POST parsed email fields or a raw RFC 822/MIME message (`message/rfc822`) to `/api/inbound/job-alert`; Maxer decodes multipart plain-text/HTML bodies, checks the exact sender allowlist, and imports bounded HTTPS links. Direct IMAP/POP mailbox polling is not enabled; use an inbound forwarding rule or mail-provider webhook.
+
+## Direct job-alert mailbox polling
+
+The worker checks configured IMAPS and/or POP3S mailboxes every five minutes. Both transports require verified TLS; plaintext POP3/IMAP and STARTTLS fallback are not used. Credentials are read from the process environment and never stored in the application database. Messages are fetched without deleting them, sender allowlist validation is shared with the inbound webhook, links are capped and imported through the existing robots/DNS/access-challenge checks, and message UID plus SHA-256 content hash are persisted for deduplication.
+
+Supported process environment variables:
+- IMAPS: `MAXER_EMAIL_IMAP_HOST`, `MAXER_EMAIL_IMAP_USER`, `MAXER_EMAIL_IMAP_PASSWORD`; optional `MAXER_EMAIL_IMAP_PORT` (default 993) and `MAXER_EMAIL_IMAP_FOLDER` (default `INBOX`).
+- POP3S: `MAXER_EMAIL_POP3_HOST`, `MAXER_EMAIL_POP3_USER`, `MAXER_EMAIL_POP3_PASSWORD`; optional `MAXER_EMAIL_POP3_PORT` (default 995).
+- Both transports share `MAXER_EMAIL_IMPORT_ALLOWED_SENDERS`. Messages from other senders are recorded as rejected and are not imported.
+

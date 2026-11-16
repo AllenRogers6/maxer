@@ -18,7 +18,8 @@ CREATE TABLE job_alert_mailbox_messages (
   received_at TEXT NOT NULL,
   processed_at TEXT,
   PRIMARY KEY(mailbox_key, message_uid),
-  UNIQUE(mailbox_key, content_hash)
+  CHECK(length(content_hash) = 64)
 );
+CREATE INDEX job_alert_mailbox_content_idx ON job_alert_mailbox_messages(mailbox_key, content_hash);
 CREATE INDEX job_alert_mailbox_messages_status_idx
   ON job_alert_mailbox_messages(mailbox_key, status, received_at);

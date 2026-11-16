@@ -205,6 +205,24 @@ export const sourceHttpHostLimits = sqliteTable('source_http_host_limits', {
   updatedAt: text('updated_at').notNull()
 }, (table) => [index('source_http_host_limits_next_idx').on(table.nextRequestAt, table.cooldownUntil)]);
 
+export const jobAlertMailboxMessages = sqliteTable('job_alert_mailbox_messages', {
+  mailboxKey: text('mailbox_key').notNull(),
+  messageUid: text('message_uid').notNull(),
+  messageId: text('message_id'),
+  contentHash: text('content_hash').notNull(),
+  status: text('status').notNull(),
+  importedCount: integer('imported_count').notNull().default(0),
+  attempts: integer('attempts').notNull().default(1),
+  lastError: text('last_error'),
+  receivedAt: text('received_at').notNull(),
+  processedAt: text('processed_at')
+}, (table) => [
+  primaryKey({ columns: [table.mailboxKey, table.messageUid] }),
+  check('job_alert_mailbox_status_check', sql`${table.status} in ('imported','ignored','rejected','failed')`),
+  index('job_alert_mailbox_content_idx').on(table.mailboxKey, table.contentHash),
+  index('job_alert_mailbox_status_idx').on(table.mailboxKey, table.status, table.receivedAt)
+]);
+
 export const employerBoardDiscoveries = sqliteTable('employer_board_discoveries', {
   domain: text('domain').primaryKey(),
   sampleUrl: text('sample_url').notNull(),

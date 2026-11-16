@@ -8,16 +8,20 @@ describe('Maxer browser extension', () => {
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'browser-extension/manifest.json'), 'utf8')) as {
       manifest_version: number;
       permissions: string[];
+      background: { service_worker: string };
     };
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.permissions).toContain('activeTab');
     expect(manifest.permissions).toContain('scripting');
+    expect(manifest.background?.service_worker).toBe('background.js');
+    expect(readFileSync(join(process.cwd(), 'browser-extension/background.js'), 'utf8')).toContain('awaitingNavigation');
   });
 
   it('passes the Node JavaScript parser', () => {
-    expect(() => execFileSync(process.execPath, [
-      '--check',
-      join(process.cwd(), 'browser-extension/popup.js')
-    ], { stdio: 'pipe' })).not.toThrow();
+    for (const file of ['popup.js', 'background.js']) {
+      expect(() => execFileSync(process.execPath, [
+        '--check', join(process.cwd(), 'browser-extension', file)
+      ], { stdio: 'pipe' })).not.toThrow();
+    }
   });
 });
