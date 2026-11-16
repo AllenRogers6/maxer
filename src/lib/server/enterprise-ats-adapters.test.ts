@@ -24,7 +24,7 @@ import {
   fetchPaylocity,
   fetchSuccessFactors,
   parseICIMSSearchResults,
-  parseOracleRecruitingJobs,
+  parseOracleRecruitingSearchResults,
   parsePaylocityJobFeed,
   parseSuccessFactorsSearchResults
 } from './sources-enterprise.js';
@@ -50,69 +50,71 @@ afterEach(() => {
 });
 
 describe('Oracle Recruiting Candidate Experience adapter', () => {
-  it('requests the requisition collection for the configured site and normalizes records', async () => {
-    mocks.jsonPages.mockResolvedValue([{
-      items: [{
-        TotalJobsCount: 1,
-        requisitionList: [{
-          Id: 4321,
-          Title: 'Retail Operations Associate',
-          PrimaryLocation: 'Bloomington, MN',
-          WorkplaceType: 'ORA_HYBRID',
-          EmploymentType: 'Full-time',
-          PostedDate: '2026-11-14T12:00:00Z',
-          ShortDescriptionStr: '<p>Support store operations.</p>'
-        }]
-      }]
-    }]);
+  const listing = '<ul>' +
+    '<li class="job-result"><a href="/hcmUI/CandidateExperience/en/sites/CX_1/job/4321">Retail Operations Associate</a>' +
+    '<dl><dt>Location</dt><dd>Bloomington, MN</dd><dt>Employment Type</dt><dd>Full-Time</dd></dl></li>' +
+    '<li class="job-result"><a href="/hcmUI/CandidateExperience/en/sites/CX_1/job/4322">Store Supervisor</a>' +
+    '<span class="job-location">Minneapolis, MN</span></li></ul>';
+
+  it('uses the public Candidate Experience listing and maps Oracle requisition links', async () => {
+    mocks.htmlPages.mockResolvedValue([listing]);
     const jobs = await fetchOracleRecruiting(config, {
       searchQuery: 'retail associate',
       targetTitles: [],
       locationLabel: 'Bloomington, MN'
     });
-    const endpoint = new URL(String(mocks.jsonPages.mock.calls[0]?.[1]));
+    const endpoint = new URL(String(mocks.htmlPages.mock.calls[0]?.[1]));
     expect(endpoint.hostname).toBe('example.fa.us2.oraclecloud.com');
-    expect(endpoint.pathname).toBe('/hcmRestApi/resources/latest/recruitingCEJobRequisitions');
-    expect(endpoint.searchParams.get('expand')).toBe('requisitionList.secondaryLocations');
-    expect(endpoint.searchParams.get('finder')).toContain('siteNumber=CX_1');
-    expect(endpoint.searchParams.get('finder')).toContain('keyword="retail associate"');
-    expect(jobs).toMatchObject([{
-      sourceJobId: '4321',
-      title: 'Retail Operations Associate',
-      locationText: 'Bloomington, MN',
-      workArrangement: 'hybrid',
-      employmentType: 'fulltime',
-      descriptionText: 'Support store operations.',
-      sourceUrl: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321'
-    }]);
+    expect(endpoint.pathname).toBe('/hcmUI/CandidateExperience/en/sites/CX_1/jobs');
+    expect(endpoint.searchParams.get('keyword')).toBe('retail associate');
+    expect(endpoint.searchParams.get('location')).toBe('Bloomington, MN');
+    expect(jobs).toMatchObject([
+      {
+        sourceJobId: '4321',
+        title: 'Retail Operations Associate',
+        locationText: 'Bloomington, MN',
+        employmentType: 'fulltime',
+        sourceUrl: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321'
+      },
+      {
+        sourceJobId: '4322',
+        title: 'Store Supervisor',
+        locationText: 'Minneapolis, MN'
+      }
+    ]);
+    expect(mocks.json).not.toHaveBeenCalled();
+    expect(mocks.crawler).not.toHaveBeenCalled();
   });
 
-  it('deduplicates multi-location requisitions and rejects malformed rows', () => {
-    const stats = diagnostics();
-    const jobs = parseOracleRecruitingJobs(config, {
-      items: [{
-        requisitionList: [
-          { Id: 1, Title: 'Store Associate', PrimaryLocation: 'Bloomington, MN' },
-          { Id: 1, Title: 'Store Associate', PrimaryLocation: 'Minneapolis, MN' },
-          { Id: 2 }
-        ]
-      }]
-    }, 'CX_1', 'https://example.fa.us2.oraclecloud.com', stats);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]?.locationText).toBe('Bloomington, MN · Minneapolis, MN');
-    expect(stats).toEqual({ recordsSeen: 3, recordsRejected: 1, recordsDeduplicated: 1 });
+  it('enriches listing cards with public JobPosting structured data', () => {
+    const html = listing + '<script type="application/ld+json">' + JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      identifier: { '@type': 'PropertyValue', value: '4321' },
+      title: 'Retail Operations Associate',
+      description: '<p>Support store operations.</p>',
+      datePosted: '2026-11-14',
+      url: 'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/4321',
+      hiringOrganization: { '@type': 'Organization', name: 'Example Employer' }
+    }) + '</script>';
+    const jobs = parseOracleRecruitingSearchResults(config, html,
+      'https://example.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs');
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '4321',
+      descriptionText: 'Support store operations.',
+      postedAt: new Date('2026-11-14').toISOString()
+    });
   });
 
   it('rejects invalid Oracle tenant URLs before making a request', async () => {
-    mocks.json.mockClear();
+    mocks.htmlPages.mockClear();
     await expect(fetchOracleRecruiting({
       ...config,
       identifier: 'https://oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs'
     }, { searchQuery: '', targetTitles: [], locationLabel: '' })).rejects.toThrow(/Oracle Cloud Candidate Experience host/);
-    expect(mocks.json).not.toHaveBeenCalled();
+    expect(mocks.htmlPages).not.toHaveBeenCalled();
   });
 });
-
 describe('SuccessFactors career-site adapter', () => {
   const board = 'https://careers.example.com/search-jobs/?q=';
   const html = '<ul>' +

@@ -228,7 +228,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
   },
   oracle_recruiting: {
     kind: 'oracle_recruiting', label: 'Oracle Recruiting Candidate Experience', accessType: 'employer_ats', endpointHost: 'configured per employer',
-    documentationUrl: 'https://docs.oracle.com/en/cloud/saas/human-resources/farws/api-recruiting-ce-job-requisitions.html', capabilities: JOB_READ_CAPABILITIES,
+    documentationUrl: 'https://docs.oracle.com/en/cloud/saas/talent-management/faimh/searching-jobs-on-a-career-site.html', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
     fetch: (config, options, diagnostics) => fetchOracleRecruiting(config, options, diagnostics)
   },
