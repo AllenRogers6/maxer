@@ -434,12 +434,12 @@ export async function fetchSuccessFactors(config: SourceConfig, options: SourceS
   }
   const buildEndpoint = (startrow: number): string => {
     const page = new URL(search.toString());
-    if (/\\/search-jobs\\/?$/i.test(page.pathname)) page.searchParams.set('startrow', String(startrow));
+    if (/\/search-jobs\/?$/i.test(page.pathname)) page.searchParams.set('startrow', String(startrow));
     return page.toString();
   };
   const pages = await fetchApprovedSourceHtmlPages(config, buildEndpoint(0), board.hostname, (pageIndex, html) => {
     if (!/\\/search-jobs\\/?$/i.test(search.pathname)) return null;
-    const jobs = parseSuccessFactorsSearchResults(config, html, buildEndpoint(pageIndex * 25), diagnostics);
+    const jobs = parseSuccessFactorsSearchResults(config, html, buildEndpoint(pageIndex * 25));
     return jobs.length >= 25 ? buildEndpoint((pageIndex + 1) * 25) : null;
   });
   const jobs = new Map<string, RemoteJob>();
@@ -462,7 +462,7 @@ export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOpt
   search.searchParams.set('in_iframe', '1');
   search.searchParams.set('pr', '0');
   const pages = await fetchApprovedSourceHtmlPages(config, search.toString(), board.hostname, (pageIndex, html) => {
-    const withoutComments = html.replace(/<!--[\\s\\S]*?-->/g, '');
+    const withoutComments = html.replace(/<!--[\s\S]*?-->/g, '');
     const hasNext = /<(?:link|a)\\b[^>]*rel\\s*=\\s*["']next["']/i.test(withoutComments);
     if (!hasNext) return null;
     const next = new URL(search.toString());
