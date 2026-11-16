@@ -184,7 +184,12 @@ async function processCurrentPage(tabId) {
         target: { tabId },
         func: extractCareerPage
       });
-      if (!nextBatch || nextBatch.blocked) break;
+      if (!nextBatch || nextBatch.blocked) {
+        state = { ...state, running: false, awaitingNavigation: false, status: 'blocked', message: 'Crawl stopped because the page presented an access challenge or login wall.' };
+        await saveState(state);
+        notify(state);
+        return;
+      }
       accumulatedJobs.push(...(Array.isArray(nextBatch.jobs) ? nextBatch.jobs : []));
       result = nextBatch;
     }
