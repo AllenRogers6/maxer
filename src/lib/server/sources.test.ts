@@ -90,7 +90,8 @@ describe('Paylocity official published jobs feed', () => {
       sourceJobId: '13784',
       title: 'Javascript Developer',
       employerName: 'Automation Inc',
-      locationText: 'Test Office',
+      locationText: 'Test Office — Arlington Heights, IL, 60004',
+      employmentRelationship: 'temporary',
       employmentType: 'fulltime',
       sourceUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Details/13784/Automation-Inc/Javascript-Dev',
       applyUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Apply/13784/Automation-Inc/Javascript-Dev'
