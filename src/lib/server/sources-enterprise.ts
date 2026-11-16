@@ -367,8 +367,8 @@ export async function fetchOracleRecruiting(config: SourceConfig, options: Sourc
   const siteNumber = match?.[2];
   if (!language || !siteNumber) throw new Error('Oracle Recruiting source must include a Candidate Experience language and site number.');
   const finder = ['siteNumber=' + siteNumber];
-  const keyword = (options.searchQuery.trim() || options.targetTitles.find(Boolean) || '').slice(0, 100).replace(/["\\,;]/g, ' ').trim();
-  const location = options.locationLabel.trim().slice(0, 100).replace(/["\\,;]/g, ' ').trim();
+  const keyword = (options.searchQuery.trim() || options.targetTitles.find(Boolean) || '').slice(0, 100).replace(/["\\,;]/g, ' ').replace(/\\s+/g, ' ').trim();
+  const location = options.locationLabel.trim().slice(0, 100).replace(/["\\,;]/g, ' ').replace(/\\s+/g, ' ').trim();
   if (keyword) finder.push('keyword="' + keyword + '"');
   if (location) finder.push('location="' + location + '"');
   finder.push('limit=100', 'sortBy=POSTING_DATES_DESC');
