@@ -6,6 +6,7 @@ import { getDatabase } from './db/index.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy, recordSourceRobotsEvidence } from './source-access.js';
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
+import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
 const MAX_COLLECTION_MS = 60_000;
@@ -146,9 +147,10 @@ async function validatePageUrl(value: string, sourceHost: string): Promise<{ url
   return { url, addresses };
 }
 
-function requestPinnedHttps(url: URL, addresses: Address[], method = 'GET', body?: string): Promise<PageResponse> {
+async function requestPinnedHttps(url: URL, addresses: Address[], method = 'GET', body?: string): Promise<PageResponse> {
   const chosen = addresses[0];
   if (!chosen) throw new Error('The public-page host has no validated network address.');
+  await waitForSourceHttpHost(url.hostname);
   return new Promise((resolve, reject) => {
     const options: RequestOptions = {
       method,
@@ -167,6 +169,9 @@ function requestPinnedHttps(url: URL, addresses: Address[], method = 'GET', body
       }) as NonNullable<RequestOptions['lookup']>
     };
     const request = httpsRequest(url, options, (response) => {
+      const status = response.statusCode ?? 0;
+      const retryAfterHeader = response.headers['retry-after'];
+      recordSourceHttpHostResponse(url.hostname, status, Array.isArray(retryAfterHeader) ? retryAfterHeader[0] ?? null : retryAfterHeader ?? null);
       const contentLength = Number(response.headers['content-length'] ?? 0);
       if (contentLength > MAX_RESPONSE_BYTES) {
         response.destroy(new Error('Public-page response exceeded the 3 MB size limit.'));

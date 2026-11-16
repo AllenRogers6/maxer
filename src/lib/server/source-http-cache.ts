@@ -209,3 +209,17 @@ export async function fetchJsonWithCache(
   }
   return payload;
 }
+
+
+export async function waitForSourceHttpHost(host: string): Promise<void> {
+  await waitForHostSlot(host.toLowerCase());
+}
+
+export function recordSourceHttpHostResponse(host: string, status: number, retryAfter: string | null = null): void {
+  const normalizedHost = host.toLowerCase();
+  if (status === 429 || status === 503) {
+    recordHostThrottle(normalizedHost, retryAfter);
+  } else if (status >= 200 && status < 300) {
+    clearHostThrottle(normalizedHost);
+  }
+}
