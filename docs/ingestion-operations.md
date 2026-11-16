@@ -23,6 +23,20 @@ Fetched postings are staged separately from the page cursor. When a crawl comple
 
 Job deduplication continues to use source identifiers, canonical posting URLs, and normalized employer/title/location keys. A persisted similarity index adds conservative cross-source matching using normalized employer names, token similarity for titles, location agreement, employment type, work arrangement, and description similarity. Same-source postings with distinct requisition IDs are deliberately not merged by near-duplicate matching. This reduces repeat listings across feeds while preserving separately advertised openings. Existing availability checks remain independent and continue to verify public posting URLs on their normal schedule.
 
+## Source ingestion funnel
+
+Per-source health history records separate stages for each completed fetch:
+
+- `jobs_discovered`: raw posting records reported by the provider response or feed.
+- `jobs_fetched`: normalized job records returned by the adapter.
+- `jobs_parsed`: fetched records that pass Maxer's required-field and shape validation.
+- `jobs_inserted`: new canonical postings stored by Maxer (`jobs_stored` in the event schema).
+- `jobs_merged`: fetched records linked to an existing canonical posting (`jobs_deduplicated` in the event schema).
+- `rejected_jobs`: malformed or invalid records rejected by the adapter or ingestion pipeline.
+- `jobs_excluded`: valid postings filtered from matching or display, with exclusion reasons retained separately.
+
+`jobs_returned` remains available for compatibility and mirrors `jobs_discovered`. Historical rows are backfilled conservatively: discovered uses the old returned count, while fetched uses the old parsed count because older events did not persist a separate fetch stage. The Sources page aggregates these event counters over its selected period; currently visible postings are a separate live count.
+
 ## Batch source-policy review
 
 `POST /api/sources/policies/bulk` accepts up to 25 individually evidenced source approvals. Every entry needs its own HTTPS evidence URL and permission basis. The request must set `confirmOwnerReview: true`. Batch approval grants only job discovery, detail fetch, storage, and display capabilities supported by the adapter; it never grants application submission or form automation.
