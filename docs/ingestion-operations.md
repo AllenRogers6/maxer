@@ -2,14 +2,13 @@
 
 ## Web Data Commons refresh
 
-The weekly **Web Data Commons employer discovery** workflow resolves the official JobPosting subset index, downloads its 14 compressed N-Quads shards, scans posting provenance URLs, and imports up to 1,000 unverified employer domains.
+The weekly **Web Data Commons employer discovery** workflow resolves the newest dated release from the official WDC directory, follows its JobPosting subset index, downloads all listed shards, scans provenance URLs, and imports up to 1,000 unverified employer domains. Successfully processed releases are cached so unchanged snapshots are skipped; manual dispatch supports a force-refresh option.
 
-- The default index is the December 2024 WDC JobPosting subset. Override it with repository variable `MAXER_WDC_JOBPOSTING_INDEX_URL` when a newer official release is published.
-- Set repository variable `MAXER_WDC_IMPORT_URL` and secret `MAXER_WDC_IMPORT_TOKEN`; configure the same token in Maxer to enable automatic hosted import.
-- Without import credentials, the workflow uploads a JSON artifact for import through the Sources page.
-- The full subset is approximately 4.86 GB compressed. Its counts are historical Common Crawl discovery data, not current vacancy counts.
+Set `MAXER_WDC_IMPORT_URL` and `MAXER_WDC_IMPORT_TOKEN` to enable automatic hosted import. Without those values, the workflow publishes a JSON artifact for Sources-page import. The optional `MAXER_WDC_JOBPOSTING_INDEX_URL` variable pins a release, and `MAXER_WDC_JOBPOSTING_SHARD_URLS` supplies explicit shards.
 
-WDC discoveries remain unverified and disabled. They do not grant collection permission or create enabled sources.
+The current WDC corpus is historical Common Crawl data, not live vacancy data. New published WDC releases are detected automatically, but the publication cycle is controlled by WDC.
+
+Discovered domains remain unverified and disabled. The corpus does not prove current vacancies, canonical careers URLs, or permission to crawl.
 
 
 ## Employer directory freshness
