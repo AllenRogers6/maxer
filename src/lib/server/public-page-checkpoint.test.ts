@@ -196,4 +196,42 @@ describe('public-page interruption recovery', () => {
     expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
       .get(source.id)).toEqual({ count: 0 });
   });
+  it('allows only one of two concurrent collectors to commit the same checkpoint cursor', async () => {
+    const { source } = createApprovedSource('Concurrent Worker Fixture');
+    await expect(collectPublicPageJobs(source, undefined, {
+      afterPageResponse: () => { throw new Error('prepare persisted page cursor'); }
+    })).rejects.toThrow('prepare persisted page cursor');
+
+    let release!: () => void;
+    let arrivals = 0;
+    const barrier = new Promise<void>((resolve) => { release = resolve; });
+    const createBarrierHook = () => {
+      let waited = false;
+      return async () => {
+        if (waited) return;
+        waited = true;
+        arrivals++;
+        if (arrivals === 2) release();
+        await barrier;
+      };
+    };
+    const outcomes = await Promise.allSettled([
+      collectPublicPageJobs(source, undefined, { afterPageResponse: createBarrierHook() }),
+      collectPublicPageJobs(source, undefined, { afterPageResponse: createBarrierHook() })
+    ]);
+    expect(arrivals).toBe(2);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const rejected = outcomes.find((outcome) => outcome.status === 'rejected');
+    expect(rejected?.status).toBe('rejected');
+    if (rejected?.status === 'rejected') {
+      expect(String(rejected.reason)).toContain('refusing to overwrite another worker');
+    }
+    const client = getDatabase().sqlite;
+    expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
+      .get(source.id)).toEqual({ count: 1 });
+    const stored = client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
+      .get(source.id) as { cursorJson: string };
+    expect(JSON.parse(stored.cursorJson).phase).toBe('ready');
+  });
+
 });

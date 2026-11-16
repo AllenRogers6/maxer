@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
+import { getDatabase } from './db/index.js';
+import { addSource } from './jobs.js';
+import { searchEmployerBoardDirectory } from './employer-boards.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let dataDirectory: string | undefined;
+
+beforeAll(() => {
+  dataDirectory = mkdtempSync(join(tmpdir(), 'maxer-employer-directory-'));
+  process.env.MAXER_DATA_DIR = dataDirectory;
+  getDatabase();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (dataDirectory) rmSync(dataDirectory, { recursive: true, force: true });
+});
+
+describe('searchable employer board directory', () => {
+  it('filters static boards by provider, verification state, and configured connection', () => {
+    const board = EMPLOYER_BOARD_DIRECTORY.find((entry) => entry.kind === 'greenhouse');
+    expect(board).toBeTruthy();
+    if (!board) return;
+    const client = getDatabase().sqlite;
+    const now = new Date().toISOString();
+    addSource({ kind: 'greenhouse', displayName: board.name, identifier: board.identifier, enabled: false });
+    client.prepare(`
+      INSERT INTO employer_board_verifications
+        (directory_id, provider, identifier, status, open_jobs, last_attempted_at, last_verified_at, last_error, updated_at)
+      VALUES (?, ?, ?, 'live', 17, ?, ?, NULL, ?)
+    `).run(board.id, board.kind, board.identifier, now, now, now);
+
+    const live = searchEmployerBoardDirectory({
+      query: board.name,
+      provider: 'greenhouse',
+      verification: 'live',
+      page: 1,
+      pageSize: 10
+    });
+    expect(live.total).toBe(1);
+    expect(live.boards[0]).toMatchObject({
+      id: board.id,
+      configured: true,
+      enabled: false,
+      verificationStatus: 'live',
+      openJobs: 17
+    });
+
+    const configured = searchEmployerBoardDirectory({ query: board.identifier, verification: 'configured' });
+    expect(configured.boards.map((item) => item.id)).toContain(board.id);
+    expect(searchEmployerBoardDirectory({ query: board.identifier, verification: 'empty' }).total).toBe(0);
+  });
+
+  it('searches WDC discoveries outside the dated static catalog without enabling them', () => {
+    const client = getDatabase().sqlite;
+    const domain = 'new-employer-careers.example';
+    const sampleUrl = 'https://' + domain + '/careers/jobs/123';
+    const now = new Date().toISOString();
+    client.prepare(`
+      INSERT INTO employer_board_discoveries (
+        domain, sample_url, job_posting_records, samples_json, files_json, source_release,
+        first_seen_at, last_seen_at, resolved_kind, resolved_identifier, resolution_status, last_resolved_at
+      ) VALUES (?, ?, 3, ?, '[]', 'wdc-test-release', ?, ?, NULL, NULL, 'career_page_candidate', ?)
+    `).run(domain, sampleUrl, JSON.stringify([sampleUrl]), now, now, now);
+
+    const result = searchEmployerBoardDirectory({
+      query: domain,
+      provider: 'career_page',
+      verification: 'unverified',
+      page: 1,
+      pageSize: 10
+    });
+    expect(result.total).toBe(1);
+    expect(result.boards[0]).toMatchObject({
+      id: 'wdc:' + domain,
+      name: domain,
+      kind: 'career_page',
+      careersUrl: sampleUrl,
+      configured: false,
+      enabled: false,
+      verificationStatus: null
+    });
+  });
+});
