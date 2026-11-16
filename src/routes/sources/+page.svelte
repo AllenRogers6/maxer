@@ -107,6 +107,13 @@
   let employerBoardSearchError = '';
   let employerDiscoveryBusy = false;
   let employerDiscoveryNotice = '';
+  let selectedBulkPolicySourceIds: string[] = [];
+  let bulkPolicyEvidence: Record<string, string> = {};
+  let bulkPolicyBasis: 'api_documentation' | 'terms_of_service' | 'partner_agreement' | 'written_authorization' = 'written_authorization';
+  let bulkPolicyApprovalDays = 90;
+  let bulkPolicyBusy = false;
+  let bulkPolicyNotice = '';
+  $: bulkPolicyCandidates = data.sources.filter((source) => source.accessPolicy && source.accessPolicy.status !== 'approved');
 
   async function importEmployerDiscoveries(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
@@ -137,6 +144,48 @@
     } finally {
       input.value = '';
       employerDiscoveryBusy = false;
+    }
+  }
+
+  async function approveSelectedSourcePolicies() {
+    bulkPolicyNotice = '';
+    const selected = bulkPolicyCandidates.filter((source) => selectedBulkPolicySourceIds.includes(source.id));
+    if (!selected.length) {
+      bulkPolicyNotice = 'Select at least one source for review.';
+      return;
+    }
+    const entries = selected.map((source) => ({
+      sourceId: source.id,
+      evidenceUrl: (bulkPolicyEvidence[source.id] ?? '').trim(),
+      termsUrl: (bulkPolicyEvidence[source.id] ?? '').trim(),
+      permissionBasis: bulkPolicyBasis,
+      approvalDays: bulkPolicyApprovalDays,
+      reviewNotes: 'Owner-confirmed bulk review. Evidence supplied individually for this source.'
+    }));
+    if (entries.some((entry) => {
+      try { return new URL(entry.evidenceUrl).protocol !== 'https:'; } catch { return true; }
+    })) {
+      bulkPolicyNotice = 'Provide an individual HTTPS permission-evidence URL for every selected source.';
+      return;
+    }
+    bulkPolicyBusy = true;
+    try {
+      const response = await fetch('/api/sources/policies/bulk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmOwnerReview: true, entries })
+      });
+      const result = await response.json() as { approved?: number; failed?: Array<{ sourceId: string; error: string }>; error?: string };
+      if (!response.ok && !result.approved) throw new Error(result.error ?? 'Batch source review failed.');
+      const failures = result.failed ?? [];
+      bulkPolicyNotice = (result.approved ?? 0) + ' source policies approved. ' +
+        (failures.length ? failures.length + ' require attention: ' + failures.map((item) => item.error).join('; ') : 'All selected sources were approved.');
+      selectedBulkPolicySourceIds = failures.map((item) => item.sourceId);
+      location.reload();
+    } catch (error) {
+      bulkPolicyNotice = error instanceof Error ? error.message : 'Batch source review failed.';
+    } finally {
+      bulkPolicyBusy = false;
     }
   }
 
@@ -745,7 +794,8 @@
               <span>
                 <strong>{board.name}</strong>
                 <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : board.kind === 'teamtailor' ? 'Teamtailor' : board.kind === 'workable' ? 'Workable' : board.kind === 'personio' ? 'Personio' : 'Workday'} · {board.status === 'empty' ? 'No open postings at last check' : board.status === 'curated' ? 'Curated board' : board.openJobs!.toLocaleString() + ' open postings'} · Board: {board.identifier}</small>
-                <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.lastVerifiedAt ? 'Last verified ' + board.lastVerifiedAt : 'Legacy curated board'}</small>
+                <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.verificationStatus ? 'Latest verification: ' + board.verificationStatus : board.lastVerifiedAt ? 'Snapshot verified ' + board.lastVerifiedAt : 'Not yet verified by Maxer'}</small>
+                {#if board.verificationError}<small class="error">Latest check: {board.verificationError}</small>{/if}
               </span>
             </label>
           {/if}
@@ -760,6 +810,46 @@
     </div>
     <p class="fine-print">Directory snapshot: {data.employerBoardDirectoryAsOf}. The catalog contains all live and empty boards in the <a href={data.employerBoardSourceUrl} target="_blank" rel="noopener noreferrer">Open ATS Feed</a> snapshot; 80 unverified Lever candidates are excluded. Workday entries use employer-specific public job endpoints. Company names for Greenhouse, Lever, and Ashby are attributed to <a href={data.employerBoardNamesUrl} target="_blank" rel="noopener noreferrer">LastRound AI's ATS directory</a> and its <a href={data.employerBoardAttributionUrl} target="_blank" rel="noopener noreferrer">salary transparency study</a>, reused under the <a href={data.employerBoardLicenseUrl} target="_blank" rel="noopener noreferrer">CC BY 4.0 license</a>. Where no company name was provided for Breezy, Recruitee, Teamtailor, or an unmatched board, the label is derived from its board identifier. Snapshot availability can change.</p>
     <p class="fine-print">Importable ATS boards connect their public job-postings endpoints. Official career pages can be added for permission-reviewed extraction of structured JobPosting data; many portals do not publish this data or may restrict collection. They must be tested, explicitly approved, enabled, and searched manually. These job-feed permissions do not authorize application automation.</p>
+  </section>
+  <section class="panel">
+    <div class="section-heading">
+      <div>
+        <h2>Batch source-policy review</h2>
+        <p class="fine-print">Review up to 25 tenant-specific sources at once. Every source requires its own HTTPS evidence URL and your explicit confirmation. Discovery alone is not permission.</p>
+      </div>
+    </div>
+    {#if bulkPolicyCandidates.length}
+      <form class="compact-form" onsubmit={(event) => { event.preventDefault(); approveSelectedSourcePolicies(); }}>
+        <fieldset class="compact-form">
+          <legend>Sources awaiting approval ({bulkPolicyCandidates.length})</legend>
+          {#each bulkPolicyCandidates as source}
+            <label class="check-option">
+              <input type="checkbox" bind:group={selectedBulkPolicySourceIds} value={source.id} />
+              <span><strong>{source.displayName}</strong><small>{source.kind} · {source.identifier} · {source.accessPolicy?.status ?? 'unreviewed'}</small></span>
+            </label>
+            {#if selectedBulkPolicySourceIds.includes(source.id)}
+              <label for={'bulk-policy-evidence-' + source.id}>Permission evidence for {source.displayName}
+                <input id={'bulk-policy-evidence-' + source.id} type="url" bind:value={bulkPolicyEvidence[source.id]} placeholder="https://employer.example/terms-or-authorization" required />
+              </label>
+            {/if}
+          {/each}
+        </fieldset>
+        <label for="bulk-policy-basis">Permission basis</label>
+        <select id="bulk-policy-basis" bind:value={bulkPolicyBasis}>
+          <option value="written_authorization">Written employer authorization</option>
+          <option value="partner_agreement">Partner agreement</option>
+          <option value="terms_of_service">Terms of service</option>
+          <option value="api_documentation">Official API documentation</option>
+        </select>
+        <label for="bulk-policy-expiry">Approval duration (days)</label>
+        <input id="bulk-policy-expiry" type="number" min="1" max="730" bind:value={bulkPolicyApprovalDays} />
+        <button class="secondary" type="submit" disabled={bulkPolicyBusy || selectedBulkPolicySourceIds.length === 0}>{bulkPolicyBusy ? 'Reviewing…' : 'Approve selected job-feed permissions'}</button>
+        <p class="fine-print">Only supported job discovery, detail retrieval, storage, and display capabilities are granted. Application submission and form automation remain separate.</p>
+      </form>
+    {:else}
+      <p class="fine-print">No configured sources are awaiting access-policy approval.</p>
+    {/if}
+    {#if bulkPolicyNotice}<p class="fine-print" role="status" aria-live="polite">{bulkPolicyNotice}</p>{/if}
   </section>
 
   <DisclosureSection id="sources-add-ats" title="More options" summary="Connect another supported public job board" tier="more">
