@@ -12,9 +12,9 @@ describe('offline WDC employer discovery scanner', () => {
       const shardPath = join(directory, 'sample-jobposting.nq.gz');
       const outputPath = join(directory, 'employers.json');
       const records = [
-        '<https://id.example/posting/1> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <http://www.retailer.example/jobs/1> .',
-        '<https://id.example/posting/2> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://www.retailer.example/jobs/2> .',
-        '<https://id.example/posting/3> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://shop.example/jobs/3> .'
+        '_:posting1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <http://www.retailer.example/jobs/1> .',
+        '_:posting2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://www.retailer.example/jobs/2> .',
+        '_:posting3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://shop.example/jobs/3> .'
       ].join('\n') + '\n';
       writeFileSync(shardPath, gzipSync(records));
       execFileSync(process.execPath, [
