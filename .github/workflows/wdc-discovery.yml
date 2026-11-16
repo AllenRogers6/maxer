@@ -80,7 +80,7 @@ jobs:
             const names = [...new Set([...indexHtml.matchAll(/href=["'](part_\d+\.gz)["']/gi)].map((match) => match[1]))]
               .filter(Boolean)
               .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
-            if (!names.length || names.length > 32) throw new Error('Expected between 1 and 256 JobPosting shards.');
+            if (!names.length || names.length > 256) throw new Error('Expected between 1 and 256 JobPosting shards.');
             urls = names.map((name) => new URL(name, indexUrl).toString());
           }
           if (urls.length < 1 || urls.length > 256) throw new Error('At most 256 WDC shards may be processed per run.');
@@ -111,11 +111,13 @@ jobs:
           else
             echo 'skip=false' >> "$GITHUB_OUTPUT"
           fi
+      - name: Prepare WDC checkpoint directory
+        run: mkdir -p "$RUNNER_TEMP/wdc-checkpoint"
       - name: Restore per-shard discovery checkpoint
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/wdc-checkpoint
-          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}
+          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-
       - name: Download and validate official WDC shards
@@ -164,7 +166,7 @@ jobs:
             exit 0
           fi
           node --input-type=module <<'NODE'
-          import { readFileSync } from 'node:fs';
+          import { readFileSync, writeFileSync } from 'node:fs';
           const data = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/wdc/employers.json', 'utf8'));
           const endpoint = new URL('/api/external/employer-discoveries/import', process.env.IMPORT_URL);
           if (endpoint.protocol !== 'https:') throw new Error('Maxer WDC import endpoint must use HTTPS.');
@@ -182,9 +184,10 @@ jobs:
             });
             if (!response.ok) throw new Error('Maxer WDC import failed for candidates ' + offset + '–' + (offset + payload.candidates.length) + ': HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
             const result = await response.json();
-            process.stdout.write('Imported ' + result.imported + ' candidates (' + (offset + payload.candidates.length) + '/' + data.candidates.length + ')\\n');
+            process.stdout.write('Imported ' + result.imported + ' candidates (' + (offset + payload.candidates.length) + '/' + data.candidates.length + ')\n');
           }
-                    NODE
+          writeFileSync(process.env.GITHUB_OUTPUT, 'imported=true\n', { flag: 'a' });
+          NODE
       - name: Store discovery output for local import
         if: steps.cache.outputs.skip != 'true'
         uses: actions/upload-artifact@v4

@@ -24,11 +24,11 @@ describe('job-alert mailbox protocol parsing', () => {
   
   it('builds a valid XOAUTH2 SASL payload', () => {
     const decoded = Buffer.from(buildXOAuth2Payload('user@example.com', 'access-token'), 'base64').toString('utf8');
-    expect(decoded).toBe('user=user@example.com\\x01auth=Bearer access-token\\x01\\x01');
+    expect(decoded).toBe('user=user@example.com\x01auth=Bearer access-token\x01\x01');
   });
 
   it('rejects control characters and oversized OAuth credentials', () => {
-    expect(() => buildXOAuth2Payload('user\\r\\nAUTH', 'token')).toThrow('invalid');
+    expect(() => buildXOAuth2Payload('user\r\nAUTH', 'token')).toThrow('invalid');
     expect(() => buildXOAuth2Payload('user@example.com', 'x'.repeat(8193))).toThrow('invalid');
   });
 });

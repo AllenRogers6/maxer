@@ -13,11 +13,11 @@ interface MailboxResult { checked: number; imported: number; failed: number }
 type MailboxAuth = { mode: 'password'; secret: string } | { mode: 'oauth2'; accessToken: string };
 
 export function buildXOAuth2Payload(user: string, accessToken: string): string {
-  if (!user || user.length > 320 || /[\\r\\n\\0]/.test(user) ||
-      !accessToken || accessToken.length > 8192 || /[\\r\\n\\0]/.test(accessToken)) {
+  if (!user || user.length > 320 || /[\r\n\0]/.test(user) ||
+      !accessToken || accessToken.length > 8192 || /[\r\n\0]/.test(accessToken)) {
     throw new Error('Mailbox OAuth credentials are invalid.');
   }
-  return Buffer.from('user=' + user + '\\x01auth=Bearer ' + accessToken + '\\x01\\x01', 'utf8').toString('base64');
+  return Buffer.from('user=' + user + '\x01auth=Bearer ' + accessToken + '\x01\x01', 'utf8').toString('base64');
 }
 
 class BufferedTlsReader {
@@ -136,12 +136,12 @@ async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAut
 async function imapAuthenticateXOAuth2(socket: TLSSocket, reader: BufferedTlsReader, user: string, accessToken: string): Promise<void> {
   const tag = 'M' + String(++imapTag).padStart(4, '0');
   const payload = buildXOAuth2Payload(user, accessToken);
-  socket.write(tag + ' AUTHENTICATE XOAUTH2\\r\\n');
+  socket.write(tag + ' AUTHENTICATE XOAUTH2\r\n');
   let responseSent = false;
   while (true) {
     const line = await reader.readLine();
     if (line.startsWith('+')) {
-      socket.write((responseSent ? '' : payload) + '\\r\\n');
+      socket.write((responseSent ? '' : payload) + '\r\n');
       responseSent = true;
       continue;
     }
