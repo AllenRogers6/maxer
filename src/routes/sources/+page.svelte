@@ -134,26 +134,34 @@
     if (!file) return;
     employerDiscoveryBusy = true;
     employerDiscoveryNotice = '';
+    let imported = 0;
     try {
-      if (file.size > 2 * 1024 * 1024) throw new Error('Discovery JSON exceeds the 2 MiB upload limit. Run the scanner with --limit 1000.');
+      if (file.size > 16 * 1024 * 1024) throw new Error('Discovery JSON exceeds the 16 MiB upload limit.');
       const payload = JSON.parse(await file.text()) as { candidates?: unknown; sourceRelease?: string };
-      if (!Array.isArray(payload.candidates) || payload.candidates.length < 1 || payload.candidates.length > 1000) {
-        throw new Error('Choose a WDC discovery JSON file containing 1–1,000 candidate domains.');
+      if (!Array.isArray(payload.candidates) || payload.candidates.length < 1 || payload.candidates.length > 5000) {
+        throw new Error('Choose a WDC discovery JSON file containing 1–5,000 candidate domains. Run the scanner with --limit 5000.');
       }
-      const response = await fetch('/api/employer-boards/discoveries', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          sourceRelease: typeof payload.sourceRelease === 'string' ? payload.sourceRelease.slice(0, 100) : 'wdc-jobposting',
-          candidates: payload.candidates
-        })
-      });
-      const result = await response.json() as { imported?: number; error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Employer discoveries could not be imported.');
+      const sourceRelease = typeof payload.sourceRelease === 'string' ? payload.sourceRelease.slice(0, 100) : 'wdc-jobposting';
+      const batchSize = 50;
+      for (let offset = 0; offset < payload.candidates.length; offset += batchSize) {
+        const candidates = payload.candidates.slice(offset, offset + batchSize);
+        const response = await fetch('/api/employer-boards/discoveries', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sourceRelease, candidates })
+        });
+        const result = await response.json() as { imported?: number; error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'Employer discoveries could not be imported.');
+        imported += result.imported ?? candidates.length;
+        employerDiscoveryNotice = 'Imported ' + imported.toLocaleString() + ' of ' + payload.candidates.length.toLocaleString() + ' candidate domains…';
+      }
       await loadEmployerBoards(1);
-      employerDiscoveryNotice = 'Imported ' + (result.imported ?? payload.candidates.length).toLocaleString() + ' candidate domains. They remain unverified and disabled until reviewed.';
+      employerDiscoveryNotice = 'Imported ' + imported.toLocaleString() + ' candidate domains. They remain unverified and disabled until reviewed.';
     } catch (error) {
-      employerDiscoveryNotice = error instanceof Error ? error.message : 'Employer discoveries could not be imported.';
+      const message = error instanceof Error ? error.message : 'Employer discoveries could not be imported.';
+      employerDiscoveryNotice = imported
+        ? 'Imported ' + imported.toLocaleString() + ' candidates before the import stopped: ' + message
+        : message;
     } finally {
       input.value = '';
       employerDiscoveryBusy = false;

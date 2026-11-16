@@ -78,5 +78,50 @@ describe('offline WDC employer discovery scanner', () => {
     expect(workflow).toContain('const batchSize = 50;');
     expect(workflow).toContain('actions/cache/restore@v4');
     expect(workflow).toContain('steps.shards.outputs.release');
+    expect(workflow).toContain('names.length > 256');
+    expect(workflow).toContain('github.run_attempt');
+    expect(workflow).toContain("'imported=true\\n'");
   });
+  it('resumes completed shards from an atomic checkpoint after a later shard is interrupted', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'maxer-wdc-resume-'));
+    try {
+      const firstPath = join(directory, 'part_1.gz');
+      const secondPath = join(directory, 'part_2.gz');
+      const outputPath = join(directory, 'employers.json');
+      const checkpointPath = join(directory, 'checkpoint.json');
+      const firstRecord = '_:posting1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://first-retailer.example/jobs/1> .\n';
+      const secondRecord = '_:posting2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://second-retailer.example/jobs/2> .\n';
+      const firstGzip = gzipSync(firstRecord);
+      const secondGzip = gzipSync(secondRecord);
+      const corruptSecond = Buffer.from(secondGzip);
+      corruptSecond[corruptSecond.length - 8] = (corruptSecond[corruptSecond.length - 8] ?? 0) ^ 0xff;
+      writeFileSync(firstPath, firstGzip);
+      writeFileSync(secondPath, corruptSecond);
+
+      const script = join(process.cwd(), 'scripts/discover-employers-wdc.mjs');
+      const args = ['--out', outputPath, '--checkpoint', checkpointPath, '--limit', '20', firstPath, secondPath];
+      expect(() => execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' })).toThrow();
+
+      const checkpoint = JSON.parse(readFileSync(checkpointPath, 'utf8')) as {
+        processedInputs: string[];
+        domains: Array<{ domain: string }>;
+      };
+      expect(checkpoint.processedInputs).toContain('part_1.gz:' + firstGzip.length);
+      expect(checkpoint.domains.map((item) => item.domain)).toContain('first-retailer.example');
+
+      writeFileSync(secondPath, secondGzip);
+      const resumed = execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, RELEASE: '2026-09' } });
+      const result = JSON.parse(readFileSync(outputPath, 'utf8')) as {
+        candidateDomains: number;
+        processedShards: number;
+        candidates: Array<{ domain: string }>;
+      };
+      expect(resumed).toContain('Wrote 2 of 2 employer-domain candidates');
+      expect(result).toMatchObject({ candidateDomains: 2, processedShards: 2 });
+      expect(result.candidates.map((item) => item.domain).sort()).toEqual(['first-retailer.example', 'second-retailer.example']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
 });
