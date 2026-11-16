@@ -28,12 +28,11 @@ for (const input of inputs) {
   for await (const line of stream) {
     if (++linesRead > maxLines) throw new Error('WDC line safety cap reached; split the input or raise MAXER_WDC_MAX_LINES explicitly.');
     if (!/schema\.org\/JobPosting/i.test(line) || !/22-rdf-syntax-ns#type|\/type\s/i.test(line)) continue;
-    // WDC's fourth N-Quads term is the source page URL (the provenance graph).
-    const terms = [...line.matchAll(/<([^>]+)>/g)].map((match) => match[1] ?? '');
-    const sourceUrl = terms[3] || terms[0];
-    if (!sourceUrl) continue;
+    // N-Quads order is subject predicate object graph; the subject is the posting URL.
+    const subject = /^<(https?:\/\/[^>\s]+)>\s+<[^>]+>\s+<[^>]+>/i.exec(line)?.[1];
+    if (!subject) continue;
     let url;
-    try { url = new URL(sourceUrl); } catch { continue; }
+    try { url = new URL(subject); } catch { continue; }
     if (url.protocol !== 'https:' || url.username || url.password) continue;
     const domain = url.hostname.toLowerCase().replace(/^www\./, '');
     const item = domains.get(domain) ?? { domain, jobPostingRecords: 0, samples: [], files: [] };

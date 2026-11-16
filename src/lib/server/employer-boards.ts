@@ -11,8 +11,6 @@ export interface EmployerBoardState extends EmployerBoardDirectoryEntry {
   enabled: boolean;
   sourceId: string | null;
   permissionStatus: string | null;
-  verificationStatus: 'live' | 'empty' | 'unreachable' | null;
-  verificationError: string | null;
 }
 
 export interface EmployerBoardSearchOptions {
@@ -89,34 +87,14 @@ function sourceForEntry(entry: EmployerBoardDirectoryEntry, sources: Map<string,
   return sources.get(key);
 }
 
-type BoardVerification = {
-  directoryId: string;
-  status: 'live' | 'empty' | 'unreachable';
-  openJobs: number | null;
-  lastVerifiedAt: string | null;
-  lastError: string | null;
-};
-
-function listBoardVerifications(): Map<string, BoardVerification> {
-  const rows = getDatabase().sqlite.prepare(
-    'SELECT directory_id AS directoryId, status, open_jobs AS openJobs, last_verified_at AS lastVerifiedAt, last_error AS lastError FROM employer_board_verifications'
-  ).all() as BoardVerification[];
-  return new Map(rows.map((row) => [row.directoryId, row]));
-}
-
-function mapBoard(entry: EmployerBoardDirectoryEntry, sources: Map<string, ConfiguredSource>, verifications: Map<string, BoardVerification>): EmployerBoardState {
+function mapBoard(entry: EmployerBoardDirectoryEntry, sources: Map<string, ConfiguredSource>): EmployerBoardState {
   const source = sourceForEntry(entry, sources);
-  const verification = verifications.get(entry.id);
   return {
     ...entry,
-    openJobs: verification?.lastVerifiedAt && verification.openJobs !== null ? verification.openJobs : entry.openJobs,
-    lastVerifiedAt: verification?.lastVerifiedAt ?? entry.lastVerifiedAt,
     configured: Boolean(source),
     enabled: source?.enabled === 1,
     sourceId: source?.id ?? null,
-    permissionStatus: source?.permissionStatus ?? null,
-    verificationStatus: verification?.status ?? null,
-    verificationError: verification?.lastError ?? null
+    permissionStatus: source?.permissionStatus ?? null
   };
 }
 
@@ -131,16 +109,14 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
     return `${entry.name} ${entry.identifier} ${entry.kind}`.toLocaleLowerCase().includes(query);
   });
   const sources = indexConfiguredSources(listConfiguredSources());
-  const verifications = listBoardVerifications();
   const boards = matching.slice((page - 1) * pageSize, page * pageSize)
-    .map((entry) => mapBoard(entry, sources, verifications));
+    .map((entry) => mapBoard(entry, sources));
   return { boards, total: matching.length, page, pageSize, pageCount: Math.ceil(matching.length / pageSize) };
 }
 
 export function listEmployerBoardDirectory(): EmployerBoardState[] {
   const sources = indexConfiguredSources(listConfiguredSources());
-  const verifications = listBoardVerifications();
-  return allDirectoryEntries().map((entry) => mapBoard(entry, sources, verifications));
+  return allDirectoryEntries().map((entry) => mapBoard(entry, sources));
 }
 
 export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerBoardState {
@@ -155,7 +131,7 @@ export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerB
     } else if (!enabled && source?.enabled === 1) {
       updateSourceEnabled(source.id, false);
     }
-    return mapBoard(entry, indexConfiguredSources(listConfiguredSources()), listBoardVerifications());
+    return mapBoard(entry, indexConfiguredSources(listConfiguredSources()));
   }
 
   if (source) {
@@ -166,6 +142,6 @@ export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerB
     addSource({ kind: entry.kind, displayName: entry.name, identifier: entry.identifier });
   }
 
-  const updated = mapBoard(entry, indexConfiguredSources(listConfiguredSources()), listBoardVerifications());
+  const updated = mapBoard(entry, indexConfiguredSources(listConfiguredSources()));
   return updated;
 }

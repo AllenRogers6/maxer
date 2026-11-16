@@ -1,6 +1,8 @@
 name: Live source smoke test
 
 on:
+  schedule:
+    - cron: '47 5 * * 2'
   workflow_dispatch:
     inputs:
       boards:
@@ -43,6 +45,7 @@ permissions:
 
 jobs:
   smoke:
+    if: github.event_name != 'schedule' || vars.MAXER_LIVE_SOURCE_BOARDS != ''
     name: Verify live employer and aggregator adapters
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -62,12 +65,12 @@ jobs:
         run: npm run verify:live-sources
         env:
           MAXER_LIVE_SOURCE_TESTS: "1"
-          MAXER_LIVE_SOURCE_BOARDS: ${{ inputs.boards }}
-          MAXER_LIVE_SOURCE_QUERY: ${{ inputs.query }}
-          MAXER_LIVE_SOURCE_LOCATION: ${{ inputs.location }}
-          MAXER_LIVE_SOURCE_AUTHORIZED: ${{ inputs.authorized_to_test }}
-          MAXER_LIVE_SOURCE_POLICY_EVIDENCE_URL: ${{ inputs.permission_evidence_url }}
-          MAXER_LIVE_SOURCE_PERMISSION_BASIS: ${{ inputs.permission_basis }}
+          MAXER_LIVE_SOURCE_BOARDS: ${{ inputs.boards || vars.MAXER_LIVE_SOURCE_BOARDS }}
+          MAXER_LIVE_SOURCE_QUERY: ${{ inputs.query || vars.MAXER_LIVE_SOURCE_QUERY || 'customer service' }}
+          MAXER_LIVE_SOURCE_LOCATION: ${{ inputs.location || vars.MAXER_LIVE_SOURCE_LOCATION || 'United States' }}
+          MAXER_LIVE_SOURCE_AUTHORIZED: ${{ inputs.authorized_to_test || vars.MAXER_LIVE_SOURCE_AUTHORIZED || 'false' }}
+          MAXER_LIVE_SOURCE_POLICY_EVIDENCE_URL: ${{ inputs.permission_evidence_url || vars.MAXER_LIVE_SOURCE_POLICY_EVIDENCE_URL }}
+          MAXER_LIVE_SOURCE_PERMISSION_BASIS: ${{ inputs.permission_basis || vars.MAXER_LIVE_SOURCE_PERMISSION_BASIS || 'written_authorization' }}
           MAXER_DATA_DIR: ${{ runner.temp }}/maxer-live-source-smoke
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}

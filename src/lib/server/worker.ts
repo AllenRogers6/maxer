@@ -3,7 +3,6 @@ import { ownerExists } from './auth.js';
 import { getSearchSuggestions, runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { runJobAvailabilityChecks } from './job-availability.js';
-import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
 import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule } from './scheduler.js';
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
@@ -20,8 +19,6 @@ let recommendationBusy = false;
 let lastNotificationEmailCheck = 0;
 let lastAvailabilityCheck = 0;
 let availabilityCheckBusy = false;
-let lastEmployerDirectoryRefresh = 0;
-let employerDirectoryRefreshBusy = false;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -77,12 +74,6 @@ async function poll(): Promise<void> {
     availabilityCheckBusy = true;
     void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
       .finally(() => { availabilityCheckBusy = false; });
-  }
-  if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 60 * 60 * 1000) {
-    lastEmployerDirectoryRefresh = Date.now();
-    employerDirectoryRefreshBusy = true;
-    void refreshEmployerBoardDirectory(12).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
-      .finally(() => { employerDirectoryRefreshBusy = false; });
   }
   if (recommendationBusy) return;
   if (getSearchSchedule().enabled) {
