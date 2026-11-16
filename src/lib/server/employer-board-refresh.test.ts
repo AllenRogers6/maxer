@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
+import { addSource } from './jobs.js';
 import type { RemoteJob, SourceConfig } from './sources.js';
 import type { SourceSearchOptions } from './sources.js';
 
@@ -93,4 +94,30 @@ describe('employer board freshness refresh', () => {
     expect(attempted).not.toContain(candidate.identifier);
     expect(Date.parse(afterFailure.lastAttemptedAt)).toBeGreaterThan(Date.now() - 60_000);
   });
+  it('refreshes enabled enterprise tenants only after every read capability has approved evidence', async () => {
+    const source = addSource({
+      kind: 'bamboohr',
+      displayName: '!ZZZ Refresh Test Tenant',
+      identifier: 'https://refresh-test.bamboohr.com/careers/list'
+    });
+    const client = getDatabase().sqlite;
+    const policy = client.prepare('SELECT id FROM source_access_policies WHERE source_configuration_id = ?')
+      .get(source.id) as { id: string };
+    client.prepare('UPDATE source_configurations SET enabled = 1 WHERE id = ?').run(source.id);
+    client.prepare("UPDATE source_access_policies SET status = 'approved', evidence_url = 'https://refresh-test.bamboohr.com/terms' WHERE id = ?").run(policy.id);
+    client.prepare("UPDATE source_access_capabilities SET allowed = 1, permission_basis = 'written_authorization', evidence_url = 'https://refresh-test.bamboohr.com/terms' WHERE policy_id = ?").run(policy.id);
+
+    const attempted: string[] = [];
+    const result = await refreshEmployerBoardDirectory(20, async (config) => {
+      attempted.push(config.id);
+      return [sampleJob];
+    });
+    expect(result.checked).toBeGreaterThan(0);
+    expect(attempted).toContain(source.id);
+    const verification = client.prepare(
+      "SELECT status FROM employer_board_verifications WHERE directory_id = ?"
+    ).get('source:' + source.id) as { status: string };
+    expect(verification.status).toBe('live');
+  });
+
 });

@@ -5,7 +5,8 @@ import type { SourceConfig, SourceKind } from './sources.js';
 
 const REFRESHABLE_KINDS = new Set<SourceKind>([
   'greenhouse', 'lever', 'ashby', 'smartrecruiters', 'breezy', 'recruitee', 'teamtailor',
-  'workday', 'workable', 'personio'
+  'workday', 'workable', 'personio', 'bamboohr', 'jazzhr', 'rippling', 'paylocity',
+  'ukg', 'oracle_recruiting', 'successfactors', 'icims', 'neogov', 'public_page'
 ]);
 const REFRESH_INTERVAL_DAYS = 30;
 let refreshing = false;
@@ -29,13 +30,31 @@ export async function refreshEmployerBoardDirectory(limit = 12, fetchJobs: typeo
     "SELECT directory_id FROM employer_board_verifications WHERE last_verified_at >= ? OR last_attempted_at >= ?"
   ).all(cutoff, retryCutoff) as Array<{ directory_id: string }>;
   const recentlyVerified = new Set(rows.map((row) => row.directory_id));
-  const candidates = EMPLOYER_BOARD_DIRECTORY
+  type RefreshCandidate = { directoryId: string; name: string; kind: SourceKind; identifier: string; sourceId?: string };
+  const staticCandidates: RefreshCandidate[] = EMPLOYER_BOARD_DIRECTORY
     .filter((entry) => REFRESHABLE_KINDS.has(entry.kind as SourceKind) && !recentlyVerified.has(entry.id))
-    .sort((left, right) => {
-      const leftDate = left.lastVerifiedAt ? Date.parse(left.lastVerifiedAt) : 0;
-      const rightDate = right.lastVerifiedAt ? Date.parse(right.lastVerifiedAt) : 0;
-      return leftDate - rightDate || left.name.localeCompare(right.name);
-    })
+    .map((entry) => ({ directoryId: entry.id, name: entry.name, kind: entry.kind as SourceKind, identifier: entry.identifier }));
+  const enterpriseCandidates = client.prepare(`
+    SELECT COALESCE('wdc:' || d.domain, 'source:' || s.id) AS directoryId,
+      s.id AS sourceId, s.display_name AS name, s.kind, s.identifier
+    FROM source_configurations s
+    JOIN source_access_policies p ON p.source_configuration_id = s.id
+    LEFT JOIN employer_board_discoveries d
+      ON d.resolved_identifier = s.identifier AND d.resolved_kind = s.kind
+    WHERE s.enabled = 1
+      AND s.kind IN ('bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','public_page')
+      AND p.status = 'approved'
+      AND (p.approval_expires_at IS NULL OR p.approval_expires_at > ?)
+      AND (SELECT COUNT(*) FROM source_access_capabilities c
+        WHERE c.policy_id = p.id
+          AND c.capability IN ('jobs.discover','jobs.fetch_details','jobs.store','jobs.display')
+          AND c.allowed = 1
+          AND c.permission_basis IS NOT NULL
+          AND COALESCE(c.evidence_url, p.evidence_url, p.terms_url) IS NOT NULL) = 4
+  `).all(now.toISOString()) as Array<{ directoryId: string; sourceId: string; name: string; kind: SourceKind; identifier: string }>;
+  const candidates = [...staticCandidates, ...enterpriseCandidates]
+    .filter((entry) => !recentlyVerified.has(entry.directoryId))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.directoryId.localeCompare(right.directoryId))
     .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));
 
   const upsertSuccess = client.prepare(`
@@ -64,11 +83,11 @@ export async function refreshEmployerBoardDirectory(limit = 12, fetchJobs: typeo
     for (const entry of candidates) {
       const attemptedAt = new Date().toISOString();
       const config: SourceConfig = {
-        id: 'directory-refresh:' + entry.id,
-        kind: entry.kind as SourceKind,
+        id: entry.sourceId ?? 'directory-refresh:' + entry.directoryId,
+        kind: entry.kind,
         displayName: entry.name,
         identifier: entry.identifier,
-        enabled: false
+        enabled: Boolean(entry.sourceId)
       };
       try {
         const jobs = await fetchJobs(config, {
@@ -78,13 +97,13 @@ export async function refreshEmployerBoardDirectory(limit = 12, fetchJobs: typeo
         });
         const status = jobs.length > 0 ? 'live' : 'empty';
         const verifiedAt = new Date().toISOString();
-        upsertSuccess.run(entry.id, entry.kind, entry.identifier, status, jobs.length, attemptedAt, verifiedAt, verifiedAt);
+        upsertSuccess.run(entry.directoryId, entry.kind, entry.identifier, status, jobs.length, attemptedAt, verifiedAt, verifiedAt);
         result.checked++;
         if (status === 'live') result.live++;
         else result.empty++;
       } catch (error) {
         const message = (error instanceof Error ? error.message : 'Provider verification failed.').slice(0, 300);
-        upsertFailure.run(entry.id, entry.kind, entry.identifier, attemptedAt, message, new Date().toISOString());
+        upsertFailure.run(entry.directoryId, entry.kind, entry.identifier, attemptedAt, message, new Date().toISOString());
         result.checked++;
         result.failed++;
       }

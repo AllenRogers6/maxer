@@ -21,6 +21,7 @@ vi.mock('./public-pages.js', () => ({
 }));
 
 import {
+  fetchBambooHR,
   fetchICIMS,
   fetchOracleRecruiting,
   fetchPaylocity,
@@ -50,6 +51,47 @@ afterEach(() => {
   mocks.htmlPages.mockReset();
   mocks.jsonPages.mockReset();
   mocks.structured.mockClear();
+});
+
+
+describe('BambooHR careers adapter', () => {
+  const bambooConfig: SourceConfig = {
+    ...config,
+    kind: 'bamboohr',
+    identifier: 'https://retailco.bamboohr.com/careers/list'
+  };
+
+  it('maps valid postings and records malformed rows', async () => {
+    mocks.json.mockResolvedValue([
+      { id: 77, jobOpeningName: 'Store Associate', location: 'Bloomington, MN', jobDescription: '<p>Help customers.</p>' },
+      { id: 78, jobOpeningName: '', location: 'Minneapolis, MN' },
+      null
+    ]);
+    const stats = diagnostics();
+    const jobs = await fetchBambooHR(bambooConfig, { searchQuery: '', targetTitles: [], locationLabel: '' }, stats);
+    expect(mocks.json).toHaveBeenCalledWith(bambooConfig, 'https://retailco.bamboohr.com/careers/list');
+    expect(jobs).toMatchObject([{
+      sourceJobId: '77',
+      title: 'Store Associate',
+      locationText: 'Bloomington, MN',
+      descriptionText: 'Help customers.'
+    }]);
+    expect(stats).toEqual({ recordsSeen: 3, recordsRejected: 2, recordsDeduplicated: 0 });
+  });
+
+  it('returns an empty posting list for empty boards and propagates unexpected responses', async () => {
+    mocks.json.mockResolvedValue([]);
+    await expect(fetchBambooHR(bambooConfig, { searchQuery: '', targetTitles: [], locationLabel: '' })).resolves.toEqual([]);
+    mocks.json.mockRejectedValueOnce(new Error('Unexpected API response.'));
+    await expect(fetchBambooHR(bambooConfig, { searchQuery: '', targetTitles: [], locationLabel: '' })).rejects.toThrow('Unexpected API response.');
+  });
+
+  it('rejects invalid BambooHR tenant identifiers before network access', async () => {
+    await expect(fetchBambooHR({ ...bambooConfig, identifier: 'https://example.com/careers/list' }, {
+      searchQuery: '', targetTitles: [], locationLabel: ''
+    })).rejects.toThrow(/BambooHR source must use/);
+    expect(mocks.json).not.toHaveBeenCalled();
+  });
 });
 
 describe('Oracle Recruiting Candidate Experience adapter', () => {
