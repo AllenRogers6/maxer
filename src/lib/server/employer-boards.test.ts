@@ -163,7 +163,7 @@ describe('searchable employer board directory', () => {
       capabilities: policy.capabilities.map((item) => ({
         capability: item.capability,
         allowed: true,
-        permissionBasis: 'written_authorization',
+        permissionBasis: 'written_authorization' as const,
         evidenceUrl
       }))
     });
