@@ -39,7 +39,8 @@
   let boardUrl = '';
   let boardBusy = false;
   let boardNotice = '';
-  let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'workable' | 'personio' = 'ashby';
+  let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' = 'ashby';
+  const atsUrlKinds = new Set(['bamboohr', 'jazzhr', 'rippling', 'paylocity', 'ukg', 'oracle_recruiting', 'successfactors', 'icims', 'neogov']);
   let atsName = '';
   let atsIdentifier = '';
   let atsBusy = false;
@@ -795,15 +796,24 @@
           <option value="workday">Workday</option>
           <option value="workable">Workable</option>
           <option value="personio">Personio</option>
+          <option value="bamboohr">BambooHR</option>
+          <option value="jazzhr">JazzHR</option>
+          <option value="rippling">Rippling</option>
+          <option value="paylocity">Paylocity</option>
+          <option value="ukg">UKG Pro Recruiting</option>
+          <option value="oracle_recruiting">Oracle Recruiting</option>
+          <option value="successfactors">SAP SuccessFactors</option>
+          <option value="icims">iCIMS</option>
+          <option value="neogov">NEOGOV / GovernmentJobs</option>
         </select>
       </label>
       <label for="ats-name">Employer / board display name
         <input id="ats-name" bind:value={atsName} maxlength="100" required placeholder="Company name" />
       </label>
-      <label for="ats-identifier">{atsKind === 'ashby' ? 'Ashby job board name' : atsKind === 'smartrecruiters' ? 'SmartRecruiters company identifier' : atsKind === 'workable' ? 'Workable account slug' : atsKind === 'personio' ? 'Personio account slug' : 'Workday host and site'}
-        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="2048" required placeholder={atsKind === 'ashby' ? 'company-name' : atsKind === 'smartrecruiters' ? 'company-name' : atsKind === 'workday' ? 'company.wd5.myworkdayjobs.com/Site' : 'company-slug'} />
+      <label for="ats-identifier">{atsUrlKinds.has(atsKind) ? 'Employer board HTTPS URL' : atsKind === 'ashby' ? 'Ashby job board name' : atsKind === 'smartrecruiters' ? 'SmartRecruiters company identifier' : atsKind === 'workable' ? 'Workable account slug' : atsKind === 'personio' ? 'Personio account slug' : 'Workday host and site'}
+        <input id="ats-identifier" bind:value={atsIdentifier} maxlength="2048" required placeholder={atsUrlKinds.has(atsKind) ? (atsKind === 'bamboohr' ? 'https://company.bamboohr.com/careers/list' : atsKind === 'jazzhr' ? 'https://company.applytojob.com/apply' : atsKind === 'rippling' ? 'https://ats.rippling.com/company/jobs' : atsKind === 'paylocity' ? 'https://recruiting.paylocity.com/recruiting/jobs/All/{guid}' : atsKind === 'ukg' ? 'https://recruiting.ultipro.com/Company/JobBoard/{id}/Opportunity' : atsKind === 'oracle_recruiting' ? 'https://company.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs' : atsKind === 'successfactors' ? 'https://career4.successfactors.com/career?company=company' : atsKind === 'icims' ? 'https://company.icims.com/jobs/search' : 'https://www.governmentjobs.com/careers/agency') : atsKind === 'ashby' ? 'company-name' : atsKind === 'smartrecruiters' ? 'company-name' : atsKind === 'workday' ? 'company.wd5.myworkdayjobs.com/Site' : 'company-slug'} />
       </label>
-      <p class="fine-print">{atsKind === 'ashby' ? 'Enter the board name after jobs.ashbyhq.com/.' : atsKind === 'smartrecruiters' ? 'Enter the company identifier after careers.smartrecruiters.com/.' : atsKind === 'workday' ? 'Enter the exact tenant host and case-sensitive site from the employer Workday URL.' : atsKind === 'workable' ? 'Enter the account name from apply.workable.com/{account}/. Public job descriptions are included when available.' : 'Enter the account name from {account}.jobs.personio.de. The employer must have enabled its public XML job feed.'}</p>
+      <p class="fine-print">{atsUrlKinds.has(atsKind) ? 'Paste the exact public employer board URL. Maxer detects the tenant and adds it disabled; source permissions, terms, robots.txt and request limits must be reviewed before enabling collection.' : atsKind === 'ashby' ? 'Enter the board name after jobs.ashbyhq.com/.' : atsKind === 'smartrecruiters' ? 'Enter the company identifier after careers.smartrecruiters.com/.' : atsKind === 'workday' ? 'Enter the exact tenant host and case-sensitive site from the employer Workday URL.' : atsKind === 'workable' ? 'Enter the account name from apply.workable.com/{account}/. Public job descriptions are included when available.' : 'Enter the account name from {account}.jobs.personio.de. The employer must have enabled its public XML job feed.'}</p>
       <button class="secondary" type="submit" disabled={atsBusy || !atsName.trim() || !atsIdentifier.trim()}>{atsBusy ? 'Adding…' : 'Add public ATS source'}</button>
     </form>
     {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
