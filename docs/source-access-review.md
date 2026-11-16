@@ -6,3 +6,8 @@ UKG Pro Recruiting boards can expose their public search results through a POST 
 
 
 External browser and inbound-email bearer secrets shorter than 32 characters are rejected at runtime. Use separate random values for each endpoint (for example, `openssl rand -hex 32`). The authenticated WDC discovery import endpoint also enforces a 2 MiB request-body cap.
+
+
+### Paylocity Recruiting Job Feed V2
+
+Paylocity's documented Job Feed V2 returns JSON for published jobs at `/recruiting/v2/api/feed/jobs/{guid}`. Maxer detects the GUID from a public Recruiting board URL, maps the documented title, job ID, display/apply URLs, location, description, publication date, and job types, and limits one feed response to 5,000 records. The request remains subject to source approval and robots/request-budget checks. Official documentation: https://recruiting.paylocity.com/Recruiting/v2/api/feed/documentation.

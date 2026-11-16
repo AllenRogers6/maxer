@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
 import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
-import { countUkgSearchRows, mergeRipplingJobRows, parseUkgSearchResults } from './sources-enterprise.js';
+import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
 const greenhouse: SourceConfig = {
@@ -62,6 +62,40 @@ describe('JazzHR and NEOGOV public feeds', () => {
       postedAt: 'Sun, 15 Nov 2026 12:00:00 GMT'
     });
     expect(diagnostics.recordsSeen).toBe(1);
+  });
+});
+
+describe('Paylocity official published jobs feed', () => {
+  it('maps the documented Job Feed V2 JSON fields', () => {
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const jobs = parsePaylocityJobFeed({
+      ...greenhouse,
+      kind: 'paylocity',
+      identifier: 'https://recruiting.paylocity.com/recruiting/jobs/All/abc12345'
+    }, {
+      displayName: 'Automation Inc',
+      jobs: [{
+        jobId: 13784,
+        title: 'Javascript Developer',
+        applyUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Apply/13784/Automation-Inc/Javascript-Dev',
+        displayUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Details/13784/Automation-Inc/Javascript-Dev',
+        publishedDate: '2026-11-14T12:00:00Z',
+        description: '<p>Build automation tooling.</p>',
+        jobLocation: { name: 'Test Office', city: 'Arlington Heights', state: 'IL', zip: '60004', locationDisplayName: 'Test Office' },
+        jobTypesArray: ['Full-time', 'Temporary']
+      }]
+    }, diagnostics);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '13784',
+      title: 'Javascript Developer',
+      employerName: 'Automation Inc',
+      locationText: 'Test Office',
+      employmentType: 'fulltime',
+      sourceUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Details/13784/Automation-Inc/Javascript-Dev',
+      applyUrl: 'https://recruiting.paylocity.com/recruiting/Jobs/Apply/13784/Automation-Inc/Javascript-Dev'
+    });
+    expect(diagnostics).toEqual({ recordsSeen: 1, recordsRejected: 0, recordsDeduplicated: 0 });
   });
 });
 

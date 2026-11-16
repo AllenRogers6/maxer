@@ -142,7 +142,71 @@ export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearc
 export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchJazzHrJobs(config, diagnostics);
 }
-export function fetchPaylocity(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+export function parsePaylocityJobFeed(
+  config: SourceConfig,
+  payload: unknown,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  const root = asRecord(payload);
+  const items = Array.isArray(root?.jobs) ? root.jobs : [];
+  if (items.length > 5000) throw new Error('Paylocity returned more than 5,000 published jobs.');
+  if (diagnostics) diagnostics.recordsSeen += items.length;
+  const displayName = asText(root?.displayName) ?? config.displayName;
+  const jobs = new Map<string, RemoteJob>();
+  for (const [index, item] of items.entries()) {
+    const row = asRecord(item);
+    if (!row) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const id = asText(row.jobId) ?? asText(row.JobId) ?? asText(row.id);
+    const title = asText(row.title) ?? asText(row.Title);
+    if (!id || !title) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const location = asRecord(row.jobLocation) ?? asRecord(row.JobLocation);
+    const locationText = asText(location?.locationDisplayName) ?? asText(location?.name)
+      ?? [asText(location?.city), asText(location?.state), asText(location?.zip)].filter(Boolean).join(', ');
+    const applyUrl = asUrl(row.applyUrl ?? row.ApplyUrl);
+    const displayUrl = asUrl(row.displayUrl ?? row.DisplayUrl);
+    const typeValues = Array.isArray(row.jobTypesArray) ? row.jobTypesArray.map(asText).filter(Boolean)
+      : asText(row.jobTypes ?? row.JobTypes)?.split(',').map((value) => value.trim()).filter(Boolean) ?? [];
+    const mapped = normaliseRecord(config, {
+      id,
+      title,
+      companyName: displayName,
+      location: locationText,
+      description: row.description ?? row.Description,
+      postedDate: row.publishedDate ?? row.PublishedDate ?? row.createdUtc ?? row.CreatedUtc,
+      employmentType: typeValues.join(', '),
+      jobUrl: displayUrl ?? applyUrl,
+      applyUrl
+    }, id, 'https://recruiting.paylocity.com');
+    if (!mapped) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const prior = jobs.get(id);
+    if (prior) {
+      if (diagnostics) diagnostics.recordsDeduplicated++;
+      continue;
+    }
+    jobs.set(id, mapped);
+  }
+  return [...jobs.values()];
+}
+
+export async function fetchPaylocity(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  if (board.hostname !== 'recruiting.paylocity.com') throw new Error('Paylocity source must use recruiting.paylocity.com.');
+  const match = /\\/recruiting\\/jobs\\/All\\/([a-z0-9-]{6,100})(?:\\/|$)/i.exec(board.pathname);
+  if (!match?.[1]) throw new Error('Paylocity source must include its employer job-feed GUID.');
+  const endpoint = new URL('/recruiting/v2/api/feed/jobs/' + encodeURIComponent(match[1]), board.origin);
+  const payload = await fetchApprovedSourceJson(config, endpoint.toString());
+  return parsePaylocityJobFeed(config, payload, diagnostics);
+}
+config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchPublicPageJobs(config, options);
 }
 export function countUkgSearchRows(payload: unknown): number {

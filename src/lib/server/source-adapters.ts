@@ -216,7 +216,7 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
   },
   paylocity: {
     kind: 'paylocity', label: 'Paylocity public recruiting board', accessType: 'employer_ats', endpointHost: 'recruiting.paylocity.com',
-    documentationUrl: 'https://www.paylocity.com/', capabilities: JOB_READ_CAPABILITIES,
+    documentationUrl: 'https://recruiting.paylocity.com/Recruiting/v2/api/feed/documentation', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
     fetch: (config, options, diagnostics) => fetchPaylocity(config, options, diagnostics)
   },
