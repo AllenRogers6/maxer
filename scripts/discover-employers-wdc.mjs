@@ -50,7 +50,7 @@ const candidates = rankedCandidates.slice(0, candidateLimit).map((item) => ({
   samples: item.samples.slice(0, 5),
   files: item.files.slice(0, 20).map((name) => name.slice(0, 200))
 }));
-const result = { generatedAt: new Date().toISOString(), source: 'Web Data Commons Schema.org JobPosting N-Quads', sourceRelease: 'wdc-jobposting', inputs, linesRead, matchingTriples, candidateDomains: domains.size, exportedCandidates: candidates.length, candidateLimit,
+const result = { generatedAt: new Date().toISOString(), source: 'Web Data Commons Schema.org JobPosting N-Quads', sourceRelease: 'wdc-jobposting', inputs: inputs.map((input) => basename(input)), linesRead, matchingTriples, candidateDomains: domains.size, exportedCandidates: candidates.length, candidateLimit,
   candidates };
 await writeFile(output, JSON.stringify(result, null, 2) + '\n', 'utf8');
 process.stdout.write('Wrote ' + result.candidateDomains + ' employer-domain candidates to ' + output + '. Verify them before configuring sources.\n');
