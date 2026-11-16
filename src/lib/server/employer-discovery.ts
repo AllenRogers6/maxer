@@ -1,5 +1,6 @@
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import type { SourceKind } from './sources.js';
+import { getDatabase } from './db/index.js';
 
 export function isDiscoverySampleOnDomain(value: string, domain: string): boolean {
   try {
@@ -28,4 +29,52 @@ export function resolveEmployerDiscovery(sampleUrl: string, domain: string): Res
     listingUrl: sampleUrl,
     providerDetected: Boolean(detected)
   };
+}
+
+
+export function recordEmployerDiscoveryFromJobPosting(value: string | null | undefined, companyName: string): string | null {
+  if (!value || typeof companyName !== 'string' || !companyName.trim() || companyName.length > 200) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname.length > 253) return null;
+  const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+  const sharedHosts = [
+    'boards.greenhouse.io', 'job-boards.greenhouse.io', 'jobs.lever.co',
+    'jobs.ashbyhq.com', 'careers.smartrecruiters.com'
+  ];
+  if (sharedHosts.some((host) => hostname === host || hostname.endsWith('.' + host))) return null;
+  const domain = hostname.replace(/^www\./, '');
+  if (!/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return null;
+  url.hash = '';
+  const sampleUrl = url.toString().slice(0, 2048);
+  const detected = resolveEmployerDiscovery(sampleUrl, domain);
+  if (!detected) return null;
+  const inferredName = companyName.trim().slice(0, 200);
+  const displayName = inferredName.toLowerCase() === domain.toLowerCase() ? null : inferredName;
+  const careerUrl: string | null = null;
+  const now = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'INSERT INTO employer_board_discoveries (' +
+    'domain, sample_url, job_posting_records, samples_json, files_json, source_release, ' +
+    'first_seen_at, last_seen_at, resolved_kind, resolved_identifier, resolution_status, ' +
+    'last_resolved_at, display_name, canonical_careers_url, name_source' +
+    ') VALUES (?, ?, 0, ?, \'[]\', \'live-posting-discovery\', ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(domain) DO UPDATE SET ' +
+    'sample_url = CASE WHEN excluded.resolved_kind IS NOT NULL THEN excluded.sample_url ELSE employer_board_discoveries.sample_url END, ' +
+    'last_seen_at = excluded.last_seen_at, ' +
+    'resolved_kind = COALESCE(excluded.resolved_kind, employer_board_discoveries.resolved_kind), ' +
+    'resolved_identifier = COALESCE(excluded.resolved_identifier, employer_board_discoveries.resolved_identifier), ' +
+    'resolution_status = CASE WHEN excluded.resolved_kind IS NOT NULL THEN \'provider_detected\' ELSE employer_board_discoveries.resolution_status END, ' +
+    'last_resolved_at = CASE WHEN excluded.resolved_kind IS NOT NULL THEN excluded.last_resolved_at ELSE employer_board_discoveries.last_resolved_at END, ' +
+    'display_name = CASE WHEN excluded.display_name IS NOT NULL THEN excluded.display_name ELSE employer_board_discoveries.display_name END, ' +
+    'canonical_careers_url = COALESCE(excluded.canonical_careers_url, employer_board_discoveries.canonical_careers_url), ' +
+    'name_source = CASE WHEN excluded.display_name IS NOT NULL THEN \'job_posting\' ELSE employer_board_discoveries.name_source END'
+  ).run(
+    domain, sampleUrl, JSON.stringify([sampleUrl]), now, now,
+    detected.providerDetected ? detected.kind : null,
+    detected.providerDetected ? detected.identifier : null,
+    detected.providerDetected ? 'provider_detected' : 'career_page_candidate',
+    now, displayName, careerUrl, displayName ? 'job_posting' : null
+  );
+  return domain;
 }

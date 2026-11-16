@@ -120,4 +120,43 @@ describe('employer board freshness refresh', () => {
     expect(verification.status).toBe('live');
   });
 
+  it('automatically verifies newly imported WDC employers and records enriched metadata', async () => {
+    const client = getDatabase().sqlite;
+    const domain = 'candidate.refresh-test.example';
+    const sampleUrl = 'https://' + domain + '/jobs/123';
+    const now = new Date().toISOString();
+    client.prepare(
+      'INSERT INTO employer_board_discoveries (domain, sample_url, job_posting_records, samples_json, files_json, source_release, first_seen_at, last_seen_at) ' +
+      'VALUES (?, ?, 4, ?, \'[]\', \'wdc-test\', ?, ?)'
+    ).run(domain, sampleUrl, JSON.stringify([sampleUrl]), now, now);
+
+    const verified: string[] = [];
+    const result = await refreshEmployerBoardDirectory(1, async (config) => {
+      verified.push(config.kind + ':' + config.identifier);
+      return [sampleJob];
+    }, async () => ({
+      companyName: 'RetailCo',
+      nameSource: 'open_graph',
+      canonicalCareersUrl: 'https://' + domain + '/careers',
+      detectedBoard: { kind: 'greenhouse', identifier: 'retailco' },
+      openJobs: null
+    }));
+    expect(result).toMatchObject({ checked: 1, live: 1, empty: 0, failed: 0 });
+    expect(verified).toContain('greenhouse:retailco');
+    const discovery = client.prepare(
+      'SELECT display_name AS displayName, canonical_careers_url AS careersUrl, resolved_kind AS resolvedKind, resolved_identifier AS resolvedIdentifier, resolution_status AS resolutionStatus FROM employer_board_discoveries WHERE domain = ?'
+    ).get(domain);
+    expect(discovery).toEqual({
+      displayName: 'RetailCo',
+      careersUrl: 'https://' + domain + '/careers',
+      resolvedKind: 'greenhouse',
+      resolvedIdentifier: 'retailco',
+      resolutionStatus: 'provider_detected'
+    });
+    const verification = client.prepare(
+      'SELECT status, open_jobs AS openJobs FROM employer_board_verifications WHERE directory_id = ?'
+    ).get('wdc:' + domain);
+    expect(verification).toEqual({ status: 'live', openJobs: 1 });
+  });
+
 });

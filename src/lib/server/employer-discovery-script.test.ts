@@ -14,7 +14,8 @@ describe('offline WDC employer discovery scanner', () => {
       const records = [
         '_:posting1 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <http://www.retailer.example/jobs/1> .',
         '_:posting2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://www.retailer.example/jobs/2> .',
-        '_:posting3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://shop.example/jobs/3> .'
+        '_:posting3 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://shop.example/jobs/3> .',
+        '_:posting4 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://boards.greenhouse.io/retailer/jobs/4> .'
       ].join('\n') + '\n';
       writeFileSync(shardPath, gzipSync(records));
       execFileSync(process.execPath, [
@@ -106,7 +107,7 @@ describe('offline WDC employer discovery scanner', () => {
         processedInputs: string[];
         domains: Array<{ domain: string }>;
       };
-      expect(checkpoint.processedInputs).toContain('part_1.gz:' + firstGzip.length);
+      expect(checkpoint.processedInputs).toContain('0:part_1.gz:' + firstGzip.length);
       expect(checkpoint.domains.map((item) => item.domain)).toContain('first-retailer.example');
 
       writeFileSync(secondPath, secondGzip);
@@ -119,6 +120,53 @@ describe('offline WDC employer discovery scanner', () => {
       expect(resumed).toContain('Wrote 2 of 2 employer-domain candidates');
       expect(result).toMatchObject({ candidateDomains: 2, processedShards: 2 });
       expect(result.candidates.map((item) => item.domain).sort()).toEqual(['first-retailer.example', 'second-retailer.example']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('parses the WDC RDF subject or named graph and resumes inside a shard', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'maxer-wdc-in-shard-'));
+    try {
+      const shardPath = join(directory, 'part_1.gz');
+      const outputPath = join(directory, 'employers.json');
+      const checkpointPath = join(directory, 'checkpoint.json');
+      const records = Array.from({ length: 15000 }, (_, index) =>
+        (index % 2 === 0
+          ? '<https://subject-employer.example/jobs/' + index + '>'
+          : '_:posting' + index) +
+        ' <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting>' +
+        (index % 2 === 0 ? '' : ' <https://graph-employer.example/jobs/' + index + '>') + ' .'
+      ).join('\n') + '\n';
+      writeFileSync(shardPath, gzipSync(records));
+      const script = join(process.cwd(), 'scripts/discover-employers-wdc.mjs');
+      const args = ['--out', outputPath, '--checkpoint', checkpointPath, '--checkpoint-lines', '10000', shardPath];
+      expect(() => execFileSync(process.execPath, [script, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, MAXER_WDC_FAIL_AFTER_LINES: '10000' }
+      })).toThrow(/durable in-shard checkpoint/);
+      const checkpoint = JSON.parse(readFileSync(checkpointPath, 'utf8')) as {
+        currentLine: number;
+        processedInputs: string[];
+        domains: Array<{ domain: string; jobPostingRecords: number }>;
+      };
+      expect(checkpoint.currentLine).toBe(10000);
+      expect(checkpoint.processedInputs).toEqual([]);
+      expect(checkpoint.domains.find((item) => item.domain === 'subject-employer.example')?.jobPostingRecords).toBe(5000);
+      expect(checkpoint.domains.find((item) => item.domain === 'graph-employer.example')?.jobPostingRecords).toBe(5000);
+
+      execFileSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+      const result = JSON.parse(readFileSync(outputPath, 'utf8')) as {
+        candidateDomains: number;
+        linesRead: number;
+        candidates: Array<{ domain: string; jobPostingRecords: number }>;
+      };
+      expect(result.candidateDomains).toBe(2);
+      expect(result.linesRead).toBe(15000);
+      expect(result.candidates).toEqual(expect.arrayContaining([
+        expect.objectContaining({ domain: 'subject-employer.example', jobPostingRecords: 7500 }),
+        expect.objectContaining({ domain: 'graph-employer.example', jobPostingRecords: 7500 })
+      ]));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

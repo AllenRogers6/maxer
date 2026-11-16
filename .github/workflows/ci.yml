@@ -46,6 +46,12 @@ jobs:
         run: npm audit --audit-level=high
 
 
+      - name: Check OAuth and WDC scripts parse
+        run: |
+          node --check scripts/authorize-mailbox-oauth.mjs
+          node --check scripts/discover-employers-wdc.mjs
+          node --check scripts/test-public-page-http-preload.mjs
+
       - name: Typecheck
         run: npm run check
 
@@ -67,6 +73,12 @@ jobs:
 
       - name: Rehearse scheduled worker failure backoff and restart
         run: npm run test:worker-restart
+
+      - name: Rehearse active-crawl SIGKILL recovery with two workers
+        run: npm run test:worker-active-crawl
+
+      - name: Rehearse cross-process employer verification leases
+        run: npm run test:employer-refresh-workers
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

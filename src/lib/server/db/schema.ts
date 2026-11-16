@@ -235,7 +235,10 @@ export const employerBoardDiscoveries = sqliteTable('employer_board_discoveries'
   resolvedKind: text('resolved_kind'),
   resolvedIdentifier: text('resolved_identifier'),
   resolutionStatus: text('resolution_status').notNull().default('unresolved'),
-  lastResolvedAt: text('last_resolved_at')
+  lastResolvedAt: text('last_resolved_at'),
+  displayName: text('display_name'),
+  canonicalCareersUrl: text('canonical_careers_url'),
+  nameSource: text('name_source')
 }, (table) => [
   check('employer_discovery_domain_check', sql`length(${table.domain}) between 3 and 253`),
   check('employer_discovery_count_check', sql`${table.jobPostingRecords} >= 0`),

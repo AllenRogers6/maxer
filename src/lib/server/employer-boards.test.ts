@@ -6,6 +6,7 @@ import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
 import { searchEmployerBoardDirectory } from './employer-boards.js';
+import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let dataDirectory: string | undefined;
@@ -89,4 +90,26 @@ describe('searchable employer board directory', () => {
       verificationStatus: null
     });
   });
+  it('enriches new employer-directory entries from current ingested job postings', () => {
+    const domain = recordEmployerDiscoveryFromJobPosting(
+      'https://careers.retailco.example/jobs/store-associate-123',
+      'RetailCo'
+    );
+    expect(domain).toBe('careers.retailco.example');
+    const board = searchEmployerBoardDirectory({ query: 'RetailCo', verification: 'unverified' });
+    expect(board.boards).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'wdc:careers.retailco.example',
+        name: 'RetailCo',
+        kind: 'career_page',
+        careersUrl: 'https://careers.retailco.example/jobs/store-associate-123',
+        nameFromSlug: false
+      })
+    ]));
+    const stored = getDatabase().sqlite.prepare(
+      'SELECT display_name AS displayName, name_source AS nameSource, canonical_careers_url AS careersUrl FROM employer_board_discoveries WHERE domain = ?'
+    ).get(domain) as { displayName: string; nameSource: string; careersUrl: string | null };
+    expect(stored).toEqual({ displayName: 'RetailCo', nameSource: 'job_posting', careersUrl: null });
+  });
+
 });

@@ -32,6 +32,8 @@
     "db:restore": "node --env-file-if-exists=.env scripts/restore.mjs",
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
     "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts",
+    "test:worker-active-crawl": "tsx scripts/rehearse-worker-active-crawl.ts",
+    "test:employer-refresh-workers": "tsx scripts/rehearse-employer-board-verification-workers.ts",
     "smoke:browser-assistance": "tsx scripts/smoke-browser-assistance.ts",
     "test:browser-worker": "python -m unittest discover -s python/tests -v",
     "verify:live-sources": "tsx scripts/verify-live-source-adapters.ts"

@@ -26,6 +26,7 @@ import {
 import { enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
+import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
 import { acknowledgePublicPageCrawl } from './public-pages.js';
 
 export interface SearchPreferences {
@@ -1428,7 +1429,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
       }, diagnostics);
-      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
@@ -1551,6 +1552,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       const isGovernment = isGovernmentPosting(job);
       const descriptionText = job.descriptionText ? normalizeJobDescription(job.descriptionText) : null;
       const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
+      recordEmployerDiscoveryFromJobPosting(job.sourceUrl ?? job.applyUrl, job.employerName);
       for (const candidateUrl of [job.applyUrl, job.sourceUrl]) {
         const discoveredBoard = detectEmployerBoardFromUrl(candidateUrl);
         if (!discoveredBoard) continue;

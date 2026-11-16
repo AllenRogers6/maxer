@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
@@ -11,6 +13,18 @@ const SOCKET_TIMEOUT_MS = 15000;
 type MessageStatus = 'imported' | 'ignored' | 'rejected' | 'failed';
 interface MailboxResult { checked: number; imported: number; failed: number }
 type MailboxAuth = { mode: 'password'; secret: string } | { mode: 'oauth2'; accessToken: string };
+type OAuthTokenCache = { accessToken: string; expiresAt: number };
+const oauthTokenCache = new Map<'IMAP' | 'POP3', OAuthTokenCache>();
+type MailboxSocketFactory = (host: string, port: number) => Promise<TLSSocket>;
+let testSocketFactory: MailboxSocketFactory | null = null;
+
+export function setMailboxSocketFactoryForTests(factory: MailboxSocketFactory | null): void {
+  testSocketFactory = factory;
+}
+
+export function clearMailboxOAuthTokenCacheForTests(): void {
+  oauthTokenCache.clear();
+}
 
 export function buildXOAuth2Payload(user: string, accessToken: string): string {
   if (!user || user.length > 320 || /[\r\n\0]/.test(user) ||
@@ -77,7 +91,11 @@ function validateMailboxCredentials(host: string, user: string, password: string
   }
   if (user.length > 320 || password.length > 8192) throw new Error('Mailbox credentials exceed supported limits.');
 }
-function tlsConnect(host: string, port: number): Promise<{ socket: TLSSocket; reader: BufferedTlsReader }> {
+async function tlsConnect(host: string, port: number): Promise<{ socket: TLSSocket; reader: BufferedTlsReader }> {
+  if (testSocketFactory) {
+    const socket = await testSocketFactory(host, port);
+    return { socket, reader: new BufferedTlsReader(socket) };
+  }
   return new Promise((resolve, reject) => {
     const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
     socket.setTimeout(SOCKET_TIMEOUT_MS, () => socket.destroy(new Error('Mailbox connection timed out.')));
@@ -91,38 +109,74 @@ function imapQuote(value: string): string {
 }
 let imapTag = 0;
 
-async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAuth | null> {
+function persistRotatedRefreshToken(protocol: 'IMAP' | 'POP3', refreshToken: string): void {
+  const key = 'MAXER_EMAIL_' + protocol + '_OAUTH_REFRESH_TOKEN';
+  const target = resolve(process.cwd(), process.env.MAXER_ENV_FILE?.trim() || '.env');
+  let existing = '';
+  try { if (existsSync(target)) existing = readFileSync(target, 'utf8'); } catch {
+    throw new Error(protocol + ' OAuth refresh token rotated but the environment file could not be read.');
+  }
+  const lines = existing.replace(/\r\n/g, '\n').split('\n');
+  const replacement = key + '=' + JSON.stringify(refreshToken);
+  const index = lines.findIndex((line) => new RegExp('^(?:export\\s+)?' + key + '\\s*=').test(line));
+  if (index >= 0) lines[index] = replacement;
+  else lines.push(replacement);
+  const temporary = target + '.maxer-tmp';
+  try {
+    writeFileSync(temporary, lines.filter((line, lineIndex) => lineIndex !== lines.length - 1 || line).join('\n').replace(/\n*$/, '\n'), { encoding: 'utf8', mode: 0o600 });
+    chmodSync(temporary, 0o600);
+    renameSync(temporary, target);
+    chmodSync(target, 0o600);
+    process.env[key] = refreshToken;
+  } catch {
+    try { if (existsSync(temporary)) writeFileSync(temporary, '', { mode: 0o600 }); } catch {}
+    throw new Error(protocol + ' OAuth refresh token rotated but could not be saved securely; reauthorize the mailbox before the next refresh.');
+  }
+}
+
+export async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAuth | null> {
   const prefix = 'MAXER_EMAIL_' + protocol;
   const refreshToken = envValue(prefix + '_OAUTH_REFRESH_TOKEN');
   const clientId = envValue(prefix + '_OAUTH_CLIENT_ID');
-  const clientSecret = process.env[prefix + '_OAUTH_CLIENT_SECRET'];
+  const clientSecret = envValue(prefix + '_OAUTH_CLIENT_SECRET');
   if (refreshToken || clientId || clientSecret) {
-    if (!refreshToken || !clientId || !clientSecret) throw new Error(protocol + ' OAuth refresh configuration is incomplete.');
+    if (!refreshToken || !clientId) throw new Error(protocol + ' OAuth refresh configuration is incomplete.');
+    const cached = oauthTokenCache.get(protocol);
+    if (cached && cached.expiresAt > Date.now() + 60_000) return { mode: 'oauth2', accessToken: cached.accessToken };
     const tokenUrl = envValue(prefix + '_OAUTH_TOKEN_URL') ?? 'https://oauth2.googleapis.com/token';
     let endpoint: URL;
     try { endpoint = new URL(tokenUrl); } catch { throw new Error(protocol + ' OAuth token endpoint is invalid.'); }
-    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) {
-      throw new Error(protocol + ' OAuth token endpoint must be HTTPS without embedded credentials.');
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.port) {
+      throw new Error(protocol + ' OAuth token endpoint must be HTTPS without embedded credentials or custom ports.');
     }
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: clientId,
+      ...(clientSecret ? { client_secret: clientSecret } : {})
+    });
     const response = await fetch(endpoint, {
       method: 'POST',
       redirect: 'error',
       cache: 'no-store',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-        client_id: clientId,
-        client_secret: clientSecret
-      }),
+      body,
       signal: AbortSignal.timeout(SOCKET_TIMEOUT_MS)
     });
     if (!response.ok) throw new Error(protocol + ' OAuth token refresh failed with HTTP ' + response.status + '.');
     const data: unknown = await response.json();
-    const token = data && typeof data === 'object' ? (data as { access_token?: unknown }).access_token : null;
+    const record = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+    const token = record?.access_token;
     if (typeof token !== 'string' || !token || token.length > 8192 || /[\r\n\0]/.test(token)) {
       throw new Error(protocol + ' OAuth response did not contain a valid access token.');
     }
+    if (typeof record?.refresh_token === 'string' && record.refresh_token &&
+        record.refresh_token !== refreshToken) {
+      persistRotatedRefreshToken(protocol, record.refresh_token);
+    }
+    const expiresIn = typeof record?.expires_in === 'number' && Number.isFinite(record.expires_in)
+      ? Math.max(60, Math.min(86400, record.expires_in)) : 300;
+    oauthTokenCache.set(protocol, { accessToken: token, expiresAt: Date.now() + expiresIn * 1000 });
     return { mode: 'oauth2', accessToken: token };
   }
 
@@ -268,7 +322,7 @@ async function popAuthenticateXOAuth2(socket: TLSSocket, reader: BufferedTlsRead
   if (!result.startsWith('+OK')) throw new Error('POP3 server rejected XOAUTH2 authentication.');
 }
 
-async function syncPop3Mailbox(host: string, port: number, user: string, auth: MailboxAuth, maxMessages: number): Promise<MailboxResult> {
+export async function syncPop3Mailbox(host: string, port: number, user: string, auth: MailboxAuth, maxMessages: number): Promise<MailboxResult> {
   validateMailboxCredentials(host, user, auth.mode === 'password' ? auth.secret : auth.accessToken);
   const { socket, reader } = await tlsConnect(host, port);
   const key = 'pop3:' + host.toLowerCase() + ':' + port + ':' + user;
@@ -294,7 +348,7 @@ async function syncPop3Mailbox(host: string, port: number, user: string, auth: M
   } finally { socket.end(); }
   return totals;
 }
-async function syncImapMailbox(host: string, port: number, user: string, auth: MailboxAuth, folder: string, maxMessages: number): Promise<MailboxResult> {
+export async function syncImapMailbox(host: string, port: number, user: string, auth: MailboxAuth, folder: string, maxMessages: number): Promise<MailboxResult> {
   validateMailboxCredentials(host, user, auth.mode === 'password' ? auth.secret : auth.accessToken);
   if (!folder || folder.length > 200 || /[\r\n\0]/.test(folder)) throw new Error('IMAP folder is invalid.');
   const { socket, reader } = await tlsConnect(host, port);

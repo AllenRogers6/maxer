@@ -562,6 +562,104 @@ export function isRobotsAllowed(value: URL, robots: RobotsPolicy): boolean {
   return winner?.allow !== false;
 }
 
+
+export interface DiscoveredEmployerPageVerification {
+  companyName: string;
+  nameSource: 'job_posting' | 'open_graph' | 'page_title' | 'domain_guess';
+  canonicalCareersUrl: string | null;
+  detectedBoard: DetectedEmployerBoard | null;
+  openJobs: number | null;
+}
+
+function discoveredCompanyName(domain: string): string {
+  const label = domain.toLowerCase().replace(/^www\./, '').split('.')[0] ?? domain;
+  return label.replace(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()).slice(0, 200);
+}
+
+function metaContent(html: string, key: string): string | null {
+  const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+  for (const tag of tags) {
+    const name = /\b(?:property|name)\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2];
+    const content = /\bcontent\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2];
+    if (name?.toLowerCase() === key.toLowerCase() && content) return plainText(content)?.slice(0, 200) ?? null;
+  }
+  return null;
+}
+
+async function fetchDiscoveredPage(value: string, domain: string): Promise<{ url: URL; body: string }> {
+  const target = await validatePageUrl(value, domain);
+  const robotsTarget = await validatePageUrl(new URL('/robots.txt', target.url.origin).toString(), domain);
+  const robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
+    throw new Error('Employer verification stopped because robots.txt redirected, denied access, or rate-limited the request.');
+  }
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
+  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
+    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType) || isAccessChallengePage(robotsResponse.body)) {
+      throw new Error('Employer verification could not safely interpret robots.txt.');
+    }
+    robots = parseRobots(robotsResponse.body);
+  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
+    throw new Error('Employer verification received HTTP ' + robotsResponse.status + ' from robots.txt.');
+  }
+  if (!isRobotsAllowed(target.url, robots)) throw new Error('robots.txt disallows this employer page.');
+  const response = await requestPinnedHttps(target.url, target.addresses);
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(response.status)) {
+    throw new Error('Employer page redirected, denied access, or rate-limited verification.');
+  }
+  if (response.status < 200 || response.status >= 300) throw new Error('Employer page returned HTTP ' + response.status + '.');
+  if (!/text\/html|application\/xhtml\+xml/.test(response.contentType) || isAccessChallengePage(response.body)) {
+    throw new Error('Employer page did not return a readable public HTML page.');
+  }
+  return { url: target.url, body: response.body };
+}
+
+export async function verifyDiscoveredEmployerPage(
+  sampleUrl: string,
+  domain: string
+): Promise<DiscoveredEmployerPageVerification> {
+  if (!/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(domain)) {
+    throw new Error('Employer domain is invalid.');
+  }
+  if (!/^https:\/\//i.test(sampleUrl)) throw new Error('Employer sample must use HTTPS.');
+  const first = await fetchDiscoveredPage(sampleUrl, domain);
+  const fallbackName = discoveredCompanyName(domain);
+  const initialJobs = extractJobPostingStructuredData(first.body, first.url.toString(), fallbackName);
+  const discoveredBoard = detectEmployerBoardsFromHtml(first.body, first.url.toString())[0] ?? null;
+  const careerPage = careerLinks(first.body, first.url.toString(), domain)
+    .map((value) => safeCandidate(value, first.url, domain))
+    .filter((value): value is string => Boolean(value))
+    .find((value) => !JOB_PATH.test(new URL(value).pathname)) ?? null;
+  const canonical = safeCandidate(canonicalUrl(first.body, first.url.toString()), first.url, domain);
+  const looksLikeCareerListing = CAREER_PATH.test(first.url.pathname) && !JOB_PATH.test(first.url.pathname);
+  const canonicalCareersUrl = careerPage ?? (looksLikeCareerListing ? canonical : null);
+
+  let openJobs = looksLikeCareerListing ? (initialJobs.length || null) : null;
+  if (careerPage && careerPage !== first.url.toString()) {
+    const listing = await fetchDiscoveredPage(careerPage, domain);
+    const listingJobs = extractJobPostingStructuredData(listing.body, listing.url.toString(), fallbackName);
+    if (listingJobs.length > 0) openJobs = listingJobs.length;
+  }
+
+  const structuredEmployer = initialJobs.find((job) =>
+    job.employerName && job.employerName.toLowerCase() !== fallbackName.toLowerCase()
+  )?.employerName;
+  const openGraphName = metaContent(first.body, 'og:site_name') ?? metaContent(first.body, 'application-name');
+  const titleName = plainText(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(first.body)?.[1] ?? '')
+    ?.split(/\s+[|·—-]\s+/)[0]?.slice(0, 200);
+  const companyName = structuredEmployer ?? openGraphName ?? titleName ?? fallbackName;
+  const nameSource: DiscoveredEmployerPageVerification['nameSource'] = structuredEmployer ? 'job_posting'
+    : openGraphName ? 'open_graph' : titleName ? 'page_title' : 'domain_guess';
+
+  return {
+    companyName: companyName.slice(0, 200),
+    nameSource,
+    canonicalCareersUrl,
+    detectedBoard: discoveredBoard,
+    openJobs
+  };
+}
+
 export function isAccessChallengePage(body: string): boolean {
   return /(?:\/cdn-cgi\/challenge-platform\/|cf-chl-|<title[^>]*>\s*(?:just a moment|attention required|access denied)|checking your browser|verify (?:that )?you are human|automated requests? (?:are|were) blocked|request has been blocked|unusual traffic detected|captcha-delivery|bot detection)/i.test(body.slice(0, 300000));
 }

@@ -44,22 +44,29 @@ const directoryById = new Map(EMPLOYER_BOARD_DIRECTORY.map((entry) => [entry.id,
 
 function listDiscoveredDirectoryEntries(): EmployerBoardDirectoryEntry[] {
   const rows = getDatabase().sqlite.prepare(
-    'SELECT domain, sample_url AS sampleUrl, resolved_kind AS resolvedKind, resolved_identifier AS resolvedIdentifier FROM employer_board_discoveries ORDER BY job_posting_records DESC, domain'
-  ).all() as Array<{ domain: string; sampleUrl: string; resolvedKind: string | null; resolvedIdentifier: string | null }>;
+    'SELECT domain, sample_url AS sampleUrl, resolved_kind AS resolvedKind, resolved_identifier AS resolvedIdentifier, ' +
+    'display_name AS displayName, canonical_careers_url AS canonicalCareersUrl, name_source AS nameSource ' +
+    'FROM employer_board_discoveries ORDER BY job_posting_records DESC, display_name, domain'
+  ).all() as Array<{
+    domain: string; sampleUrl: string; resolvedKind: string | null; resolvedIdentifier: string | null;
+    displayName: string | null; canonicalCareersUrl: string | null; nameSource: string | null;
+  }>;
   return rows.flatMap((row) => {
     const resolved = resolveEmployerDiscovery(row.sampleUrl, row.domain);
     if (!resolved) return [];
+    const careersUrl = row.canonicalCareersUrl ?? resolved.listingUrl;
+    const kind = (row.resolvedKind ?? resolved.kind) as EmployerBoardDirectoryEntry['kind'];
     return [{
       id: 'wdc:' + row.domain,
-      name: row.domain,
-      kind: (row.resolvedKind ?? resolved.kind) as EmployerBoardDirectoryEntry['kind'],
-      identifier: row.resolvedIdentifier ?? resolved.identifier,
+      name: row.displayName ?? row.domain,
+      kind,
+      identifier: row.resolvedIdentifier ?? (kind === 'career_page' ? careersUrl : resolved.identifier),
       openJobs: null,
       status: 'curated',
       lastVerifiedAt: null,
-      careersUrl: resolved.listingUrl,
+      careersUrl,
       curated: false,
-      nameFromSlug: true
+      nameFromSlug: !row.displayName || row.nameSource === 'domain_guess'
     }];
   });
 }
