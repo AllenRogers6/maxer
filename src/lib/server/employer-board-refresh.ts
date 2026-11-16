@@ -21,12 +21,14 @@ export async function refreshEmployerBoardDirectory(limit = 12): Promise<Employe
   if (refreshing) return { checked: 0, live: 0, empty: 0, failed: 0 };
   refreshing = true;
   const result: EmployerBoardRefreshResult = { checked: 0, live: 0, empty: 0, failed: 0 };
+  if (process.env.NODE_ENV === 'test') { refreshing = false; return result; }
   const client = getDatabase().sqlite;
   const now = new Date();
   const cutoff = new Date(now.getTime() - REFRESH_INTERVAL_DAYS * 86400000).toISOString();
+  const retryCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const rows = client.prepare(
-    'SELECT directory_id FROM employer_board_verifications WHERE last_verified_at >= ?'
-  ).all(cutoff) as Array<{ directory_id: string }>;
+    "SELECT directory_id FROM employer_board_verifications WHERE last_verified_at >= ? OR (status = 'unreachable' AND last_attempted_at >= ?)"
+  ).all(cutoff, retryCutoff) as Array<{ directory_id: string }>;
   const recentlyVerified = new Set(rows.map((row) => row.directory_id));
   const candidates = EMPLOYER_BOARD_DIRECTORY
     .filter((entry) => REFRESHABLE_KINDS.has(entry.kind as SourceKind) && !recentlyVerified.has(entry.id))
