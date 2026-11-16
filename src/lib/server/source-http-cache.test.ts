@@ -6,6 +6,7 @@ import { getDatabase } from './db/index.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
+const originalMinimumGap = process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS;
 let testDirectory: string | undefined;
 
 beforeAll(() => {
@@ -18,6 +19,8 @@ afterAll(() => {
   getDatabase().sqlite.close();
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (originalMinimumGap === undefined) delete process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS;
+  else process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS = originalMinimumGap;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
 });
 
@@ -41,11 +44,14 @@ describe('shared source HTTP host limits', () => {
 
   it('shares the same persisted host slot between callers', async () => {
     const client = getDatabase().sqlite;
-    process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS = '500';
+    process.env.MAXER_SOURCE_HTTP_MIN_GAP_MS = '100';
     await waitForSourceHttpHost('shared.example.com');
     const first = client.prepare(
       'SELECT next_request_at AS nextRequestAt FROM source_http_host_limits WHERE host = ?'
     ).get('shared.example.com') as { nextRequestAt: string };
     expect(Date.parse(first.nextRequestAt)).toBeGreaterThanOrEqual(Date.now() - 25);
+    const secondStarted = Date.now();
+    await waitForSourceHttpHost('shared.example.com');
+    expect(Date.now() - secondStarted).toBeGreaterThanOrEqual(70);
   });
 });
