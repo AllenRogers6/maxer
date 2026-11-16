@@ -865,7 +865,8 @@ export async function collectPublicPageJobs(
 export async function fetchApprovedSourceText(
   config: SourceConfig,
   endpointValue: string,
-  expectedHost: string
+  expectedHost: string,
+  responseFormat: 'xml' | 'html' = 'xml'
 ): Promise<{ body: string; contentType: string; status: number }> {
   const policy = getSourceAccessPolicy(config.id);
   if (!policy || policy.status !== 'approved') throw new Error('This employer feed requires current access approval.');
@@ -903,12 +904,23 @@ export async function fetchApprovedSourceText(
   if ([301, 302, 303, 307, 308].includes(response.status)) throw new Error('Employer feed redirected the request. Redirects are not followed.');
   if ([401, 403, 429].includes(response.status)) throw new Error('Employer feed denied access or rate-limited the request (HTTP ' + response.status + ').');
   if (response.status < 200 || response.status >= 300) throw new Error('Employer feed returned HTTP ' + response.status + '.');
-  if (!/(?:application|text)\/(?:xml|rss\+xml|atom\+xml)(?:;|$)/.test(response.contentType)) {
-    throw new Error('Employer feed returned a non-XML response.');
+  const supportedContentType = responseFormat === 'html'
+    ? /(?:text\/html|application\/xhtml\+xml)(?:;|$)/.test(response.contentType)
+    : /(?:application|text)\/(?:xml|rss\+xml|atom\+xml)(?:;|$)/.test(response.contentType);
+  if (!supportedContentType) {
+    throw new Error(responseFormat === 'html' ? 'Employer career page returned a non-HTML response.' : 'Employer feed returned a non-XML response.');
   }
   if (isAccessChallengePage(response.body)) throw new Error('Employer feed returned an access challenge.');
   if (/<!DOCTYPE|<!ENTITY/i.test(response.body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
   return response;
+}
+
+export async function fetchApprovedSourceHtml(
+  config: SourceConfig,
+  endpointValue: string,
+  expectedHost: string
+): Promise<{ body: string; contentType: string; status: number }> {
+  return fetchApprovedSourceText(config, endpointValue, expectedHost, 'html');
 }
 
 export async function fetchApprovedSourceJson(config: SourceConfig, endpointValue: string, method: 'GET' | 'POST' = 'GET', body?: string): Promise<unknown> {

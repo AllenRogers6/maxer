@@ -228,13 +228,13 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
   },
   oracle_recruiting: {
     kind: 'oracle_recruiting', label: 'Oracle Recruiting Candidate Experience', accessType: 'employer_ats', endpointHost: 'configured per employer',
-    documentationUrl: 'https://www.oracle.com/human-capital-management/talent-management/', capabilities: JOB_READ_CAPABILITIES,
+    documentationUrl: 'https://docs.oracle.com/en/cloud/saas/human-resources/farws/api-recruiting-ce-job-requisitions.html', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
     fetch: (config, options, diagnostics) => fetchOracleRecruiting(config, options, diagnostics)
   },
   successfactors: {
     kind: 'successfactors', label: 'SAP SuccessFactors career site', accessType: 'employer_ats', endpointHost: 'configured per employer',
-    documentationUrl: 'https://www.sap.com/products/hcm.html', capabilities: JOB_READ_CAPABILITIES,
+    documentationUrl: 'https://help.sap.com/docs/successfactors-recruiting/setting-up-and-maintaining-sap-successfactors-recruiting/career-sites-for-sap-successfactors-recruiting', capabilities: JOB_READ_CAPABILITIES,
     defaultRequestsPerMinute: 4, maxPages: 20,
     fetch: (config, options, diagnostics) => fetchSuccessFactors(config, options, diagnostics)
   },

@@ -78,7 +78,7 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
     const siteIndex = parts.indexOf('sites');
     if (siteIndex >= 0 && parts[siteIndex + 1]) identifier = url.origin + '/' + parts.slice(0, siteIndex + 2).map(encodeURIComponent).join('/') + '/jobs';
   } else if (/(?:^|\.)successfactors\.(?:com|eu|uk|de|cn)$/i.test(host) || host.endsWith('.jobs2web.com') || host.endsWith('.jobs.hr.cloud.sap')) {
-    kind = 'successfactors'; identifier = url.origin + url.pathname;
+    kind = 'successfactors'; identifier = url.toString();
   } else if (host.endsWith('.icims.com') && parts[0] === 'jobs') {
     kind = 'icims'; identifier = url.origin + '/jobs/search';
   } else if ((host === 'governmentjobs.com' || host === 'www.governmentjobs.com') && parts[0] === 'careers' && parts[1]) {

@@ -1,6 +1,6 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchApprovedSourceJson, fetchPublicPageJobs } from './public-pages.js';
+import { fetchApprovedSourceHtml, fetchApprovedSourceJson } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 
 type RecordValue = Record<string, unknown>;
@@ -137,9 +137,297 @@ export async function fetchRippling(config: SourceConfig, _options: SourceSearch
   return mergeRipplingJobRows(config, items, board.origin + '/' + slug + '/jobs', diagnostics);
 }
 
-export function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
+
+function decodeCareerHtml(value: string): string {
+  return value.replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"').replace(/&apos;|&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (_match, digits: string) => {
+      const code = Number(digits);
+      return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([\da-f]+);/gi, (_match, digits: string) => {
+      const code = Number.parseInt(digits, 16);
+      return Number.isSafeInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
 }
+
+function careerHtmlText(value: string): string {
+  return decodeCareerHtml(value
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr|td|dd|dt|h[1-6])\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, ' '))
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
+
+function careerCardContext(html: string, index: number): string {
+  const lower = html.toLowerCase();
+  const starts = ['<li', '<tr', '<article', '<div'].map((tag) => lower.lastIndexOf(tag, index)).filter((value) => value >= 0);
+  const start = starts.length ? Math.max(...starts) : Math.max(0, index - 1200);
+  const endings = ['</li>', '</tr>', '</article>', '</div>'].map((tag) => {
+    const value = lower.indexOf(tag, index);
+    return value < 0 ? -1 : value + tag.length;
+  }).filter((value) => value >= 0);
+  const end = endings.length ? Math.min(...endings) : Math.min(html.length, index + 1200);
+  return html.slice(start, end);
+}
+
+function careerCardField(html: string, names: RegExp): string | null {
+  const pairs = [...html.matchAll(/<(?:dt|th|label)\b[^>]*>([\s\S]*?)<\/(?:dt|th|label)\s*>\s*<(?:dd|td|span|div)\b[^>]*>([\s\S]*?)<\/(?:dd|td|span|div)\s*>/gi)];
+  for (const pair of pairs) {
+    if (names.test(careerHtmlText(pair[1] ?? ''))) {
+      const value = careerHtmlText(pair[2] ?? '');
+      if (value) return value;
+    }
+  }
+  const elements = [...html.matchAll(/<([a-z][\w:-]*)\b([^>]*class\s*=\s*["'][^"']*(?:job-)?(?:location|employment|work-type|remote)[^"']*["'][^>]*)>([\s\S]*?)<\/\1\s*>/gi)];
+  for (const element of elements) {
+    if (names.test(element[2] ?? '')) {
+      const value = careerHtmlText(element[3] ?? '');
+      if (value) return value;
+    }
+  }
+  return null;
+}
+
+function sameBoardUrl(value: string, baseUrl: string): string | null {
+  const safe = asUrl(value, baseUrl);
+  if (!safe) return null;
+  try {
+    return new URL(safe).hostname.toLowerCase() === new URL(baseUrl).hostname.toLowerCase() ? safe : null;
+  } catch {
+    return null;
+  }
+}
+
+function employmentKind(value: string | null): string | null {
+  const text = value?.toLowerCase().replace(/[_-]+/g, ' ') ?? '';
+  if (/full[\s-]?time/.test(text)) return 'fulltime';
+  if (/part[\s-]?time/.test(text)) return 'parttime';
+  if (/intern/.test(text)) return 'internship';
+  if (/contract|freelance/.test(text)) return 'contract';
+  if (/temporary|seasonal|casual/.test(text)) return 'temporary';
+  return null;
+}
+
+function arrangementKind(value: string | null): string | null {
+  const text = value?.toLowerCase() ?? '';
+  if (/remote|telecommut/.test(text)) return 'remote';
+  if (/hybrid/.test(text)) return 'hybrid';
+  if (/on[ -]?site|onsite/.test(text)) return 'onsite';
+  return null;
+}
+
+function postedDate(value: unknown): string | null {
+  const text = asText(value);
+  if (!text) return null;
+  const timestamp = Date.parse(text);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : text;
+}
+
+export function parseOracleRecruitingJobs(
+  config: SourceConfig,
+  payload: unknown,
+  siteNumber: string,
+  boardOrigin: string,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  const root = asRecord(payload);
+  const blocks = Array.isArray(root?.items) ? root.items : [];
+  const block = blocks.map(asRecord).find((item) => item && Array.isArray(item.requisitionList))
+    ?? (Array.isArray(root?.requisitionList) ? root : null);
+  const rows = Array.isArray(block?.requisitionList) ? block!.requisitionList as unknown[] : [];
+  if (rows.length > 200) throw new Error('Oracle Recruiting returned more than the requested 200 requisitions.');
+  if (diagnostics) diagnostics.recordsSeen += rows.length;
+  const jobs = new Map<string, RemoteJob>();
+  for (const item of rows) {
+    const row = asRecord(item);
+    const id = asText(row?.Id) ?? asText(row?.RequisitionId) ?? asText(row?.RequisitionNumber);
+    const title = asText(row?.Title) ?? asText(row?.JobTitle);
+    if (!row || !id || !title) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const primary = asText(row.PrimaryLocation) ?? asText(asRecord(row.PrimaryLocation)?.LocationName)
+      ?? asText(row.PrimaryLocationName);
+    const secondary = Array.isArray(row.secondaryLocations)
+      ? row.secondaryLocations.map((value) => {
+        const location = asRecord(value);
+        return asText(location?.LocationName) ?? asText(location?.Name) ?? asText(location?.Location);
+      }).filter((value): value is string => Boolean(value))
+      : [];
+    const locations = [...new Set([primary, ...secondary].filter((value): value is string => Boolean(value)))];
+    const workplace = asText(row.WorkplaceType) ?? asText(row.workplaceType);
+    const employment = asText(row.EmploymentType) ?? asText(row.RegularOrTemporary) ?? asText(row.WorkerType);
+    const url = new URL('/hcmUI/CandidateExperience/en/sites/' + encodeURIComponent(siteNumber) + '/job/' + encodeURIComponent(id), boardOrigin).toString();
+    const summary = asText(row.ShortDescriptionStr) ?? asText(row.ExternalDescriptionStr)
+      ?? asText(row.ExternalDescription) ?? asText(row.JobDescription);
+    const job: RemoteJob = {
+      sourceJobId: id,
+      title: title.slice(0, 500),
+      employerName: asText(row.LegalEmployer) ?? asText(row.CompanyName) ?? config.displayName,
+      locationText: locations.join(' · ') || null,
+      employmentType: employmentKind(employment),
+      employmentRelationship: /contract/i.test(employment ?? '') ? 'contract'
+        : /temporary|seasonal/i.test(employment ?? '') ? 'temporary'
+          : /regular|permanent/i.test(employment ?? '') ? 'permanent' : null,
+      workArrangement: arrangementKind(workplace) ?? (locations.some((value) => /remote/i.test(value)) ? 'remote' : null),
+      descriptionText: normalizeJobDescription(summary),
+      postedAt: postedDate(row.PostedDate ?? row.ExternalPostedStartDate),
+      sourceUrl: url,
+      applyUrl: url
+    };
+    const previous = jobs.get(id);
+    if (previous) {
+      if (diagnostics) diagnostics.recordsDeduplicated++;
+      previous.locationText = [...new Set([...(previous.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].filter(Boolean))].join(' · ') || null;
+    } else {
+      jobs.set(id, job);
+    }
+  }
+  return [...jobs.values()];
+}
+
+export async function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  if (board.protocol !== 'https:' || !board.hostname.endsWith('.oraclecloud.com')) {
+    throw new Error('Oracle Recruiting source must use an HTTPS Oracle Cloud Candidate Experience host.');
+  }
+  const match = /\/hcmUI\/CandidateExperience\/[^/]+\/sites\/([a-z0-9_-]{1,80})(?:\/|$)/i.exec(board.pathname);
+  const siteNumber = match?.[1];
+  if (!siteNumber) throw new Error('Oracle Recruiting source must include its Candidate Experience site number.');
+  const finder = ['siteNumber=' + siteNumber];
+  const keyword = (options.searchQuery.trim() || options.targetTitles.find(Boolean) || '').slice(0, 100).replace(/["\\,;]/g, ' ').trim();
+  const location = options.locationLabel.trim().slice(0, 100).replace(/["\\,;]/g, ' ').trim();
+  if (keyword) finder.push('keyword="' + keyword + '"');
+  if (location) finder.push('location="' + location + '"');
+  finder.push('limit=200', 'offset=0', 'sortBy=POSTING_DATES_DESC');
+  const endpoint = new URL('/hcmRestApi/resources/latest/recruitingCEJobRequisitions', board.origin);
+  endpoint.searchParams.set('onlyData', 'true');
+  endpoint.searchParams.set('expand', 'requisitionList.secondaryLocations');
+  endpoint.searchParams.set('finder', 'findReqs;' + finder.join(','));
+  const payload = await fetchApprovedSourceJson(config, endpoint.toString());
+  return parseOracleRecruitingJobs(config, payload, siteNumber, board.origin, diagnostics);
+}
+
+function parseCareerSiteCards(
+  config: SourceConfig,
+  html: string,
+  baseUrl: string,
+  kind: 'successfactors' | 'icims',
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  const candidates: Array<{ id: string; title: string; url: string; context: string }> = [];
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  for (const anchor of html.matchAll(anchorPattern)) {
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(anchor[1] ?? '')?.[1];
+    if (!href) continue;
+    const safeUrl = sameBoardUrl(decodeCareerHtml(href), baseUrl);
+    if (!safeUrl) continue;
+    let url: URL;
+    try { url = new URL(safeUrl); } catch { continue; }
+    let id: string | null = null;
+    if (kind === 'icims') {
+      id = /\/jobs\/(\d+)(?:\/|$)/i.exec(url.pathname)?.[1] ?? null;
+    } else {
+      id = url.searchParams.get('career_job_req_id') ?? url.searchParams.get('career_job_id')
+        ?? /\/(?:job|jobs)\/(?:[^/]+\/)*(\d{4,})(?:[_/-][^/]*)?$/i.exec(url.pathname)?.[1] ?? null;
+    }
+    if (!id || id.length > 120) continue;
+    const title = careerHtmlText(anchor[2] ?? '').replace(/\s+/g, ' ').trim();
+    if (!title || title.length < 3 || /^(?:apply|view|details|learn more|read more)$/i.test(title)) continue;
+    candidates.push({ id, title, url: safeUrl, context: careerCardContext(html, anchor.index ?? 0) });
+  }
+  if (diagnostics) diagnostics.recordsSeen += candidates.length;
+  const jobs = new Map<string, RemoteJob>();
+  for (const candidate of candidates) {
+    const location = careerCardField(candidate.context, /location|worksite|city|remote/i);
+    const employment = careerCardField(candidate.context, /employment|job type|schedule|hours/i);
+    const posted = careerCardField(candidate.context, /posted|date published|date created/i);
+    const job: RemoteJob = {
+      sourceJobId: candidate.id,
+      title: candidate.title.slice(0, 500),
+      employerName: config.displayName,
+      locationText: location,
+      employmentType: employmentKind(employment),
+      employmentRelationship: /contract/i.test(employment ?? '') ? 'contract'
+        : /temporary|seasonal/i.test(employment ?? '') ? 'temporary' : null,
+      workArrangement: arrangementKind([location, employment].filter(Boolean).join(' ')),
+      descriptionText: null,
+      postedAt: postedDate(posted),
+      sourceUrl: candidate.url,
+      applyUrl: candidate.url
+    };
+    const previous = jobs.get(candidate.id);
+    if (previous) {
+      if (diagnostics) diagnostics.recordsDeduplicated++;
+      if (!previous.locationText && job.locationText) previous.locationText = job.locationText;
+      continue;
+    }
+    jobs.set(candidate.id, job);
+  }
+  if (diagnostics) diagnostics.recordsRejected += Math.max(0, candidates.length - jobs.size);
+  return [...jobs.values()];
+}
+
+export function parseSuccessFactorsSearchResults(
+  config: SourceConfig,
+  html: string,
+  baseUrl: string,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  return parseCareerSiteCards(config, html, baseUrl, 'successfactors', diagnostics);
+}
+
+export function parseICIMSSearchResults(
+  config: SourceConfig,
+  html: string,
+  baseUrl: string,
+  diagnostics?: SourceFetchDiagnostics
+): RemoteJob[] {
+  return parseCareerSiteCards(config, html, baseUrl, 'icims', diagnostics);
+}
+
+export async function fetchSuccessFactors(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  if (board.protocol !== 'https:' || board.username || board.password) {
+    throw new Error('SuccessFactors source must be a public HTTPS career-site URL.');
+  }
+  const search = new URL(board.toString());
+  if (/\/search-jobs\/?$/i.test(search.pathname)) {
+    if (options.searchQuery.trim()) search.searchParams.set('q', options.searchQuery.trim().slice(0, 100));
+    else search.searchParams.delete('q');
+    if (options.locationLabel.trim()) search.searchParams.set('locationsearch', options.locationLabel.trim().slice(0, 100));
+    else search.searchParams.delete('locationsearch');
+    search.searchParams.set('startrow', '0');
+  } else {
+    search.searchParams.delete('career_job_req_id');
+    search.searchParams.delete('career_job_id');
+    search.searchParams.set('career_ns', 'job_listing');
+    search.searchParams.set('navBarLevel', 'JOB_SEARCH');
+  }
+  const response = await fetchApprovedSourceHtml(config, search.toString(), board.hostname);
+  return parseSuccessFactorsSearchResults(config, response.body, search.toString(), diagnostics);
+}
+
+export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+  const board = new URL(config.identifier);
+  if (board.protocol !== 'https:' || !board.hostname.toLowerCase().endsWith('.icims.com')) {
+    throw new Error('iCIMS source must use an HTTPS employer icims.com career host.');
+  }
+  const search = new URL('/jobs/search', board.origin);
+  search.searchParams.set('ss', '1');
+  search.searchParams.set('in_iframe', '1');
+  search.searchParams.set('pr', '0');
+  const response = await fetchApprovedSourceHtml(config, search.toString(), board.hostname);
+  return parseICIMSSearchResults(config, response.body, search.toString(), diagnostics);
+}
+
 
 export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchJazzHrJobs(config, diagnostics);
@@ -185,7 +473,7 @@ export function parsePaylocityJobFeed(
       title,
       companyName: displayName,
       location: locationText,
-      description: descriptionParts.join('\\n\\n'),
+      description: descriptionParts.join('\n\n'),
       postedDate: row.publishedDate ?? row.PublishedDate ?? row.createdUtc ?? row.CreatedUtc,
       employmentType: typeValues.join(', '),
       jobUrl: displayUrl ?? applyUrl,
@@ -302,12 +590,6 @@ export async function fetchUKG(config: SourceConfig, options: SourceSearchOption
     if (rawCount < 50) break;
   }
   return [...jobs.values()];
-}
-export function fetchSuccessFactors(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
-}
-export function fetchICIMS(config: SourceConfig, options: SourceSearchOptions, _diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchPublicPageJobs(config, options);
 }
 export function fetchNEOGOV(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   return fetchNeogovJobs(config, diagnostics);
