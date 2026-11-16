@@ -7,7 +7,7 @@ import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
-import { assertSourceCapabilities, ensureSourceAccessPolicy, SourcePermissionError } from './source-access.js';
+import { assertSourceCapabilities, ensureSourceAccessPolicy, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
@@ -647,12 +647,14 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   const source = client.prepare('SELECT kind, last_tested_at AS lastTestedAt, last_test_error AS lastTestError FROM source_configurations WHERE id = ?')
     .get(id) as { kind: SourceConfig['kind']; lastTestedAt: string | null; lastTestError: string | null } | undefined;
   if (!source) return false;
-  if (enabled && source.kind === 'public_page') {
-    const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
-    if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
-      throw new Error('Test and preview this public career page successfully within the last 7 days before enabling it.');
-    }
+  if (enabled && requiresSourceAccessPolicy(source.kind)) {
     assertSourceCapabilities(id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display']);
+    if (source.kind === 'public_page') {
+      const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
+      if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
+        throw new Error('Test and preview this public career page successfully within the last 7 days before enabling it.');
+      }
+    }
   }
   const result = client.prepare('UPDATE source_configurations SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id);
   return result.changes > 0;
@@ -818,7 +820,7 @@ export function addSource(input: { kind: SourceConfig['kind']; displayName: stri
   if (!identifier || input.kind !== 'public_page' && !validIdentifier) {
     throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');
   }
-  const enabled = input.enabled === undefined ? (input.kind === 'public_page' ? 0 : 1) : Number(input.enabled);
+  const enabled = input.enabled === undefined ? Number(!requiresSourceAccessPolicy(input.kind)) : Number(input.enabled);
   const result = getDatabase().sqlite.prepare(`
     INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
     SELECT ?, ?, ?, ?, ?, ?

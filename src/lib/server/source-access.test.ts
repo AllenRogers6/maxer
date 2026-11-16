@@ -178,6 +178,47 @@ describe('source access policy registry', () => {
 });
 
 
+describe('employer-specific ATS approval', () => {
+  it('creates tenant ATS sources disabled and requires all permissions before enabling', () => {
+    const source = addSource({
+      kind: 'bamboohr',
+      displayName: 'BambooHR Tenant',
+      identifier: 'https://tenant.bamboohr.com/careers/list'
+    });
+    const configured = getDatabase().sqlite.prepare('SELECT enabled FROM source_configurations WHERE id = ?')
+      .get(source.id) as { enabled: number };
+    expect(configured.enabled).toBe(0);
+    expect(() => updateSourceEnabled(source.id, true)).toThrow(/not approved/i);
+
+    const initial = getSourceAccessPolicy(source.id)!;
+    const evidenceUrl = 'https://tenant.bamboohr.com/terms';
+    const approved = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: null,
+      retentionDays: 90,
+      requestsPerMinute: 4,
+      maxPages: 20,
+      reviewNotes: 'Tenant feed access reviewed.',
+      capabilities: initial.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: true,
+        permissionBasis: 'written_authorization',
+        evidenceUrl
+      }))
+    });
+    expect(approved.status).toBe('approved');
+    expect(updateSourceEnabled(source.id, true)).toBe(true);
+
+    getDatabase().sqlite.prepare('UPDATE source_access_policies SET approval_expires_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 1000).toISOString(), approved.id);
+    expect(getSourceAccessPolicy(source.id)?.status).toBe('expired');
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    expect(() => updateSourceEnabled(source.id, true)).toThrow(/not approved/i);
+  });
+});
+
 describe('public career page source access', () => {
   it('starts disabled, requires all job permissions, and requires a recent successful preview', () => {
     const source = addSource({
