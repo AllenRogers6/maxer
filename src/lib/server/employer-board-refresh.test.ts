@@ -41,11 +41,7 @@ const sampleJob: RemoteJob = {
 function firstRefreshCandidate() {
   return EMPLOYER_BOARD_DIRECTORY
     .filter((entry) => ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'breezy', 'recruitee', 'teamtailor', 'workday', 'workable', 'personio'].includes(entry.kind))
-    .sort((left, right) => {
-      const leftDate = left.lastVerifiedAt ? Date.parse(left.lastVerifiedAt) : 0;
-      const rightDate = right.lastVerifiedAt ? Date.parse(right.lastVerifiedAt) : 0;
-      return leftDate - rightDate || left.name.localeCompare(right.name);
-    })[0]!;
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id))[0]!;
 }
 
 describe('employer board freshness refresh', () => {

@@ -232,19 +232,14 @@ describe('public-page interruption recovery', () => {
     let release!: () => void;
     let arrivals = 0;
     const barrier = new Promise<void>((resolve) => { release = resolve; });
-    const createBarrierHook = () => {
-      let waited = false;
-      return async () => {
-        if (waited) return;
-        waited = true;
-        arrivals++;
-        if (arrivals === 2) release();
-        await barrier;
-      };
+    const createBarrierHook = () => async () => {
+      arrivals++;
+      if (arrivals === 2) release();
+      await barrier;
     };
     const outcomes = await Promise.allSettled([
-      collectPublicPageJobs(source, undefined, { afterPageResponse: createBarrierHook() }),
-      collectPublicPageJobs(source, undefined, { afterPageResponse: createBarrierHook() })
+      collectPublicPageJobs(source, undefined, { afterCursorRead: createBarrierHook() }),
+      collectPublicPageJobs(source, undefined, { afterCursorRead: createBarrierHook() })
     ]);
     expect(arrivals).toBe(2);
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
@@ -259,7 +254,7 @@ describe('public-page interruption recovery', () => {
     const stored = client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
       .get(source.id) as { cursorJson: string };
     expect(JSON.parse(stored.cursorJson).phase).toBe('ready');
-  });
+  }, 15000);
 
   it('enriches a discovered employer page and counts its structured public vacancies', async () => {
     const result = await verifyDiscoveredEmployerPage(

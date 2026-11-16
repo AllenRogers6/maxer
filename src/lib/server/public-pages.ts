@@ -708,6 +708,7 @@ export interface PublicPageCollection {
 }
 
 export interface PublicPageCrawlHooks {
+  afterCursorRead?: (cursorJson: string | null) => void | Promise<void>;
   afterSitemapResponse?: (url: string) => void | Promise<void>;
   afterPageResponse?: (url: string) => void | Promise<void>;
 }
@@ -777,7 +778,9 @@ export async function collectPublicPageJobs(
       database.prepare('DELETE FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').run(config.id);
       database.prepare('UPDATE source_crawl_state SET cursor_json = NULL WHERE source_configuration_id = ?').run(config.id);
     })();
+    expectedCursorJson = null;
   }
+  await hooks.afterCursorRead?.(expectedCursorJson);
   const jobs = new Map<string, RemoteJob>();
   const discoveredBoards = new Map<string, DetectedEmployerBoard>();
   const rememberDetectedBoard = (html: string): void => {
@@ -913,8 +916,8 @@ export async function collectPublicPageJobs(
     if (isAccessChallengePage(robotsResponse.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
     robots = parseRobots(robotsResponse.body);
   }
-  if (checkpointSitemaps.length) sitemapQueue.push(...checkpointSitemaps);
-  else sitemapQueue.push(...robots.sitemaps, origin + '/sitemap.xml');
+  if (checkpointSitemaps.length) sitemapQueue.push(...new Set(checkpointSitemaps));
+  else sitemapQueue.push(...new Set([...robots.sitemaps, origin + '/sitemap.xml']));
 
   const startUrl = await validatePageUrl(initial, sourceHost).then((result) => result.url);
   if (isRobotsAllowed(startUrl, robots)) {
@@ -942,7 +945,8 @@ export async function collectPublicPageJobs(
   let sitemapIndex = 0;
   for (; sitemapIndex < sitemapQueue.length && sitemapIndex < 10; sitemapIndex++) {
     const raw = sitemapQueue[sitemapIndex];
-    if (!raw || visitedSitemaps.has(raw) || state.requestLimitReached || state.pagesFetched >= maxPages) break;
+    if (!raw || state.requestLimitReached || state.pagesFetched >= maxPages) break;
+    if (visitedSitemaps.has(raw)) continue;
     const sitemapUrl = safeCandidate(raw, startUrl, sourceHost);
     if (!sitemapUrl) {
       persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex + 1));
