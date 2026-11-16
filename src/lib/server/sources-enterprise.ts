@@ -185,7 +185,7 @@ function careerCardContext(html: string, index: number): string {
   ) ?? [...stack].reverse().find((item) => item.tag === 'div');
   if (!selected) return html.slice(Math.max(0, index - 1200), Math.min(html.length, index + 1600));
   const elementPattern = new RegExp('</?' + selected.tag + '\\b[^>]*>', 'gi');
-  elementPattern.lastIndex = selected.start;
+  elementPattern.lastIndex = 0;
   let depth = 0;
   let end = html.length;
   for (const match of html.slice(selected.start).matchAll(elementPattern)) {
@@ -286,14 +286,24 @@ export function parseOracleRecruitingSearchResults(
 }
 
 function nextCareerPage(html: string, baseUrl: string): string | null {
-  for (const match of html.matchAll(/<(?:a|link)\b([^>]*)>([\s\S]*?)<\/a\s*>|<(?:a|link)\b([^>]*)\/?>/gi)) {
-    const attributes = match[1] ?? match[3] ?? '';
-    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1] ?? '';
-    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1]
-      ?? /\btitle\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1] ?? '';
-    const text = careerHtmlText(match[2] ?? '');
-    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label) && !/^\s*(?:next|›|»|→)\s*$/i.test(text)) continue;
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1];
+  const links = [
+    ...[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((match) => ({
+      attributes: match[1] ?? '',
+      label: '',
+      text: careerHtmlText(match[2] ?? '')
+    })),
+    ...[...html.matchAll(/<link\b([^>]*)>/gi)].map((match) => ({
+      attributes: match[1] ?? '',
+      label: '',
+      text: ''
+    }))
+  ];
+  for (const link of links) {
+    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
+    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1]
+      ?? /\btitle\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
+    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label) && !/^\s*(?:next|›|»|→)\s*$/i.test(link.text)) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1];
     if (!href) continue;
     const candidate = sameBoardUrl(decodeCareerHtml(href), baseUrl);
     if (candidate) return candidate;
@@ -353,12 +363,12 @@ function parseCareerSiteCards(
       id = url.searchParams.get('career_job_req_id') ?? url.searchParams.get('career_job_id')
         ?? /\/(?:job|jobs)\/(?:[^/]+\/)*(\d{4,})(?:[_/-][^/]*)?$/i.exec(url.pathname)?.[1] ?? null;
     }
-    if (!id || id.length > 120) { rejected++; continue; }
+    if (!id || id.length > 120) continue;
     const title = careerHtmlText(anchor[2] ?? '').replace(/\s+/g, ' ').trim();
     if (!title || title.length < 3 || /^(?:apply|view|details|learn more|read more)$/i.test(title)) { rejected++; continue; }
     candidates.push({ id, title, url: safeUrl, context: careerCardContext(html, anchor.index ?? 0) });
   }
-  if (diagnostics) diagnostics.recordsSeen += candidates.length;
+  if (diagnostics) diagnostics.recordsSeen += candidates.length + rejected;
   const jobs = new Map<string, RemoteJob>();
   for (const candidate of candidates) {
     const location = careerCardField(candidate.context, /location|worksite|city|remote/i);

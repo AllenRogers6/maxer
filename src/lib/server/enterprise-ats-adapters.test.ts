@@ -210,7 +210,8 @@ describe('iCIMS hosted career-site adapter', () => {
       kind: 'icims',
       identifier: 'https://careers-example.icims.com/jobs/search'
     }, { searchQuery: '', targetTitles: [], locationLabel: '' });
-    expect(mocks.htmlPages.mock.calls[0]?.[3]).toBeTypeOf('function');
+    const nextPage = mocks.htmlPages.mock.calls[0]?.[3] as (pageIndex: number, html: string) => string | null;
+    expect(new URL(nextPage(0, first) ?? '').searchParams.get('pr')).toBe('1');
     expect(jobs.map((job) => job.sourceJobId)).toEqual(['2891447', '2891448']);
   });
 
