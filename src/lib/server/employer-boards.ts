@@ -64,8 +64,21 @@ function listDiscoveredDirectoryEntries(): EmployerBoardDirectoryEntry[] {
   });
 }
 
+function directoryIdentity(entry: EmployerBoardDirectoryEntry): string {
+  return entry.kind === 'career_page'
+    ? 'career_page:' + normalizedPublicPageUrl(entry.careersUrl)
+    : entry.kind + ':' + entry.identifier.toLocaleLowerCase();
+}
+
 function allDirectoryEntries(): EmployerBoardDirectoryEntry[] {
-  return [...EMPLOYER_BOARD_DIRECTORY, ...listDiscoveredDirectoryEntries()];
+  const seen = new Set(EMPLOYER_BOARD_DIRECTORY.map(directoryIdentity));
+  const discovered = listDiscoveredDirectoryEntries().filter((entry) => {
+    const identity = directoryIdentity(entry);
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  });
+  return [...discovered, ...EMPLOYER_BOARD_DIRECTORY];
 }
 
 function normalizedPublicPageUrl(value: string): string {

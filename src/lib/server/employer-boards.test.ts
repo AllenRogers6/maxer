@@ -78,6 +78,7 @@ describe('searchable employer board directory', () => {
       pageSize: 10
     });
     expect(result.total).toBe(1);
+    expect(result.boards[0]?.id).toBe('wdc:' + domain);
     expect(result.boards[0]).toMatchObject({
       id: 'wdc:' + domain,
       name: domain,

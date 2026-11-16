@@ -104,9 +104,9 @@ for (let index = 0; index < inputs.length; index++) {
     url.protocol = 'https:';
     url.hash = '';
     const domain = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
-    if (!domain || domain.length > 253) continue;
+    if (!/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) continue;
     const item = domains.get(domain) ?? { domain, jobPostingRecords: 0, samples: [], files: [] };
-    item.jobPostingRecords++;
+    item.jobPostingRecords = Math.min(10_000_000, item.jobPostingRecords + 1);
     if (item.samples.length < 5 && !item.samples.includes(url.toString())) item.samples.push(url.toString());
     if (!item.files.includes(metadata.name) && item.files.length < 14) item.files.push(metadata.name.slice(0, 60));
     domains.set(domain, item);
