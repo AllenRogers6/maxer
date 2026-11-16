@@ -107,6 +107,8 @@ export interface SourceHealthHistoryItem {
   completedAt: string;
   durationMs: number;
   jobsReturned: number;
+  jobsDiscovered: number;
+  jobsFetched: number;
   jobsParsed: number;
   jobsStored: number;
   jobsDeduplicated: number;
@@ -868,6 +870,7 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     ? getDatabase().sqlite.prepare(`
         SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
           completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          jobs_discovered AS jobsDiscovered, jobs_fetched AS jobsFetched,
           jobs_parsed AS jobsParsed, jobs_stored AS jobsStored, jobs_deduplicated AS jobsDeduplicated,
           jobs_excluded AS jobsExcluded, rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
           error_code AS errorCode, error_message AS errorMessage
@@ -878,6 +881,7 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     : getDatabase().sqlite.prepare(`
         SELECT id, search_run_id AS searchRunId, status, started_at AS startedAt,
           completed_at AS completedAt, duration_ms AS durationMs, jobs_returned AS jobsReturned,
+          jobs_discovered AS jobsDiscovered, jobs_fetched AS jobsFetched,
           jobs_parsed AS jobsParsed, jobs_stored AS jobsStored, jobs_deduplicated AS jobsDeduplicated,
           jobs_excluded AS jobsExcluded, rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
           error_code AS errorCode, error_message AS errorMessage
@@ -913,6 +917,7 @@ export interface SourceIngestionStats {
   successfulFetches: number;
   failedFetches: number;
   jobsReturned: number;
+  jobsDiscovered: number;
   jobsFetched: number;
   jobsParsed: number;
   jobsStored: number;
@@ -935,6 +940,8 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
       SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successfulFetches,
       SUM(CASE WHEN status = 'failure' THEN 1 ELSE 0 END) AS failedFetches,
       SUM(jobs_returned) AS jobsReturned,
+      SUM(jobs_discovered) AS jobsDiscovered,
+      SUM(jobs_fetched) AS jobsFetched,
       SUM(jobs_parsed) AS jobsParsed,
       SUM(jobs_stored) AS jobsStored,
       SUM(jobs_deduplicated) AS jobsDeduplicated,
@@ -948,6 +955,8 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
     successfulFetches: number | null;
     failedFetches: number | null;
     jobsReturned: number | null;
+    jobsDiscovered: number | null;
+    jobsFetched: number | null;
     jobsParsed: number | null;
     jobsStored: number | null;
     jobsDeduplicated: number | null;
@@ -988,7 +997,8 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
     successfulFetches: aggregate.successfulFetches ?? 0,
     failedFetches: aggregate.failedFetches ?? 0,
     jobsReturned: aggregate.jobsReturned ?? 0,
-    jobsFetched: aggregate.jobsReturned ?? 0,
+    jobsDiscovered: aggregate.jobsDiscovered ?? 0,
+    jobsFetched: aggregate.jobsFetched ?? 0,
     jobsParsed: aggregate.jobsParsed ?? 0,
     jobsStored: aggregate.jobsStored ?? 0,
     jobsInserted: aggregate.jobsStored ?? 0,
@@ -1354,6 +1364,8 @@ export interface SearchSourceResult {
   sourceName: string;
   status: 'success' | 'failed';
   jobsReturned: number;
+  jobsDiscovered: number;
+  jobsFetched: number;
   jobsParsed: number;
   jobsStored: number;
   jobsDeduplicated: number;
@@ -1473,6 +1485,8 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
     sourceName: result.source.displayName,
     status: result.error ? 'failed' : 'success',
     jobsReturned: result.recordsSeen ?? result.jobs.length,
+    jobsDiscovered: result.recordsSeen ?? result.jobs.length,
+    jobsFetched: result.jobs.length,
     jobsParsed: result.jobs.length,
     jobsStored: 0,
     jobsDeduplicated: result.recordsDeduplicated ?? 0,
@@ -1511,10 +1525,10 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         client.prepare(`
           INSERT INTO source_health_events (
             source_configuration_id, search_run_id, status, started_at, completed_at,
-            duration_ms, jobs_returned, rejected_jobs, error_code, error_message
-          ) VALUES (?, ?, 'failure', ?, ?, ?, ?, ?, ?, ?)
+            duration_ms, jobs_returned, jobs_discovered, jobs_fetched, rejected_jobs, error_code, error_message
+          ) VALUES (?, ?, 'failure', ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs,
-          result.recordsSeen ?? 0, result.recordsRejected ?? 0, result.errorCode ?? 'FETCH_FAILED', result.error);
+          result.recordsSeen ?? 0, result.recordsSeen ?? 0, 0, result.recordsRejected ?? 0, result.errorCode ?? 'FETCH_FAILED', result.error);
       }
       continue;
     }
@@ -1659,11 +1673,12 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       client.prepare(`
         INSERT INTO source_health_events (
           source_configuration_id, search_run_id, status, started_at, completed_at,
-          duration_ms, jobs_returned, jobs_parsed, jobs_stored, jobs_deduplicated,
+          duration_ms, jobs_returned, jobs_discovered, jobs_fetched, jobs_parsed, jobs_stored, jobs_deduplicated,
           jobs_excluded, rejected_jobs, exclusion_reasons_json
-        ) VALUES (?, ?, 'success', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, 'success', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(result.source.id, runId, result.startedAt, result.completedAt, result.durationMs,
-        result.recordsSeen ?? result.jobs.length, funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
+        result.recordsSeen ?? result.jobs.length, result.recordsSeen ?? result.jobs.length, result.jobs.length,
+        funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
         funnel.jobsExcluded, funnel.rejectedJobs, JSON.stringify(Object.fromEntries(exclusionReasons)));
     }
     if (!result.customFeed && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);

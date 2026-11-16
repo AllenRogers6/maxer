@@ -423,6 +423,8 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   completedAt: text('completed_at').notNull(),
   durationMs: integer('duration_ms').notNull(),
   jobsReturned: integer('jobs_returned').notNull().default(0),
+  jobsDiscovered: integer('jobs_discovered').notNull().default(0),
+  jobsFetched: integer('jobs_fetched').notNull().default(0),
   jobsParsed: integer('jobs_parsed').notNull().default(0),
   jobsStored: integer('jobs_stored').notNull().default(0),
   jobsDeduplicated: integer('jobs_deduplicated').notNull().default(0),
@@ -434,7 +436,7 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
 }, (table) => [
   check('source_health_status_check', sql`${table.status} in ('success','failure')`),
   check('source_health_duration_check', sql`${table.durationMs} >= 0`),
-  check('source_health_jobs_check', sql`${table.jobsReturned} >= 0`),
+  check('source_health_jobs_check', sql`${table.jobsReturned} >= 0 AND ${table.jobsDiscovered} >= 0 AND ${table.jobsFetched} >= 0`),
   index('source_health_history_source_idx').on(table.sourceConfigurationId, table.id),
   index('source_health_history_run_idx').on(table.searchRunId)
 ]);
