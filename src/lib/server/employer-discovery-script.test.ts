@@ -41,7 +41,8 @@ describe('offline WDC employer discovery scanner', () => {
         jobPostingRecords: 2,
         files: ['sample-jobposting.nq.gz']
       });
-      expect(result.candidates[0]?.samples[0]).toBe('https://www.retailer.example/jobs/1');
+      expect(result.candidates[0]?.samples).toEqual(['https://www.retailer.example/jobs/1']);
+      expect(result.candidates[0]?.files).toHaveLength(1);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

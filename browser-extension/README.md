@@ -6,7 +6,7 @@
 4. Select this `browser-extension` folder.
 5. Open a rendered public job page, open the extension popup, enter your Maxer base URL and import token, then click **Capture jobs from page**.
 
-The extension reads only the active tab after an explicit click. It extracts up to 50 Schema.org JobPosting records from JSON-LD or Microdata, including markup inserted after JavaScript rendering. When structured data is missing, it also scans rendered, visible job-card links on common jobs, requisitions, positions, openings, and opportunities paths. If no job cards are detected, it saves the active page's title and description metadata as one manual capture.
+The extension reads only the active tab after an explicit click. It extracts up to 50 Schema.org JobPosting records from JSON-LD or Microdata, including markup inserted after JavaScript rendering. When structured data is missing, it also scans rendered, visible job-card links on common career paths, job URL query parameters, and cards with semantic job identifiers or classes. If no job cards are detected, it saves the active page's title and description metadata as one manual capture.
 
 It does not bypass logins, interact with forms, submit applications, or send tab contents automatically. Remote Maxer endpoints must use HTTPS; plain HTTP is accepted only for loopback development. The token is stored in extension local storage. Remove the extension or clear its storage to erase the local copy.
 

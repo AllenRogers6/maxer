@@ -152,15 +152,23 @@ jobs:
           const data = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/wdc/employers.json', 'utf8'));
           const endpoint = new URL('/api/external/employer-discoveries/import', process.env.IMPORT_URL);
           if (endpoint.protocol !== 'https:') throw new Error('Maxer WDC import endpoint must use HTTPS.');
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.IMPORT_TOKEN },
-            body: JSON.stringify(data),
-            signal: AbortSignal.timeout(120000)
-          });
-          if (!response.ok) throw new Error('Maxer discovery import failed: HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
-          process.stdout.write(await response.text() + '\n');
-          NODE
+          const batchSize = 50;
+          for (let offset = 0; offset < data.candidates.length; offset += batchSize) {
+            const payload = {
+              sourceRelease: data.sourceRelease,
+              candidates: data.candidates.slice(offset, offset + batchSize)
+            };
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.IMPORT_TOKEN },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(120000)
+            });
+            if (!response.ok) throw new Error('Maxer WDC import failed for candidates ' + offset + '–' + (offset + payload.candidates.length) + ': HTTP ' + response.status + ' ' + (await response.text()).slice(0, 300));
+            const result = await response.json();
+            process.stdout.write('Imported ' + result.imported + ' candidates (' + (offset + payload.candidates.length) + '/' + data.candidates.length + ')\\n');
+          }
+                    NODE
       - name: Store discovery output for local import
         if: steps.cache.outputs.skip != 'true'
         uses: actions/upload-artifact@v4

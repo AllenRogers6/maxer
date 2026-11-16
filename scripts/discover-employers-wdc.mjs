@@ -33,13 +33,13 @@ for (const input of inputs) {
     if (!sourceUrl) continue;
     let url;
     try { url = new URL(sourceUrl); } catch { continue; }
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) continue;
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port || url.toString().length > 512) continue;
     url.protocol = 'https:';
     url.hash = '';
     const domain = url.hostname.toLowerCase().replace(/^www\./, '');
     const item = domains.get(domain) ?? { domain, jobPostingRecords: 0, samples: [], files: [] };
     item.jobPostingRecords++;
-    if (item.samples.length < 5 && !item.samples.includes(url.toString())) item.samples.push(url.toString());
+    if (item.samples.length < 1 && !item.samples.includes(url.toString())) item.samples.push(url.toString());
     if (!item.files.includes(basename(input))) item.files.push(basename(input));
     domains.set(domain, item);
     matchingTriples++;
@@ -49,8 +49,8 @@ for (const input of inputs) {
 const rankedCandidates = [...domains.values()].sort((a, b) => b.jobPostingRecords - a.jobPostingRecords || a.domain.localeCompare(b.domain));
 const candidates = rankedCandidates.slice(0, candidateLimit).map((item) => ({
   ...item,
-  samples: item.samples.slice(0, 5),
-  files: item.files.slice(0, 20).map((name) => name.slice(0, 200))
+  samples: item.samples.slice(0, 1),
+  files: item.files.slice(0, 14).map((name) => name.slice(0, 60))
 }));
 const result = { generatedAt: new Date().toISOString(), source: 'Web Data Commons Schema.org JobPosting N-Quads', sourceRelease: 'wdc-jobposting', inputs: inputs.map((input) => basename(input)), linesRead, matchingTriples, candidateDomains: domains.size, exportedCandidates: candidates.length, candidateLimit,
   candidates };
