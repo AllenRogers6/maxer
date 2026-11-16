@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { EMPLOYER_BOARD_DIRECTORY } from '../employer-board-directory.js';
 import { getDatabase } from './db/index.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
+import type { RemoteJob, SourceConfig } from './sources.js';
+import type { SourceSearchOptions } from './sources.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let directory: string | undefined;
@@ -20,10 +23,74 @@ afterAll(() => {
   if (directory) rmSync(directory, { recursive: true, force: true });
 });
 
+const sampleJob: RemoteJob = {
+  sourceJobId: 'verification-test-job',
+  title: 'Verification test job',
+  employerName: 'Verification test employer',
+  locationText: null,
+  employmentType: null,
+  employmentRelationship: null,
+  workArrangement: null,
+  descriptionText: null,
+  postedAt: null,
+  sourceUrl: null,
+  applyUrl: null
+};
+
+function firstRefreshCandidate() {
+  return EMPLOYER_BOARD_DIRECTORY
+    .filter((entry) => ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'breezy', 'recruitee', 'teamtailor', 'workday', 'workable', 'personio'].includes(entry.kind))
+    .sort((left, right) => {
+      const leftDate = left.lastVerifiedAt ? Date.parse(left.lastVerifiedAt) : 0;
+      const rightDate = right.lastVerifiedAt ? Date.parse(right.lastVerifiedAt) : 0;
+      return leftDate - rightDate || left.name.localeCompare(right.name);
+    })[0]!;
+}
+
 describe('employer board freshness refresh', () => {
-  it('creates the freshness table and respects bounded batches', async () => {
-    const result = await refreshEmployerBoardDirectory(0);
-    expect(result.checked).toBeLessThanOrEqual(20);
-    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM employer_board_verifications').get()).toHaveProperty('count');
+  it('persists live verification results for bounded batches', async () => {
+    const fetcher = async (_config: SourceConfig, _options: SourceSearchOptions) => [sampleJob];
+    const result = await refreshEmployerBoardDirectory(1, fetcher);
+    expect(result).toMatchObject({ checked: 1, live: 1, empty: 0, failed: 0 });
+    const row = getDatabase().sqlite.prepare(
+      'SELECT status, open_jobs AS openJobs, last_verified_at AS lastVerifiedAt FROM employer_board_verifications'
+    ).get() as { status: string; openJobs: number; lastVerifiedAt: string | null };
+    expect(row.status).toBe('live');
+    expect(row.openJobs).toBe(1);
+    expect(row.lastVerifiedAt).toBeTruthy();
+  });
+
+  it('marks the latest result unreachable and applies a 24-hour retry cooldown without losing prior counts', async () => {
+    const candidate = firstRefreshCandidate();
+    const client = getDatabase().sqlite;
+    const original = client.prepare(
+      'SELECT status, open_jobs AS openJobs, last_verified_at AS lastVerifiedAt FROM employer_board_verifications WHERE directory_id = ?'
+    ).get(candidate.id) as { status: string; openJobs: number; lastVerifiedAt: string | null } | undefined;
+    expect(original).toBeTruthy();
+
+    const stale = new Date(Date.now() - 31 * 86400000).toISOString();
+    client.prepare(
+      'UPDATE employer_board_verifications SET last_verified_at = ?, last_attempted_at = ? WHERE directory_id = ?'
+    ).run(stale, stale, candidate.id);
+
+    const failed = await refreshEmployerBoardDirectory(1, async () => {
+      throw new Error('Simulated public board outage.');
+    });
+    expect(failed).toMatchObject({ checked: 1, failed: 1 });
+    const afterFailure = client.prepare(
+      'SELECT status, open_jobs AS openJobs, last_verified_at AS lastVerifiedAt, last_attempted_at AS lastAttemptedAt, last_error AS lastError FROM employer_board_verifications WHERE directory_id = ?'
+    ).get(candidate.id) as { status: string; openJobs: number; lastVerifiedAt: string | null; lastAttemptedAt: string; lastError: string | null };
+    expect(afterFailure.status).toBe('unreachable');
+    expect(afterFailure.openJobs).toBe(original!.openJobs);
+    expect(afterFailure.lastVerifiedAt).toBe(stale);
+    expect(afterFailure.lastError).toContain('Simulated public board outage.');
+
+    const attempted: string[] = [];
+    await refreshEmployerBoardDirectory(1, async (config) => {
+      attempted.push(config.identifier);
+      return [sampleJob];
+    });
+    expect(attempted).not.toContain(candidate.identifier);
+    expect(Date.parse(afterFailure.lastAttemptedAt)).toBeGreaterThan(Date.now() - 60_000);
   });
 });

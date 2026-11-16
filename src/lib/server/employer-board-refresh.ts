@@ -17,17 +17,16 @@ export interface EmployerBoardRefreshResult {
   failed: number;
 }
 
-export async function refreshEmployerBoardDirectory(limit = 12): Promise<EmployerBoardRefreshResult> {
+export async function refreshEmployerBoardDirectory(limit = 12, fetchJobs: typeof fetchSourceJobs = fetchSourceJobs): Promise<EmployerBoardRefreshResult> {
   if (refreshing) return { checked: 0, live: 0, empty: 0, failed: 0 };
   refreshing = true;
   const result: EmployerBoardRefreshResult = { checked: 0, live: 0, empty: 0, failed: 0 };
-  if (process.env.NODE_ENV === 'test') { refreshing = false; return result; }
   const client = getDatabase().sqlite;
   const now = new Date();
   const cutoff = new Date(now.getTime() - REFRESH_INTERVAL_DAYS * 86400000).toISOString();
   const retryCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const rows = client.prepare(
-    "SELECT directory_id FROM employer_board_verifications WHERE last_verified_at >= ? OR (status = 'unreachable' AND last_attempted_at >= ?)"
+    "SELECT directory_id FROM employer_board_verifications WHERE last_verified_at >= ? OR last_attempted_at >= ?"
   ).all(cutoff, retryCutoff) as Array<{ directory_id: string }>;
   const recentlyVerified = new Set(rows.map((row) => row.directory_id));
   const candidates = EMPLOYER_BOARD_DIRECTORY
@@ -56,7 +55,7 @@ export async function refreshEmployerBoardDirectory(limit = 12): Promise<Employe
     VALUES (?, ?, ?, 'unreachable', NULL, ?, ?, ?)
     ON CONFLICT(directory_id) DO UPDATE SET
       provider = excluded.provider, identifier = excluded.identifier,
-      status = CASE WHEN employer_board_verifications.last_verified_at IS NULL THEN 'unreachable' ELSE employer_board_verifications.status END,
+      status = excluded.status,
       last_attempted_at = excluded.last_attempted_at,
       last_error = excluded.last_error, updated_at = excluded.updated_at
   `);
@@ -72,7 +71,7 @@ export async function refreshEmployerBoardDirectory(limit = 12): Promise<Employe
         enabled: false
       };
       try {
-        const jobs = await fetchSourceJobs(config, {
+        const jobs = await fetchJobs(config, {
           searchQuery: '',
           targetTitles: [],
           locationLabel: ''
