@@ -21,7 +21,7 @@ const root = mkdtempSync(join(tmpdir(), 'maxer-active-crawl-crash-'));
 const dataDirectory = join(root, 'data');
 const blockFile = join(root, 'block-request');
 const markerFile = join(root, 'request-started');
-const fixtureHost = 'active-crawl-fixture.test';
+const fixtureHost = 'active-crawl-fixture-example.com';
 const fixtureUrl = 'https://' + fixtureHost + '/careers';
 const jobUrl = 'https://' + fixtureHost + '/jobs/store-associate-1';
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -126,6 +126,9 @@ try {
       evidenceUrl
     }))
   });
+  database.prepare(
+    'UPDATE source_configurations SET enabled = 1, last_tested_at = ?, last_test_error = NULL WHERE id = ?'
+  ).run(new Date().toISOString(), source.id);
   database.prepare('UPDATE scheduled_tasks SET next_run_at = ?, lease_owner = NULL, lease_expires_at = NULL WHERE id = ?')
     .run(new Date(Date.now() - 1000).toISOString(), 'scheduled-search');
   writeFileSync(blockFile, 'hold the first worker inside the active page request\n', { mode: 0o600 });

@@ -23,10 +23,10 @@ let testDirectory: string | undefined;
 
 function responseFor(value: URL): { contentType: string; body: string } {
   const jobUrl = value.origin + '/jobs/customer-support-1';
-  if (value.hostname === 'verify.fixture.test' && value.pathname === '/robots.txt') {
+  if (value.hostname === 'verify.fixture-example.com' && value.pathname === '/robots.txt') {
     return { contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n' };
   }
-  if (value.hostname === 'verify.fixture.test' && value.pathname === '/posting/42') {
+  if (value.hostname === 'verify.fixture-example.com' && value.pathname === '/posting/42') {
     const posting = '<script type="application/ld+json">' + JSON.stringify({
       '@type': 'JobPosting',
       title: 'Store Associate',
@@ -40,7 +40,7 @@ function responseFor(value: URL): { contentType: string; body: string } {
         '<a href="/careers">Careers</a><iframe src="https://retailco.bamboohr.com/careers/list"></iframe></body></html>'
     };
   }
-  if (value.hostname === 'verify.fixture.test' && value.pathname === '/careers') {
+  if (value.hostname === 'verify.fixture-example.com' && value.pathname === '/careers') {
     const posting = '<script type="application/ld+json">' + JSON.stringify({
       '@type': 'JobPosting',
       title: 'Store Associate',
@@ -50,7 +50,7 @@ function responseFor(value: URL): { contentType: string; body: string } {
     return { contentType: 'text/html', body: '<html><head>' + posting + '</head><body>Current vacancies</body></html>' };
   }
   if (value.pathname === '/robots.txt') {
-    return { contentType: 'text/plain', body: 'User-agent: *\\nAllow: /\\nSitemap: ' + value.origin + '/sitemap.xml' };
+    return { contentType: 'text/plain', body: 'User-agent: *\nAllow: /\nSitemap: ' + value.origin + '/sitemap.xml' };
   }
   if (value.pathname === '/sitemap.xml') {
     return { contentType: 'application/xml', body: '<urlset><url><loc>' + jobUrl + '</loc></url></urlset>' };
@@ -112,11 +112,12 @@ function configureHttpsResponses(): void {
 
 function createApprovedSource(name: string) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const host = slug + '.checkpoint-example.test';
+  const host = slug + '.checkpoint-example.com';
   const rootUrl = 'https://' + host + '/careers';
   const sitemapUrl = 'https://' + host + '/sitemap.xml';
   const jobUrl = 'https://' + host + '/jobs/customer-support-1';
-  const source = addSource({ kind: 'public_page', displayName: name, identifier: rootUrl, enabled: true });
+  const addedSource = addSource({ kind: 'public_page', displayName: name, identifier: rootUrl, enabled: true });
+  const source = { ...addedSource, kind: 'public_page' as const, displayName: name, identifier: rootUrl, enabled: true };
   const policy = getSourceAccessPolicy(source.id);
   if (!policy) throw new Error('The public-page source policy was not initialized.');
   const evidenceUrl = 'https://example.com/test-source-permission';
@@ -262,13 +263,13 @@ describe('public-page interruption recovery', () => {
 
   it('enriches a discovered employer page and counts its structured public vacancies', async () => {
     const result = await verifyDiscoveredEmployerPage(
-      'https://verify.fixture.test/posting/42',
-      'verify.fixture.test'
+      'https://verify.fixture-example.com/posting/42',
+      'verify.fixture-example.com'
     );
     expect(result).toEqual({
       companyName: 'RetailCo',
       nameSource: 'job_posting',
-      canonicalCareersUrl: 'https://verify.fixture.test/careers',
+      canonicalCareersUrl: 'https://verify.fixture-example.com/careers',
       detectedBoard: {
         kind: 'bamboohr',
         identifier: 'https://retailco.bamboohr.com/careers/list',

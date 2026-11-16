@@ -228,7 +228,8 @@ export function setEmployerBoardEnabled(id: string, enabled: boolean): EmployerB
 
   if (entry.kind === 'career_page') {
     if (source) {
-      if (source.enabled !== Number(enabled) && !updateSourceEnabled(source.id, enabled)) {
+      const desiredEnabled = enabled && source.permissionStatus === 'approved';
+      if (source.enabled !== Number(desiredEnabled) && !updateSourceEnabled(source.id, desiredEnabled)) {
         throw new Error('Employer career page could not be updated.');
       }
     } else if (enabled) {

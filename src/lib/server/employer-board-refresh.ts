@@ -58,15 +58,15 @@ export async function refreshEmployerBoardDirectory(
       directoryId: entry.id, name: entry.name, kind: entry.kind as SourceKind, identifier: entry.identifier
     }));
 
-  const discoveredRows = client.prepare(
-    'SELECT d.domain, d.sample_url AS sampleUrl, d.display_name AS displayName, ' +
-    'd.resolved_kind AS resolvedKind, d.resolved_identifier AS resolvedIdentifier, ' +
-    'd.canonical_careers_url AS canonicalCareersUrl ' +
-    'FROM employer_board_discoveries d ' +
-    'LEFT JOIN employer_board_verifications v ON v.directory_id = \'wdc:\' || d.domain ' +
-    'WHERE v.directory_id IS NULL OR (COALESCE(v.last_verified_at, '') < ? AND COALESCE(v.last_attempted_at, '') < ?) ' +
-    'ORDER BY COALESCE(d.display_name, d.domain), d.domain LIMIT 2000'
-  ).all(cutoff, retryCutoff) as Array<{
+  const discoveredRows = client.prepare(`
+    SELECT d.domain, d.sample_url AS sampleUrl, d.display_name AS displayName,
+      d.resolved_kind AS resolvedKind, d.resolved_identifier AS resolvedIdentifier,
+      d.canonical_careers_url AS canonicalCareersUrl
+    FROM employer_board_discoveries d
+    LEFT JOIN employer_board_verifications v ON v.directory_id = 'wdc:' || d.domain
+    WHERE v.directory_id IS NULL OR (COALESCE(v.last_verified_at, '') < ? AND COALESCE(v.last_attempted_at, '') < ?)
+    ORDER BY COALESCE(d.display_name, d.domain), d.domain LIMIT 2000
+  `).all(cutoff, retryCutoff) as Array<{
     domain: string;
     sampleUrl: string;
     displayName: string | null;

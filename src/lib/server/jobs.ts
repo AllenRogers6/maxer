@@ -1694,7 +1694,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
         funnel.jobsExcluded, funnel.rejectedJobs, JSON.stringify(Object.fromEntries(exclusionReasons)));
     }
-    if (!result.customFeed && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);
+    if (!result.customFeed && 'kind' in result.source && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);
   }
   if (successfulSourceIds.length > 0) {
     const placeholders = successfulSourceIds.map(() => '?').join(', ');

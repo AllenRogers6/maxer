@@ -242,7 +242,7 @@ function recordMessage(input: {
   mailboxKey: string; uid: string; messageId: string | null; hash: string;
   status: MessageStatus; importedCount: number; error: string | null; receivedAt: string;
 }): void {
-  getDatabase().sqlite.prepare(\`
+  getDatabase().sqlite.prepare(`
     INSERT INTO job_alert_mailbox_messages
       (mailbox_key, message_uid, message_id, content_hash, status, imported_count, attempts, last_error, received_at, processed_at)
     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
@@ -252,7 +252,7 @@ function recordMessage(input: {
       attempts = job_alert_mailbox_messages.attempts + 1,
       last_error = excluded.last_error, received_at = excluded.received_at,
       processed_at = excluded.processed_at
-  \`).run(input.mailboxKey, input.uid, input.messageId, input.hash, input.status, input.importedCount,
+  `).run(input.mailboxKey, input.uid, input.messageId, input.hash, input.status, input.importedCount,
     input.error, input.receivedAt, new Date().toISOString());
 }
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {

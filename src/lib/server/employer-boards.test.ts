@@ -7,6 +7,7 @@ import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
 import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
+import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let dataDirectory: string | undefined;
@@ -144,9 +145,31 @@ describe('searchable employer board directory', () => {
     const source = addSource({
       kind: 'public_page',
       displayName: 'New Employer Careers',
-      identifier: 'https://careers.new-employer.example/',
+      identifier: 'https://careers.new-employer-example.com/',
       enabled: false
     });
+    const policy = getSourceAccessPolicy(source.id);
+    if (!policy) throw new Error('Test employer policy was not initialized.');
+    const evidenceUrl = 'https://example.com/test-employer-permission';
+    saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: 'Local test fixture only.',
+      retentionDays: 1,
+      requestsPerMinute: 10,
+      maxPages: 5,
+      reviewNotes: 'Synthetic employer directory fixture.',
+      capabilities: policy.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: true,
+        permissionBasis: 'written_authorization',
+        evidenceUrl
+      }))
+    });
+    getDatabase().sqlite.prepare(
+      'UPDATE source_configurations SET last_tested_at = ?, last_test_error = NULL WHERE id = ?'
+    ).run(new Date().toISOString(), source.id);
     const enabled = setEmployerBoardEnabled('source:' + source.id, true);
     expect(enabled).toMatchObject({ sourceId: source.id, configured: true, enabled: true });
     const disabled = setEmployerBoardEnabled('source:' + source.id, false);

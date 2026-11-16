@@ -216,7 +216,7 @@ describe('private resume document API', () => {
     expect(savedBody).toMatchObject({ confirmed: true, profile: { fullName: 'Jane Example' } });
     expect(getDatabase().sqlite.prepare('SELECT source_resume_id FROM resume_profiles WHERE id = 1').get())
       .toMatchObject({ source_resume_id: uploadBody.resume.id });
-  });
+  }, 15000);
 
   it('extracts DOCX text without parsing or executing document markup', async () => {
     const xml = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +

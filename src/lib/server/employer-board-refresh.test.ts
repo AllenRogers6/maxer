@@ -50,7 +50,7 @@ function firstRefreshCandidate() {
 
 describe('employer board freshness refresh', () => {
   it('persists live verification results for bounded batches', async () => {
-    const fetcher = async (_config: SourceConfig, _options: SourceSearchOptions) => [sampleJob];
+    const fetcher = async (_config: SourceConfig, _options?: SourceSearchOptions) => [sampleJob];
     const result = await refreshEmployerBoardDirectory(1, fetcher);
     expect(result).toMatchObject({ checked: 1, live: 1, empty: 0, failed: 0 });
     const row = getDatabase().sqlite.prepare(

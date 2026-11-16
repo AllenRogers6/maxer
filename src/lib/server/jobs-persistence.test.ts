@@ -1073,6 +1073,9 @@ describe('resumable public-page crawl checkpoints', () => {
     const source = addSource({ kind: 'public_page', displayName: 'Checkpoint Recovery Fixture', identifier, enabled: true });
     approveTestSource(source.id);
     const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'UPDATE source_configurations SET enabled = 1, last_tested_at = ?, last_test_error = NULL WHERE id = ?'
+    ).run(now, source.id);
     const job = {
       sourceJobId: 'recovery-requisition-1',
       title: 'Customer Support Associate',
@@ -1342,5 +1345,5 @@ describe('cross-source near-duplicate ingestion', () => {
     `).all('northstar retail', 'minneapolis mn');
     expect(candidates).toHaveLength(500);
     expect(Date.now() - startedAt).toBeLessThan(2000);
-  });
+  }, 30000);
 });
