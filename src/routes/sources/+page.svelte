@@ -1254,7 +1254,7 @@
                       <strong>{event.status === 'success' ? 'Successful fetch' : 'Failed fetch'}</strong>
                       <time datetime={event.completedAt}>{new Date(event.completedAt).toLocaleString()}</time>
                     </div>
-                    <p>{event.jobsReturned} returned · {event.jobsParsed} parsed · {event.jobsStored} new · {event.jobsDeduplicated} merged · {event.jobsExcluded} excluded · {formatDuration(event.durationMs)}</p>
+                    <p>{event.jobsDiscovered} discovered · {event.jobsFetched} fetched · {event.jobsParsed} parsed · {event.jobsStored} inserted · {event.jobsDeduplicated} merged · {event.jobsExcluded} excluded · {formatDuration(event.durationMs)}</p>
                     {#if event.rejectedJobs > 0}<small>{event.rejectedJobs} malformed records rejected.</small>{/if}
                     {#if event.exclusionReasons.length}
                       <small>{event.exclusionReasons.slice(0, 3).map((item) => item.reason + ' (' + item.count + ')').join(' · ')}</small>
