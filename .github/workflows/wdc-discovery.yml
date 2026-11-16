@@ -129,7 +129,7 @@ jobs:
           RELEASE: ${{ steps.shards.outputs.release }}
         run: |
           files=("$RUNNER_TEMP"/wdc/*.nq.gz)
-          node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "\${files[@]}"
+          node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "${files[@]}"
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
           const path = process.env.RUNNER_TEMP + '/wdc/employers.json';
