@@ -43,12 +43,22 @@ export function getSearchSchedule(): SearchSchedule {
     .get(TASK_ID) as { enabled: number; interval_minutes: number; next_run_at: string | null; last_completed_at: string | null; last_error: string | null } | undefined;
   const heartbeat = client.prepare('SELECT MAX(heartbeat_at) AS heartbeat_at FROM worker_heartbeats').get() as { heartbeat_at: string | null };
   const heartbeatAt = heartbeat.heartbeat_at ? Date.parse(heartbeat.heartbeat_at) : 0;
+  const nextCrawlAt = new Date().toISOString();
   const nextCrawl = client.prepare(`
     SELECT MIN(state.next_crawl_at) AS next_crawl_at
     FROM source_crawl_state state
     JOIN source_configurations source ON source.id = state.source_configuration_id
     WHERE source.enabled = 1
-  `).get() as { next_crawl_at: string | null };
+      AND (
+        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+        OR EXISTS (
+          SELECT 1 FROM source_access_policies policy
+          WHERE policy.source_configuration_id = source.id
+            AND policy.status = 'approved'
+            AND (policy.approval_expires_at IS NULL OR policy.approval_expires_at > ?)
+        )
+      )
+  `).get(nextCrawlAt) as { next_crawl_at: string | null };
   return {
     enabled: Boolean(task?.enabled),
     intervalMinutes: task?.interval_minutes ?? 1440,
@@ -143,7 +153,17 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       JOIN source_configurations source ON source.id = state.source_configuration_id
       JOIN scheduled_tasks task ON task.id = ?
       LEFT JOIN source_crawl_host_state host ON host.crawl_host = state.crawl_host
-      WHERE source.enabled = 1 AND state.crawl_shard = ? AND state.next_crawl_at <= ?
+      WHERE source.enabled = 1
+        AND (
+          source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+          OR EXISTS (
+            SELECT 1 FROM source_access_policies policy
+            WHERE policy.source_configuration_id = source.id
+              AND policy.status = 'approved'
+              AND (policy.approval_expires_at IS NULL OR policy.approval_expires_at > ?)
+          )
+        )
+        AND state.crawl_shard = ? AND state.next_crawl_at <= ?
         AND (state.lease_expires_at IS NULL OR state.lease_expires_at <= ?)
         AND (host.next_start_at IS NULL OR host.next_start_at <= ?)
         AND (
@@ -153,7 +173,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         state.next_crawl_at, source.created_at
       LIMIT 1
-    `).get(TASK_ID, QUEUE_SHARD_INDEX, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
+    `).get(TASK_ID, now, QUEUE_SHARD_INDEX, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
     if (!source) return null;
     const state = client.prepare(`
       UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?

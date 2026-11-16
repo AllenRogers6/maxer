@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { addSource } from './jobs.js';
+import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { claimDueSourceCrawl, completeSourceCrawl, getSearchSchedule, updateSearchSchedule } from './scheduler.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -95,6 +96,40 @@ describe('tiered source crawler', () => {
     completeSourceCrawl(secondTask!, 'worker-two', { success: true, jobsReturned: 1 }, now + 7000);
     updateSearchSchedule(false, 60);
     expect(third.id).not.toBe(firstTask?.sourceId);
+  });
+
+  it('does not schedule tenant ATS sources after approval expires', () => {
+    resetCrawlState();
+    const source = addSource({
+      kind: 'bamboohr',
+      displayName: 'Expired BambooHR Tenant',
+      identifier: 'https://expired-tenant.bamboohr.com/careers/list',
+      enabled: true
+    });
+    const initial = getSourceAccessPolicy(source.id)!;
+    const evidenceUrl = 'https://expired-tenant.bamboohr.com/terms';
+    const approved = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: null,
+      retentionDays: 90,
+      requestsPerMinute: 4,
+      maxPages: 20,
+      reviewNotes: 'Temporary tenant authorization.',
+      approvalExpiresAt: new Date(Date.now() + 60000).toISOString(),
+      capabilities: initial.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: true,
+        permissionBasis: 'written_authorization',
+        evidenceUrl
+      }))
+    });
+    getDatabase().sqlite.prepare('UPDATE source_access_policies SET approval_expires_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 1000).toISOString(), approved.id);
+    updateSearchSchedule(true, 60);
+    expect(claimDueSourceCrawl('worker-expired-source')).toBeNull();
+    updateSearchSchedule(false, 60);
   });
 
   it('backs a board off weekly after five consecutive fetch failures', () => {
