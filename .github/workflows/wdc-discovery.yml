@@ -196,7 +196,7 @@ jobs:
           path: ${{ runner.temp }}/wdc/employers.json
           retention-days: 14
       - name: Mark release as processed
-        if: success() && steps.cache.outputs.skip != 'true' && steps.import.outputs.imported == 'true'
+        if: success() && steps.cache.outputs.skip != 'true' && steps.release-cache.outputs.cache-hit != 'true' && steps.import.outputs.imported == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/wdc-release-marker

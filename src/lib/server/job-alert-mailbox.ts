@@ -120,7 +120,7 @@ async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAut
     if (!response.ok) throw new Error(protocol + ' OAuth token refresh failed with HTTP ' + response.status + '.');
     const data: unknown = await response.json();
     const token = data && typeof data === 'object' ? (data as { access_token?: unknown }).access_token : null;
-    if (typeof token !== 'string' || !token || token.length > 8192 || /[\\r\\n\\0]/.test(token)) {
+    if (typeof token !== 'string' || !token || token.length > 8192 || /[\r\n\0]/.test(token)) {
       throw new Error(protocol + ' OAuth response did not contain a valid access token.');
     }
     return { mode: 'oauth2', accessToken: token };

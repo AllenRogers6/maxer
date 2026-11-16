@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addSource, getSourceIngestionStats, getSourceHealthHistory } from './jobs.js';
+import { addSource, getSourceIngestionStats, listSourceHealthHistory } from './jobs.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let dataDirectory: string | undefined;
@@ -30,7 +30,7 @@ describe('source ingestion funnel metrics', () => {
     ).run(source.id, 'success', now, now, 42, 22, 22, 18, 17, 12, 5, 3, 1, JSON.stringify({ 'Outside radius': 3 }));
     const stats = getSourceIngestionStats(source.id);
     expect(stats).toMatchObject({ jobsReturned: 22, jobsDiscovered: 22, jobsFetched: 18, jobsParsed: 17, jobsInserted: 12, jobsMerged: 5, jobsExcluded: 3, rejectedJobs: 1 });
-    const history = getSourceHealthHistory(source.id);
+    const history = listSourceHealthHistory(source.id);
     expect(history.events[0]).toMatchObject({ jobsDiscovered: 22, jobsFetched: 18 });
   });
 });
