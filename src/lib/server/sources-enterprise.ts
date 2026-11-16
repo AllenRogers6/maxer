@@ -1,6 +1,6 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { extractJobPostingStructuredData, fetchApprovedSourceHtmlPages, fetchApprovedSourceJson } from './public-pages.js';
+import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 
 type RecordValue = Record<string, unknown>;
@@ -251,87 +251,132 @@ function postedDate(value: unknown): string | null {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : text;
 }
 
-export function parseOracleRecruitingSearchResults(
+function oracleRequisitionRows(payload: unknown): { rows: RecordValue[]; page: RecordValue } {
+  const root = asRecord(payload);
+  if (!root) return { rows: [], page: {} };
+  const items = Array.isArray(root.items) ? root.items : [];
+  const blocks = items.map(asRecord).filter((item): item is RecordValue => Boolean(item));
+  const nestedRows = blocks.flatMap((block) =>
+    Array.isArray(block.requisitionList) ? block.requisitionList : []
+  );
+  const rows = nestedRows.length
+    ? nestedRows.map(asRecord).filter((row): row is RecordValue => Boolean(row))
+    : blocks.filter((row) => asText(row.Id) || asText(row.RequisitionId));
+  return { rows, page: root };
+}
+
+export function parseOracleRecruitingJobs(
   config: SourceConfig,
-  html: string,
-  baseUrl: string,
+  payload: unknown,
+  siteNumber: string,
+  language: string,
+  boardOrigin: string,
   diagnostics?: SourceFetchDiagnostics
 ): RemoteJob[] {
+  const { rows } = oracleRequisitionRows(payload);
+  if (rows.length > 200) throw new Error('Oracle Recruiting returned more than the requested 200 requisitions.');
+  if (diagnostics) diagnostics.recordsSeen += rows.length;
   const jobs = new Map<string, RemoteJob>();
-  for (const job of parseCareerSiteCards(config, html, baseUrl, 'oracle_recruiting', diagnostics)) {
-    jobs.set(job.sourceJobId, job);
-  }
-  for (const job of extractJobPostingStructuredData(html, baseUrl, config.displayName)) {
-    const sourceUrl = job.sourceUrl ?? baseUrl;
-    let path = '';
-    try { path = new URL(sourceUrl).pathname; } catch { continue; }
-    const match = /\/CandidateExperience\/[^/]+\/sites\/[^/]+\/job\/([^/]+)(?:\/|$)/i.exec(path);
-    if (!match?.[1]) continue;
-    let id: string;
-    try { id = decodeURIComponent(match[1]); } catch { continue; }
-    const existing = jobs.get(id);
-    if (existing) {
-      existing.descriptionText = job.descriptionText ?? existing.descriptionText;
-      existing.locationText = job.locationText ?? existing.locationText;
-      existing.employmentType = job.employmentType ?? existing.employmentType;
-      existing.employmentRelationship = job.employmentRelationship ?? existing.employmentRelationship;
-      existing.workArrangement = job.workArrangement ?? existing.workArrangement;
-      existing.postedAt = job.postedAt ?? existing.postedAt;
-      existing.applyUrl = job.applyUrl ?? existing.applyUrl;
+  for (const row of rows) {
+    const id = asText(row.Id) ?? asText(row.RequisitionId) ?? asText(row.RequisitionNumber);
+    const title = asText(row.Title) ?? asText(row.JobTitle) ?? asText(row.ExternalTitle);
+    if (!id || !title) {
+      if (diagnostics) diagnostics.recordsRejected++;
+      continue;
+    }
+    const primaryValue = row.PrimaryLocation ?? row.Location ?? row.PrimaryLocationName;
+    const primaryRecord = asRecord(primaryValue);
+    const primary = asText(primaryRecord?.LocationName) ?? asText(primaryRecord?.Name)
+      ?? asText(primaryRecord?.Location) ?? asText(primaryValue);
+    const secondary = Array.isArray(row.secondaryLocations)
+      ? row.secondaryLocations.map((value) => {
+        const location = asRecord(value);
+        return asText(location?.LocationName) ?? asText(location?.Name) ?? asText(location?.Location);
+      }).filter((value): value is string => Boolean(value))
+      : [];
+    const locations = [...new Set([primary, ...secondary].filter((value): value is string => Boolean(value)))];
+    const employment = asText(row.EmploymentType) ?? asText(row.RegularOrTemporary)
+      ?? asText(row.WorkerType) ?? asText(row.WorkType);
+    const workplace = asText(row.WorkplaceType) ?? asText(row.WorkplaceTypeCode);
+    const url = new URL(
+      '/hcmUI/CandidateExperience/' + encodeURIComponent(language) + '/sites/' + encodeURIComponent(siteNumber) + '/job/' + encodeURIComponent(id),
+      boardOrigin
+    ).toString();
+    const applyUrl = asUrl(row.ExternalApplyURL) ?? asUrl(row.ApplyUrl) ?? url;
+    const description = asText(row.ExternalDescriptionStr) ?? asText(row.ExternalDescription)
+      ?? asText(row.JobDescription) ?? asText(row.ShortDescriptionStr);
+    const job: RemoteJob = {
+      sourceJobId: id,
+      title: title.slice(0, 500),
+      employerName: asText(row.LegalEmployer) ?? asText(row.CompanyName) ?? config.displayName,
+      locationText: locations.join(' · ') || null,
+      employmentType: employmentKind(employment),
+      employmentRelationship: /contract/i.test(employment ?? '') ? 'contract'
+        : /temporary|seasonal/i.test(employment ?? '') ? 'temporary'
+          : /regular|permanent/i.test(employment ?? '') ? 'permanent' : null,
+      workArrangement: arrangementKind(workplace) ?? (row.IsRemote === true || locations.some((value) => /remote/i.test(value)) ? 'remote' : null),
+      descriptionText: normalizeJobDescription(description),
+      postedAt: postedDate(row.PostedDate ?? row.ExternalPostedStartDate ?? row.CreationDate),
+      sourceUrl: url,
+      applyUrl
+    };
+    const previous = jobs.get(id);
+    if (previous) {
+      if (diagnostics) diagnostics.recordsDeduplicated++;
+      previous.locationText = [...new Set([...(previous.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].filter(Boolean))].join(' · ') || null;
+      previous.descriptionText = job.descriptionText ?? previous.descriptionText;
+      previous.applyUrl = job.applyUrl ?? previous.applyUrl;
     } else {
-      jobs.set(id, { ...job, sourceJobId: id });
+      jobs.set(id, job);
     }
   }
   return [...jobs.values()];
 }
 
-function nextCareerPage(html: string, baseUrl: string): string | null {
-  const links = [
-    ...[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((match) => ({
-      attributes: match[1] ?? '',
-      label: '',
-      text: careerHtmlText(match[2] ?? '')
-    })),
-    ...[...html.matchAll(/<link\b([^>]*)>/gi)].map((match) => ({
-      attributes: match[1] ?? '',
-      label: '',
-      text: ''
-    }))
-  ];
-  for (const link of links) {
-    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
-    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1]
-      ?? /\btitle\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
-    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label) && !/^\s*(?:next|›|»|→)\s*$/i.test(link.text)) continue;
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1];
-    if (!href) continue;
-    const candidate = sameBoardUrl(decodeCareerHtml(href), baseUrl);
-    if (candidate) return candidate;
-  }
-  return null;
-}
 export async function fetchOracleRecruiting(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (board.protocol !== 'https:' || !board.hostname.toLowerCase().endsWith('.oraclecloud.com')) {
     throw new Error('Oracle Recruiting source must use an HTTPS Oracle Cloud Candidate Experience host.');
   }
-  if (!/\/hcmUI\/CandidateExperience\/[^/]+\/sites\/[a-z0-9_-]{1,80}\/jobs\/?$/i.test(board.pathname)) {
-    throw new Error('Oracle Recruiting source must point to a Candidate Experience jobs listing.');
-  }
-  const search = new URL(board.toString());
-  const keyword = (options.searchQuery.trim() || options.targetTitles.find(Boolean) || '').slice(0, 100);
-  const location = options.locationLabel.trim().slice(0, 100);
-  if (keyword) search.searchParams.set('keyword', keyword);
-  if (location) search.searchParams.set('location', location);
-  const pages = await fetchApprovedSourceHtmlPages(config, search.toString(), board.hostname, (_pageIndex, html) =>
-    nextCareerPage(html, search.toString())
-  );
+  const match = /\/hcmUI\/CandidateExperience\/([^/]+)\/sites\/([a-z0-9_-]{1,80})\/(?:jobs|requisitions)\/?$/i.exec(board.pathname);
+  const language = match?.[1];
+  const siteNumber = match?.[2];
+  if (!language || !siteNumber) throw new Error('Oracle Recruiting source must include a Candidate Experience language and site number.');
+  const finder = ['siteNumber=' + siteNumber];
+  const keyword = (options.searchQuery.trim() || options.targetTitles.find(Boolean) || '').slice(0, 100).replace(/["\\,;]/g, ' ').trim();
+  const location = options.locationLabel.trim().slice(0, 100).replace(/["\\,;]/g, ' ').trim();
+  if (keyword) finder.push('keyword="' + keyword + '"');
+  if (location) finder.push('location="' + location + '"');
+  finder.push('limit=100', 'sortBy=POSTING_DATES_DESC');
+  const buildEndpoint = (offset: number): string => {
+    const endpoint = new URL('/hcmRestApi/resources/latest/recruitingCEJobRequisitions', board.origin);
+    endpoint.searchParams.set('onlyData', 'true');
+    endpoint.searchParams.set('expand', 'requisitionList.secondaryLocations');
+    endpoint.searchParams.set('finder', 'findReqs;' + [...finder, 'offset=' + offset].join(','));
+    return endpoint.toString();
+  };
+  const payloads = await fetchApprovedSourceJsonPages(config, buildEndpoint(0), (pageIndex, payload) => {
+    const { rows, page } = oracleRequisitionRows(payload);
+    const block = (Array.isArray(page.items) ? page.items.map(asRecord).find((item) => item && Array.isArray(item.requisitionList)) : null) as RecordValue | null;
+    const actualLimit = Number(page.limit ?? block?.Limit ?? 100);
+    const total = Number(block?.TotalJobsCount ?? page.totalResults ?? 0);
+    const hasMore = page.hasMore === true || (Number.isFinite(total) && total > 0 && (pageIndex + 1) * actualLimit < total);
+    return rows.length > 0 && hasMore
+      ? buildEndpoint((pageIndex + 1) * actualLimit)
+      : null;
+  });
   const jobs = new Map<string, RemoteJob>();
-  for (const html of pages) {
-    for (const job of parseOracleRecruitingSearchResults(config, html, search.toString(), diagnostics)) {
+  for (const payload of payloads) {
+    for (const job of parseOracleRecruitingJobs(config, payload, siteNumber, language, board.origin, diagnostics)) {
       const existing = jobs.get(job.sourceJobId);
-      if (!existing) jobs.set(job.sourceJobId, job);
-      else if (diagnostics) diagnostics.recordsDeduplicated++;
+      if (existing) {
+        if (diagnostics) diagnostics.recordsDeduplicated++;
+        existing.locationText = [...new Set([...(existing.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].filter(Boolean))].join(' · ') || null;
+        existing.descriptionText = job.descriptionText ?? existing.descriptionText;
+        existing.applyUrl = job.applyUrl ?? existing.applyUrl;
+      } else {
+        jobs.set(job.sourceJobId, job);
+      }
     }
   }
   return [...jobs.values()];
@@ -341,7 +386,7 @@ function parseCareerSiteCards(
   config: SourceConfig,
   html: string,
   baseUrl: string,
-  kind: 'successfactors' | 'icims' | 'oracle_recruiting',
+  kind: 'successfactors' | 'icims',
   diagnostics?: SourceFetchDiagnostics
 ): RemoteJob[] {
   const candidates: Array<{ id: string; title: string; url: string; context: string }> = [];
@@ -357,8 +402,6 @@ function parseCareerSiteCards(
     let id: string | null = null;
     if (kind === 'icims') {
       id = /\/jobs\/(\d+)(?:\/|$)/i.exec(url.pathname)?.[1] ?? null;
-    } else if (kind === 'oracle_recruiting') {
-      id = /\/CandidateExperience\/[^/]+\/sites\/[^/]+\/job\/([^/]+)(?:\/|$)/i.exec(url.pathname)?.[1] ?? null;
     } else {
       id = url.searchParams.get('career_job_req_id') ?? url.searchParams.get('career_job_id')
         ?? /\/(?:job|jobs)\/(?:[^/]+\/)*(\d{4,})(?:[_/-][^/]*)?$/i.exec(url.pathname)?.[1] ?? null;
