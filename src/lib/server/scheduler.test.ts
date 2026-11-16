@@ -85,6 +85,27 @@ describe('tiered source crawler', () => {
       identifier: 'https://tenant-three.applytojob.com/apply',
       enabled: true
     });
+    for (const source of [first, second, third]) {
+      const initial = getSourceAccessPolicy(source.id)!;
+      const evidenceUrl = new URL('/terms', source.identifier).toString();
+      saveSourceAccessPolicy(source.id, {
+        status: 'approved',
+        evidenceUrl,
+        termsUrl: evidenceUrl,
+        attributionText: null,
+        retentionDays: 90,
+        requestsPerMinute: 4,
+        maxPages: 20,
+        reviewNotes: 'Explicit test authorization for the tenant fixture.',
+        approvalExpiresAt: new Date(Date.now() + 60000).toISOString(),
+        capabilities: initial.capabilities.map((item) => ({
+          capability: item.capability,
+          allowed: true,
+          permissionBasis: 'written_authorization',
+          evidenceUrl
+        }))
+      });
+    }
     updateSearchSchedule(true, 60);
     const now = Date.now();
     const firstTask = claimDueSourceCrawl('worker-one', now);
