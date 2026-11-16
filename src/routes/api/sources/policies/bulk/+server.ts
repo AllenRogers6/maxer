@@ -27,6 +27,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Provide 1–25 sources with individual HTTPS evidence and explicitly confirm owner review.' }, { status: 400 });
-  const result = approveSourcePoliciesInBulk(parsed.data.entries);
+  const entries = parsed.data.entries.map((entry) => ({
+    sourceId: entry.sourceId,
+    evidenceUrl: entry.evidenceUrl,
+    permissionBasis: entry.permissionBasis,
+    ...(entry.termsUrl !== undefined ? { termsUrl: entry.termsUrl } : {}),
+    ...(entry.reviewNotes !== undefined ? { reviewNotes: entry.reviewNotes } : {}),
+    ...(entry.approvalDays !== undefined ? { approvalDays: entry.approvalDays } : {}),
+    ...(entry.requestsPerMinute !== undefined ? { requestsPerMinute: entry.requestsPerMinute } : {}),
+    ...(entry.maxPages !== undefined ? { maxPages: entry.maxPages } : {})
+  }));
+  const result = approveSourcePoliciesInBulk(entries);
   return json({ ok: result.approved > 0, ...result }, { status: result.approved > 0 ? 200 : 422 });
 };
