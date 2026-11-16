@@ -136,7 +136,7 @@
     employerDiscoveryNotice = '';
     let imported = 0;
     try {
-      if (file.size > 16 * 1024 * 1024) throw new Error('Discovery JSON exceeds the 16 MiB upload limit.');
+      if (file.size > 24 * 1024 * 1024) throw new Error('Discovery JSON exceeds the 24 MiB upload limit.');
       const payload = JSON.parse(await file.text()) as { candidates?: unknown; sourceRelease?: string };
       if (!Array.isArray(payload.candidates) || payload.candidates.length < 1 || payload.candidates.length > 5000) {
         throw new Error('Choose a WDC discovery JSON file containing 1–5,000 candidate domains. Run the scanner with --limit 5000.');

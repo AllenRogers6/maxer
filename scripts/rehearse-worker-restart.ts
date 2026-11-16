@@ -41,7 +41,7 @@ async function waitFor(worker: WorkerProcess, predicate: () => boolean, descript
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     if (predicate()) return;
-    if (worker.child.exitCode !== null) throw new Error('Worker exited early: ' + worker.stderr);
+    if (worker.child.exitCode !== null || worker.child.signalCode !== null) throw new Error('Worker exited early: ' + worker.stderr);
     await delay(100);
   }
   throw new Error('Timed out waiting for ' + description + '. ' + worker.stderr);

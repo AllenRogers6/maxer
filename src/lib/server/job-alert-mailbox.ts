@@ -93,9 +93,6 @@ let imapTag = 0;
 
 async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAuth | null> {
   const prefix = 'MAXER_EMAIL_' + protocol;
-  const accessToken = envValue(prefix + '_ACCESS_TOKEN');
-  if (accessToken) return { mode: 'oauth2', accessToken };
-
   const refreshToken = envValue(prefix + '_OAUTH_REFRESH_TOKEN');
   const clientId = envValue(prefix + '_OAUTH_CLIENT_ID');
   const clientSecret = process.env[prefix + '_OAUTH_CLIENT_SECRET'];
@@ -129,6 +126,8 @@ async function resolveMailboxAuth(protocol: 'IMAP' | 'POP3'): Promise<MailboxAut
     return { mode: 'oauth2', accessToken: token };
   }
 
+  const accessToken = envValue(prefix + '_ACCESS_TOKEN');
+  if (accessToken) return { mode: 'oauth2', accessToken };
   const password = process.env[prefix + '_PASSWORD'];
   return password ? { mode: 'password', secret: password } : null;
 }
@@ -263,7 +262,6 @@ async function popMultiline(socket: TLSSocket, reader: BufferedTlsReader, comman
 async function popAuthenticateXOAuth2(socket: TLSSocket, reader: BufferedTlsReader, user: string, accessToken: string): Promise<void> {
   popWrite(socket, 'AUTH XOAUTH2');
   const challenge = await reader.readLine();
-  if (challenge.startsWith('+OK')) return;
   if (!challenge.startsWith('+')) throw new Error('POP3 server rejected XOAUTH2 authentication.');
   popWrite(socket, buildXOAuth2Payload(user, accessToken));
   const result = await reader.readLine();
