@@ -21,6 +21,7 @@ export interface EmployerBoardSearchOptions {
   provider?: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page';
   page?: number;
   pageSize?: number;
+  verification?: 'all' | 'live' | 'empty' | 'unreachable' | 'unverified' | 'configured' | 'not_configured';
 }
 
 export interface EmployerBoardSearchResult {
@@ -130,15 +131,19 @@ export function searchEmployerBoardDirectory(options: EmployerBoardSearchOptions
   const provider = options.provider ?? 'all';
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 30)));
-  const matching = allDirectoryEntries().filter((entry) => {
-    if (provider !== 'all' && entry.kind !== provider) return false;
-    if (!query) return true;
-    return `${entry.name} ${entry.identifier} ${entry.kind}`.toLocaleLowerCase().includes(query);
-  });
   const sources = indexConfiguredSources(listConfiguredSources());
   const verifications = listBoardVerifications();
-  const boards = matching.slice((page - 1) * pageSize, page * pageSize)
-    .map((entry) => mapBoard(entry, sources, verifications));
+  const verification = options.verification ?? 'all';
+  const matching = allDirectoryEntries().map((entry) => mapBoard(entry, sources, verifications)).filter((board) => {
+    if (provider !== 'all' && board.kind !== provider) return false;
+    if (verification === 'configured' && !board.configured) return false;
+    if (verification === 'not_configured' && board.configured) return false;
+    if (['live', 'empty', 'unreachable'].includes(verification) && board.verificationStatus !== verification) return false;
+    if (verification === 'unverified' && board.verificationStatus !== null) return false;
+    if (!query) return true;
+    return `${board.name} ${board.identifier} ${board.kind} ${board.careersUrl}`.toLocaleLowerCase().includes(query);
+  });
+  const boards = matching.slice((page - 1) * pageSize, page * pageSize);
   return { boards, total: matching.length, page, pageSize, pageCount: Math.ceil(matching.length / pageSize) };
 }
 

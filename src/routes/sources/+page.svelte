@@ -99,6 +99,7 @@
   let employerBoardNotice = '';
   let employerBoardQuery = '';
   let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page' = 'all';
+  let employerBoardVerification: 'all' | 'live' | 'empty' | 'unreachable' | 'unverified' | 'configured' | 'not_configured' = 'all';
 
   function employerBoardProviderLabel(kind: string): string {
     const labels: Record<string, string> = {
@@ -210,6 +211,7 @@
     employerBoardSearchError = '';
     const params = new URLSearchParams({
       provider: employerBoardProvider,
+      verification: employerBoardVerification,
       page: String(page),
       pageSize: String(data.employerBoardPageSize)
     });
@@ -780,6 +782,17 @@
           <option value="career_page">Official career pages</option>
         </select>
       </label>
+      <label for="employer-board-verification">Verification / connection
+        <select id="employer-board-verification" bind:value={employerBoardVerification}>
+          <option value="all">All states</option>
+          <option value="live">Verified with jobs</option>
+          <option value="empty">Verified empty</option>
+          <option value="unreachable">Verification failed</option>
+          <option value="unverified">Not yet verified</option>
+          <option value="configured">Already connected</option>
+          <option value="not_configured">Not connected</option>
+        </select>
+      </label>
       <button class="secondary" type="submit" disabled={employerBoardSearchBusy}>{employerBoardSearchBusy ? 'Searching…' : 'Search boards'}</button>
     </form>
     {#if employerBoardNotice}<p class="error" role="alert">{employerBoardNotice}</p>{/if}
@@ -1129,8 +1142,8 @@
               <div class="source-ingestion-funnel">
                 <strong>Last {source.ingestionStats.periodDays} days</strong>
                 <small>{source.ingestionStats.fetchAttempts} attempts · {source.ingestionStats.successfulFetches} successful · {source.ingestionStats.failedFetches} failed</small>
-                <small>{source.ingestionStats.jobsReturned.toLocaleString()} returned · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsStored.toLocaleString()} new · {source.ingestionStats.jobsDeduplicated.toLocaleString()} merged</small>
-                <small>{source.ingestionStats.jobsExcluded.toLocaleString()} excluded · {source.ingestionStats.jobsShown.toLocaleString()} currently visible · {source.ingestionStats.rejectedJobs.toLocaleString()} rejected</small>
+                <small>{source.ingestionStats.jobsReturned.toLocaleString()} fetched · {source.ingestionStats.jobsParsed.toLocaleString()} parsed · {source.ingestionStats.jobsStored.toLocaleString()} inserted · {source.ingestionStats.jobsDeduplicated.toLocaleString()} merged</small>
+                <small>{source.ingestionStats.rejectedJobs.toLocaleString()} rejected · {source.ingestionStats.jobsExcluded.toLocaleString()} excluded · {source.ingestionStats.jobsShown.toLocaleString()} currently visible</small>
                 {#if source.ingestionStats.exclusionReasons.length}
                   <small>Exclusions: {source.ingestionStats.exclusionReasons.slice(0, 3).map((item) => item.reason + ' (' + item.count + ')').join(' · ')}</small>
                 {/if}

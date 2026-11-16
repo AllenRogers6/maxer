@@ -42,12 +42,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       domain, sample_url, job_posting_records, samples_json, files_json, source_release, first_seen_at, last_seen_at, resolved_kind, resolved_identifier, resolution_status, last_resolved_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(domain) DO UPDATE SET
-      sample_url = CASE WHEN excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.sample_url ELSE employer_board_discoveries.sample_url END,
-      job_posting_records = MAX(employer_board_discoveries.job_posting_records, excluded.job_posting_records),
-      samples_json = excluded.samples_json, files_json = excluded.files_json,
+      sample_url = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release OR excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.sample_url ELSE employer_board_discoveries.sample_url END,
+      job_posting_records = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release THEN excluded.job_posting_records ELSE MAX(employer_board_discoveries.job_posting_records, excluded.job_posting_records) END,
+      samples_json = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release OR excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.samples_json ELSE employer_board_discoveries.samples_json END,
+      files_json = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release OR excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.files_json ELSE employer_board_discoveries.files_json END,
       source_release = excluded.source_release, last_seen_at = excluded.last_seen_at,
-      resolved_kind = CASE WHEN excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.resolved_kind ELSE employer_board_discoveries.resolved_kind END,
-      resolved_identifier = CASE WHEN excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.resolved_identifier ELSE employer_board_discoveries.resolved_identifier END,
+      resolved_kind = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release OR excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.resolved_kind ELSE employer_board_discoveries.resolved_kind END,
+      resolved_identifier = CASE WHEN excluded.source_release <> employer_board_discoveries.source_release OR excluded.job_posting_records >= employer_board_discoveries.job_posting_records THEN excluded.resolved_identifier ELSE employer_board_discoveries.resolved_identifier END,
       resolution_status = excluded.resolution_status, last_resolved_at = excluded.last_resolved_at
   `);
   const imported = client.transaction(() => {

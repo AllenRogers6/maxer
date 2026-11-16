@@ -80,10 +80,10 @@ jobs:
             const names = [...new Set([...indexHtml.matchAll(/href=["'](part_\d+\.gz)["']/gi)].map((match) => match[1]))]
               .filter(Boolean)
               .sort((a, b) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]));
-            if (!names.length || names.length > 32) throw new Error('Expected between 1 and 32 JobPosting shards.');
+            if (!names.length || names.length > 32) throw new Error('Expected between 1 and 256 JobPosting shards.');
             urls = names.map((name) => new URL(name, indexUrl).toString());
           }
-          if (urls.length < 1 || urls.length > 32) throw new Error('At most 32 WDC shards may be processed per run.');
+          if (urls.length < 1 || urls.length > 256) throw new Error('At most 256 WDC shards may be processed per run.');
           urls = [...new Set(urls.map(validateShard))];
           release ||= /\/structureddata\/(\d{4}-\d{2})\//.exec(new URL(urls[0]).pathname)?.[1] || 'wdc-jobposting';
           release = release.slice(0, 100);
@@ -111,6 +111,13 @@ jobs:
           else
             echo 'skip=false' >> "$GITHUB_OUTPUT"
           fi
+      - name: Restore per-shard discovery checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/wdc-checkpoint
+          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}
+          restore-keys: |
+            maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-
       - name: Download and validate official WDC shards
         if: steps.cache.outputs.skip != 'true'
         run: |
@@ -129,7 +136,8 @@ jobs:
           RELEASE: ${{ steps.shards.outputs.release }}
         run: |
           files=("$RUNNER_TEMP"/wdc/*.nq.gz)
-          node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --limit 1000 "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/wdc-checkpoint"
+          RELEASE="${{ steps.shards.outputs.release }}" node scripts/discover-employers-wdc.mjs --out "$RUNNER_TEMP/wdc/employers.json" --checkpoint "$RUNNER_TEMP/wdc-checkpoint/state.json" --limit 5000 "${files[@]}"
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
           const path = process.env.RUNNER_TEMP + '/wdc/employers.json';
@@ -137,7 +145,14 @@ jobs:
           data.sourceRelease = (process.env.RELEASE || 'wdc-jobposting').slice(0, 100);
           writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           NODE
+      - name: Save resumable discovery checkpoint
+        if: always() && steps.shards.outputs.release != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/wdc-checkpoint
+          key: maxer-wdc-checkpoint-${{ steps.shards.outputs.release }}-${{ github.run_id }}
       - name: Import discoveries into Maxer
+        id: import
         if: steps.cache.outputs.skip != 'true'
         env:
           IMPORT_URL: ${{ vars.MAXER_WDC_IMPORT_URL }}
@@ -145,6 +160,7 @@ jobs:
         run: |
           if [ -z "$IMPORT_URL" ] || [ -z "$IMPORT_TOKEN" ]; then
             echo 'Remote import credentials are missing; the JSON artifact will be available instead.'
+            echo 'imported=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node --input-type=module <<'NODE'
@@ -177,7 +193,7 @@ jobs:
           path: ${{ runner.temp }}/wdc/employers.json
           retention-days: 14
       - name: Mark release as processed
-        if: success() && steps.cache.outputs.skip != 'true'
+        if: success() && steps.cache.outputs.skip != 'true' && steps.import.outputs.imported == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/wdc-release-marker

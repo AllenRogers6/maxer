@@ -913,9 +913,12 @@ export interface SourceIngestionStats {
   successfulFetches: number;
   failedFetches: number;
   jobsReturned: number;
+  jobsFetched: number;
   jobsParsed: number;
   jobsStored: number;
+  jobsInserted: number;
   jobsDeduplicated: number;
+  jobsMerged: number;
   jobsExcluded: number;
   rejectedJobs: number;
   jobsShown: number;
@@ -985,9 +988,12 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
     successfulFetches: aggregate.successfulFetches ?? 0,
     failedFetches: aggregate.failedFetches ?? 0,
     jobsReturned: aggregate.jobsReturned ?? 0,
+    jobsFetched: aggregate.jobsReturned ?? 0,
     jobsParsed: aggregate.jobsParsed ?? 0,
     jobsStored: aggregate.jobsStored ?? 0,
+    jobsInserted: aggregate.jobsStored ?? 0,
     jobsDeduplicated: aggregate.jobsDeduplicated ?? 0,
+    jobsMerged: aggregate.jobsDeduplicated ?? 0,
     jobsExcluded: aggregate.jobsExcluded ?? 0,
     rejectedJobs: aggregate.rejectedJobs ?? 0,
     jobsShown,
