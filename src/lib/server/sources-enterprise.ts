@@ -190,7 +190,7 @@ function careerCardContext(html: string, index: number): string {
   let end = html.length;
   for (const match of html.slice(selected.start).matchAll(elementPattern)) {
     if (match[0].startsWith('</')) depth--;
-    else if (!/\\/\\s*>$/.test(match[0])) depth++;
+    else if (!/\/\s*>$/.test(match[0])) depth++;
     if (depth === 0 && match.index !== undefined) {
       end = selected.start + match.index + match[0].length;
       break;
@@ -224,6 +224,30 @@ function sameBoardUrl(value: string, baseUrl: string): string | null {
   } catch {
     return null;
   }
+}
+
+function nextCareerPage(html: string, baseUrl: string): string | null {
+  const links = [
+    ...[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].map((match) => ({
+      attributes: match[1] ?? '',
+      text: careerHtmlText(match[2] ?? '')
+    })),
+    ...[...html.matchAll(/<link\b([^>]*)>/gi)].map((match) => ({
+      attributes: match[1] ?? '',
+      text: ''
+    }))
+  ];
+  for (const link of links) {
+    const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
+    const label = /\baria-label\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1]
+      ?? /\btitle\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1] ?? '';
+    if (!/(?:^|\s)next(?:\s|$)/i.test(rel) && !/next/i.test(label) && !/^\s*(?:next|›|»|→)\s*$/i.test(link.text)) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(link.attributes)?.[1];
+    if (!href) continue;
+    const candidate = sameBoardUrl(decodeCareerHtml(href), baseUrl);
+    if (candidate) return candidate;
+  }
+  return null;
 }
 
 function employmentKind(value: string | null): string | null {
