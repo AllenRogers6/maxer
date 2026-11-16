@@ -4,7 +4,7 @@ import { getDatabase } from './db/index.js';
 import type { SourceConfig, SourceKind } from './sources.js';
 
 const REFRESHABLE_KINDS = new Set<SourceKind>([
-  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor',
+  'greenhouse', 'lever', 'ashby', 'smartrecruiters', 'breezy', 'recruitee', 'teamtailor',
   'workday', 'workable', 'personio'
 ]);
 const REFRESH_INTERVAL_DAYS = 30;
