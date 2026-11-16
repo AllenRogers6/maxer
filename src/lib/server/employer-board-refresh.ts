@@ -52,9 +52,10 @@ export async function refreshEmployerBoardDirectory(limit = 12, fetchJobs: typeo
           AND c.permission_basis IS NOT NULL
           AND COALESCE(c.evidence_url, p.evidence_url, p.terms_url) IS NOT NULL) = 4
   `).all(now.toISOString()) as Array<{ directoryId: string; sourceId: string; name: string; kind: SourceKind; identifier: string }>;
-  const candidates = [...staticCandidates, ...enterpriseCandidates]
+  const candidates = [...enterpriseCandidates, ...staticCandidates]
     .filter((entry) => !recentlyVerified.has(entry.directoryId))
-    .sort((left, right) => left.name.localeCompare(right.name) || left.directoryId.localeCompare(right.directoryId))
+    .sort((left, right) => Number(Boolean(right.sourceId)) - Number(Boolean(left.sourceId))
+      || left.name.localeCompare(right.name) || left.directoryId.localeCompare(right.directoryId))
     .slice(0, Math.max(1, Math.min(20, Math.floor(limit))));
 
   const upsertSuccess = client.prepare(`

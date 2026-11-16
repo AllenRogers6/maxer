@@ -136,7 +136,7 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
   const priorUid = messageStatus(mailboxKey, 'message_uid', uid);
   if (priorUid === 'imported' || priorUid === 'ignored' || priorUid === 'rejected') return { checked: 0, imported: 0, failed: 0 };
   const priorHash = messageStatus(mailboxKey, 'content_hash', hash);
-  if (priorHash && !knownUid) {
+  if (priorHash && !priorUid) {
     recordMessage({
       mailboxKey, uid, messageId: null, hash, status: 'ignored', importedCount: 0,
       error: 'Duplicate message content.', receivedAt: new Date().toISOString()

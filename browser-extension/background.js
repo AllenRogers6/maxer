@@ -110,7 +110,25 @@ function extractCareerPage() {
     nextUrl = candidate;
     break;
   }
-  return { blocked: false, jobs, nextUrl, pageUrl: location.href };
+  const loadMore = !nextUrl && [...document.querySelectorAll('button[type="button"],[role="button"]')]
+    .some(button => {
+      if (button.disabled || button.closest('form') || button.getClientRects().length === 0) return false;
+      const label = clean(button.getAttribute('aria-label') || button.innerText || button.textContent, 100);
+      return /^(load more(?: jobs)?|show more(?: jobs)?|more jobs|view more jobs)$/i.test(label);
+    });
+  return { blocked: false, jobs, nextUrl, loadMore, pageUrl: location.href };
+}
+
+function clickPublicJobLoadMore() {
+  const buttons = [...document.querySelectorAll('button[type="button"],[role="button"]')];
+  const button = buttons.find(item => {
+    if (item.disabled || item.closest('form') || item.getClientRects().length === 0) return false;
+    const label = String(item.getAttribute('aria-label') || item.innerText || item.textContent || '').replace(/\\s+/g, ' ').trim();
+    return /^(load more(?: jobs)?|show more(?: jobs)?|more jobs|view more jobs)$/i.test(label);
+  });
+  if (!button) return false;
+  button.click();
+  return true;
 }
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -145,34 +163,54 @@ async function processCurrentPage(tabId) {
       state = { ...state, running: false, status: 'stopped', message: 'Crawl stopped because the page left its original HTTPS origin.' };
       await saveState(state); notify(state); return;
     }
-    const [{ result }] = await chrome.scripting.executeScript({
+    const [{ result: initialResult }] = await chrome.scripting.executeScript({
       target: { tabId },
       func: extractCareerPage
     });
-    if (!result || result.blocked) {
+    if (!initialResult || initialResult.blocked) {
       state = { ...state, running: false, awaitingNavigation: false, status: 'blocked', message: 'Crawl stopped: the page presented an access challenge or login wall.' };
       await saveState(state); notify(state); return;
     }
+    let result = initialResult;
+    const accumulatedJobs = [...(Array.isArray(result.jobs) ? result.jobs : [])];
+    for (let click = 0; click < 3 && result.loadMore; click++) {
+      const [{ result: clicked }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: clickPublicJobLoadMore
+      });
+      if (!clicked) break;
+      await delay(900);
+      const [{ result: nextBatch }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: extractCareerPage
+      });
+      if (!nextBatch || nextBatch.blocked) break;
+      accumulatedJobs.push(...(Array.isArray(nextBatch.jobs) ? nextBatch.jobs : []));
+      result = nextBatch;
+    }
+    result = { ...result, jobs: accumulatedJobs };
     const knownJobs = new Set(state.jobUrls || []);
     const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter(job => {
       if (!job || !sameCrawlOrigin(job.url, state.origin) || knownJobs.has(job.url)) return false;
       knownJobs.add(job.url);
       return true;
-    }).slice(0, MAX_JOBS_PER_PAGE);
+    });
     let imported = 0;
     if (jobs.length) {
       const settings = await new Promise(resolve => chrome.storage.local.get(['maxerBaseUrl', 'maxerImportToken'], resolve));
       const baseUrl = settings.maxerBaseUrl;
       const token = settings.maxerImportToken;
       if (!baseUrl || !token) throw new Error('Configure the Maxer URL and import token before crawling.');
-      const response = await fetch(new URL('/api/external/jobs/import/bulk', baseUrl), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({ jobs })
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Maxer rejected the job batch (' + response.status + ').');
-      imported = Number(payload.imported) || 0;
+      for (let start = 0; start < jobs.length; start += MAX_JOBS_PER_PAGE) {
+        const response = await fetch(new URL('/api/external/jobs/import/bulk', baseUrl), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+          body: JSON.stringify({ jobs: jobs.slice(start, start + MAX_JOBS_PER_PAGE) })
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Maxer rejected the job batch (' + response.status + ').');
+        imported += Number(payload.imported) || 0;
+      }
     }
     state = {
       ...state,

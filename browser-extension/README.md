@@ -14,5 +14,5 @@ The endpoint is `POST /api/external/jobs/import/bulk` with a bearer token and a 
 
 ## Automatic career-page crawling
 
-The extension now uses a persistent Manifest V3 background worker. Start a crawl on a public HTTPS careers listing; it captures structured and rendered job cards, follows same-origin next-page links (up to 20 pages / 500 jobs), and persists visited URLs and progress so the crawl can be resumed. It stops rather than navigating through login walls, CAPTCHA, access challenges, off-origin links, or form submissions. Keep the original tab open while pagination runs.
+The extension now uses a persistent Manifest V3 background worker. Start a crawl on a public HTTPS careers listing; it captures structured and rendered job cards, follows same-origin next-page links and clicks safe, non-form “Load more” controls (up to 20 pages / 500 jobs), and persists visited URLs and progress so the crawl can be resumed. It stops rather than navigating through login walls, CAPTCHA, access challenges, off-origin links, or form submissions. Keep the original tab open while pagination runs.
 

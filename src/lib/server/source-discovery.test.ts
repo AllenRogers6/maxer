@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectEmployerBoardFromUrl } from './source-discovery.js';
+import { detectEmployerBoardFromUrl, detectEmployerBoardsFromHtml } from './source-discovery.js';
 
 describe('employer ATS discovery', () => {
   it.each([
@@ -39,5 +39,29 @@ describe('employer ATS discovery', () => {
     'not a URL'
   ])('rejects noncanonical or unsafe URL %s', (url) => {
     expect(detectEmployerBoardFromUrl(url)).toBeNull();
+  });
+});
+
+describe('career-page ATS link discovery', () => {
+  it('identifies supported ATS boards linked from an employer career page', () => {
+    expect(detectEmployerBoardsFromHtml(`
+      <a href="https://jobs.lever.co/acme/123">Open role</a>
+      <a href="https://jobs.lever.co/acme/456">Another role</a>
+      <a href="https://acme.wd5.myworkdayjobs.com/en-US/careers/job/789">Workday role</a>
+      <iframe src="https://retailer.bamboohr.com/careers/12"></iframe>
+    `, 'https://careers.acme.example/jobs')).toMatchObject([
+      { kind: 'lever', identifier: 'acme', occurrences: 2 },
+      { kind: 'bamboohr', identifier: 'https://retailer.bamboohr.com/careers/list', occurrences: 1 },
+      { kind: 'workday', identifier: 'acme.wd5.myworkdayjobs.com/careers', occurrences: 1 }
+    ]);
+  });
+
+  it('ignores insecure, malformed, and non-provider links', () => {
+    expect(detectEmployerBoardsFromHtml(`
+      <a href="http://jobs.lever.co/acme/1">insecure</a>
+      <a href="https://jobs.lever.co.attacker.example/acme/1">impostor</a>
+      <a href="javascript:alert(1)">unsafe</a>
+    `, 'https://careers.acme.example/jobs')).toEqual([]);
+    expect(detectEmployerBoardsFromHtml('<a href="https://jobs.lever.co/acme/1">job</a>', 'http://careers.example.com')).toEqual([]);
   });
 });

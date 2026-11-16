@@ -35,6 +35,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
     return json({
       ok: true,
       count: result.jobs.length,
+      discoveredBoards: result.discoveredBoards,
       pagesFetched: result.pagesFetched,
       requestLimitReached: result.requestLimitReached,
       pageLimitReached: result.pageLimitReached,

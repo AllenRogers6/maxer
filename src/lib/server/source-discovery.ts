@@ -104,3 +104,36 @@ export function detectEmployerBoardFromUrl(value: string | null | undefined): De
   }
   return identifier ? { kind, identifier } : null;
 }
+
+export function detectEmployerBoardsFromHtml(html: string, pageUrl: string): Array<DetectedEmployerBoard & { occurrences: number }> {
+  if (!html || html.length > 3 * 1024 * 1024) return [];
+  let base: URL;
+  try {
+    base = new URL(pageUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || base.port) return [];
+  } catch {
+    return [];
+  }
+  const found = new Map<string, DetectedEmployerBoard & { occurrences: number }>();
+  const links = /<(a|iframe)\b([^>]*)>/gi;
+  for (const match of html.matchAll(links)) {
+    const attribute = (match[1] ?? '').toLowerCase() === 'iframe' ? 'src' : 'href';
+    const href = attribute === 'src'
+      ? /\bsrc\s*=\s*(["'])(.*?)\1/i.exec(match[2] ?? '')?.[2]
+      : /\bhref\s*=\s*(["'])(.*?)\1/i.exec(match[2] ?? '')?.[2];
+    if (!href) continue;
+    try {
+      const candidate = new URL(href.replace(/&amp;/gi, '&'), base);
+      if (candidate.protocol !== 'https:' || candidate.username || candidate.password || candidate.port) continue;
+      const detected = detectEmployerBoardFromUrl(candidate.toString());
+      if (!detected) continue;
+      const key = detected.kind + ':' + detected.identifier;
+      const existing = found.get(key);
+      if (existing) existing.occurrences++;
+      else found.set(key, { ...detected, occurrences: 1 });
+    } catch {
+      continue;
+    }
+  }
+  return [...found.values()].sort((left, right) => right.occurrences - left.occurrences || left.kind.localeCompare(right.kind));
+}

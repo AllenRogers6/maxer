@@ -98,7 +98,19 @@
   let employerBoardBusy = '';
   let employerBoardNotice = '';
   let employerBoardQuery = '';
-  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page' = 'all';
+  let employerBoardProvider: 'all' | 'greenhouse' | 'lever' | 'ashby' | 'smartrecruiters' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'career_page' = 'all';
+
+  function employerBoardProviderLabel(kind: string): string {
+    const labels: Record<string, string> = {
+      greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby',
+      smartrecruiters: 'SmartRecruiters', breezy: 'Breezy', recruitee: 'Recruitee',
+      teamtailor: 'Teamtailor', workday: 'Workday', workable: 'Workable', personio: 'Personio',
+      bamboohr: 'BambooHR', jazzhr: 'JazzHR', rippling: 'Rippling', paylocity: 'Paylocity',
+      ukg: 'UKG', oracle_recruiting: 'Oracle Recruiting', successfactors: 'SAP SuccessFactors',
+      icims: 'iCIMS', neogov: 'NEOGOV', career_page: 'Official career page'
+    };
+    return labels[kind] ?? 'Career page';
+  }
   let employerBoardResults = data.employerBoards;
   let employerBoardTotal = data.employerBoardTotal;
   let employerBoardPage = 1;
@@ -749,6 +761,7 @@
           <option value="greenhouse">Greenhouse</option>
           <option value="lever">Lever</option>
           <option value="ashby">Ashby</option>
+          <option value="smartrecruiters">SmartRecruiters</option>
           <option value="breezy">Breezy</option>
           <option value="recruitee">Recruitee</option>
           <option value="teamtailor">Teamtailor</option>
@@ -797,7 +810,7 @@
               <input type="checkbox" checked={board.enabled} disabled={employerBoardBusy === board.id || employerBoardSearchBusy} onchange={(event) => setEmployerBoardEnabled(board.id, event.currentTarget.checked)} />
               <span>
                 <strong>{board.name}</strong>
-                <small>{board.kind === 'greenhouse' ? 'Greenhouse' : board.kind === 'lever' ? 'Lever' : board.kind === 'ashby' ? 'Ashby' : board.kind === 'breezy' ? 'Breezy' : board.kind === 'recruitee' ? 'Recruitee' : board.kind === 'teamtailor' ? 'Teamtailor' : board.kind === 'workable' ? 'Workable' : board.kind === 'personio' ? 'Personio' : 'Workday'} · {board.verificationStatus === 'live' ? (board.openJobs ?? 0).toLocaleString() + ' jobs in latest verification' : board.verificationStatus === 'empty' ? 'No jobs in latest verification' : board.verificationStatus === 'unreachable' ? 'Latest verification failed' : board.status === 'empty' ? 'No postings in source snapshot' : board.status === 'curated' ? 'Curated board' : (board.openJobs ?? 0).toLocaleString() + ' postings in source snapshot'} · Board: {board.identifier}</small>
+                <small>{employerBoardProviderLabel(board.kind)} · {board.verificationStatus === 'live' ? (board.openJobs ?? 0).toLocaleString() + ' jobs in latest verification' : board.verificationStatus === 'empty' ? 'No jobs in latest verification' : board.verificationStatus === 'unreachable' ? 'Latest verification failed' : board.status === 'empty' ? 'No postings in source snapshot' : board.status === 'curated' ? 'Curated board' : (board.openJobs ?? 0).toLocaleString() + ' postings in source snapshot'} · Board: {board.identifier}</small>
                 <small>{board.nameFromSlug ? 'Name inferred from board identifier' : 'Employer name from directory'} · {board.verificationStatus ? 'Latest verification: ' + board.verificationStatus : board.lastVerifiedAt ? 'Snapshot verified ' + board.lastVerifiedAt : 'Not yet verified by Maxer'}</small>
                 {#if board.verificationError}<small class="error">Latest check: {board.verificationError}</small>{/if}
               </span>

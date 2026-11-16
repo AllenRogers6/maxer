@@ -6,6 +6,7 @@ import { getDatabase } from './db/index.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { assertSourceCapabilities, consumeSourceRequestBudget, getSourceAccessPolicy, recordSourceRobotsEvidence } from './source-access.js';
 import type { RemoteJob, SourceConfig, SourceSearchOptions } from './sources.js';
+import { detectEmployerBoardsFromHtml, type DetectedEmployerBoard } from './source-discovery.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 
 const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
@@ -601,6 +602,7 @@ function safeCandidate(value: string, base: URL, sourceHost: string): string | n
 
 export interface PublicPageCollection {
   jobs: RemoteJob[];
+  discoveredBoards: DetectedEmployerBoard[];
   pagesFetched: number;
   requestLimitReached: boolean;
   pageLimitReached: boolean;
@@ -662,6 +664,28 @@ export async function collectPublicPageJobs(
     } catch { /* Discard malformed or stale page cursors. */ }
   }
   const jobs = new Map<string, RemoteJob>();
+  const discoveredBoards = new Map<string, DetectedEmployerBoard>();
+  const rememberDetectedBoard = (html: string): void => {
+    if (discoveredBoards.size || isIP(sourceHost)) return;
+    const detected = detectEmployerBoardsFromHtml(html, initial)[0];
+    if (!detected) return;
+    const board: DetectedEmployerBoard = { kind: detected.kind, identifier: detected.identifier };
+    discoveredBoards.set(board.kind + ':' + board.identifier, board);
+    const time = new Date().toISOString();
+    database.prepare(`
+      INSERT INTO employer_board_discoveries (
+        domain, sample_url, job_posting_records, samples_json, files_json, source_release,
+        first_seen_at, last_seen_at, resolved_kind, resolved_identifier, resolution_status, last_resolved_at
+      ) VALUES (?, ?, 0, ?, '[]', 'career-page-link-discovery', ?, ?, ?, ?, 'provider_detected', ?)
+      ON CONFLICT(domain) DO UPDATE SET
+        resolved_kind = excluded.resolved_kind,
+        resolved_identifier = excluded.resolved_identifier,
+        resolution_status = excluded.resolution_status,
+        last_resolved_at = excluded.last_resolved_at,
+        last_seen_at = excluded.last_seen_at
+    `).run(sourceHost.toLowerCase(), initial, JSON.stringify([initial]), time, time,
+      board.kind, board.identifier, time);
+  };
   const checkpointRows = database.prepare('SELECT job_json AS jobJson FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?')
     .all(config.id) as Array<{ jobJson: string }>;
   for (const row of checkpointRows) {
@@ -766,6 +790,7 @@ export async function collectPublicPageJobs(
     if (landing) {
       if (!/text\/html|application\/xhtml\+xml/.test(landing.contentType)) throw new Error('Career page returned an unsupported content type.');
       if (isAccessChallengePage(landing.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
+      rememberDetectedBoard(landing.body);
       for (const job of extractJobPostingStructuredData(landing.body, initial, config.displayName)) {
         jobs.set(job.sourceUrl ?? job.sourceJobId, job);
       }
@@ -835,6 +860,7 @@ export async function collectPublicPageJobs(
       continue;
     }
     if (isAccessChallengePage(response.body)) throw new Error('The source returned a bot challenge or access-denied page. Collection was stopped.');
+    rememberDetectedBoard(response.body);
     const pageJobs = extractJobPostingStructuredData(response.body, pageUrl, config.displayName);
     for (const job of pageJobs) jobs.set(job.sourceUrl ?? job.sourceJobId, job);
     if (careerPages.has(pageUrl)) {
@@ -855,6 +881,7 @@ export async function collectPublicPageJobs(
 
   return {
     jobs: [...jobs.values()].slice(0, 500),
+    discoveredBoards: [...discoveredBoards.values()],
     pagesFetched: state.pagesFetched,
     requestLimitReached: state.requestLimitReached,
     pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages || pendingSitemapUrls.length > 0,
