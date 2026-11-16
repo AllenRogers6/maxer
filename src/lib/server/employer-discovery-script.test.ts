@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -46,5 +46,37 @@ describe('offline WDC employer discovery scanner', () => {
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+  it('keeps a 1,000-candidate export below the 2 MiB API limit', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'maxer-wdc-size-'));
+    try {
+      const shardPath = join(directory, 'sample-jobposting.nq.gz');
+      const outputPath = join(directory, 'employers.json');
+      const records = Array.from({ length: 1000 }, (_, index) =>
+        '_:posting' + index + ' <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://schema.org/JobPosting> <https://employer-' + index + '.example/jobs/' + 'a'.repeat(400) + '> .'
+      ).join('\\n') + '\\n';
+      writeFileSync(shardPath, gzipSync(records));
+      execFileSync(process.execPath, [
+        join(process.cwd(), 'scripts/discover-employers-wdc.mjs'),
+        '--out', outputPath,
+        '--limit', '1000',
+        shardPath
+      ], { encoding: 'utf8' });
+      const result = JSON.parse(readFileSync(outputPath, 'utf8')) as { candidates: Array<{ samples: string[]; files: string[] }> };
+      expect(result.candidates).toHaveLength(1000);
+      expect(result.candidates.every((item) => item.samples.length <= 1 && item.files.length <= 14)).toBe(true);
+      expect(statSync(outputPath).size).toBeLessThan(2 * 1024 * 1024);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the scheduled workflow connected to real shard paths and bounded imports', () => {
+    const workflow = readFileSync(join(process.cwd(), '.github/workflows/wdc-discovery.yml'), 'utf8');
+    expect(workflow).toContain("\"${files[@]}\"");
+    expect(workflow).not.toContain("\"\\${files[@]}\"");
+    expect(workflow).toContain('const batchSize = 50;');
+    expect(workflow).toContain('actions/cache/restore@v4');
+    expect(workflow).toContain('steps.shards.outputs.release');
   });
 });
