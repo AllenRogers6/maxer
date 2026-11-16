@@ -15,6 +15,14 @@ Discovered domains remain unverified and disabled. The corpus does not prove cur
 
 The worker checks a bounded batch of up to 20 supported public ATS directory entries every 30 minutes, starting 30 minutes after process startup so routine restarts and graceful shutdowns are not held open by optional background verification. Successful checks update the live posting count and verification timestamp. Failures are retained as diagnostics and do not delete or disable a board. Tenant-specific ATS and generic career-page entries are excluded from automated probing.
 
+## Resumable public-page crawling and duplicate protection
+
+Public career-page crawls persist both sitemap and page-queue progress in the source crawl cursor. The current sitemap/page is checkpointed before its request, and newly discovered URLs and extracted postings are committed together after processing. A worker restart resumes from the unfinished sitemap or page rather than restarting the entire traversal.
+
+Fetched postings are staged separately from the page cursor. When a crawl completes, its checkpoint enters a ready-to-ingest phase and remains durable until the normal job-ingestion path has persisted the batch and acknowledges it. If the process stops between crawling and ingestion, the next run replays the staged postings without refetching the pages. Incomplete crawls retain their cursor and are scheduled for a one-minute continuation; ordinary source refresh cadence resumes after the queue is exhausted.
+
+Job deduplication continues to use source identifiers, canonical posting URLs, and normalized employer/title/location keys. A persisted similarity index adds conservative cross-source matching using normalized employer names, token similarity for titles, location agreement, employment type, work arrangement, and description similarity. Same-source postings with distinct requisition IDs are deliberately not merged by near-duplicate matching. This reduces repeat listings across feeds while preserving separately advertised openings. Existing availability checks remain independent and continue to verify public posting URLs on their normal schedule.
+
 ## Batch source-policy review
 
 `POST /api/sources/policies/bulk` accepts up to 25 individually evidenced source approvals. Every entry needs its own HTTPS evidence URL and permission basis. The request must set `confirmOwnerReview: true`. Batch approval grants only job discovery, detail fetch, storage, and display capabilities supported by the adapter; it never grants application submission or form automation.

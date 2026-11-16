@@ -222,10 +222,25 @@ export function completeSourceCrawl(
       : success && zeroStreak >= 3
         ? 'cold'
         : success ? 'active' : task.crawlTier;
+  const cursorRow = client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
+    .get(task.sourceId) as { cursorJson: string | null } | undefined;
+  let hasContinuation = false;
+  if (success && cursorRow?.cursorJson) {
+    try {
+      const cursor = JSON.parse(cursorRow.cursorJson) as { version?: number; phase?: string; pending?: unknown; pendingSitemaps?: unknown };
+      hasContinuation = cursor.version === 2
+        ? cursor.phase === 'crawling'
+        : cursor.version === 1 && (
+          Array.isArray(cursor.pending) && cursor.pending.length > 0
+          || Array.isArray(cursor.pendingSitemaps) && cursor.pendingSitemaps.length > 0
+        );
+    } catch { /* A damaged cursor is handled by the next source crawl. */ }
+  }
   const delayMinutes = success
-    ? tier === 'hot' ? Math.max(60, task.intervalMinutes)
-      : tier === 'cold' ? Math.max(10080, task.intervalMinutes)
-        : Math.max(1440, task.intervalMinutes)
+    ? hasContinuation ? 1
+      : tier === 'hot' ? Math.max(60, task.intervalMinutes)
+        : tier === 'cold' ? Math.max(10080, task.intervalMinutes)
+          : Math.max(1440, task.intervalMinutes)
     : tier === 'cold' ? 10080 : Math.min(15 * (2 ** Math.min(failures - 1, 6)), 1440);
   const next = new Date(now.getTime() + delayMinutes * 60000).toISOString();
   client.prepare(`

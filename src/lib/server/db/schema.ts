@@ -301,6 +301,19 @@ export const jobPostings = sqliteTable('job_postings', {
   lastVerifiedAt: text('last_verified_at')
 }, (table) => [index('job_postings_last_seen_idx').on(table.lastSeenAt), check('job_status_check', sql`${table.status} in ('active','stale','closed','unknown')`)]);
 
+export const jobPostingDedupSignatures = sqliteTable('job_posting_dedup_signatures', {
+  jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  employerKey: text('employer_key').notNull(),
+  titleKey: text('title_key').notNull(),
+  locationKey: text('location_key').notNull().default(''),
+  titleTokensJson: text('title_tokens_json').notNull().default('[]'),
+  descriptionTokensJson: text('description_tokens_json').notNull().default('[]'),
+  descriptionHash: text('description_hash'),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  index('job_posting_dedup_lookup_idx').on(table.employerKey, table.locationKey, table.updatedAt)
+]);
+
 export const jobPostingAvailability = sqliteTable('job_posting_availability', {
   jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
   url: text('url').notNull(),
@@ -934,4 +947,4 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

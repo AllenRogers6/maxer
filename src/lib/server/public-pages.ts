@@ -630,10 +630,14 @@ export async function collectPublicPageJobs(
   let checkpointCareerPages: string[] = [];
   let checkpointSitemaps: string[] = [];
   let checkpointVisitedSitemaps: string[] = [];
+  let checkpointReady = false;
+  let checkpointValid = false;
   if (cursorRow?.cursorJson) {
     try {
-      const saved = JSON.parse(cursorRow.cursorJson) as { version?: number; host?: string; pending?: unknown; careerPages?: unknown; pendingSitemaps?: unknown; visitedSitemaps?: unknown };
-      if (saved.version === 1 && saved.host === sourceHost && Array.isArray(saved.pending)) {
+      const saved = JSON.parse(cursorRow.cursorJson) as { version?: number; phase?: string; host?: string; pending?: unknown; careerPages?: unknown; pendingSitemaps?: unknown; visitedSitemaps?: unknown };
+      if ((saved.version === 1 || saved.version === 2) && saved.host === sourceHost && Array.isArray(saved.pending)) {
+        checkpointValid = true;
+        checkpointReady = saved.version === 2 && saved.phase === 'ready';
         checkpointPending = saved.pending.flatMap((value) => {
           if (typeof value !== 'string') return [];
           const safe = safeCandidate(value, new URL(initial), sourceHost);
@@ -662,6 +666,12 @@ export async function collectPublicPageJobs(
           : [];
       }
     } catch { /* Discard malformed or stale page cursors. */ }
+  }
+  if (cursorRow?.cursorJson && !checkpointValid) {
+    database.transaction(() => {
+      database.prepare('DELETE FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').run(config.id);
+      database.prepare('UPDATE source_crawl_state SET cursor_json = NULL WHERE source_configuration_id = ?').run(config.id);
+    })();
   }
   const jobs = new Map<string, RemoteJob>();
   const discoveredBoards = new Map<string, DetectedEmployerBoard>();
@@ -696,12 +706,27 @@ export async function collectPublicPageJobs(
       }
     } catch { /* Skip a damaged checkpoint record. */ }
   }
+  if (checkpointReady) {
+    return {
+      jobs: [...jobs.values()].slice(0, 500),
+      discoveredBoards: [],
+      pagesFetched: 0,
+      requestLimitReached: false,
+      pageLimitReached: false,
+      timeLimitReached: false
+    };
+  }
   const jobPages = new Set<string>();
   const careerPages = new Set<string>([initial, ...checkpointCareerPages]);
   const sitemapQueue: string[] = [];
   const visitedSitemaps = new Set<string>(checkpointVisitedSitemaps);
   let pendingSitemapUrls = [...checkpointSitemaps];
-  const persistCheckpoint = (pending: string[], additions: RemoteJob[] = [], pendingSitemaps = pendingSitemapUrls): void => {
+  const persistCheckpoint = (
+    pending: string[],
+    additions: RemoteJob[] = [],
+    pendingSitemaps = pendingSitemapUrls,
+    phase: 'crawling' | 'ready' = pending.length || pendingSitemaps.length ? 'crawling' : 'ready'
+  ): void => {
     const time = new Date().toISOString();
     database.prepare(`
       INSERT OR IGNORE INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, updated_at)
@@ -714,21 +739,22 @@ export async function collectPublicPageJobs(
         ON CONFLICT(source_configuration_id, source_job_id) DO UPDATE SET job_json = excluded.job_json, updated_at = excluded.updated_at
       `);
       for (const job of additions.slice(0, 500)) insert.run(config.id, job.sourceJobId, JSON.stringify(job), time);
-      if (pending.length || pendingSitemaps.length) {
+      if (phase === 'ready' || pending.length || pendingSitemaps.length) {
         const payload = JSON.stringify({
-          version: 1,
+          version: 2,
+          phase,
           host: sourceHost,
           pending: pending.slice(0, MAX_DISCOVERY_URLS),
           careerPages: pending.filter((page) => careerPages.has(page)).slice(0, MAX_DISCOVERY_URLS),
           pendingSitemaps: pendingSitemaps.slice(0, 10),
-          visitedSitemaps: [...visitedSitemaps].slice(-10)
+          visitedSitemaps: [...visitedSitemaps].slice(-10),
+          updatedAt: time
         });
         database.prepare('UPDATE source_crawl_state SET cursor_json = ?, updated_at = ? WHERE source_configuration_id = ?')
           .run(payload, time, config.id);
       } else {
         database.prepare('UPDATE source_crawl_state SET cursor_json = NULL, updated_at = ? WHERE source_configuration_id = ?')
           .run(time, config.id);
-        database.prepare('DELETE FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').run(config.id);
       }
     })();
   };
@@ -805,30 +831,41 @@ export async function collectPublicPageJobs(
     }
   }
 
+  const pendingDiscoveredPages = () => [...new Set([...checkpointPending, ...careerPages, ...jobPages])]
+    .filter((value) => value !== initial);
   let sitemapIndex = 0;
   for (; sitemapIndex < sitemapQueue.length && sitemapIndex < 10; sitemapIndex++) {
     const raw = sitemapQueue[sitemapIndex];
     if (!raw || visitedSitemaps.has(raw) || state.requestLimitReached || state.pagesFetched >= maxPages) break;
     const sitemapUrl = safeCandidate(raw, startUrl, sourceHost);
-    if (!sitemapUrl) continue;
+    if (!sitemapUrl) {
+      persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex + 1));
+      continue;
+    }
     const url = new URL(sitemapUrl);
-    if (!isRobotsAllowed(url, robots)) continue;
-    visitedSitemaps.add(sitemapUrl);
+    if (!isRobotsAllowed(url, robots)) {
+      persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex + 1));
+      continue;
+    }
+    persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex));
     const response = await getPage(sitemapUrl, 'jobs.discover');
-    if (!response) continue;
-    if (!/xml|text\/plain/.test(response.contentType)) continue;
-    for (const location of sitemapLocations(response.body)) {
-      const candidate = safeCandidate(location, url, sourceHost);
-      if (!candidate) continue;
-      const candidateUrl = new URL(candidate);
-      if (/\.xml(?:$|\?)/i.test(candidateUrl.pathname) || /sitemap/i.test(candidateUrl.pathname)) {
-        if (sitemapQueue.length < 10 && !visitedSitemaps.has(candidate)) sitemapQueue.push(candidate);
-      } else if (JOB_PATH.test(candidateUrl.pathname)) {
-        if (isRobotsAllowed(candidateUrl, robots)) jobPages.add(candidate);
-      } else if (CAREER_PATH.test(candidateUrl.pathname) && isRobotsAllowed(candidateUrl, robots)) {
-        careerPages.add(candidate);
+    if (!response && (state.requestLimitReached || state.pageLimitReached || state.timeLimitReached)) break;
+    visitedSitemaps.add(sitemapUrl);
+    if (response && /xml|text\/plain/.test(response.contentType)) {
+      for (const location of sitemapLocations(response.body)) {
+        const candidate = safeCandidate(location, url, sourceHost);
+        if (!candidate) continue;
+        const candidateUrl = new URL(candidate);
+        if (/\.xml(?:$|\?)/i.test(candidateUrl.pathname) || /sitemap/i.test(candidateUrl.pathname)) {
+          if (sitemapQueue.length < 10 && !visitedSitemaps.has(candidate) && !sitemapQueue.includes(candidate)) sitemapQueue.push(candidate);
+        } else if (JOB_PATH.test(candidateUrl.pathname)) {
+          if (isRobotsAllowed(candidateUrl, robots)) jobPages.add(candidate);
+        } else if (CAREER_PATH.test(candidateUrl.pathname) && isRobotsAllowed(candidateUrl, robots)) {
+          careerPages.add(candidate);
+        }
       }
     }
+    persistCheckpoint(pendingDiscoveredPages(), [...jobs.values()], sitemapQueue.slice(sitemapIndex + 1));
   }
   pendingSitemapUrls = sitemapQueue.slice(sitemapIndex);
   const pageQueue = [...new Set([...checkpointPending, ...careerPages, ...jobPages])].filter((value) => value !== initial);
@@ -876,17 +913,43 @@ export async function collectPublicPageJobs(
     persistCheckpoint(pageQueue.slice(index + 1), pageJobs);
   }
   const remainingPages = pageQueue.slice(Math.min(index, pageQueue.length));
-  if (remainingPages.length) persistCheckpoint(remainingPages);
-  else persistCheckpoint([]);
+  const crawlIncomplete = remainingPages.length > 0 || pendingSitemapUrls.length > 0
+    || state.requestLimitReached || state.pageLimitReached || state.timeLimitReached;
+  if (crawlIncomplete) {
+    persistCheckpoint(remainingPages, [...jobs.values()], pendingSitemapUrls, 'crawling');
+  } else {
+    persistCheckpoint([], [...jobs.values()], [], 'ready');
+  }
 
   return {
     jobs: [...jobs.values()].slice(0, 500),
     discoveredBoards: [...discoveredBoards.values()],
     pagesFetched: state.pagesFetched,
     requestLimitReached: state.requestLimitReached,
-    pageLimitReached: state.pageLimitReached || state.pagesFetched >= maxPages || pendingSitemapUrls.length > 0,
+    pageLimitReached: state.pageLimitReached || remainingPages.length > 0 || pendingSitemapUrls.length > 0,
     timeLimitReached: state.timeLimitReached
   };
+}
+
+export function acknowledgePublicPageCrawl(sourceId: string): boolean {
+  const database = getDatabase().sqlite;
+  const row = database.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?')
+    .get(sourceId) as { cursorJson: string | null } | undefined;
+  if (!row?.cursorJson) return false;
+  try {
+    const saved = JSON.parse(row.cursorJson) as { version?: number; phase?: string };
+    if (saved.version !== 2 || saved.phase !== 'ready') return false;
+  } catch {
+    return false;
+  }
+  const time = new Date().toISOString();
+  return database.transaction(() => {
+    const cleared = database.prepare('UPDATE source_crawl_state SET cursor_json = NULL, updated_at = ? WHERE source_configuration_id = ? AND cursor_json = ?')
+      .run(time, sourceId, row.cursorJson);
+    if (cleared.changes !== 1) return false;
+    database.prepare('DELETE FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').run(sourceId);
+    return true;
+  })();
 }
 
 export async function fetchApprovedSourceText(

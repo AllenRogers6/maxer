@@ -11,6 +11,7 @@ import { addCustomFeed, recordCustomFeedCheck, updateCustomFeed } from './custom
 import { getAnalyticsSnapshot } from './analytics.js';
 import { getUsdRates, refreshExchangeRates } from './exchange-rates.js';
 import { fetchJsonWithCache } from './source-http-cache.js';
+import { acknowledgePublicPageCrawl, collectPublicPageJobs } from './public-pages.js';
 
 vi.mock('node:dns/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:dns/promises')>();
@@ -1062,5 +1063,161 @@ describe('adaptive host throttling', () => {
     expect(state.throttleStreak).toBe(1);
     expect(Date.parse(state.cooldownUntil)).toBeGreaterThan(Date.now());
     expect(Date.parse(state.cooldownUntil)).toBeLessThanOrEqual(Date.now() + 900000);
+  });
+});
+
+
+describe('resumable public-page crawl checkpoints', () => {
+  it('replays staged postings after an interruption and acknowledges only after ingestion', async () => {
+    const identifier = 'https://careers.recovery-example.net/jobs';
+    const source = addSource({ kind: 'public_page', displayName: 'Checkpoint Recovery Fixture', identifier, enabled: true });
+    approveTestSource(source.id);
+    const now = new Date().toISOString();
+    const job = {
+      sourceJobId: 'recovery-requisition-1',
+      title: 'Customer Support Associate',
+      employerName: 'Recovery Fixture',
+      locationText: 'Bloomington, MN',
+      employmentType: 'fulltime',
+      employmentRelationship: 'permanent',
+      workArrangement: 'onsite',
+      descriptionText: 'Support customers, document resolutions, and coordinate account requests.',
+      postedAt: now,
+      sourceUrl: identifier + '/customer-support-1',
+      applyUrl: identifier + '/customer-support-1/apply'
+    };
+    const cursor = JSON.stringify({
+      version: 2,
+      phase: 'ready',
+      host: new URL(identifier).hostname,
+      pending: [],
+      careerPages: [],
+      pendingSitemaps: [],
+      visitedSitemaps: [identifier + '/sitemap.xml'],
+      updatedAt: now
+    });
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO source_crawl_state (source_configuration_id, crawl_tier, next_crawl_at, cursor_json, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run(source.id, 'active', now, cursor, now);
+    client.prepare('INSERT INTO source_crawl_checkpoint_jobs (source_configuration_id, source_job_id, job_json, updated_at) VALUES (?, ?, ?, ?)')
+      .run(source.id, job.sourceJobId, JSON.stringify(job), now);
+
+    const config = { id: source.id, kind: 'public_page' as const, displayName: 'Checkpoint Recovery Fixture', identifier, enabled: true };
+    const interrupted = await collectPublicPageJobs(config);
+    expect(interrupted.jobs).toEqual([job]);
+    expect(interrupted.pagesFetched).toBe(0);
+
+    const restarted = await collectPublicPageJobs(config);
+    expect(restarted.jobs).toEqual([job]);
+    expect(restarted.pagesFetched).toBe(0);
+
+    const ingested = await runSearch({ sourceIds: [source.id] });
+    expect(ingested.status).toBe('completed');
+    expect(ingested.sourceResults[0]).toMatchObject({ sourceId: source.id, status: 'success', jobsStored: 1 });
+    expect(acknowledgePublicPageCrawl(source.id)).toBe(false);
+    expect(client.prepare('SELECT cursor_json AS cursorJson FROM source_crawl_state WHERE source_configuration_id = ?').get(source.id))
+      .toMatchObject({ cursorJson: null });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM source_crawl_checkpoint_jobs WHERE source_configuration_id = ?').get(source.id))
+      .toMatchObject({ count: 0 });
+  });
+});
+
+describe('cross-source near-duplicate ingestion', () => {
+  it('merges highly similar postings across feeds but preserves separate requisitions within one feed', async () => {
+    const feedA = addCustomFeed({
+      displayName: 'Near Duplicate Feed A',
+      feedUrl: 'https://feeds.neardedupe-a.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.neardedupe-a.integration.net/terms',
+      accessConfirmed: true
+    });
+    const feedB = addCustomFeed({
+      displayName: 'Near Duplicate Feed B',
+      feedUrl: 'https://feeds.neardedupe-b.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.neardedupe-b.integration.net/terms',
+      accessConfirmed: true
+    });
+    const feedC = addCustomFeed({
+      displayName: 'Distinct Requisition Feed',
+      feedUrl: 'https://feeds.neardedupe-c.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.neardedupe-c.integration.net/terms',
+      accessConfirmed: true
+    });
+    const sharedDescription = 'Join the store fulfillment team to assist customers, prepare online orders, restock merchandise, maintain accurate inventory, operate point-of-sale systems, and coordinate daily store operations. Support teammates while following safety procedures and delivering reliable customer service.';
+    const distinctDescription = 'Lead evening warehouse operations, assign shift duties, reconcile inbound freight, coordinate dispatch priorities, maintain safety logs, and coach distribution associates through daily performance reviews.';
+    const payloads = new Map<string, unknown>([
+      [feedA.feedUrl, { items: [{
+        id: 'store-associate-a',
+        title: 'Store Fulfillment Associate',
+        employer: 'Maxer Near Dedupe Retail Corporation',
+        location: 'Bloomington, MN',
+        employment_type: 'Full-time',
+        content_text: sharedDescription,
+        url: 'https://jobs.maxer-near-dedupe.example/jobs/store-associate-a'
+      }] }],
+      [feedB.feedUrl, { items: [{
+        id: 'store-associate-b',
+        title: 'Store Fulfillment Assoc.',
+        employer: 'MAXER NEAR DEDUPE RETAIL, Inc.',
+        location: 'Bloomington, MN',
+        employment_type: 'Full-time',
+        content_text: sharedDescription,
+        url: 'https://jobs.maxer-near-dedupe.example/jobs/store-associate-b'
+      }] }],
+      [feedC.feedUrl, { items: [
+        {
+          id: 'warehouse-lead-1',
+          title: 'Warehouse Team Lead',
+          employer: 'Maxer Near Dedupe Retail LLC',
+          location: 'Bloomington, MN',
+          employment_type: 'Full-time',
+          content_text: distinctDescription,
+          url: 'https://jobs.maxer-near-dedupe.example/jobs/warehouse-lead-1'
+        },
+        {
+          id: 'warehouse-lead-2',
+          title: 'Warehouse Team Lead',
+          employer: 'Maxer Near Dedupe Retail LLC',
+          location: 'Bloomington, MN',
+          employment_type: 'Full-time',
+          content_text: distinctDescription,
+          url: 'https://jobs.maxer-near-dedupe.example/jobs/warehouse-lead-2'
+        }
+      ] }]
+    ]);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const key = input instanceof Request ? input.url : String(input);
+      const payload = [...payloads].find(([url]) => key.startsWith(url))?.[1] ?? { items: [] };
+      return new Response(JSON.stringify(payload) ?? '{}', { status: 200, headers: { 'content-type': 'application/feed+json' } });
+    }));
+
+    const checkedAt = new Date().toISOString();
+    for (const [feed, jobCount] of [[feedA, 1], [feedB, 1], [feedC, 2]] as const) {
+      recordCustomFeedCheck(feed.id, { checkedAt, jobCount, error: null });
+      expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+    }
+
+    const first = await runSearch({ sourceIds: [feedA.id] });
+    const second = await runSearch({ sourceIds: [feedB.id] });
+    const separate = await runSearch({ sourceIds: [feedC.id] });
+    expect(first.status).toBe('completed');
+    expect(second.status).toBe('completed');
+    expect(separate.status).toBe('completed');
+
+    const client = getDatabase().sqlite;
+    const rows = client.prepare("SELECT id, title FROM job_postings WHERE employer_name LIKE 'Maxer Near Dedupe Retail%'").all() as Array<{ id: string; title: string }>;
+    expect(rows).toHaveLength(3);
+    const crossFeedRecords = client.prepare('SELECT job_posting_id AS jobPostingId FROM custom_feed_job_records WHERE feed_id IN (?, ?) ORDER BY feed_id')
+      .all(feedA.id, feedB.id) as Array<{ jobPostingId: string }>;
+    expect(crossFeedRecords).toHaveLength(2);
+    expect(crossFeedRecords[0]?.jobPostingId).toBe(crossFeedRecords[1]?.jobPostingId);
+    const distinctRecords = client.prepare('SELECT DISTINCT job_posting_id AS jobPostingId FROM custom_feed_job_records WHERE feed_id = ?')
+      .all(feedC.id) as Array<{ jobPostingId: string }>;
+    expect(distinctRecords).toHaveLength(2);
   });
 });

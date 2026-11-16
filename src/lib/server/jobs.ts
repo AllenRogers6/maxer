@@ -26,6 +26,7 @@ import {
 import { enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
+import { acknowledgePublicPageCrawl } from './public-pages.js';
 
 export interface SearchPreferences {
   locationLabel: string;
@@ -342,6 +343,202 @@ function findPostingByUrl(
   `).all(value, '%' + new URL(target).pathname) as Array<{ id: string; url: string }>;
   const match = rows.find((row) => normalizePostingUrl(row.url) === target);
   return match ? { id: match.id } : undefined;
+}
+
+
+const DEDUP_TITLE_STOP_WORDS = new Set([
+  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'in', 'is', 'of', 'on', 'or', 'the', 'to', 'with',
+  'job', 'position', 'opportunity', 'role', 'our', 'your', 'you', 'we', 'will'
+]);
+const JOB_TITLE_TOKEN_ALIASES = new Map([
+  ['assoc', 'associate'], ['asst', 'assistant'], ['coord', 'coordinator'],
+  ['cust', 'customer'], ['fulfilment', 'fulfillment'], ['jr', 'junior'],
+  ['mgr', 'manager'], ['rep', 'representative'], ['sr', 'senior'],
+  ['tech', 'technician'], ['whse', 'warehouse']
+]);
+const DEDUP_DESCRIPTION_STOP_WORDS = new Set([
+  ...DEDUP_TITLE_STOP_WORDS, 'about', 'across', 'also', 'all', 'can', 'company', 'employees', 'equal', 'etc',
+  'including', 'may', 'must', 'one', 'other', 'per', 'please', 'provide', 'team', 'their', 'this', 'those',
+  'work', 'working', 'within', 'years', 'apply', 'application', 'benefits', 'candidate', 'candidates',
+  'description', 'duties', 'essential', 'functions', 'qualifications', 'responsibilities',
+  'requirements', 'accommodation', 'employer'
+]);
+function identityTokens(value: string | null | undefined, stopWords = DEDUP_TITLE_STOP_WORDS): string[] {
+  const tokens = (value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' and ').match(/[a-z0-9]+/g) ?? [];
+  return [...new Set(tokens.filter((token) => token.length >= 2 && !stopWords.has(token)))].sort();
+}
+
+function employerDedupKey(value: string): string {
+  const normalized = value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\b(?:incorporated|inc|llc|ltd|limited|corp|corporation|company|co|plc|lp|llp)\.?\s*$/i, '')
+    .replace(/^\s*the\s+/i, '');
+  return identityTokens(normalized).join(' ');
+}
+
+function locationDedupKey(value: string | null): string {
+  return identityTokens(value, new Set(['the', 'at', 'in', 'near', 'area', 'and'])).join(' ');
+}
+
+function titleDedupTokens(value: string): string[] {
+  return identityTokens(value).map((token) => JOB_TITLE_TOKEN_ALIASES.get(token) ?? token).sort();
+}
+
+function descriptionDedupTokens(value: string | null): string[] {
+  return identityTokens(value, DEDUP_DESCRIPTION_STOP_WORDS).filter((token) => token.length >= 3).slice(0, 320);
+}
+
+function tokenSimilarity(left: string[], right: string[]): number {
+  if (!left.length || !right.length) return 0;
+  const rightSet = new Set(right);
+  let intersection = 0;
+  for (const token of new Set(left)) if (rightSet.has(token)) intersection++;
+  const union = new Set([...left, ...right]).size;
+  return union ? intersection / union : 0;
+}
+
+function parseDedupTokens(value: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+interface DedupPosting {
+  id: string;
+  title: string;
+  employerName: string;
+  locationText: string | null;
+  employmentType: string | null;
+  workArrangement: string | null;
+  descriptionText: string | null;
+  descriptionHash: string | null;
+}
+
+function writeJobDedupSignature(
+  client: ReturnType<typeof getDatabase>['sqlite'],
+  posting: DedupPosting,
+  updatedAt: string
+): void {
+  const employerKey = employerDedupKey(posting.employerName);
+  const titleTokens = titleDedupTokens(posting.title);
+  const descriptionTokens = descriptionDedupTokens(posting.descriptionText);
+  client.prepare('INSERT INTO job_posting_dedup_signatures (\n' +
+    'job_posting_id, employer_key, title_key, location_key, title_tokens_json,\n' +
+    'description_tokens_json, description_hash, updated_at\n' +
+    ') VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n' +
+    'ON CONFLICT(job_posting_id) DO UPDATE SET\n' +
+    'employer_key = excluded.employer_key,\n' +
+    'title_key = excluded.title_key,\n' +
+    'location_key = excluded.location_key,\n' +
+    'title_tokens_json = excluded.title_tokens_json,\n' +
+    'description_tokens_json = excluded.description_tokens_json,\n' +
+    'description_hash = excluded.description_hash,\n' +
+    'updated_at = excluded.updated_at'
+  ).run(
+    posting.id,
+    employerKey,
+    titleTokens.join(' '),
+    locationDedupKey(posting.locationText),
+    JSON.stringify(titleTokens),
+    JSON.stringify(descriptionTokens),
+    posting.descriptionHash,
+    updatedAt
+  );
+}
+
+function persistJobDedupSignature(
+  client: ReturnType<typeof getDatabase>['sqlite'],
+  postingId: string,
+  updatedAt: string
+): void {
+  const posting = client.prepare('SELECT id, title, employer_name AS employerName, location_text AS locationText,\n' +
+    'employment_type AS employmentType, work_arrangement AS workArrangement,\n' +
+    'description_text AS descriptionText, description_hash AS descriptionHash\n' +
+    'FROM job_postings WHERE id = ?'
+  ).get(postingId) as DedupPosting | undefined;
+  if (posting) writeJobDedupSignature(client, posting, updatedAt);
+}
+
+function ensureJobDedupIndex(client: ReturnType<typeof getDatabase>['sqlite']): void {
+  while (true) {
+    const missing = client.prepare('SELECT p.id, p.title, p.employer_name AS employerName, p.location_text AS locationText,\n' +
+      'p.employment_type AS employmentType, p.work_arrangement AS workArrangement,\n' +
+      'p.description_text AS descriptionText, p.description_hash AS descriptionHash\n' +
+      'FROM job_postings p LEFT JOIN job_posting_dedup_signatures s ON s.job_posting_id = p.id\n' +
+      'WHERE s.job_posting_id IS NULL ORDER BY p.first_seen_at, p.id LIMIT 500'
+    ).all() as DedupPosting[];
+    if (!missing.length) return;
+    const updatedAt = nowIso();
+    client.transaction(() => {
+      for (const posting of missing) writeJobDedupSignature(client, posting, updatedAt);
+    })();
+  }
+}
+
+function findNearDuplicatePosting(
+  client: ReturnType<typeof getDatabase>['sqlite'],
+  job: RemoteJob,
+  descriptionHash: string | null,
+  sourceId: string,
+  customFeedId: string | null
+): { id: string } | undefined {
+  const employerKey = employerDedupKey(job.employerName);
+  const titleTokens = titleDedupTokens(job.title);
+  if (!employerKey || !titleTokens.length) return undefined;
+  const locationKey = locationDedupKey(job.locationText);
+  const descriptionTokens = descriptionDedupTokens(job.descriptionText);
+  const candidates = client.prepare('SELECT p.id, p.title, p.location_text AS locationText,\n' +
+    'p.employment_type AS employmentType, p.work_arrangement AS workArrangement,\n' +
+    's.title_tokens_json AS titleTokensJson, s.description_tokens_json AS descriptionTokensJson,\n' +
+    's.description_hash AS descriptionHash,\n' +
+    'CASE WHEN ? = 1 THEN EXISTS (\n' +
+    'SELECT 1 FROM custom_feed_job_records r WHERE r.feed_id = ? AND r.job_posting_id = p.id AND r.source_job_id != ?\n' +
+    ') ELSE EXISTS (\n' +
+    'SELECT 1 FROM job_source_records r WHERE r.source_configuration_id = ? AND r.job_posting_id = p.id AND r.source_job_id != ?\n' +
+    ') END AS sameSourceDifferent\n' +
+    'FROM job_posting_dedup_signatures s JOIN job_postings p ON p.id = s.job_posting_id\n' +
+    'WHERE s.employer_key = ? AND (s.location_key = ? OR s.location_key = \'\')\n' +
+    'ORDER BY s.updated_at DESC LIMIT 500'
+  ).all(
+    customFeedId ? 1 : 0, customFeedId ?? '', job.sourceJobId,
+    sourceId, job.sourceJobId, employerKey, locationKey
+  ) as Array<{
+    id: string;
+    title: string;
+    locationText: string | null;
+    employmentType: string | null;
+    workArrangement: string | null;
+    titleTokensJson: string;
+    descriptionTokensJson: string;
+    descriptionHash: string | null;
+    sameSourceDifferent: number;
+  }>;
+
+  for (const candidate of candidates) {
+    if (candidate.sameSourceDifferent) continue;
+    if (job.employmentType && candidate.employmentType && job.employmentType !== candidate.employmentType) continue;
+    if (job.workArrangement && candidate.workArrangement && job.workArrangement !== candidate.workArrangement) continue;
+    const candidateLocation = locationDedupKey(candidate.locationText);
+    const locationKnown = Boolean(locationKey && candidateLocation);
+    if (locationKnown && locationKey !== candidateLocation) continue;
+    const candidateTitleTokens = parseDedupTokens(candidate.titleTokensJson);
+    const candidateDescriptionTokens = parseDedupTokens(candidate.descriptionTokensJson);
+    const titleSimilarity = tokenSimilarity(titleTokens, candidateTitleTokens);
+    const descriptionSimilarity = tokenSimilarity(descriptionTokens, candidateDescriptionTokens);
+    const exactDescription = Boolean(descriptionHash && candidate.descriptionHash === descriptionHash);
+    const usefulDescriptions = descriptionTokens.length >= 12 && candidateDescriptionTokens.length >= 12;
+    const strongDescription = exactDescription || usefulDescriptions && descriptionSimilarity >= 0.9;
+    const veryStrongDescription = exactDescription || usefulDescriptions && descriptionSimilarity >= 0.96;
+    const titleMatches = titleSimilarity >= 0.92 && strongDescription
+      || titleSimilarity >= 0.82 && veryStrongDescription;
+    if (!titleMatches) continue;
+    if (!locationKnown && !(titleSimilarity >= 0.92 && veryStrongDescription)) continue;
+    return { id: candidate.id };
+  }
+  return undefined;
 }
 
 function confirmedCandidateEvidence(): CandidateEvidence {
@@ -1133,6 +1330,7 @@ export function addManualJob(input: { title: string; employerName: string; locat
   } else {
     client.prepare("INSERT INTO job_postings (id, canonical_key, title, employer_name, location_text, description_text, description_hash, is_government, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', ?, ?)").run(id, key, input.title, input.employerName, input.locationText || null, descriptionText, descriptionHash, isGovernment ? 1 : 0, input.url, time, time);
   }
+  persistJobDedupSignature(client, id, time);
   const scoringContext = createScoringContext();
   const match = scoreJob({ title: input.title, employerName: input.employerName, locationText: input.locationText || null, employmentType: null, employmentRelationship: null, workArrangement: null, descriptionText: input.descriptionText ?? null, postedAt: null }, getSearchPreferences(), scoringContext.candidate, scoringContext);
   classifyStoredJobs(20000);
@@ -1175,6 +1373,7 @@ export interface RunSearchResult {
 
 export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined; sourceIds?: string[] | undefined } = {}): Promise<RunSearchResult> {
   const client = getDatabase().sqlite;
+  ensureJobDedupIndex(client);
   const runId = randomUUID();
   const startedAt = nowIso();
   const ownerAtStart = client.prepare('SELECT password_hash FROM owners WHERE id = 1').get() as { password_hash: string } | undefined;
@@ -1371,6 +1570,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       if (!prior && job.sourceUrl) prior = findPostingByUrl(client, job.sourceUrl);
       if (!prior && job.applyUrl) prior = findPostingByUrl(client, job.applyUrl);
       if (!prior) prior = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+      if (!prior) prior = findNearDuplicatePosting(client, job, descriptionHash, result.source.id, result.customFeed?.id ?? null);
       uniqueJobKeys.add(key);
       const priorDetails = prior ? client.prepare(`SELECT pay_min_cents AS payMinCents, pay_max_cents AS payMaxCents,
         pay_period AS payPeriod, currency FROM job_postings WHERE id = ?`).get(prior.id) as {
@@ -1417,6 +1617,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
             job.hourlyPayRange ? 'hour' : null, job.hourlyPayRange ? 'USD' : null,
             descriptionText, descriptionHash, isGovernment ? 1 : 0, job.postedAt, retrievedAt, retrievedAt, retrievedAt);
       }
+      persistJobDedupSignature(client, jobId, retrievedAt);
       if (result.customFeed) {
         client.prepare(`INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -1459,6 +1660,7 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
         result.recordsSeen ?? result.jobs.length, funnel.jobsParsed, funnel.jobsStored, funnel.jobsDeduplicated,
         funnel.jobsExcluded, funnel.rejectedJobs, JSON.stringify(Object.fromEntries(exclusionReasons)));
     }
+    if (!result.customFeed && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);
   }
   if (successfulSourceIds.length > 0) {
     const placeholders = successfulSourceIds.map(() => '?').join(', ');
