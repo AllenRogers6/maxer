@@ -4,12 +4,17 @@ import type { SourceConfig } from './sources.js';
 const mocks = vi.hoisted(() => ({
   json: vi.fn(),
   html: vi.fn(),
-  crawler: vi.fn()
+  crawler: vi.fn(),
+  htmlPages: vi.fn(),
+  jsonPages: vi.fn()
 }));
 
 vi.mock('./public-pages.js', () => ({
   fetchApprovedSourceJson: mocks.json,
+  fetchApprovedSourceJsonPages: mocks.jsonPages,
   fetchApprovedSourceHtml: mocks.html,
+  fetchApprovedSourceHtmlPages: mocks.htmlPages,
+  fetchApprovedSourceText: vi.fn(),
   fetchPublicPageJobs: mocks.crawler
 }));
 
@@ -40,11 +45,13 @@ afterEach(() => {
   mocks.json.mockReset();
   mocks.html.mockReset();
   mocks.crawler.mockReset();
+  mocks.htmlPages.mockReset();
+  mocks.jsonPages.mockReset();
 });
 
 describe('Oracle Recruiting Candidate Experience adapter', () => {
   it('requests the requisition collection for the configured site and normalizes records', async () => {
-    mocks.json.mockResolvedValue({
+    mocks.jsonPages.mockResolvedValue([{
       items: [{
         TotalJobsCount: 1,
         requisitionList: [{
@@ -57,13 +64,13 @@ describe('Oracle Recruiting Candidate Experience adapter', () => {
           ShortDescriptionStr: '<p>Support store operations.</p>'
         }]
       }]
-    });
+    }]);
     const jobs = await fetchOracleRecruiting(config, {
       searchQuery: 'retail associate',
       targetTitles: [],
       locationLabel: 'Bloomington, MN'
     });
-    const endpoint = new URL(String(mocks.json.mock.calls[0]?.[1]));
+    const endpoint = new URL(String(mocks.jsonPages.mock.calls[0]?.[1]));
     expect(endpoint.hostname).toBe('example.fa.us2.oraclecloud.com');
     expect(endpoint.pathname).toBe('/hcmRestApi/resources/latest/recruitingCEJobRequisitions');
     expect(endpoint.searchParams.get('expand')).toBe('requisitionList.secondaryLocations');
@@ -115,7 +122,7 @@ describe('SuccessFactors career-site adapter', () => {
     '<span class="job-location">Minneapolis, MN</span></li></ul>';
 
   it('uses search parameters and maps public listing cards', async () => {
-    mocks.html.mockResolvedValue({ body: html, contentType: 'text/html', status: 200 });
+    mocks.htmlPages.mockResolvedValue([html]);
     const jobs = await fetchSuccessFactors({
       ...config,
       kind: 'successfactors',
@@ -125,7 +132,7 @@ describe('SuccessFactors career-site adapter', () => {
       targetTitles: [],
       locationLabel: 'Bloomington, MN'
     });
-    const endpoint = new URL(String(mocks.html.mock.calls[0]?.[1]));
+    const endpoint = new URL(String(mocks.htmlPages.mock.calls[0]?.[1]));
     expect(endpoint.pathname).toBe('/search-jobs/');
     expect(endpoint.searchParams.get('q')).toBe('retail');
     expect(endpoint.searchParams.get('locationsearch')).toBe('Bloomington, MN');
@@ -139,17 +146,13 @@ describe('SuccessFactors career-site adapter', () => {
   });
 
   it('preserves the classic SuccessFactors company identifier query', async () => {
-    mocks.html.mockResolvedValue({
-      body: '<a href="?career_ns=job_listing&company=ACME&career_job_req_id=40121">Analyst</a>',
-      contentType: 'text/html',
-      status: 200
-    });
+    mocks.htmlPages.mockResolvedValue(['<a href="?career_ns=job_listing&company=ACME&career_job_req_id=40121">Analyst</a>']);
     await fetchSuccessFactors({
       ...config,
       kind: 'successfactors',
       identifier: 'https://career4.successfactors.com/career?company=ACME'
     }, { searchQuery: '', targetTitles: [], locationLabel: '' });
-    const endpoint = new URL(String(mocks.html.mock.calls[0]?.[1]));
+    const endpoint = new URL(String(mocks.htmlPages.mock.calls[0]?.[1]));
     expect(endpoint.searchParams.get('company')).toBe('ACME');
     expect(endpoint.searchParams.get('career_ns')).toBe('job_listing');
     expect(endpoint.searchParams.get('navBarLevel')).toBe('JOB_SEARCH');
@@ -171,13 +174,13 @@ describe('iCIMS hosted career-site adapter', () => {
     '<dl><dt>Location</dt><dd>Minneapolis, MN</dd></dl></li></ul>';
 
   it('requests the hosted search HTML and extracts requisition cards', async () => {
-    mocks.html.mockResolvedValue({ body: listing, contentType: 'text/html', status: 200 });
+    mocks.htmlPages.mockResolvedValue([listing]);
     const jobs = await fetchICIMS({
       ...config,
       kind: 'icims',
       identifier: 'https://careers-example.icims.com/jobs/search'
     }, { searchQuery: '', targetTitles: [], locationLabel: '' });
-    const endpoint = new URL(String(mocks.html.mock.calls[0]?.[1]));
+    const endpoint = new URL(String(mocks.htmlPages.mock.calls[0]?.[1]));
     expect(endpoint.hostname).toBe('careers-example.icims.com');
     expect(endpoint.pathname).toBe('/jobs/search');
     expect(endpoint.searchParams.get('ss')).toBe('1');

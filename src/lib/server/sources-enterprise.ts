@@ -1,6 +1,6 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchApprovedSourceHtml, fetchApprovedSourceJson } from './public-pages.js';
+import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 
 type RecordValue = Record<string, unknown>;
@@ -306,13 +306,34 @@ export async function fetchOracleRecruiting(config: SourceConfig, options: Sourc
   const location = options.locationLabel.trim().slice(0, 100).replace(/["\\,;]/g, ' ').trim();
   if (keyword) finder.push('keyword="' + keyword + '"');
   if (location) finder.push('location="' + location + '"');
-  finder.push('limit=200', 'offset=0', 'sortBy=POSTING_DATES_DESC');
-  const endpoint = new URL('/hcmRestApi/resources/latest/recruitingCEJobRequisitions', board.origin);
-  endpoint.searchParams.set('onlyData', 'true');
-  endpoint.searchParams.set('expand', 'requisitionList.secondaryLocations');
-  endpoint.searchParams.set('finder', 'findReqs;' + finder.join(','));
-  const payload = await fetchApprovedSourceJson(config, endpoint.toString());
-  return parseOracleRecruitingJobs(config, payload, siteNumber, board.origin, diagnostics);
+  finder.push('limit=200', 'sortBy=POSTING_DATES_DESC');
+  const buildEndpoint = (offset: number): string => {
+    const endpoint = new URL('/hcmRestApi/resources/latest/recruitingCEJobRequisitions', board.origin);
+    endpoint.searchParams.set('onlyData', 'true');
+    endpoint.searchParams.set('expand', 'requisitionList.secondaryLocations');
+    endpoint.searchParams.set('finder', 'findReqs;' + [...finder, 'offset=' + offset].join(','));
+    return endpoint.toString();
+  };
+  const payloads = await fetchApprovedSourceJsonPages(config, buildEndpoint(0), (pageIndex, payload) => {
+    const root = asRecord(payload);
+    const block = Array.isArray(root?.items) ? root.items.map(asRecord).find((item) => item && Array.isArray(item.requisitionList)) : null;
+    const rows = Array.isArray(block?.requisitionList) ? block.requisitionList : [];
+    const hasMore = block?.hasMore === true || Number(block?.TotalJobsCount ?? 0) > (pageIndex + 1) * 200;
+    return rows.length === 200 && hasMore ? buildEndpoint((pageIndex + 1) * 200) : null;
+  });
+  const jobs = new Map<string, RemoteJob>();
+  for (const payload of payloads) {
+    for (const job of parseOracleRecruitingJobs(config, payload, siteNumber, board.origin, diagnostics)) {
+      const existing = jobs.get(job.sourceJobId);
+      if (existing) {
+        if (diagnostics) diagnostics.recordsDeduplicated++;
+        existing.locationText = [...new Set([...(existing.locationText ?? '').split(' · '), ...(job.locationText ?? '').split(' · ')].filter(Boolean))].join(' · ') || null;
+      } else {
+        jobs.set(job.sourceJobId, job);
+      }
+    }
+  }
+  return [...jobs.values()];
 }
 
 function parseCareerSiteCards(
@@ -411,8 +432,24 @@ export async function fetchSuccessFactors(config: SourceConfig, options: SourceS
     search.searchParams.set('career_ns', 'job_listing');
     search.searchParams.set('navBarLevel', 'JOB_SEARCH');
   }
-  const response = await fetchApprovedSourceHtml(config, search.toString(), board.hostname);
-  return parseSuccessFactorsSearchResults(config, response.body, search.toString(), diagnostics);
+  const buildEndpoint = (startrow: number): string => {
+    const page = new URL(search.toString());
+    if (/\\/search-jobs\\/?$/i.test(page.pathname)) page.searchParams.set('startrow', String(startrow));
+    return page.toString();
+  };
+  const pages = await fetchApprovedSourceHtmlPages(config, buildEndpoint(0), board.hostname, (pageIndex, html) => {
+    if (!/\\/search-jobs\\/?$/i.test(search.pathname)) return null;
+    const jobs = parseSuccessFactorsSearchResults(config, html, buildEndpoint(pageIndex * 25), diagnostics);
+    return jobs.length >= 25 ? buildEndpoint((pageIndex + 1) * 25) : null;
+  });
+  const jobs = new Map<string, RemoteJob>();
+  for (const [index, html] of pages.entries()) {
+    for (const job of parseSuccessFactorsSearchResults(config, html, buildEndpoint(index * 25), diagnostics)) {
+      if (!jobs.has(job.sourceJobId)) jobs.set(job.sourceJobId, job);
+      else if (diagnostics) diagnostics.recordsDeduplicated++;
+    }
+  }
+  return [...jobs.values()];
 }
 
 export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
@@ -424,8 +461,24 @@ export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOpt
   search.searchParams.set('ss', '1');
   search.searchParams.set('in_iframe', '1');
   search.searchParams.set('pr', '0');
-  const response = await fetchApprovedSourceHtml(config, search.toString(), board.hostname);
-  return parseICIMSSearchResults(config, response.body, search.toString(), diagnostics);
+  const pages = await fetchApprovedSourceHtmlPages(config, search.toString(), board.hostname, (pageIndex, html) => {
+    const withoutComments = html.replace(/<!--[\\s\\S]*?-->/g, '');
+    const hasNext = /<(?:link|a)\\b[^>]*rel\\s*=\\s*["']next["']/i.test(withoutComments);
+    if (!hasNext) return null;
+    const next = new URL(search.toString());
+    next.searchParams.set('pr', String(pageIndex + 1));
+    return next.toString();
+  });
+  const jobs = new Map<string, RemoteJob>();
+  for (const [index, html] of pages.entries()) {
+    const pageUrl = new URL(search.toString());
+    pageUrl.searchParams.set('pr', String(index));
+    for (const job of parseICIMSSearchResults(config, html, pageUrl.toString(), diagnostics)) {
+      if (!jobs.has(job.sourceJobId)) jobs.set(job.sourceJobId, job);
+      else if (diagnostics) diagnostics.recordsDeduplicated++;
+    }
+  }
+  return [...jobs.values()];
 }
 
 

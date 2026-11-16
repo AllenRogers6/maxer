@@ -911,7 +911,7 @@ export async function fetchApprovedSourceText(
     throw new Error(responseFormat === 'html' ? 'Employer career page returned a non-HTML response.' : 'Employer feed returned a non-XML response.');
   }
   if (isAccessChallengePage(response.body)) throw new Error('Employer feed returned an access challenge.');
-  if (/<!DOCTYPE|<!ENTITY/i.test(response.body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
+  if (responseFormat === 'xml' && /<!DOCTYPE|<!ENTITY/i.test(response.body)) throw new Error('XML feeds with document type or entity declarations are not supported.');
   return response;
 }
 
@@ -921,6 +921,116 @@ export async function fetchApprovedSourceHtml(
   expectedHost: string
 ): Promise<{ body: string; contentType: string; status: number }> {
   return fetchApprovedSourceText(config, endpointValue, expectedHost, 'html');
+}
+
+
+async function fetchApprovedSourcePages(
+  config: SourceConfig,
+  endpointValue: string,
+  expectedHost: string,
+  responseFormat: 'html' | 'json',
+  nextEndpoint: (pageIndex: number, body: string) => string | null
+): Promise<string[]> {
+  const policy = getSourceAccessPolicy(config.id);
+  if (!policy || policy.status !== 'approved') throw new Error('This employer career source requires current access approval.');
+  assertSourceCapabilities(config.id, ['jobs.discover', 'jobs.fetch_details']);
+  const normalized = normalizePublicHttpsUrl(endpointValue);
+  if (!normalized) throw new Error('Employer career URLs must use HTTPS without credentials or a nonstandard port.');
+  const endpoint = new URL(normalized);
+  if (endpoint.hostname !== expectedHost.toLowerCase()) throw new Error('The employer career endpoint is outside this source adapter’s host scope.');
+  const firstPage = await validatePageUrl(normalized, expectedHost.toLowerCase());
+  const robotsTarget = await validatePageUrl(new URL('/robots.txt', firstPage.url.origin).toString(), expectedHost.toLowerCase());
+  if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) throw new Error('Source request budget reached before robots.txt verification.');
+  let robotsResponse: PageResponse;
+  try {
+    robotsResponse = await requestPinnedHttps(robotsTarget.url, robotsTarget.addresses);
+  } catch (error) {
+    recordSourceRobotsEvidence(config.id, 'not_checked');
+    throw error;
+  }
+  recordSourceRobotsEvidence(config.id, robotsResponse.status, robotsResponse.body);
+  let robots: RobotsPolicy = { agents: [], sitemaps: [], rules: [] };
+  if ([301, 302, 303, 307, 308, 401, 403, 429].includes(robotsResponse.status)) {
+    throw new Error('Employer career robots.txt redirected, denied access, or rate-limited the request.');
+  }
+  if (robotsResponse.status >= 200 && robotsResponse.status < 300) {
+    if (!/^text\/plain(?:;|$)/.test(robotsResponse.contentType) || isAccessChallengePage(robotsResponse.body)) {
+      throw new Error('Employer career robots.txt returned an unsupported response.');
+    }
+    robots = parseRobots(robotsResponse.body);
+  } else if (robotsResponse.status !== 404 && robotsResponse.status !== 410) {
+    throw new Error('Employer career robots.txt returned HTTP ' + robotsResponse.status + '.');
+  }
+
+  const results: string[] = [];
+  const seen = new Set<string>([normalized]);
+  const startedAt = Date.now();
+  const maxPages = Math.max(1, Math.min(20, policy.maxPages));
+  let currentUrl = normalized;
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+    const validated = pageIndex === 0 ? firstPage : await validatePageUrl(currentUrl, expectedHost.toLowerCase());
+    if (!isRobotsAllowed(validated.url, robots)) {
+      if (pageIndex === 0) throw new Error('robots.txt disallows the employer career endpoint.');
+      break;
+    }
+    if (Date.now() - startedAt >= MAX_COLLECTION_MS) break;
+    if (!consumeSourceRequestBudget(config.id, policy.requestsPerMinute)) break;
+    const response = await requestPinnedHttps(validated.url, validated.addresses);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      throw new Error('Employer career page redirected the request. Redirects are not followed.');
+    }
+    if ([401, 403, 429].includes(response.status)) {
+      throw new Error('Employer career page denied access or rate-limited the request (HTTP ' + response.status + ').');
+    }
+    if (response.status === 404 || response.status === 410) {
+      if (pageIndex === 0) throw new Error('Employer career page is no longer available (HTTP ' + response.status + ').');
+      break;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error('Employer career page returned HTTP ' + response.status + '.');
+    }
+    const supported = responseFormat === 'html'
+      ? /(?:text\/html|application\/xhtml\+xml)(?:;|$)/.test(response.contentType)
+      : /application\/(?:[\w.+-]*\+)?json(?:;|$)|text\/json(?:;|$)/.test(response.contentType);
+    if (!supported) throw new Error(responseFormat === 'html' ? 'Employer career page returned a non-HTML response.' : 'Employer career API returned a non-JSON response.');
+    if (isAccessChallengePage(response.body)) throw new Error('Employer career page returned an access challenge.');
+    results.push(response.body);
+    const next = nextEndpoint(pageIndex, response.body);
+    if (!next) break;
+    const nextNormalized = normalizePublicHttpsUrl(next);
+    if (!nextNormalized) throw new Error('Employer career pagination returned an invalid HTTPS URL.');
+    if (new URL(nextNormalized).hostname !== expectedHost.toLowerCase()) throw new Error('Employer career pagination escaped the configured host.');
+    if (seen.has(nextNormalized)) throw new Error('Employer career pagination returned a repeated page URL.');
+    seen.add(nextNormalized);
+    currentUrl = nextNormalized;
+  }
+  return results;
+}
+
+export async function fetchApprovedSourceHtmlPages(
+  config: SourceConfig,
+  endpointValue: string,
+  expectedHost: string,
+  nextEndpoint: (pageIndex: number, html: string) => string | null
+): Promise<string[]> {
+  return fetchApprovedSourcePages(config, endpointValue, expectedHost, 'html', nextEndpoint);
+}
+
+export async function fetchApprovedSourceJsonPages(
+  config: SourceConfig,
+  endpointValue: string,
+  nextEndpoint: (pageIndex: number, payload: unknown) => string | null
+): Promise<unknown[]> {
+  const bodies = await fetchApprovedSourcePages(config, endpointValue, new URL(config.identifier).hostname, 'json', (pageIndex, body) => {
+    let payload: unknown;
+    try { payload = JSON.parse(body) as unknown; }
+    catch { throw new Error('Employer career API returned malformed JSON.'); }
+    return nextEndpoint(pageIndex, payload);
+  });
+  return bodies.map((body) => {
+    try { return JSON.parse(body) as unknown; }
+    catch { throw new Error('Employer career API returned malformed JSON.'); }
+  });
 }
 
 export async function fetchApprovedSourceJson(config: SourceConfig, endpointValue: string, method: 'GET' | 'POST' = 'GET', body?: string): Promise<unknown> {
