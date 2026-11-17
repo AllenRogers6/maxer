@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText } from './ai-document-assistance.js';
+import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText, validateBulletRewrite, verifiableDocumentClaims, validateIndependentClaimVerification } from './ai-document-assistance.js';
 
 describe('AI resume rewrite integrity', () => {
   it('allows job-targeted bullet rewrites while preserving each bullet position', () => {
@@ -16,6 +16,11 @@ describe('AI resume rewrite integrity', () => {
       '• Restocked merchandise and updated inventory records.'
     ].join('\n');
     expect(validateResumeExperienceRewrite(original, revised)).toBe(true);
+  });
+
+  it('bounds per-bullet growth and permits only profile-supported additional wording', () => {
+    expect(validateBulletRewrite('Assisted customers at checkout.', 'Assisted customers at checkout using Microsoft Excel.', 'Assisted customers at checkout. Microsoft Excel used for weekly reports.')).toBe(true);
+    expect(validateBulletRewrite('Helped customers.', 'Led a large team of 40 employees and exceeded every sales goal by 30 percent.', 'Helped customers.')).toBe(false);
   });
 
   it('rejects reordering experience bullets when generating per-bullet suggestions', () => {
@@ -86,6 +91,10 @@ describe('AI document factual guardrails', () => {
     expect(validateFactPreservingRewrite('Assisted the store manager with opening tasks.', 'Led the store team and managed opening tasks.')).toBe(false);
   });
 
+  it('rejects newly introduced seniority levels', () => {
+    expect(validateFactPreservingRewrite('Customer service professional.', 'Senior customer service manager.', 0.18, 'Customer service professional.')).toBe(false);
+  });
+
   it('allows skill reordering but not skill invention', () => {
     expect(validateSkillListRewrite('Excel\nCustomer service\nScheduling', 'Scheduling\nExcel\nCustomer service')).toBe(true);
     expect(validateSkillListRewrite('Excel\nCustomer service', 'Excel\nSalesforce')).toBe(false);
@@ -99,6 +108,31 @@ describe('AI document factual guardrails', () => {
     expect(validateCoverLetterRewrite('Thank you for considering my application. I would welcome the opportunity to discuss how my background relates to the role.', evidence)).toBe(true);
     expect(validateCoverLetterRewrite('I have Salesforce experience.', 'Retail associate with customer service experience.', 'The job posting requires Salesforce.')).toBe(false);
     expect(validateCoverLetterRewrite('I am interested in the role at Example Co.', 'Retail associate at Northstar Market.', 'Employer: Example Co')).toBe(true);
+  });
+
+  it('isolates factual claims while excluding generic application language', () => {
+    expect(verifiableDocumentClaims('resume', {
+      summary: 'Customer support professional with retail experience.',
+      experience: 'Retail Associate - Example Co\\n• Processed 20 orders per shift.'
+    })).toEqual(['Customer support professional with retail experience.', 'Processed 20 orders per shift.']);
+    expect(verifiableDocumentClaims('cover_letter', {
+      opening: 'I am interested in the role. My experience includes customer support.',
+      body: 'I processed orders using Excel.',
+      closing: 'Thank you for your consideration.'
+    })).toEqual(['My experience includes customer support.', 'I processed orders using Excel.']);
+  });
+
+  it('requires independent verification to quote exact profile evidence', () => {
+    const claims = ['Processed customer orders using Excel.'];
+    expect(validateIndependentClaimVerification(claims, {
+      claims: [{ claim: claims[0], supported: true, evidence: 'Processed customer orders using Excel.' }]
+    }, 'Processed customer orders using Excel.')).toBe(true);
+    expect(validateIndependentClaimVerification(claims, {
+      claims: [{ claim: claims[0], supported: true, evidence: 'Managed a team of 20 employees.' }]
+    }, 'Processed customer orders using Excel.')).toBe(false);
+    expect(validateIndependentClaimVerification(claims, {
+      claims: [{ claim: claims[0], supported: false, evidence: '' }]
+    }, 'Processed customer orders using Excel.')).toBe(false);
   });
 
   it('validates API-key whitespace rather than a literal backslash-s sequence', () => {

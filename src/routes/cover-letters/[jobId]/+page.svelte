@@ -229,15 +229,16 @@ function openVersion(letter:Letter) {
         {#if aiSuggestion}
           <section class="application-preparation" aria-live="polite">
             <h3>Review AI suggestions by section</h3>
+            <p class="fine-print">A separate factual-audit pass checked candidate claims against verbatim profile evidence. This reduces unsupported claims but does not replace your review.</p>
             <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.opening} /> Accept opening</label>
-            <p class="fine-print"><strong>Current</strong></p><p>{draft.opening}</p>
-            <p class="fine-print"><strong>Suggested</strong></p><p>{aiSuggestion.opening}</p>
+            <p class="fine-print"><strong>Before</strong></p><p class="diff-before"><del>{draft.opening}</del></p>
+            <p class="fine-print"><strong>Proposed</strong></p><p class="diff-after"><ins>{aiSuggestion.opening}</ins></p>
             <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.body} /> Accept body</label>
-            <p class="fine-print"><strong>Current</strong></p><pre>{draft.body}</pre>
-            <p class="fine-print"><strong>Suggested</strong></p><pre>{aiSuggestion.body}</pre>
+            <p class="fine-print"><strong>Before</strong></p><pre class="diff-before"><del>{draft.body}</del></pre>
+            <p class="fine-print"><strong>Proposed</strong></p><pre class="diff-after"><ins>{aiSuggestion.body}</ins></pre>
             <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.closing} /> Accept closing</label>
-            <p class="fine-print"><strong>Current</strong></p><p>{draft.closing}</p>
-            <p class="fine-print"><strong>Suggested</strong></p><p>{aiSuggestion.closing}</p>
+            <p class="fine-print"><strong>Before</strong></p><p class="diff-before"><del>{draft.closing}</del></p>
+            <p class="fine-print"><strong>Proposed</strong></p><p class="diff-after"><ins>{aiSuggestion.closing}</ins></p>
             <div class="job-actions">
               <button class="primary" type="button" onclick={applyAiSuggestions} disabled={busy}>Save accepted sections</button>
               <button class="secondary" type="button" onclick={() => aiSuggestion = null} disabled={busy}>Discard suggestions</button>
@@ -306,3 +307,9 @@ function openVersion(letter:Letter) {
     {/if}
   {/if}
 </main>
+<style>
+  .diff-before, .diff-after { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.55rem 0.7rem; border-left: 3px solid var(--border, currentColor); }
+  .diff-before del { text-decoration-thickness: 2px; }
+  .diff-after { border-left-color: var(--accent, #0d9488); }
+  .diff-after ins { text-decoration-thickness: 2px; text-decoration-line: underline; }
+</style>
