@@ -559,7 +559,7 @@ export function updateResumeTailoring(
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   return client.transaction(() => {
-    const current = client.prepare('SELECT content_json, status, source_profile_json, job_snapshot_json, analysis_json FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string; source_profile_json: string; job_snapshot_json: string; analysis_json: string } | undefined;
+    const current = client.prepare('SELECT source_profile_json, job_snapshot_json, analysis_json FROM resume_tailorings WHERE id = ?').get(id) as { source_profile_json: string; job_snapshot_json: string; analysis_json: string } | undefined;
     if (!current) throw new ResumeTailoringError('Tailored resume not found.', 404);
     const contentJson = JSON.stringify(content);
     let revision: { version: number; changed: boolean };
