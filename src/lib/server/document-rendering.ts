@@ -265,6 +265,16 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] 
   return pages;
 }
 
+export function renderDocumentText(blocks: DocumentBlock[]): string {
+  return blocks.map((block) => {
+    const text = cleanText(block.text).trim();
+    if (!text) return '';
+    if (block.type === 'heading') return text.toUpperCase();
+    if (block.type === 'bullet') return '•  ' + text;
+    return text;
+  }).filter(Boolean).join('\n\n').trim() + '\n';
+}
+
 export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern'): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
