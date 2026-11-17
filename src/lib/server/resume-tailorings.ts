@@ -338,7 +338,7 @@ function experienceRequirementStatus(
   if (!source) return null;
   const intervals = extractEmploymentIntervals(profile.experience);
   if (!intervals.length) return { status: 'unknown', evidence: [] };
-  const subject = source.subject?.trim();
+  const subject = source.subject?.replace(/\\s+(?:work\\s+)?experience$/i, '').trim();
   const subjectIntervals = subject
     ? intervals.filter((interval) => skillPhrases(subject).some((phrase) => containsPhrase(interval.evidence, phrase)))
     : intervals;
