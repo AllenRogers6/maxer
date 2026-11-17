@@ -29,12 +29,12 @@ describe('shared document rendering and export', () => {
       { type: 'title', text: 'Jordan Taylor' },
       { type: 'heading', text: 'Professional Summary' },
       { type: 'paragraph', text: 'Customer service professional.' },
-      { type: 'heading', text: 'Empty Skills Section' },
+      { type: 'heading', text: '' },
       { type: 'paragraph', text: '' },
       { type: 'bullet', text: 'Scheduling' }
     ];
     expect(renderDocumentText(blocks)).toBe(
-      'Jordan Taylor\n\nPROFESSIONAL SUMMARY\n\nCustomer service professional.\n\nEmpty Skills Section\n\n•  Scheduling\n'
+      'Jordan Taylor\n\nPROFESSIONAL SUMMARY\n\nCustomer service professional.\n\n•  Scheduling\n'
     );
     const response = createDocumentDownload('txt', 'Müller-Łukasz-Resume', 'Resume', 'stale independent text', blocks);
     expect(response.status).toBe(200);
