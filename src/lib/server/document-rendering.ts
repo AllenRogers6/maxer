@@ -553,7 +553,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { r
       const pageLabel = 'Page ' + (pages.length + 1);
       const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts.regular);
       commands.push('0.42 0.46 0.50 rg');
-      commands.push('BT /F1 8 Tf 1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm (' + pdfLiteral(pageLabel) + ') Tj ET');
+      commands.push('BT /F1 8 Tf 1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + fonts.regular.encode(pageLabel) + '> Tj ET');
       pages.push({ stream: commands.join('\n'), annotations });
     }
     commands = [];
