@@ -208,6 +208,38 @@ export function validateCoverLetterRewrite(revised: string, profileEvidence: str
   return !containsNewClaims(revised, profileEvidence, contextEvidence);
 }
 
+export function getOpenAiRetryDelay(retryAfter: string | null, attempt: number): number {
+  const fallback = attempt === 0 ? 500 : 1500;
+  if (!retryAfter) return fallback;
+  const seconds = Number(retryAfter);
+  const parsed = Number.isFinite(seconds)
+    ? seconds * 1000
+    : Date.parse(retryAfter) - Date.now();
+  return Math.min(5000, Math.max(0, Number.isFinite(parsed) ? parsed : fallback));
+}
+
+async function requestOpenAiResponse(apiKey: string, body: string): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(45000),
+        body
+      });
+      if (response.ok || !([429, 500, 502, 503, 504].includes(response.status)) || attempt === 2) return response;
+      const delay = getOpenAiRetryDelay(response.headers.get('retry-after'), attempt);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    } catch (error) {
+      lastError = error;
+      if (attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 500 : 1500));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('The OpenAI provider could not be reached.');
+}
+
 export async function improveDocument(documentType: 'resume' | 'cover_letter', documentId: string): Promise<Record<string, string>> {
   const providerInfo = getAiProviderInfo();
   const settings = getLocalAiSettings();
@@ -308,21 +340,16 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     } else {
       let response: Response;
       try {
-        response = await fetch('https://api.openai.com/v1/responses', {
-          method: 'POST',
-          headers: { authorization: 'Bearer ' + apiKey!, 'content-type': 'application/json' },
-          signal: AbortSignal.timeout(45000),
-          body: JSON.stringify({
-            model,
-            store: false,
-            instructions: systemMessage,
-            input,
-            text: { format: { type: 'json_schema', name: 'job_document', strict: true, schema: jsonSchema } },
-            max_output_tokens: 12000
-          })
-        });
+        response = await requestOpenAiResponse(apiKey!, JSON.stringify({
+          model,
+          store: false,
+          instructions: systemMessage,
+          input,
+          text: { format: { type: 'json_schema', name: 'job_document', strict: true, schema: jsonSchema } },
+          max_output_tokens: 12000
+        }));
       } catch {
-        throw new AiAssistanceError('The AI provider could not be reached. Your local draft has not been changed.', 502);
+        throw new AiAssistanceError('The AI provider could not be reached after retrying. Your local draft has not been changed.', 502);
       }
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) throw new AiAssistanceError('The AI provider rejected the configured API key.', 503);

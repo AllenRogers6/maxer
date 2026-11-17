@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey } from './ai-document-assistance.js';
+import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay } from './ai-document-assistance.js';
 
 describe('AI resume rewrite integrity', () => {
   it('allows job-targeted bullet rewrites and reordering within the same role', () => {
@@ -87,5 +87,15 @@ describe('AI document factual guardrails', () => {
     expect(isValidOpenAiApiKey('sk-invalid\tkey')).toBe(false);
     expect(isValidOpenAiApiKey('sk-invalid\tkey')).toBe(false);
     expect(isValidOpenAiApiKey(undefined)).toBe(false);
+  });
+});
+
+describe('OpenAI retry backoff', () => {
+  it('uses bounded backoff and respects a capped Retry-After value', () => {
+    expect(getOpenAiRetryDelay(null, 0)).toBe(500);
+    expect(getOpenAiRetryDelay(null, 1)).toBe(1500);
+    expect(getOpenAiRetryDelay('2', 0)).toBe(2000);
+    expect(getOpenAiRetryDelay('30', 1)).toBe(5000);
+    expect(getOpenAiRetryDelay('invalid', 1)).toBe(1500);
   });
 });
