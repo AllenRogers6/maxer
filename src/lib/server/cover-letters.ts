@@ -276,6 +276,7 @@ export function updateCoverLetter(
   id: string,
   content: CoverLetterContent,
   status: 'draft' | 'confirmed',
+  expectedVersion: number,
   changeNote?: string | null
 ): CoverLetterRecord {
   const client = getDatabase().sqlite;
@@ -283,9 +284,10 @@ export function updateCoverLetter(
   return client.transaction(() => {
     const current = client.prepare('SELECT content_json, status FROM cover_letters WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
     if (!current) throw new CoverLetterError('Cover letter not found.', 404);
+    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM cover_letter_revisions WHERE cover_letter_id = ?').get(id) as { version: number };
+    if (versionRow.version !== expectedVersion) throw new CoverLetterError('This cover letter changed in another tab. Reload the latest version before saving.', 409);
     const contentJson = JSON.stringify(content);
     if (current.content_json === contentJson && current.status === status) return getCoverLetter(id);
-    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM cover_letter_revisions WHERE cover_letter_id = ?').get(id) as { version: number };
     const version = versionRow.version + 1;
     const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
     client.prepare(
@@ -330,6 +332,7 @@ export function restoreCoverLetterRevision(id: string, version: number): CoverLe
     id,
     JSON.parse(row.content_json) as CoverLetterContent,
     'draft',
+    getCoverLetter(id).version,
     'Restored from version ' + version + ' as a new draft'
   );
 }

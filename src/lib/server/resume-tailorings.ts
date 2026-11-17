@@ -614,6 +614,7 @@ export function updateResumeTailoring(
   id: string,
   content: TailoredResumeContent,
   status: 'draft' | 'confirmed',
+  expectedVersion: number,
   changeNote?: string | null
 ): ResumeTailoring {
   const client = getDatabase().sqlite;
@@ -621,9 +622,10 @@ export function updateResumeTailoring(
   return client.transaction(() => {
     const current = client.prepare('SELECT content_json, status, source_profile_json, job_snapshot_json, analysis_json FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string; source_profile_json: string; job_snapshot_json: string; analysis_json: string } | undefined;
     if (!current) throw new ResumeTailoringError('Tailored resume not found.', 404);
+    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get(id) as { version: number };
+    if (versionRow.version !== expectedVersion) throw new ResumeTailoringError('This tailored resume changed in another tab. Reload the latest version before saving.', 409);
     const contentJson = JSON.stringify(content);
     if (current.content_json === contentJson && current.status === status) return getResumeTailoring(id);
-    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get(id) as { version: number };
     const version = versionRow.version + 1;
     const profile = JSON.parse(current.source_profile_json) as ExtractedResumeProfile;
     const job = JSON.parse(current.job_snapshot_json) as TailoringJob;
@@ -679,6 +681,7 @@ export function restoreResumeTailoringRevision(id: string, version: number): Res
     id,
     JSON.parse(row.content_json) as TailoredResumeContent,
     'draft',
+    getResumeTailoring(id).version,
     'Restored from version ' + version + ' as a new draft'
   );
 }

@@ -59,7 +59,7 @@ async function persist(status:'draft'|'confirmed', reviewed = false):Promise<boo
   try {
     const response = await fetch('/api/cover-letters/' + current.id, {
       method:'PUT', headers:{'content-type':'application/json'},
-      body:JSON.stringify({content:draft,status,reviewed})
+      body:JSON.stringify({content:draft,status,reviewed,expectedVersion:current.version})
     });
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be saved.');

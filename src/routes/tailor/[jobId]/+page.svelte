@@ -68,7 +68,7 @@ async function persist(status:'draft'|'confirmed', reviewed = false): Promise<bo
   try {
     const response = await fetch('/api/resume-tailorings/' + current.id, {
       method:'PUT', headers:{'content-type':'application/json'},
-      body:JSON.stringify({content:draft,status,reviewed})
+      body:JSON.stringify({content:draft,status,reviewed,expectedVersion:current.version})
     });
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not save the tailored resume.');

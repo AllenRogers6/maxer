@@ -118,12 +118,12 @@ describe('job-specific cover letters', () => {
     const blockedExport = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export'));
     expect(blockedExport.status).toBe(409);
     const unreviewed = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
-      body: JSON.stringify({ content: generatedBody.coverLetter.content, status: 'confirmed' })
+      body: JSON.stringify({ content: generatedBody.coverLetter.content, status: 'confirmed', expectedVersion: 1 })
     }));
     expect(unreviewed.status).toBe(400);
 
     const reviewed = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
-      body: JSON.stringify({ content: generatedBody.coverLetter.content, status: 'confirmed', reviewed: true })
+      body: JSON.stringify({ content: generatedBody.coverLetter.content, status: 'confirmed', reviewed: true, expectedVersion: 1 })
     }));
     expect(reviewed.status).toBe(200);
     expect((await reviewed.json() as { coverLetter: { status: string } }).coverLetter.status).toBe('confirmed');
@@ -155,12 +155,12 @@ describe('job-specific cover letters', () => {
 
     const changedContent = { ...generatedBody.coverLetter.content, body: generatedBody.coverLetter.content.body + '\n\nA verified example from my customer-facing work.' };
     const savedDraft = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
-      body: JSON.stringify({ content: changedContent, status: 'draft', changeNote: 'Added a verified customer-service example' })
+      body: JSON.stringify({ content: changedContent, status: 'draft', expectedVersion: 2, changeNote: 'Added a verified customer-service example' })
     }));
     expect((await savedDraft.json() as { coverLetter: { version: number } }).coverLetter.version).toBe(3);
 
     const reconfirmed = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
-      body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true })
+      body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true, expectedVersion: 3 })
     }));
     expect((await reconfirmed.json() as { coverLetter: { version: number; status: string } }).coverLetter).toMatchObject({ version: 4, status: 'confirmed' });
     const historicalDocx = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export?format=docx&version=4'));

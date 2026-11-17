@@ -171,12 +171,12 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
 
     const confirmedWithoutReview = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
-      body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed' })
+      body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed', expectedVersion: 1 })
     }));
     expect(confirmedWithoutReview.status).toBe(400);
 
     const confirmed = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
-      body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed', reviewed: true })
+      body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed', reviewed: true, expectedVersion: 1 })
     }));
     expect(confirmed.status).toBe(200);
     const confirmedBody = await confirmed.json() as { tailoring: { status: string } };
@@ -222,14 +222,14 @@ describe('job-specific resume tailoring', () => {
 
     const changedContent = { ...generatedBody.tailoring.content, summary: generatedBody.tailoring.content.summary + '\nAdditional customer-facing experience.' };
     const savedDraft = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
-      body: JSON.stringify({ content: changedContent, status: 'draft', changeNote: 'Added a verified customer-service example' })
+      body: JSON.stringify({ content: changedContent, status: 'draft', expectedVersion: 2, changeNote: 'Added a verified customer-service example' })
     }));
     const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean}> } } };
     expect(savedDraftBody.tailoring.version).toBe(3);
     expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry')?.supported).toBe(true);
 
     const reconfirmed = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
-      body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true })
+      body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true, expectedVersion: 3 })
     }));
     expect((await reconfirmed.json() as { tailoring: { version: number; status: string } }).tailoring).toMatchObject({ version: 4, status: 'confirmed' });
     const historicalPdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&version=4'));
@@ -251,7 +251,7 @@ describe('job-specific resume tailoring', () => {
     expect(revisionCount.count).toBe(5);
 
     const unchangedSave = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
-      body: JSON.stringify({ content: restoredBody.tailoring.content, status: 'draft' })
+      body: JSON.stringify({ content: restoredBody.tailoring.content, status: 'draft', expectedVersion: 5 })
     }));
     expect((await unchangedSave.json() as { tailoring: { version: number } }).tailoring.version).toBe(5);
 
