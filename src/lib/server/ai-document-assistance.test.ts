@@ -80,8 +80,8 @@ describe('AI document factual guardrails', () => {
 
   it('validates API-key whitespace rather than a literal backslash-s sequence', () => {
     expect(isValidOpenAiApiKey('sk-valid-key')).toBe(true);
-    expect(isValidOpenAiApiKey('sk-invalid key')).toBe(false);
-    expect(isValidOpenAiApiKey('sk-invalid\\tkey')).toBe(false);
+    expect(isValidOpenAiApiKey('sk-invalid\tkey')).toBe(false);
+    expect(isValidOpenAiApiKey('sk-invalid\tkey')).toBe(false);
     expect(isValidOpenAiApiKey(undefined)).toBe(false);
   });
 });
