@@ -13,6 +13,7 @@ import { addConnectedAccount } from './connected-accounts.js';
 import { createVault, saveVaultCredential } from './vault.js';
 import { saveCredentialProviderLink } from './credential-providers.js';
 import { createApplicationSession } from './application-automation.js';
+import { syncStructuredResumeProfile } from './structured-resume.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -56,6 +57,18 @@ function seedWorkspace(): void {
     accessConfirmed: true
   });
   saveResumeDocument('export-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
+  const confirmedProfile = {
+    fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+    summary: 'Customer support professional.',
+    skills: 'Customer service\\nMicrosoft Excel',
+    experience: 'Retail Associate - Northstar Market\\n2023 - Present\\n• Assisted customers and processed transactions.',
+    education: 'High School Diploma - Northstar High School',
+    certifications: 'CPR and First Aid',
+    projects: '', volunteerExperience: '', awards: '', languages: ''
+  };
+  client.prepare('INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)')
+    .run(JSON.stringify(confirmedProfile), now);
+  syncStructuredResumeProfile(client, confirmedProfile, null);
   const job = addManualJob({
     title: 'Export Test Associate',
     employerName: 'Export Test Employer',
@@ -104,7 +117,7 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 15 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 16 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.search_presets).toHaveLength(0);
@@ -128,6 +141,8 @@ describe('workspace data management', () => {
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
+    expect(result.data.resume_profile_entries.length).toBeGreaterThan(0);
+    expect(result.data.resume_profile_entries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
     expect(result.data.cover_letters).toHaveLength(1);
     expect(result.data.resume_tailorings).toHaveLength(1);
     expect(result.data.resume_tailoring_revisions).toHaveLength(1);
@@ -159,6 +174,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.custom_feeds).toBe(1);
     expect(result.deletedCounts.custom_feed_job_records).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
+    expect(result.deletedCounts.resume_profile_entries).toBeGreaterThan(0);
     expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
@@ -175,7 +191,7 @@ describe('workspace data management', () => {
       'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
-      'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
+      'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
     ]) {
       const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
       expect(row.count, table).toBe(0);
