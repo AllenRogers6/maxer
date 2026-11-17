@@ -63,6 +63,7 @@ describe('AI document factual guardrails', () => {
   it('rejects suffixed metric changes, new tools, and leadership claims', () => {
     expect(validateFactPreservingRewrite('Processed 10k customer records per month.', 'Processed 100k customer records per month.')).toBe(false);
     expect(validateFactPreservingRewrite('Helped customers with account questions.', 'Helped customers with Salesforce account questions.')).toBe(false);
+    expect(validateFactPreservingRewrite('Retail associate with customer service experience.', 'Retail associate with customer service and Excel experience.', 0.18, 'Retail associate; customer service; Microsoft Excel')).toBe(true);
     expect(validateFactPreservingRewrite('Assisted the store manager with opening tasks.', 'Led the store team and managed opening tasks.')).toBe(false);
   });
 

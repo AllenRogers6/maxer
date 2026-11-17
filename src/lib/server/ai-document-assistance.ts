@@ -123,11 +123,11 @@ function containsNewClaims(candidate: string, allowedEvidence: string, contextEv
   return false;
 }
 
-export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32): boolean {
+export function validateFactPreservingRewrite(original: string, revised: string, minimumOverlap = 0.32, factEvidence = original): boolean {
   if (!original.trim()) return revised.trim() === '';
   if (!revised.trim() || revised.length > Math.ceil(original.length * 1.5) + 120) return false;
-  if (JSON.stringify(quantitativeFacts(original)) !== JSON.stringify(quantitativeFacts(revised))) return false;
-  if (containsNewClaims(revised, original)) return false;
+  if (quantitativeFacts(revised).some((item) => !quantitativeFacts(factEvidence).includes(item))) return false;
+  if (containsNewClaims(revised, factEvidence)) return false;
 
   const sourceTokens = normalizedWords(original);
   const candidateTokens = normalizedWords(revised);
@@ -344,7 +344,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       const original = current.data as z.infer<typeof resumeSchema>;
       const candidate = result.data as { summary: string; skills: string; experience: string };
       const allowedEvidence = Object.values(profileEvidence).join('\n');
-      if (!validateFactPreservingRewrite(original.summary, candidate.summary, 0.18) ||
+      if (!validateFactPreservingRewrite(original.summary, candidate.summary, 0.18, allowedEvidence) ||
         !validateSkillListRewrite(original.skills, candidate.skills) ||
         !validateResumeExperienceRewrite(original.experience, candidate.experience) ||
         containsNewClaims(candidate.summary, allowedEvidence) ||
