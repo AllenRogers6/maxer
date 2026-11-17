@@ -71,6 +71,10 @@ type PdfFontEncoder = {
 };
 
 export type PdfCjkLocale = 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant';
+
+export function isPdfCjkLocale(value: string): value is PdfCjkLocale {
+  return value === 'ja' || value === 'ko' || value === 'zh-Hans' || value === 'zh-Hant';
+}
 type CjkFontRegion = 'JP' | 'SC' | 'TC' | 'KR';
 type PdfEmojiImage = { data: Buffer; alpha: Buffer; width: number; height: number; resourceName: string };
 type PdfFontFamily = {
@@ -366,13 +370,15 @@ function loadPdfEmojiImages(value: string): Map<string, PdfEmojiImage> {
   if (!candidates.some(isEmojiPdfCluster)) return new Map();
   const manifest = JSON.parse(generatedPdfAsset('NotoEmojiColor.json').toString('utf8')) as {
     version: number;
+    unicodeVersion: string;
     width: number;
     height: number;
     sequences: Record<string, { offset: number; length: number; alphaOffset: number; alphaLength: number }>;
   };
   const data = generatedPdfAsset('NotoEmojiColor.rgba.zlib');
-  if (manifest.version !== 2 || manifest.width !== 128 || manifest.height !== 128 || !manifest.sequences) {
-    throw new Error('The generated color emoji atlas has an invalid manifest.');
+  if (manifest.version !== 2 || manifest.unicodeVersion !== '18.0' ||
+      manifest.width !== 128 || manifest.height !== 128 || !manifest.sequences) {
+    throw new Error('The generated color emoji atlas is invalid or does not match Unicode Emoji 18.0.');
   }
   const images = new Map<string, PdfEmojiImage>();
   for (const cluster of candidates) {
