@@ -31,8 +31,8 @@ let aiSuggestion: Content | null = null;
 let aiSummaryAccepted = false;
 let aiBulletAccepted: boolean[] = [];
 $: aiBulletChanges = draft && aiSuggestion
-  ? draft.experience.split(/\\r?\\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\\r?\\n/)[lineIndex] ?? original }))
-    .filter((item) => /^\\s*[•●▪◦*-]\\s+/.test(item.original) && item.original !== item.proposed)
+  ? draft.experience.split(/\r?\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\r?\n/)[lineIndex] ?? original }))
+    .filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed)
   : [];
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
@@ -64,7 +64,7 @@ async function improveWithAI() {
     if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
     aiSuggestion = result.content;
     aiSummaryAccepted = false;
-    aiBulletAccepted = [];
+    aiBulletAccepted = result.content.experience.split(/\r?\n/).map(() => false);
     aiConsent = false;
     notice = 'AI suggestions are ready. Accept only the summary and bullets you want to keep.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
@@ -72,15 +72,15 @@ async function improveWithAI() {
 }
 async function applyAiSuggestions() {
   if (!draft || !aiSuggestion) return;
-  const lines = draft.experience.split(/\\r?\\n/);
-  const proposed = aiSuggestion.experience.split(/\\r?\\n/);
+  const lines = draft.experience.split(/\r?\n/);
+  const proposed = aiSuggestion.experience.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
     if (aiBulletAccepted[index]) lines[index] = proposed[index] ?? lines[index]!;
   }
   draft = {
     ...draft,
     summary: aiSummaryAccepted ? aiSuggestion.summary : draft.summary,
-    experience: lines.join('\\n')
+    experience: lines.join('\n')
   };
   aiSuggestion = null;
   aiBulletAccepted = [];
