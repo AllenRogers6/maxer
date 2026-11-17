@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { appendVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
@@ -318,15 +319,18 @@ export function updateCoverLetter(
       const profile = getConfirmedResumeProfile();
       if (!profile) throw new CoverLetterError('A confirmed resume profile is required to update this letter after purging its source snapshot.', 409);
     }
-    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM cover_letter_revisions WHERE cover_letter_id = ?').get(id) as { version: number };
-    if (versionRow.version !== expectedVersion) throw new CoverLetterError('This cover letter changed in another tab. Reload the latest version before saving.', 409);
     const contentJson = JSON.stringify(content);
-    if (current.content_json === contentJson && current.status === status) return getCoverLetter(id);
-    const version = versionRow.version + 1;
-    const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
-    client.prepare(
-      'INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(randomUUID(), id, version, status, contentJson, note, timestamp);
+    let revision: { version: number; changed: boolean };
+    try {
+      revision = appendVersionedDocumentRevision(client, {
+        kind: 'cover_letter', documentId: id, contentJson, status, expectedVersion,
+        changeNote, timestamp
+      });
+    } catch (error) {
+      if (error instanceof VersionedDocumentError) throw new CoverLetterError(error.message, error.status);
+      throw error;
+    }
+    if (!revision.changed) return getCoverLetter(id);
     client.prepare('UPDATE cover_letters SET content_json = ?, status = ?, updated_at = ? WHERE id = ?')
       .run(contentJson, status, timestamp, id);
     return getCoverLetter(id);
