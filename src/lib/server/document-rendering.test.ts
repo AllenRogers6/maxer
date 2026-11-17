@@ -162,7 +162,7 @@ describe('shared document rendering and export', () => {
   });
 
   it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {
-    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽';
+    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍';
     const pdf = renderDocumentPdf([{ type: 'title', text: name }], 'Unicode résumé title');
     const source = pdf.toString('latin1');
     expect(source).toContain('/Subtype /Type0');
