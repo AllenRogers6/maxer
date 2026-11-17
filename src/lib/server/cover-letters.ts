@@ -23,6 +23,15 @@ export interface CoverLetterAnalysis {
   jobTermsNotFoundInProfile: string[];
   hasJobDescription: boolean;
   hasProfileSummary: boolean;
+  tone?: 'formal' | 'conversational';
+  targetWords?: 250 | 300 | 350;
+  wordCount?: number;
+  belowTarget?: boolean;
+}
+
+export interface CoverLetterOptions {
+  tone: 'formal' | 'conversational';
+  targetWords: 250 | 300 | 350;
 }
 
 export interface CoverLetterRecord {
@@ -111,7 +120,7 @@ function getJob(jobId: string): CoverLetterJob {
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
-function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
+function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   const posting = [job.title, job.descriptionText ?? ''].join('\n');
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education, profile.certifications,
@@ -159,22 +168,28 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile): 
     score: [...requirementPhrases, ...matchedSkills].filter((phrase) => includesPhrase(line, phrase)).length
   })).filter((item) => item.score > 0)
     .sort((left, right) => right.score - left.score)
-    .slice(0, 2)
+    .slice(0, options.targetWords === 250 ? 2 : options.targetWords === 300 ? 3 : 4)
     .map((item) => item.text);
   const summary = profile.summary.trim();
   const skillsParagraph = matchedSkills.length
-    ? 'Relevant strengths I would bring to this role include ' + matchedSkills.slice(0, 4).join(', ') + '.'
+    ? (options.tone === 'formal' ? 'My relevant strengths include ' : 'I can bring strengths in ') + matchedSkills.slice(0, 5).join(', ') + '.'
     : '';
   const bodyParagraphs = [summary, ...evidenceLines, skillsParagraph].filter(Boolean);
   const topRequirements = parsedRequirements.slice(0, 2);
   const opening = matchedSkills.length
-    ? 'The ' + job.title + ' opportunity at ' + job.employerName + ' aligns with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
+    ? (options.tone === 'formal'
+      ? 'I am interested in the ' + job.title + ' position at ' + job.employerName + ' because it aligns with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
+      : 'The ' + job.title + ' role at ' + job.employerName + ' caught my attention because it connects with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.')
     : topRequirements.length
       ? 'The ' + job.title + ' opportunity at ' + job.employerName + ' caught my attention because of its focus on ' + topRequirements.join(' and ') + '.'
-      : 'The ' + job.title + ' opportunity at ' + job.employerName + ' is of interest to me, and I would welcome consideration.';
+      : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
   const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
-  const greeting = namedRecipient ? 'Hello ' + namedRecipient + ',' : 'Hello Hiring Team,';
+  const greeting = namedRecipient ? (options.tone === 'formal' ? 'Dear ' : 'Hello ') + namedRecipient + ',' : (options.tone === 'formal' ? 'Dear Hiring Team,' : 'Hello Hiring Team,');
+  const closing = options.tone === 'formal'
+    ? 'Thank you for your consideration. I would welcome the opportunity to discuss how my background relates to the position.'
+    : 'Thank you for your time. I would appreciate the opportunity to discuss the role and how my experience may be relevant.';
+  const wordCount = [opening, ...bodyParagraphs, closing].join(' ').trim().split(/\\s+/).filter(Boolean).length;
 
   return {
     content: {
@@ -187,14 +202,18 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile): 
       greeting,
       opening,
       body: bodyParagraphs.join('\n\n'),
-      closing: 'Thank you for considering my application. I would welcome the opportunity to discuss how my background relates to the role.',
+      closing,
       signOff: 'Sincerely,\n' + profile.fullName
     },
     analysis: {
       matchedSkills,
       jobTermsNotFoundInProfile: missingTerms,
       hasJobDescription: Boolean(job.descriptionText?.trim()),
-      hasProfileSummary: Boolean(profile.summary.trim())
+      hasProfileSummary: Boolean(profile.summary.trim()),
+      tone: options.tone,
+      targetWords: options.targetWords,
+      wordCount,
+      belowTarget: wordCount < options.targetWords
     }
   };
 }
@@ -219,11 +238,11 @@ export function getCoverLetterJob(jobId: string): CoverLetterJob {
   return getJob(jobId);
 }
 
-export function createCoverLetter(jobId: string): CoverLetterRecord {
+export function createCoverLetter(jobId: string, options: CoverLetterOptions = { tone: 'formal', targetWords: 300 }): CoverLetterRecord {
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new CoverLetterError('Confirm a resume profile before generating a cover letter.', 409);
-  const generated = generateContent(job, profile);
+  const generated = generateContent(job, profile, options);
   const id = randomUUID();
   const timestamp = new Date().toISOString();
   const snapshot = JSON.stringify({ id: job.id, title: job.title, employerName: job.employerName, descriptionText: job.descriptionText });
