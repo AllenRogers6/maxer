@@ -47,7 +47,7 @@ export function isAiProviderConfigured(): boolean {
 }
 
 export function isValidOpenAiApiKey(value: string | undefined): boolean {
-  return Boolean(value && value.length <= 512 && !/\\s/.test(value));
+  return Boolean(value && value.length <= 512 && !/\s/.test(value));
 }
 
 const AI_TOOL_TERMS = [

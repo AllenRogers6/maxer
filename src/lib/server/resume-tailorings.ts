@@ -188,7 +188,7 @@ function meaningfulTokens(value: string): string[] {
 }
 
 function matchesSkillPhrase(text: string, phrase: string): boolean {
-  if (normalizeSearchText(phrase) === 'go') return /\\bGo\\b/.test(text) || /\\bGolang\\b/i.test(text);
+  if (normalizeSearchText(phrase) === 'go') return /\bGo\b/.test(text) || /\bGolang\b/i.test(text);
   return containsPhrase(text, phrase);
 }
 
