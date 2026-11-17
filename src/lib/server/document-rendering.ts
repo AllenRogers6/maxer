@@ -958,25 +958,25 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   }
   if (infoId !== objects.length + 1) throw new Error('PDF information object numbering is inconsistent.');
   addObject('<< /Title ' + pdfUnicodeString(title) + ' /Producer (Maxer) >>');
-  const header = Buffer.from('%PDF-1.7\\n%\\xe2\\xe3\\xcf\\xd3\\n', 'binary');
+  const header = Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'binary');
   const chunks: Buffer[] = [header];
   const offsets = [0];
   let offset = header.length;
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(offset);
     const object = Buffer.concat([
-      Buffer.from((index + 1) + ' 0 obj\\n', 'ascii'),
+      Buffer.from((index + 1) + ' 0 obj\n', 'ascii'),
       objects[index]!,
-      Buffer.from('\\nendobj\\n', 'ascii')
+      Buffer.from('\nendobj\n', 'ascii')
     ]);
     chunks.push(object);
     offset += object.length;
   }
   const xrefOffset = offset;
-  let xref = 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
-  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \\n';
-  const trailer = 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
-    ' 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \n';
+  const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
+    ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
   chunks.push(Buffer.from(xref + trailer, 'ascii'));
   return Buffer.concat(chunks);
 }
