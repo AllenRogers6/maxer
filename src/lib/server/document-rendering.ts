@@ -429,14 +429,6 @@ export function buildCoverLetterDocumentBlocks(content: CoverLetterContent): Doc
 }
 const PDF_TRANSLITERATIONS: Record<string, string> = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', ß: 'ss', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', đ: 'd', Đ: 'D', ð: 'd', Ð: 'D', þ: 'th', Þ: 'TH' };
 
-function isPdfCharacterRepresentable(character: string): boolean {
-  const code = character.codePointAt(0) ?? 0x3f;
-  if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || CP1252[code] !== undefined) return true;
-  if (PDF_TRANSLITERATIONS[character]) return true;
-  const normalized = character.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-  return normalized.length === 1 && normalized.charCodeAt(0) <= 0x7e;
-}
-
 function toWinAnsi(value: string): string {
   return Array.from(cleanText(value), (character) => {
     const code = character.codePointAt(0) ?? 0x3f;
@@ -452,35 +444,6 @@ function toWinAnsi(value: string): string {
 function pdfLiteral(value: string): string {
   return toWinAnsi(value).replace(/([\\()])/g, '\\$1').replace(/\n/g, ' ');
 }
-
-const HELVETICA_WIDTH_GROUPS: Array<[string, number]> = [
-  [' ', 278], ['il', 222], ['.,:;!', 278], [String.fromCharCode(39), 191], [String.fromCharCode(96), 333],
-  ['ft', 278], ['r', 333], ['s', 500], ['abdeghnopqu', 556], ['c', 500], ['k', 500], ['vxyz', 500], ['m', 833], ['w', 722],
-  ['j', 222], ['M', 833], ['W', 944], ['@', 1015], ['%&', 889],
-  ['ABCDEFGHKNOPQRSTUVWXYZ', 667], ['IJL', 556], ['T', 611],
-  ['0123456789', 556], ['+', 584], ['-', 333], ['=', 584], ['<>', 584], ['^', 469], ['~', 584], ['()[]{}', 333],
-  ['#$', 556], ['/', 278], ['?', 556], ['_', 556], ['|', 260], ['\\', 278]
-];
-
-const HELVETICA_REGULAR_OVERRIDES: Record<string, number> = {
-  A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
-  I: 278, J: 500, K: 667, L: 556, M: 833, N: 722, O: 778, P: 667,
-  Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667,
-  Y: 667, Z: 611, a: 556, b: 556, c: 500, d: 556, e: 556, f: 278,
-  g: 556, h: 556, i: 222, j: 222, k: 500, l: 222, m: 833, n: 556,
-  o: 556, p: 556, q: 556, r: 333, s: 500, t: 278, u: 556, v: 500,
-  w: 722, x: 500, y: 500, z: 500
-};
-
-const HELVETICA_BOLD_OVERRIDES: Record<string, number> = {
-  A: 722, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
-  I: 278, J: 556, K: 722, L: 611, M: 833, N: 722, O: 778, P: 667,
-  Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667,
-  Y: 667, Z: 611, a: 556, b: 611, c: 556, d: 611, e: 556, f: 333,
-  g: 611, h: 611, i: 278, j: 278, k: 556, l: 278, m: 889, n: 611,
-  o: 611, p: 611, q: 611, r: 389, s: 556, t: 333, u: 611, v: 556,
-  w: 778, x: 556, y: 556, z: 500
-};
 
 function measurePdfText(value: string, fontSize: number, font: PdfFontEncoder): number {
   return font.measure(value, fontSize);
