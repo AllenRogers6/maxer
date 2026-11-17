@@ -19,7 +19,7 @@ const sources = [
     gitBlobSha: 'c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a'
   }
 ];
-const outputs = ['NotoSansCJK-Regular.ttf', 'NotoSansCJK-Bold.ttf', 'NotoEmoji-Regular.ttf'];
+const outputs = ['NotoSansCJK-Regular.ttf', 'NotoEmoji-Regular.ttf'];
 
 async function isUsable(path) {
   try { return (await stat(path)).size > 100_000; }
