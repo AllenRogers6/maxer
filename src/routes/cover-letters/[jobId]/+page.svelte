@@ -201,7 +201,7 @@ function openVersion(letter:Letter) {
         {#if current.stale.isStale}
           <section class="application-preparation" role="status">
             <strong>This cover letter may be out of date.</strong>
-            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {/if}{:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this letter was created. {/if}Review the letter and its supporting evidence before using it.</p>
+            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this letter was created. {/if}Review the letter and its supporting evidence before using it.</p>
           </section>
         {/if}
         <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
