@@ -57,6 +57,32 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Linux text-shaping libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfribidi0 libharfbuzz0b libraqm0
+
+      - name: Install macOS text-shaping libraries
+        if: runner.os == 'macOS'
+        run: brew install fribidi harfbuzz libraqm
+
+      - name: Install Windows text-shaping runtime
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-fribidi
+
+      - name: Expose Windows FriBidi DLL to Pillow
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fribidi = 'C:\msys64\mingw64\bin'
+          Add-Content -Path $env:GITHUB_PATH -Value $fribidi
+          Add-Content -Path $env:GITHUB_ENV -Value "FRIBIDI_DLL_DIR=$fribidi"
+
       - name: Install font subsetter
         run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
@@ -76,9 +102,16 @@ jobs:
         run: |
           set -euo pipefail
           test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKSC-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKTC-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKKR-Regular.ttf
           test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+          test -s build/client/fonts/generated/NotoEmojiColor.rgba.zlib
+          test -s build/client/fonts/generated/NotoEmojiColor.json
           test -s build/client/fonts/OFL-NotoCJK.txt
           test -s build/client/fonts/OFL-NotoEmoji.txt
+          test -s build/client/fonts/OFL-NotoColorEmoji.txt
+          test -s build/client/fonts/Unicode-Emoji-Data.txt
 
       - name: Bundle the production scheduler worker
         run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs

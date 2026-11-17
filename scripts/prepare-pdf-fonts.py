@@ -1,19 +1,24 @@
 from pathlib import Path
+import json
+import os
 import sys
+import zlib
+
+_DLL_DIRECTORY = os.add_dll_directory(os.environ['FRIBIDI_DLL_DIR']) if sys.platform == 'win32' and os.environ.get('FRIBIDI_DLL_DIR') else None
 
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
+from PIL import Image, ImageDraw, ImageFont, features
 
-EMOJI_RANGES = [
-    (0x20E3, 0x20E3), (0x2300, 0x23FF), (0x2600, 0x27FF), (0x2B00, 0x2BFF),
-    (0x1F000, 0x1FAFF), (0x3297, 0x3299),
-]
+EMOJI_SIZE = 128
+EMOJI_FONT_SIZE = 109
+EMOJI_REQUIRED = ["👩‍💻", "👨‍👩‍👧‍👦", "1️⃣", "🇺🇸", "👍🏽", "🚀", "🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍"]
 
 def in_ranges(codepoint, ranges):
     return any(start <= codepoint <= end for start, end in ranges)
 
-def instantiate(source, weight):
+def instantiate(source, weight=400):
     font = TTFont(source)
     if "glyf" not in font or "CFF " in font or "CFF2" in font:
         raise RuntimeError("The PDF fallback font must use TrueType outlines.")
@@ -26,8 +31,8 @@ def instantiate(source, weight):
             font = instantiateVariableFont(font, axes, inplace=True, optimize=True)
     return font
 
-def build_cjk(source, destination):
-    font = instantiate(source, 400)
+def subset_cjk(source, destination, label):
+    font = instantiate(source)
     cmap = font.getBestCmap() or {}
     ranges = [
         (0x2E80, 0x2EFF), (0x2F00, 0x2FDF), (0x3000, 0x303F),
@@ -42,7 +47,7 @@ def build_cjk(source, destination):
     ]
     unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, ranges)}
     if len(unicodes) < 30000:
-        raise RuntimeError("The downloaded CJK font has unexpectedly limited character coverage: " + str(len(unicodes)))
+        raise RuntimeError(label + " has unexpectedly limited CJK coverage: " + str(len(unicodes)))
     options = Options()
     options.recommended_glyphs = True
     options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
@@ -53,14 +58,18 @@ def build_cjk(source, destination):
     subsetter.subset(font)
     font.flavor = None
     font.save(destination, reorderTables=True)
-    print("Noto Sans CJK regular: " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
+    print(label + ": " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
 
-def build_emoji(source, destination):
-    font = instantiate(source, 400)
+def subset_mono_emoji(source, destination):
+    ranges = [
+        (0x20E3, 0x20E3), (0x2300, 0x23FF), (0x2600, 0x27FF),
+        (0x2B00, 0x2BFF), (0x1F000, 0x1FAFF), (0x3297, 0x3299),
+    ]
+    font = instantiate(source)
     cmap = font.getBestCmap() or {}
-    unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, EMOJI_RANGES)}
+    unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, ranges)}
     if len(unicodes) < 500:
-        raise RuntimeError("The downloaded emoji font has unexpectedly limited character coverage: " + str(len(unicodes)))
+        raise RuntimeError("The monochrome emoji font has unexpectedly limited Unicode coverage: " + str(len(unicodes)))
     options = Options()
     options.recommended_glyphs = True
     options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
@@ -71,16 +80,94 @@ def build_emoji(source, destination):
     subsetter.subset(font)
     font.flavor = None
     font.save(destination, reorderTables=True)
-    print("Noto Emoji regular: " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
+    print("Noto Emoji monochrome fallback: " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
+
+def parse_emoji_sequences(emoji_test):
+    sequences = []
+    for line in Path(emoji_test).read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#") or ";" not in line:
+            continue
+        encoded, status = line.split(";", 1)
+        if status.split("#", 1)[0].strip() != "fully-qualified":
+            continue
+        sequence = "".join(chr(int(value, 16)) for value in encoded.strip().split())
+        if sequence and sequence not in sequences:
+            sequences.append(sequence)
+    if len(sequences) < 3000:
+        raise RuntimeError("Unicode emoji-test did not contain the expected fully-qualified RGI set: " + str(len(sequences)))
+    return sequences
+
+def build_color_emoji(source, emoji_test, output_dir):
+    if not features.check_feature("raqm"):
+        raise RuntimeError("Pillow must be built with libraqm/HarfBuzz to shape emoji ZWJ, flag, keycap and modifier sequences.")
+    try:
+        font = ImageFont.truetype(str(source), EMOJI_FONT_SIZE, layout_engine=ImageFont.Layout.RAQM)
+    except Exception as error:
+        raise RuntimeError("Noto Color Emoji could not be opened at its fixed bitmap strike size: " + str(error)) from error
+
+    sequences = parse_emoji_sequences(emoji_test)
+    missing = [sequence for sequence in EMOJI_REQUIRED if sequence not in sequences]
+    if missing:
+        raise RuntimeError("The pinned Unicode emoji data is missing regression sequences: " + repr(missing))
+
+    output = Path(output_dir)
+    atlas_path = output / "NotoEmojiColor.rgba.zlib"
+    manifest = {"version": 2, "unicodeVersion": "18.0", "width": EMOJI_SIZE, "height": EMOJI_SIZE, "colorSpace": "DeviceRGB", "alpha": "DeviceGray", "sequences": {}}
+    required_colors = {"👩‍💻", "👨‍👩‍👧‍👦", "🇺🇸", "👍🏽", "🚀", "🫫", "🫝", "🪌"}
+    with atlas_path.open("wb") as packed:
+        for index, sequence in enumerate(sequences):
+            tile = Image.new("RGBA", (EMOJI_SIZE, EMOJI_SIZE), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(tile)
+            try:
+                draw.text((EMOJI_SIZE / 2, EMOJI_SIZE / 2), sequence, font=font, embedded_color=True, anchor="mm", direction="ltr")
+            except Exception as error:
+                if sequence in EMOJI_REQUIRED:
+                    raise RuntimeError("Could not shape/render required emoji sequence " + sequence + ": " + str(error)) from error
+                continue
+            alpha = tile.getchannel("A")
+            if alpha.getbbox() is None:
+                if sequence in EMOJI_REQUIRED:
+                    raise RuntimeError("Noto Color Emoji did not render required sequence " + sequence)
+                continue
+            rgb = tile.convert("RGB").tobytes()
+            alpha_bytes = alpha.tobytes()
+            colors = {rgb[offset:offset + 3] for offset in range(0, len(rgb), 3)
+                      if alpha_bytes[offset // 3] > 0}
+            if sequence in required_colors and len(colors) < 3:
+                raise RuntimeError("Noto Color Emoji did not preserve color glyph layers for " + sequence)
+            compressed_rgb = zlib.compress(rgb, 9)
+            compressed_alpha = zlib.compress(alpha_bytes, 9)
+            offset = packed.tell()
+            packed.write(compressed_rgb)
+            alpha_offset = packed.tell()
+            packed.write(compressed_alpha)
+            manifest["sequences"][sequence] = {
+                "offset": offset, "length": len(compressed_rgb),
+                "alphaOffset": alpha_offset, "alphaLength": len(compressed_alpha),
+                "index": index
+            }
+
+    if len(manifest["sequences"]) < 3500:
+        raise RuntimeError("Noto Color Emoji rendered too few Unicode 18 sequences: " + str(len(manifest["sequences"])))
+
+    Path(output / "NotoEmojiColor.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8"
+    )
+    print("Noto Color Emoji: " + str(len(sequences)) + " shaped Unicode 17 sequences, " + str(atlas_path.stat().st_size) + " compressed bytes")
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit("Usage: prepare-pdf-fonts.py <cjk-source.ttf> <emoji-source.ttf> <output-dir>")
-    cjk_source, emoji_source, output = sys.argv[1:]
+    if len(sys.argv) != 9:
+        raise SystemExit("Usage: prepare-pdf-fonts.py <cjk-jp.ttf> <cjk-sc.ttf> <cjk-tc.ttf> <cjk-kr.ttf> <emoji-mono.ttf> <emoji-color.ttf> <emoji-test.txt> <output-dir>")
+    cjk_jp, cjk_sc, cjk_tc, cjk_kr, emoji_mono, emoji_color, emoji_test, output = sys.argv[1:]
     output_dir = Path(output)
     output_dir.mkdir(parents=True, exist_ok=True)
-    build_cjk(cjk_source, output_dir / "NotoSansCJK-Regular.ttf")
-    build_emoji(emoji_source, output_dir / "NotoEmoji-Regular.ttf")
+    subset_cjk(cjk_jp, output_dir / "NotoSansCJK-Regular.ttf", "Noto Sans CJK JP")
+    subset_cjk(cjk_sc, output_dir / "NotoSansCJKSC-Regular.ttf", "Noto Sans CJK SC")
+    subset_cjk(cjk_tc, output_dir / "NotoSansCJKTC-Regular.ttf", "Noto Sans CJK TC")
+    subset_cjk(cjk_kr, output_dir / "NotoSansCJKKR-Regular.ttf", "Noto Sans CJK KR")
+    subset_mono_emoji(emoji_mono, output_dir / "NotoEmoji-Regular.ttf")
+    build_color_emoji(emoji_color, emoji_test, output_dir)
 
 if __name__ == "__main__":
     main()

@@ -4,7 +4,8 @@ import {
   renderDocumentDocx,
   renderDocumentPdf,
   renderDocumentText,
-  type ResumeTemplate
+  type ResumeTemplate,
+  type PdfCjkLocale
 } from './document-rendering.js';
 
 export type ExportFormat = 'txt' | 'pdf' | 'docx';
@@ -39,13 +40,14 @@ export function createDocumentDownload(
   title: string,
   _textContent: string,
   blocks: Parameters<typeof renderDocumentPdf>[0],
-  template: ResumeTemplate = 'modern'
+  template: ResumeTemplate = 'modern',
+  cjkLocale?: PdfCjkLocale
 ): Response {
   let content: Buffer | string;
   let extension: ExportFormat;
   let contentType: string;
   if (format === 'pdf') {
-    content = renderDocumentPdf(blocks, title, template);
+    content = renderDocumentPdf(blocks, title, template, cjkLocale);
     extension = 'pdf';
     contentType = 'application/pdf';
   } else if (format === 'docx') {

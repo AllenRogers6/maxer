@@ -8,7 +8,7 @@ import {
   ResumeTailoringError
 } from '#lib/server/resume-tailorings.js';
 import { createDocumentDownload, resumeExportBlocks } from '#lib/server/document-export.js';
-import type { ResumeTemplate } from '#lib/server/document-rendering.js';
+import type { PdfCjkLocale, ResumeTemplate } from '#lib/server/document-rendering.js';
 
 export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });

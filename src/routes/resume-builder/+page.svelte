@@ -12,6 +12,7 @@
   };
   let draft: ResumeDraft = { ...data.profile, targetTitle: '', targetEmployer: '', city: data.profile.city ?? '', state: data.profile.state ?? '', postalCode: data.profile.postalCode ?? '', country: data.profile.country ?? '', linkedinUrl: data.profile.linkedinUrl ?? '', portfolioUrl: data.profile.portfolioUrl ?? '', githubUrl: data.profile.githubUrl ?? '', otherLinks: data.profile.otherLinks ?? '', projects: data.profile.projects ?? '', volunteerExperience: data.profile.volunteerExperience ?? '', awards: data.profile.awards ?? '', languages: data.profile.languages ?? '' };
   let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
+  let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
   let busy = false;
   let errorMessage = '';
   let notice = '';
@@ -21,7 +22,7 @@
     try {
       const response = await fetch('/api/resume-builder', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ format, template, content: draft })
+        body: JSON.stringify({ format, template, cjkLocale: cjkLocale === 'auto' ? undefined : cjkLocale, content: draft })
       });
       if (!response.ok) {
         const result = await response.json() as { error?: string };
@@ -101,6 +102,16 @@
       </select>
     </label>
     <p class="fine-print">All templates use selectable text and a single-column layout. ATS Classic is the most conservative format for applicant tracking systems.</p>
+    <label>CJK regional glyph style
+      <select bind:value={cjkLocale} disabled={busy}>
+        <option value="auto">Automatic detection</option>
+        <option value="ja">Japanese</option>
+        <option value="zh-Hans">Simplified Chinese</option>
+        <option value="zh-Hant">Traditional Chinese</option>
+        <option value="ko">Korean</option>
+      </select>
+    </label>
+    <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
     <section class="resume-live-preview" aria-label="Resume header preview">
       <p class="eyebrow">LIVE HEADER PREVIEW</p>
       <h2>{draft.fullName || 'Your name'}</h2>

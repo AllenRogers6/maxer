@@ -22,6 +22,7 @@ let aiConsent = false;
 let aiSuggestion: Content | null = null;
 let aiSectionAccepted = { opening: false, body: false, closing: false };
 let tone: 'formal'|'conversational' = 'formal';
+let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
 let targetWords: 250|300|350 = 300;
 $: revisions = data.revisions;
 
@@ -160,6 +161,15 @@ function openVersion(letter:Letter) {
         </select>
       </div>
       <p class="fine-print">The selected length is a target, not a reason to add unsupported claims. If the confirmed profile contains limited relevant evidence, the letter stays shorter and identifies that it is below target.</p>
+      <label for="cover-letter-cjk-locale">CJK regional glyph style</label>
+      <select id="cover-letter-cjk-locale" bind:value={cjkLocale} disabled={busy}>
+        <option value="auto">Automatic detection</option>
+        <option value="ja">Japanese</option>
+        <option value="zh-Hans">Simplified Chinese</option>
+        <option value="zh-Hant">Traditional Chinese</option>
+        <option value="ko">Korean</option>
+      </select>
+      <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
     </section>
     <div class="job-actions">
       <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
@@ -197,7 +207,7 @@ function openVersion(letter:Letter) {
         <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">
           <a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download TXT</a>
-          <a class="secondary" href={'/api/cover-letters/' + current.id + '/export?format=pdf'}>Download PDF</a>
+          <a class="secondary" href={'/api/cover-letters/' + current.id + '/export?format=pdf' + (cjkLocale === 'auto' ? '' : '&cjkLocale=' + cjkLocale)}>Download PDF</a>
           <a class="secondary" href={'/api/cover-letters/' + current.id + '/export?format=docx'}>Download DOCX</a>
           <button class="secondary" type="button" onclick={() => openVersion(current!)}>Edit this version</button>
         </div>

@@ -32,6 +32,7 @@ const contentSchema = z.object({
 const schema = z.object({
   format: z.enum(['pdf', 'docx', 'txt']),
   template: z.enum(['ats', 'modern', 'compact', 'executive']).optional().default('modern'),
+  cjkLocale: z.enum(['ja', 'ko', 'zh-Hans', 'zh-Hant']).optional(),
   content: contentSchema
 }).strict();
 
@@ -52,7 +53,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
   ].filter(Boolean).join('\n\n');
   try {
-    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content), parsed.data.template);
+    return createDocumentDownload(parsed.data.format, content.fullName + '-resume', 'Resume', text, resumeExportBlocks(content), parsed.data.template, parsed.data.cjkLocale);
   } catch {
     return json({ error: 'Resume could not be generated.' }, { status: 422 });
   }

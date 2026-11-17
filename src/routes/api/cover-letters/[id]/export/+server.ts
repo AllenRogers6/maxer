@@ -8,6 +8,7 @@ import {
   renderCoverLetterText
 } from '#lib/server/cover-letters.js';
 import { createDocumentDownload, coverLetterExportBlocks } from '#lib/server/document-export.js';
+import type { PdfCjkLocale } from '#lib/server/document-rendering.js';
 
 export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });

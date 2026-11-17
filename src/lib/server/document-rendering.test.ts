@@ -161,20 +161,41 @@ describe('shared document rendering and export', () => {
     expect(docx.profile.experience).toContain('Assisted customers');
   });
 
-  it('embeds CJK and monochrome emoji fonts and round-trips their Unicode text', async () => {
-    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 1️⃣ 🇺🇸 👍🏽';
+  it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {
+    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽';
     const pdf = renderDocumentPdf([{ type: 'title', text: name }], 'Unicode résumé title');
     const source = pdf.toString('latin1');
     expect(source).toContain('/Subtype /Type0');
     expect(source).toContain('/FontFile2');
     expect(source).toContain('/ToUnicode');
-    expect(source).toContain('NotoSansCJK-Regular');
+    expect(source).toContain('NotoSansCJKSC-Regular');
+    expect(source).toContain('NotoSansCJKKR-Regular');
     expect(source).toContain('NotoEmoji-Regular');
+    expect(source).toContain('/Subtype /Image');
+    expect(source).toContain('/ColorSpace /DeviceRGB');
+    expect(source).toContain('/SMask');
+    expect(source).toContain('NotoEmojiColor');
+    expect(source).toContain('/XObject <<');
     const extracted = await extractResumeText('application/pdf', pdf);
-    for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '1️⃣', '🇺🇸', '👍🏽']) {
+    for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '👨‍👩‍👧‍👦', '1️⃣', '🫫', '🫹', '🫺', '🫌', '🫝', '🛙', '🪋', '🪌', '🪍', '🇺🇸', '👍🏽']) {
       expect(extracted.profile.fullName).toContain(marker);
     }
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
+  });
+
+  it('selects Japanese, Simplified Chinese, Traditional Chinese, and Korean CJK forms', () => {
+    const cases = [
+      { text: '日本語の履歴書', locale: 'ja', face: 'NotoSansCJKJP-Regular' },
+      { text: '简体中文简历', locale: 'zh-Hans', face: 'NotoSansCJKSC-Regular' },
+      { text: '繁體中文與臺灣', locale: 'zh-Hant', face: 'NotoSansCJKTC-Regular' },
+      { text: '한국어 이력서', locale: 'ko', face: 'NotoSansCJKKR-Regular' }
+    ] as const;
+    for (const item of cases) {
+      const explicit = renderDocumentPdf([{ type: 'title', text: item.text }], 'Regional CJK', 'ats', item.locale).toString('latin1');
+      const inferred = renderDocumentPdf([{ type: 'title', text: item.text }], 'Regional CJK', 'ats').toString('latin1');
+      expect(explicit).toContain('/BaseFont /' + item.face);
+      expect(inferred).toContain('/BaseFont /' + item.face);
+    }
   });
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {

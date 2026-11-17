@@ -9,54 +9,103 @@ const sourceDir = join(root, 'static', 'fonts', '.source');
 const outputDir = join(root, 'static', 'fonts', 'generated');
 const sources = [
   {
-    name: 'NotoSansCJKjp-VF.ttf',
-    url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/TTF/NotoSansCJKjp-VF.ttf',
+    id: 'cjkJp', name: 'NotoSansCJKjp-VF.ttf',
+    commit: 'f8d157532fbfaeda587e826d4cd5b21a49186f7c',
+    url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/TTF/NotoSansCJKjp-VF.ttf',
     gitBlobSha: '1196f022592989cd6a66cac06cddf81043bd53ba'
   },
   {
-    name: 'NotoEmoji-VF.ttf',
+    id: 'cjkSc', name: 'NotoSansCJKsc-VF.ttf',
+    commit: 'f8d157532fbfaeda587e826d4cd5b21a49186f7c',
+    url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/TTF/NotoSansCJKsc-VF.ttf',
+    gitBlobSha: 'e67840913223f5c5db60570ce5bf001b0e079d42'
+  },
+  {
+    id: 'cjkTc', name: 'NotoSansCJKtc-VF.ttf',
+    commit: 'f8d157532fbfaeda587e826d4cd5b21a49186f7c',
+    url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/TTF/NotoSansCJKtc-VF.ttf',
+    gitBlobSha: 'd79f331eab03b428a04a1292f2f046a0f7ff3676'
+  },
+  {
+    id: 'cjkKr', name: 'NotoSansCJKkr-VF.ttf',
+    commit: 'f8d157532fbfaeda587e826d4cd5b21a49186f7c',
+    url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/Variable/TTF/NotoSansCJKkr-VF.ttf',
+    gitBlobSha: 'cb979706f19a35963d69ebe76686de756b17d05d'
+  },
+  {
+    id: 'emojiMono', name: 'NotoEmoji-VF.ttf',
+    commit: 'beac00e60be3fc036dcac3f79923dc9445c14547',
     url: 'https://raw.githubusercontent.com/google/fonts/beac00e60be3fc036dcac3f79923dc9445c14547/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf',
     gitBlobSha: 'c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a'
+  },
+  {
+    id: 'emojiColor', name: 'NotoColorEmoji.ttf',
+    commit: '1ffdd21391dd1f25c081fa93a9dea0c7c029442b',
+    url: 'https://raw.githubusercontent.com/googlefonts/noto-emoji/1ffdd21391dd1f25c081fa93a9dea0c7c029442b/2D/fonts/NotoColorEmoji.ttf',
+    gitBlobSha: 'e605743d05f261634f0b3f68a439d9b557d8f335'
+  },
+  {
+    id: 'emojiSequences', name: 'emoji-test.txt',
+    version: '18.0',
+    url: 'https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt',
+    sha256: '8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a'
   }
 ];
-const outputs = ['NotoSansCJK-Regular.ttf', 'NotoEmoji-Regular.ttf'];
+const outputs = [
+  'NotoSansCJK-Regular.ttf',
+  'NotoSansCJKSC-Regular.ttf',
+  'NotoSansCJKTC-Regular.ttf',
+  'NotoSansCJKKR-Regular.ttf',
+  'NotoEmoji-Regular.ttf',
+  'NotoEmojiColor.rgba.zlib',
+  'NotoEmojiColor.json'
+];
 
 async function isUsable(path) {
   try { return (await stat(path)).size > 100_000; }
   catch { return false; }
 }
 
+function gitBlobSha(bytes) {
+  return createHash('sha1').update(Buffer.from('blob ' + bytes.length + '\0')).update(bytes).digest('hex');
+}
+
+function sourceIsValid(bytes, source) {
+  if (source.sha256) return createHash('sha256').update(bytes).digest('hex') === source.sha256;
+  return gitBlobSha(bytes) === source.gitBlobSha;
+}
+
 async function download(source) {
   const path = join(sourceDir, source.name);
   if (await isUsable(path)) {
     const existing = await readFile(path);
-    if (gitBlobSha(existing) === source.gitBlobSha) return path;
+    if (sourceIsValid(existing, source)) return path;
   }
   const response = await fetch(source.url, { signal: AbortSignal.timeout(180_000) });
-  if (!response.ok) throw new Error('Font download failed (' + response.status + '): ' + source.name);
+  if (!response.ok) throw new Error('Font/data download failed (' + response.status + '): ' + source.name);
   const bytes = Buffer.from(await response.arrayBuffer());
-  const actualSha = gitBlobSha(bytes);
-  if (actualSha !== source.gitBlobSha) {
-    throw new Error('Font integrity check failed for ' + source.name + '. Expected ' + source.gitBlobSha + ', received ' + actualSha + '.');
+  const actualSha = source.sha256 ? createHash('sha256').update(bytes).digest('hex') : gitBlobSha(bytes);
+  const expectedSha = source.sha256 ?? source.gitBlobSha;
+  if (actualSha !== expectedSha) {
+    throw new Error('Source integrity check failed for ' + source.name + '. Expected ' + expectedSha + ', received ' + actualSha + '.');
   }
   await mkdir(sourceDir, { recursive: true });
   await writeFile(path, bytes);
   return path;
 }
 
-function gitBlobSha(bytes) {
-  return createHash('sha1').update(Buffer.from('blob ' + bytes.length + '\0')).update(bytes).digest('hex');
-}
-
 async function generatedAssetsAreCurrent() {
   try {
     const manifest = JSON.parse(await readFile(join(outputDir, 'manifest.json'), 'utf8'));
-    if (manifest.sources?.cjk?.gitBlobSha !== sources[0].gitBlobSha ||
-        manifest.sources?.emoji?.gitBlobSha !== sources[1].gitBlobSha) return false;
+    for (const source of sources) {
+      if ((source.sha256 && manifest.sources?.[source.id]?.sha256 !== source.sha256) ||
+          (source.gitBlobSha && manifest.sources?.[source.id]?.gitBlobSha !== source.gitBlobSha)) return false;
+    }
     for (const name of outputs) {
       const bytes = await readFile(join(outputDir, name));
       const expected = manifest.outputs?.[name]?.sha256;
-      if (bytes.length <= 100_000 || !expected ||
+      const minimum = name.endsWith('.json') ? 1000 : 100_000;
+      if (bytes.length <= minimum || !expected ||
           createHash('sha256').update(bytes).digest('hex') !== expected) return false;
     }
     return true;
@@ -68,38 +117,39 @@ async function generatedAssetsAreCurrent() {
 async function main() {
   if (await generatedAssetsAreCurrent()) return;
   await mkdir(outputDir, { recursive: true });
-  const [cjk, emoji] = await Promise.all(sources.map(download));
+  const downloaded = await Promise.all(sources.map(download));
   const pythonScript = join(root, 'scripts', 'prepare-pdf-fonts.py');
-  let result = spawnSync(process.env.PYTHON ?? 'python3', [pythonScript, cjk, emoji, outputDir], {
-    cwd: root, encoding: 'utf8', timeout: 600_000, maxBuffer: 16 * 1024 * 1024
+  const args = [pythonScript, ...downloaded, outputDir];
+  let result = spawnSync(process.env.PYTHON ?? 'python3', args, {
+    cwd: root, encoding: 'utf8', timeout: 900_000, maxBuffer: 32 * 1024 * 1024
   });
   if (result.error?.code === 'ENOENT' && process.platform === 'win32') {
-    result = spawnSync('py', ['-3', pythonScript, cjk, emoji, outputDir], {
-      cwd: root, encoding: 'utf8', timeout: 600_000, maxBuffer: 16 * 1024 * 1024
+    result = spawnSync('py', ['-3', ...args], {
+      cwd: root, encoding: 'utf8', timeout: 900_000, maxBuffer: 32 * 1024 * 1024
     });
   }
-  if (result.error) throw new Error('Could not run the PDF font subsetter. Install Python 3 and fonttools: ' + result.error.message);
+  if (result.error) throw new Error('Could not run the PDF font asset generator. Install Python 3, fonttools and Pillow: ' + result.error.message);
   if (result.status !== 0) {
     const details = (result.stderr || result.stdout || '').trim();
-    throw new Error('PDF font preparation failed. Install fonttools with "python -m pip install fonttools". ' + details);
+    throw new Error('PDF font asset generation failed. Install dependencies with "python -m pip install -r requirements-pdf-fonts.txt". ' + details);
   }
   const generated = {};
   for (const name of outputs) {
     const bytes = await readFile(join(outputDir, name));
-    if (bytes.length <= 100_000) throw new Error('PDF font preparation did not produce a valid ' + name + '.');
+    const minimum = name.endsWith('.json') ? 1000 : 100_000;
+    if (bytes.length <= minimum) throw new Error('PDF font preparation did not produce a valid ' + name + '.');
     generated[name] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
   }
   await writeFile(join(outputDir, 'manifest.json'), JSON.stringify({
-    source: 'Noto Fonts; SIL Open Font License 1.1',
-    sources: {
-      cjk: { commit: '523d033d6cb47f4a80c58a35753646f5c3608a78', gitBlobSha: sources[0].gitBlobSha },
-      emoji: { commit: 'beac00e60be3fc036dcac3f79923dc9445c14547', gitBlobSha: sources[1].gitBlobSha }
-    },
-    cjkUnicodeCoverage: 'Mapped CJK radicals, punctuation, kana, bopomofo, Hangul and Unified Ideographs in the upstream Japanese regional font',
-    emojiUnicodeCoverage: 'Mapped emoji, pictographs and symbol codepoints in the monochrome Noto Emoji font',
+    source: 'Noto Fonts; SIL Open Font License 1.1; Unicode Emoji 18.0 data',
+    sources: Object.fromEntries(sources.map((source) => [source.id, {
+      commit: source.commit, ...(source.version ? { version: source.version } : {}), ...(source.gitBlobSha ? { gitBlobSha: source.gitBlobSha } : {}), ...(source.sha256 ? { sha256: source.sha256 } : {})
+    }])),
+    cjkUnicodeCoverage: 'Separate mapped Han, kana, Hangul, Bopomofo, punctuation and fullwidth regional faces for Japanese, Simplified Chinese, Traditional Chinese and Korean',
+    emojiCoverage: 'Shaped, color Unicode 18.0 fully-qualified RGI emoji grapheme clusters rendered through Pillow RAQM/HarfBuzz from Noto Color Emoji',
     outputs: generated
   }, null, 2) + '\n');
-  process.stdout.write((result.stdout || 'Prepared PDF fallback fonts.') + '\n');
+  process.stdout.write((result.stdout || 'Prepared regional CJK and shaped color emoji assets.') + '\n');
 }
 
 main().catch(error => {

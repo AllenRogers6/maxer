@@ -64,35 +64,43 @@ type PdfFontEncoder = {
   encode: (value: string) => string;
   measure: (value: string, size: number) => number;
   has: (codePoint: number) => boolean;
+  hasGlyph: (codePoint: number) => boolean;
   widths: string;
   toUnicode: Buffer;
   cidToGid: Buffer;
 };
 
+export type PdfCjkLocale = 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant';
+type CjkFontRegion = 'JP' | 'SC' | 'TC' | 'KR';
+type PdfEmojiImage = { data: Buffer; alpha: Buffer; width: number; height: number; resourceName: string };
 type PdfFontFamily = {
   regular: PdfFontEncoder;
   bold: PdfFontEncoder;
-  cjkRegular?: PdfFontEncoder;
+  cjk: Map<CjkFontRegion, PdfFontEncoder>;
   emoji?: PdfFontEncoder;
+  emojiImages: Map<string, PdfEmojiImage>;
+  locale?: CjkFontRegion;
   resourceNames: Map<PdfFontEncoder, string>;
 };
-
-type PdfFontRun = {
-  text: string;
-  font: PdfFontEncoder;
-  invisible: boolean;
-};
+type PdfFontRun = { text: string; font: PdfFontEncoder; invisible: boolean; image?: PdfEmojiImage };
 
 const TRUE_TYPE_FONTS = new Map<string, TrueTypeFont>();
 const GRAPHEME_SEGMENTER = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
+const GENERATED_FONT_DIRECTORIES = [
+  join(process.cwd(), 'static', 'fonts', 'generated'),
+  join(process.cwd(), 'build', 'client', 'fonts', 'generated'),
+  join(process.cwd(), 'build', 'client', 'static', 'fonts', 'generated')
+];
+
+function generatedPdfAsset(name: string): Buffer {
+  const path = GENERATED_FONT_DIRECTORIES.map((directory) => join(directory, name)).find(existsSync);
+  if (!path) throw new Error('The generated PDF asset is missing: ' + name + '. Run npm run prepare:pdf-fonts and retry the export.');
+  return readFileSync(path);
+}
+
 function fontAsset(name: string): Buffer {
-  const directories = [
-    join(process.cwd(), 'static', 'fonts', 'generated'),
-    join(process.cwd(), 'build', 'client', 'fonts', 'generated'),
-    join(process.cwd(), 'build', 'client', 'static', 'fonts', 'generated')
-  ];
-  const binary = directories.map((directory) => join(directory, name + '.ttf')).find(existsSync);
+  const binary = GENERATED_FONT_DIRECTORIES.map((directory) => join(directory, name + '.ttf')).find(existsSync);
   if (binary) return readFileSync(binary);
   const encodedDirectories = [
     join(process.cwd(), 'static', 'fonts'),
@@ -275,14 +283,24 @@ function isCjkPdfCodePoint(codePoint: number): boolean {
 }
 
 function isEmojiPdfCodePoint(codePoint: number): boolean {
-  return codePoint === 0x20e3 || (codePoint >= 0x2300 && codePoint <= 0x23ff) ||
+  return codePoint === 0x20e3 || codePoint === 0x00a9 || codePoint === 0x00ae ||
+    codePoint === 0x203c || codePoint === 0x2049 || codePoint === 0x2122 ||
+    (codePoint >= 0x2194 && codePoint <= 0x21ff) ||
+    (codePoint >= 0x2300 && codePoint <= 0x23ff) ||
     (codePoint >= 0x2600 && codePoint <= 0x27ff) ||
     (codePoint >= 0x2b00 && codePoint <= 0x2bff) ||
     (codePoint >= 0x1f000 && codePoint <= 0x1faff) ||
     (codePoint >= 0x3297 && codePoint <= 0x3299);
 }
 
-function createPdfFontEncoder(fontName: string, text: string): PdfFontEncoder {
+function isEmojiPdfCluster(cluster: string): boolean {
+  return Array.from(cluster).some((character) => {
+    const point = character.codePointAt(0)!;
+    return isEmojiPdfCodePoint(point) || point === 0xfe0f;
+  });
+}
+
+function createPdfFontEncoder(fontName: string, text: string, allowMissingGlyphs = false): PdfFontEncoder {
   const font = parseTrueTypeFont(fontName);
   const codePoints = [...new Set(Array.from(text, (character) => character.codePointAt(0)!))].sort((a, b) => a - b);
   if (codePoints.length > 65535) throw new Error('The document contains too many distinct characters for PDF font encoding.');
@@ -291,7 +309,7 @@ function createPdfFontEncoder(fontName: string, text: string): PdfFontEncoder {
   let cid = 1;
   for (const codePoint of codePoints) {
     const glyphId = font.glyphFor(codePoint);
-    if (!glyphId && !isInvisiblePdfFormat(codePoint)) continue;
+    if (!glyphId && !isInvisiblePdfFormat(codePoint) && !allowMissingGlyphs) continue;
     const width = glyphId ? Math.round(font.advanceWidth(glyphId) * 1000 / font.unitsPerEm) : 0;
     cids.set(codePoint, cid);
     entries.push({ cid, codePoint, glyphId, width });
@@ -311,35 +329,125 @@ function createPdfFontEncoder(fontName: string, text: string): PdfFontEncoder {
       return sum + (entry?.width ?? 0) * size / 1000;
     }, 0),
     has: (codePoint) => cids.has(codePoint),
+    hasGlyph: (codePoint) => font.glyphFor(codePoint) !== 0,
     widths: entries.map((entry) => entry.cid + ' [' + entry.width + ']').join(' '),
     toUnicode: buildToUnicodeCMap(entries),
     cidToGid
   };
 }
 
-function createPdfFontFamily(text: string): PdfFontFamily {
+function regionFromLocale(locale?: PdfCjkLocale): CjkFontRegion | undefined {
+  if (locale === 'ja') return 'JP';
+  if (locale === 'ko') return 'KR';
+  if (locale === 'zh-Hant') return 'TC';
+  if (locale === 'zh-Hans') return 'SC';
+  return undefined;
+}
+
+function inferPdfCjkRegion(value: string, preferred?: CjkFontRegion): CjkFontRegion {
+  if (preferred) return preferred;
+  const points = Array.from(value, (character) => character.codePointAt(0)!);
+  const kana = points.filter((point) => point >= 0x3040 && point <= 0x30ff).length;
+  const hangul = points.filter((point) =>
+    (point >= 0x1100 && point <= 0x11ff) || (point >= 0x3130 && point <= 0x318f) ||
+    (point >= 0xac00 && point <= 0xd7ff)
+  ).length;
+  if (kana && kana >= hangul) return 'JP';
+  if (hangul) return 'KR';
+  if (points.some((point) => point >= 0x3100 && point <= 0x312f)) return 'TC';
+  const normalized = value.normalize('NFC');
+  const traditional = Array.from(normalized).filter((character) => '這還為國裡發後學習體臺灣與專業業務應用軟體資訊網路聯繫職務經驗證書發展團隊專案關係處理'.includes(character)).length;
+  const simplified = Array.from(normalized).filter((character) => '这还为国里发后学习体台湾与专业业务应用软件资讯网络联系职务经验证书发展团队项目关系处理'.includes(character)).length;
+  return traditional > simplified ? 'TC' : 'SC';
+}
+
+function loadPdfEmojiImages(value: string): Map<string, PdfEmojiImage> {
+  const candidates = [...new Set(Array.from(GRAPHEME_SEGMENTER.segment(value), (item) => item.segment))];
+  if (!candidates.some(isEmojiPdfCluster)) return new Map();
+  const manifest = JSON.parse(generatedPdfAsset('NotoEmojiColor.json').toString('utf8')) as {
+    version: number;
+    width: number;
+    height: number;
+    sequences: Record<string, { offset: number; length: number; alphaOffset: number; alphaLength: number }>;
+  };
+  const data = generatedPdfAsset('NotoEmojiColor.rgba.zlib');
+  if (manifest.version !== 2 || manifest.width !== 128 || manifest.height !== 128 || !manifest.sequences) {
+    throw new Error('The generated color emoji atlas has an invalid manifest.');
+  }
+  const images = new Map<string, PdfEmojiImage>();
+  for (const cluster of candidates) {
+    const entry = manifest.sequences[cluster];
+    if (!entry) continue;
+    if (!Number.isSafeInteger(entry.offset) || !Number.isSafeInteger(entry.length) ||
+        !Number.isSafeInteger(entry.alphaOffset) || !Number.isSafeInteger(entry.alphaLength) ||
+        entry.offset < 0 || entry.length <= 0 || entry.offset + entry.length > data.length ||
+        entry.alphaOffset < 0 || entry.alphaLength <= 0 || entry.alphaOffset + entry.alphaLength > data.length ||
+        (entry.offset < entry.alphaOffset + entry.alphaLength && entry.alphaOffset < entry.offset + entry.length)) {
+      throw new Error('The generated color emoji atlas contains an invalid image range.');
+    }
+    images.set(cluster, {
+      data: data.subarray(entry.offset, entry.offset + entry.length),
+      alpha: data.subarray(entry.alphaOffset, entry.alphaOffset + entry.alphaLength),
+      width: manifest.width,
+      height: manifest.height,
+      resourceName: 'Im' + (images.size + 1)
+    });
+  }
+  return images;
+}
+
+function createPdfFontFamily(text: string, requestedLocale?: PdfCjkLocale): PdfFontFamily {
   const regular = createPdfFontEncoder('NotoSans-Regular', text);
   const bold = createPdfFontEncoder('NotoSans-Bold', text);
-  const hasCjk = Array.from(text, (character) => character.codePointAt(0)!)
-    .some(isCjkPdfCodePoint);
-  const hasEmoji = Array.from(text, (character) => character.codePointAt(0)!)
-    .some(isEmojiPdfCodePoint);
-  const cjkRegular = hasCjk ? createPdfFontEncoder('NotoSansCJK-Regular', text) : undefined;
-  const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', text) : undefined;
-  const family: PdfFontFamily = { regular, bold, resourceNames: new Map([[regular, 'F1'], [bold, 'F2']]) };
-  if (cjkRegular) {
-    family.cjkRegular = cjkRegular;
-    family.resourceNames.set(cjkRegular, 'F3');
+  const points = Array.from(text, (character) => character.codePointAt(0)!);
+  const hasCjk = points.some(isCjkPdfCodePoint);
+  const hasEmoji = Array.from(GRAPHEME_SEGMENTER.segment(text), (item) => item.segment).some(isEmojiPdfCluster);
+  const preferredRegion = regionFromLocale(requestedLocale);
+  const regions = new Set<CjkFontRegion>();
+  if (hasCjk && preferredRegion) regions.add(preferredRegion);
+  else if (hasCjk) {
+    for (const line of text.split(/\s+/)) {
+      if (Array.from(line).some((character) => isCjkPdfCodePoint(character.codePointAt(0)!))) {
+        regions.add(inferPdfCjkRegion(line));
+      }
+    }
+    if (!regions.size) regions.add('SC');
   }
-  if (emoji) {
-    family.emoji = emoji;
-    family.resourceNames.set(emoji, 'F4');
+  const cjk = new Map<CjkFontRegion, PdfFontEncoder>();
+  const resourceNames = new Map<PdfFontEncoder, string>([[regular, 'F1'], [bold, 'F2']]);
+  const assets: Record<CjkFontRegion, [string, string]> = {
+    JP: ['NotoSansCJK-Regular', 'F3'],
+    SC: ['NotoSansCJKSC-Regular', 'F4'],
+    TC: ['NotoSansCJKTC-Regular', 'F5'],
+    KR: ['NotoSansCJKKR-Regular', 'F6']
+  };
+  for (const region of regions) {
+    const [asset, resource] = assets[region];
+    const encoder = createPdfFontEncoder(asset, text);
+    cjk.set(region, encoder);
+    resourceNames.set(encoder, resource);
   }
-  const codePoints = new Set(Array.from(text, (character) => character.codePointAt(0)!));
-  for (const codePoint of codePoints) {
+  const emojiImages = loadPdfEmojiImages(text);
+  const emojiCharacters = new Set(Array.from(text).filter((character) => {
+    const point = character.codePointAt(0)!;
+    return isEmojiPdfCodePoint(point) || isInvisiblePdfFormat(point);
+  }));
+  for (const cluster of emojiImages.keys()) {
+    for (const character of Array.from(cluster)) emojiCharacters.add(character);
+  }
+  const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', [...emojiCharacters].join(''), true) : undefined;
+  if (emoji) resourceNames.set(emoji, 'F7');
+  const colorEmojiCodePoints = new Set(
+    [...emojiImages.keys()].flatMap((cluster) => Array.from(cluster, (character) => character.codePointAt(0)!))
+  );
+  const family: PdfFontFamily = {
+    regular, bold, cjk, emoji, emojiImages, locale: preferredRegion, resourceNames
+  };
+  for (const codePoint of new Set(points)) {
     if (isInvisiblePdfFormat(codePoint)) continue;
-    if (regular.has(codePoint) || bold.has(codePoint) || cjkRegular?.has(codePoint) ||
-      emoji?.has(codePoint)) continue;
+    if (regular.has(codePoint) || bold.has(codePoint) ||
+        [...cjk.values()].some((font) => font.has(codePoint)) ||
+        emoji?.hasGlyph(codePoint) || colorEmojiCodePoints.has(codePoint)) continue;
     throw new Error('The embedded PDF fonts cannot represent: ' + String.fromCodePoint(codePoint) +
       '. Export as DOCX or TXT to preserve this character.');
   }
@@ -348,34 +456,45 @@ function createPdfFontFamily(text: string): PdfFontFamily {
 
 function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFontRun[] {
   const runs: PdfFontRun[] = [];
-  const characters = Array.from(value);
-  for (let index = 0; index < characters.length; index += 1) {
-    const character = characters[index]!;
-    const codePoint = character.codePointAt(0)!;
-    let font: PdfFontEncoder;
-    let invisible = false;
-    if (isInvisiblePdfFormat(codePoint)) {
-      font = fonts.regular;
-      invisible = true;
-    } else {
-      const primary = bold ? fonts.bold : fonts.regular;
-      const emojiPresentation = isEmojiPdfCodePoint(codePoint) ||
-        characters[index + 1]?.codePointAt(0) === 0xfe0f;
-      if (emojiPresentation && fonts.emoji?.has(codePoint)) font = fonts.emoji;
-      else if (primary.has(codePoint)) font = primary;
-      else if (fonts.emoji?.has(codePoint)) font = fonts.emoji;
-      else if (fonts.cjkRegular?.has(codePoint)) font = fonts.cjkRegular;
-      else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
-    }
+  const append = (text: string, font: PdfFontEncoder, invisible: boolean, image?: PdfEmojiImage) => {
     const previous = runs[runs.length - 1];
-    if (previous && previous.font === font && previous.invisible === invisible) previous.text += character;
-    else runs.push({ text: character, font, invisible });
+    if (!image && previous && !previous.image && previous.font === font && previous.invisible === invisible) {
+      previous.text += text;
+    } else {
+      runs.push({ text, font, invisible, image });
+    }
+  };
+  for (const segment of value.split(/(\s+)/)) {
+    const locale = fonts.locale ?? inferPdfCjkRegion(segment);
+    for (const item of GRAPHEME_SEGMENTER.segment(segment)) {
+      const cluster = item.segment;
+      const image = fonts.emojiImages.get(cluster);
+      if (image && fonts.emoji) {
+        append(cluster, fonts.emoji, true, image);
+        continue;
+      }
+      for (const character of Array.from(cluster)) {
+        const codePoint = character.codePointAt(0)!;
+        if (isInvisiblePdfFormat(codePoint)) {
+          append(character, fonts.regular, true);
+          continue;
+        }
+        const primary = bold ? fonts.bold : fonts.regular;
+        const cjkFont = fonts.cjk.get(locale) ?? [...fonts.cjk.values()].find((font) => font.has(codePoint));
+        if (primary.has(codePoint)) append(character, primary, false);
+        else if (fonts.emoji?.hasGlyph(codePoint)) append(character, fonts.emoji, false);
+        else if (cjkFont?.has(codePoint)) append(character, cjkFont, false);
+        else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
+      }
+    }
   }
   return runs;
 }
 
 function measurePdfText(value: string, fontSize: number, fonts: PdfFontFamily, bold: boolean): number {
-  return pdfFontRuns(value, fonts, bold).reduce((sum, run) => sum + run.font.measure(run.text, fontSize), 0);
+  return pdfFontRuns(value, fonts, bold).reduce((sum, run) =>
+    sum + (run.image ? fontSize : run.font.measure(run.text, fontSize)), 0
+  );
 }
 
 function pdfUnicodeString(value: string): string {
@@ -401,9 +520,17 @@ function pdfFontObjects(fonts: PdfFontFamily): { objects: Buffer[]; resources: s
     { resource: 'F1', name: 'NotoSans-Regular', font: fonts.regular },
     { resource: 'F2', name: 'NotoSans-Bold', font: fonts.bold }
   ];
-  if (fonts.cjkRegular) entries.push({ resource: 'F3', name: 'NotoSansCJK-Regular', font: fonts.cjkRegular });
-  if (fonts.emoji) entries.push({ resource: 'F4', name: 'NotoEmoji-Regular', font: fonts.emoji });
-  const resourceReferences: string[] = [];
+  const cjkNames: Record<CjkFontRegion, string> = {
+    JP: 'NotoSansCJKJP-Regular',
+    SC: 'NotoSansCJKSC-Regular',
+    TC: 'NotoSansCJKTC-Regular',
+    KR: 'NotoSansCJKKR-Regular'
+  };
+  for (const [region, font] of fonts.cjk) {
+    entries.push({ resource: fonts.resourceNames.get(font)!, name: cjkNames[region], font });
+  }
+  if (fonts.emoji) entries.push({ resource: 'F7', name: 'NotoEmoji-Regular', font: fonts.emoji });
+  const fontReferences: string[] = [];
   for (const entry of entries) {
     const type0Id = objects.length + 1;
     const cidFontId = type0Id + 1;
@@ -432,9 +559,22 @@ function pdfFontObjects(fonts: PdfFontFamily): { objects: Buffer[]; resources: s
     add(pdfStream('<< /Length ' + entry.font.toUnicode.length + ' >>', entry.font.toUnicode));
     add(pdfStream('<< /Length ' + compressedMap.length + ' /Filter /FlateDecode >>', compressedMap));
     fonts.resourceNames.set(entry.font, entry.resource);
-    resourceReferences.push('/' + entry.resource + ' ' + type0Id + ' 0 R');
+    fontReferences.push('/' + entry.resource + ' ' + type0Id + ' 0 R');
   }
-  return { objects, resources: resourceReferences.join(' ') };
+  const imageReferences: string[] = [];
+  for (const image of fonts.emojiImages.values()) {
+    const alphaId = objects.length + 1;
+    add(pdfStream('<< /Type /XObject /Subtype /Image /Width ' + image.width + ' /Height ' + image.height +
+      ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' + image.alpha.length + ' >>', image.alpha));
+    const imageId = objects.length + 1;
+    add(pdfStream('<< /Type /XObject /Subtype /Image /Width ' + image.width + ' /Height ' + image.height +
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask ' + alphaId + ' 0 R /Filter /FlateDecode /Length ' +
+      image.data.length + ' >>', image.data));
+    imageReferences.push('/' + image.resourceName + ' ' + imageId + ' 0 R');
+  }
+  const resources = '/Font << ' + fontReferences.join(' ') + ' >>' +
+    (imageReferences.length ? ' /XObject << ' + imageReferences.join(' ') + ' >>' : '');
+  return { objects, resources };
 }
 
 const CP1252: Record<number, number> = {
@@ -674,10 +814,19 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: Pdf
     for (const run of pdfFontRuns(text, fonts, bold)) {
       const resource = fonts.resourceNames.get(run.font);
       if (!resource) throw new Error('A PDF font resource was not registered.');
-      commands.push('BT /' + resource + ' ' + size + ' Tf ' + (run.invisible ? '3 Tr ' : '') +
-        '1 0 0 1 ' + runX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + run.font.encode(run.text) +
-        '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
-      runX += run.font.measure(run.text, size);
+      if (run.image) {
+        commands.push('BT /' + resource + ' ' + size + ' Tf 3 Tr 1 0 0 1 ' +
+          runX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + run.font.encode(run.text) + '> Tj 0 Tr ET');
+        const imageSize = size;
+        commands.push('q ' + imageSize.toFixed(2) + ' 0 0 ' + imageSize.toFixed(2) + ' ' +
+          runX.toFixed(2) + ' ' + (y - imageSize * 0.12).toFixed(2) + ' cm /' + run.image.resourceName + ' Do Q');
+        runX += imageSize;
+      } else {
+        commands.push('BT /' + resource + ' ' + size + ' Tf ' + (run.invisible ? '3 Tr ' : '') +
+          '1 0 0 1 ' + runX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + run.font.encode(run.text) +
+          '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+        runX += run.font.measure(run.text, size);
+      }
     }
     if (url) annotations.push({ url, rect: [alignedX - 1, y - 2, alignedX + width + 1, y + size + 2] });
     y -= lineHeight(size);
@@ -756,7 +905,7 @@ export function renderDocumentText(blocks: DocumentBlock[]): string {
   }).filter(Boolean).join('\n\n').trim() + '\n';
 }
 
-export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern'): Buffer {
+export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern', cjkLocale?: PdfCjkLocale): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
@@ -764,7 +913,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const text = block.text.replace(/[\\r\\n\\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
   }).concat(pageLabels, ['•  ', '0123456789']);
-  const fonts = createPdfFontFamily(renderText.join(''));
+  const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
   const style = getTemplateStyle(template);
   const pageStreams = buildPdfPages(blocks, style, fonts);
   const embedded = pdfFontObjects(fonts);
@@ -785,7 +934,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const plan = pagePlans[index]!;
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
     addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT +
-      '] /Resources << /Font << ' + embedded.resources + ' >> >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
+      '] /Resources << ' + embedded.resources + ' >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
     const stream = Buffer.from(page.stream, 'ascii');
     addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
     for (let annotationIndex = 0; annotationIndex < page.annotations.length; annotationIndex += 1) {

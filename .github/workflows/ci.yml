@@ -53,7 +53,7 @@ jobs:
       - name: Install external document-rendering validators
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-noto-cjk fonts-noto-color-emoji
+          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-noto-cjk fonts-noto-color-emoji libfribidi0 libharfbuzz0b libraqm0
 
       - name: Verify PDF and DOCX through LibreOffice and Poppler
         run: npm run test:document-exports
@@ -83,9 +83,16 @@ jobs:
       - name: Verify generated PDF fallback fonts are in client assets
         run: |
           test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKSC-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKTC-Regular.ttf
+          test -s build/client/fonts/generated/NotoSansCJKKR-Regular.ttf
           test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+          test -s build/client/fonts/generated/NotoEmojiColor.rgba.zlib
+          test -s build/client/fonts/generated/NotoEmojiColor.json
           test -s build/client/fonts/OFL-NotoCJK.txt
           test -s build/client/fonts/OFL-NotoEmoji.txt
+          test -s build/client/fonts/OFL-NotoColorEmoji.txt
+          test -s build/client/fonts/Unicode-Emoji-Data.txt
 
       - name: Verify production server rejects non-loopback binding
         run: |

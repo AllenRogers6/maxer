@@ -44,6 +44,7 @@ $: aiBulletChanges = draft && aiSuggestion
   : [];
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
+let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
 $: revisions = data.revisions;
 
 function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; aiSuggestion = null; stage = 'edit'; } }
@@ -202,6 +203,16 @@ async function confirmVersion() {
       </select>
     </label>
     <p class="fine-print">PDF and DOCX exports use the selected single-column, text-based template.</p>
+    <label>CJK regional glyph style
+      <select bind:value={cjkLocale}>
+        <option value="auto">Automatic detection</option>
+        <option value="ja">Japanese</option>
+        <option value="zh-Hans">Simplified Chinese</option>
+        <option value="zh-Hant">Traditional Chinese</option>
+        <option value="ko">Korean</option>
+      </select>
+    </label>
+    <p class="fine-print">Choose a region when a name or Han-only text is ambiguous. This changes PDF glyph forms only.</p>
   </section>
 </DisclosureSection>
   <p><a class="text-link" href={'/cover-letters/' + data.job.id}>Create a cover letter for this job</a></p>
@@ -298,7 +309,7 @@ async function confirmVersion() {
         <p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">
           <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download TXT</a>
-          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf&template=' + template}>Download PDF</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf&template=' + template + (cjkLocale === 'auto' ? '' : '&cjkLocale=' + cjkLocale)}>Download PDF</a>
           <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx&template=' + template}>Download DOCX</a>
           <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
         </div>
