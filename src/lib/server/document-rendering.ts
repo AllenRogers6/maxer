@@ -147,8 +147,8 @@ function pdfLiteral(value: string): string {
 }
 
 const HELVETICA_WIDTH_GROUPS: Array<[string, number]> = [
-  [' il.,:;!', 222], [String.fromCharCode(39) + String.fromCharCode(96), 191],
-  ['ft', 278], ['r', 333], ['s', 500], ['abcdeghknopquvxyz', 556], ['mw', 778],
+  [' ', 278], ['il', 222], ['.,:;!', 278], [String.fromCharCode(39), 191], [String.fromCharCode(96), 333],
+  ['ft', 278], ['r', 333], ['s', 500], ['abdeghnopqu', 556], ['c', 500], ['k', 500], ['vxyz', 500], ['m', 833], ['w', 722],
   ['j', 222], ['M', 833], ['W', 944], ['@', 1015], ['%&', 889],
   ['ABCDEFGHKNOPQRSTUVWXYZ', 667], ['IJL', 556], ['T', 611],
   ['0123456789', 556], ['+-=<>^~', 584], ['()[]{}', 333],
