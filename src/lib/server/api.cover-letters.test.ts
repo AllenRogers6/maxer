@@ -10,6 +10,7 @@ import { GET as exportLetter } from '../../routes/api/cover-letters/[id]/export/
 import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
+import { getCoverLetter } from './cover-letters.js';
 
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -180,6 +181,13 @@ describe('job-specific cover letters', () => {
       'SELECT COUNT(*) AS count FROM cover_letter_revisions WHERE cover_letter_id = ?'
     ).get(generatedBody.coverLetter.id) as { count: number };
     expect(revisionCount.count).toBe(5);
+
+    getDatabase().sqlite.prepare('UPDATE resume_profiles SET profile_json = ? WHERE id = 1')
+      .run(JSON.stringify({ ...profile, summary: profile.summary + ' Updated profile.' }));
+    expect(getCoverLetter(generatedBody.coverLetter.id).stale.profileChanged).toBe(true);
+    getDatabase().sqlite.prepare('UPDATE job_postings SET description_text = ? WHERE id = ?')
+      .run('Updated requirements: customer service and scheduling.', jobId);
+    expect(getCoverLetter(generatedBody.coverLetter.id).stale.jobChanged).toBe(true);
   });
   it('supports conversational tone, target length, HTML cleanup, and named recipients', async () => {
     const jobId = randomUUID();

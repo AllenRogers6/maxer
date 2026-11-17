@@ -45,6 +45,7 @@ export interface CoverLetterRecord {
   analysis: CoverLetterAnalysis;
   createdAt: string;
   updatedAt: string;
+  stale: { profileChanged: boolean; jobChanged: boolean; isStale: boolean };
 }
 
 interface CoverLetterRow {
@@ -230,7 +231,8 @@ function parseRow(row: CoverLetterRow): CoverLetterRecord {
     content: JSON.parse(row.content_json) as CoverLetterContent,
     analysis: JSON.parse(row.analysis_json) as CoverLetterAnalysis,
     createdAt: row.created_at,
-    updatedAt: row.updated_at
+    updatedAt: row.updated_at,
+    stale: { profileChanged: false, jobChanged: false, isStale: false }
   };
 }
 
@@ -245,7 +247,7 @@ export function createCoverLetter(jobId: string, options: CoverLetterOptions = {
   const generated = generateContent(job, profile, options);
   const id = randomUUID();
   const timestamp = new Date().toISOString();
-  const snapshot = JSON.stringify({ id: job.id, title: job.title, employerName: job.employerName, descriptionText: job.descriptionText });
+  const snapshot = JSON.stringify({ id: job.id, title: job.title, employerName: job.employerName, locationText: job.locationText, descriptionText: job.descriptionText });
   const client = getDatabase().sqlite;
   client.transaction(() => {
     const contentJson = JSON.stringify(generated.content);
@@ -259,17 +261,50 @@ export function createCoverLetter(jobId: string, options: CoverLetterOptions = {
   return getCoverLetter(id);
 }
 
+const COVER_PROFILE_FIELDS = [
+  'fullName', 'email', 'phone', 'location', 'summary', 'skills', 'experience',
+  'education', 'certifications', 'city', 'state', 'postalCode', 'country',
+  'linkedinUrl', 'portfolioUrl', 'githubUrl', 'otherLinks', 'projects',
+  'volunteerExperience', 'awards', 'languages'
+] as const;
+
+function coverProfileFingerprint(profile: ExtractedResumeProfile): string {
+  const value = profile as unknown as Record<string, unknown>;
+  return JSON.stringify(COVER_PROFILE_FIELDS.map((field) => [field, String(value[field] ?? '')]));
+}
+
+function attachCoverLetterStaleness(letter: CoverLetterRecord, row: CoverLetterRow): CoverLetterRecord {
+  const originalProfile = JSON.parse(row.source_profile_json) as ExtractedResumeProfile;
+  const currentProfile = getConfirmedResumeProfile();
+  const profileChanged = !currentProfile ||
+    coverProfileFingerprint(originalProfile) !== coverProfileFingerprint(currentProfile);
+  const snapshot = JSON.parse(row.job_snapshot_json) as {
+    title: string; employerName: string; locationText?: string | null; descriptionText?: string | null;
+  };
+  let jobChanged = false;
+  try {
+    const currentJob = getJob(row.job_posting_id);
+    jobChanged = snapshot.title !== currentJob.title ||
+      snapshot.employerName !== currentJob.employerName ||
+      (snapshot.locationText ?? '') !== (currentJob.locationText ?? '') ||
+      normalizeJobDescription(snapshot.descriptionText) !== normalizeJobDescription(currentJob.descriptionText);
+  } catch {
+    jobChanged = true;
+  }
+  return { ...letter, stale: { profileChanged, jobChanged, isStale: profileChanged || jobChanged } };
+}
+
 export function listCoverLetters(jobId: string): CoverLetterRecord[] {
   const rows = getDatabase().sqlite.prepare(
     COVER_LETTER_SELECT + ' WHERE c.job_posting_id = ? ORDER BY c.created_at DESC LIMIT 20'
   ).all(jobId) as CoverLetterRow[];
-  return rows.map(parseRow);
+  return rows.map((row) => attachCoverLetterStaleness(parseRow(row), row));
 }
 
 export function getCoverLetter(id: string): CoverLetterRecord {
   const row = getDatabase().sqlite.prepare(COVER_LETTER_SELECT + ' WHERE c.id = ?').get(id) as CoverLetterRow | undefined;
   if (!row) throw new CoverLetterError('Cover letter not found.', 404);
-  return parseRow(row);
+  return attachCoverLetterStaleness(parseRow(row), row);
 }
 
 export function updateCoverLetter(

@@ -5,7 +5,7 @@ import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
 type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean };
-type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
+type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
@@ -165,6 +165,12 @@ function openVersion(letter:Letter) {
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
+        {#if current.stale.isStale}
+          <section class="application-preparation" role="status">
+            <strong>This cover letter may be out of date.</strong>
+            <p class="fine-print">{#if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this letter was created. {/if}Review the letter and its supporting evidence before using it.</p>
+          </section>
+        {/if}
         <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">
           <a class="primary" href={'/api/cover-letters/' + current.id + '/export'}>Download TXT</a>
