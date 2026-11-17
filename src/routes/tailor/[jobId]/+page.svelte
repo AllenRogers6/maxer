@@ -14,7 +14,7 @@ type Analysis = {
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
 };
-type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
+type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: RecordItem | null = data.tailorings[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
@@ -214,6 +214,12 @@ async function confirmVersion() {
     {/if}
     {#if current?.status === 'confirmed' && !draft}
       <section class="panel section">
+        {#if current.stale.isStale}
+          <section class="application-preparation" role="status">
+            <strong>This tailoring may be out of date.</strong>
+            <p class="fine-print">{#if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
+          </section>
+        {/if}
         <p class="eyebrow">CONFIRMED VERSION</p><h2>{current.content.targetTitle}</h2>
         <p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
         <div class="job-actions">

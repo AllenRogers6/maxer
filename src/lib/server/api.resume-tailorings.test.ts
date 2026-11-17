@@ -10,6 +10,7 @@ import { GET as exportTailoring } from '../../routes/api/resume-tailorings/[id]/
 import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id]/revisions/[version]/restore/+server.js';
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
+import { getResumeTailoring } from './resume-tailorings.js';
 
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -240,5 +241,13 @@ describe('job-specific resume tailoring', () => {
       body: JSON.stringify({ content: restoredBody.tailoring.content, status: 'draft' })
     }));
     expect((await unchangedSave.json() as { tailoring: { version: number } }).tailoring.version).toBe(5);
+
+    getDatabase().sqlite.prepare('UPDATE resume_profiles SET profile_json = ? WHERE id = 1')
+      .run(JSON.stringify({ ...profile, summary: profile.summary + ' Updated profile.' }));
+    expect(getResumeTailoring(generatedBody.tailoring.id).stale.profileChanged).toBe(true);
+    getDatabase().sqlite.prepare('UPDATE job_postings SET description_text = ? WHERE id = ?')
+      .run('Updated requirements: customer service and scheduling.', jobId);
+    expect(getResumeTailoring(generatedBody.tailoring.id).stale.jobChanged).toBe(true);
+
   });
 });
