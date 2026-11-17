@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { buildStructuredResumeEntries } from './structured-resume.js';
+
+describe('structured resume evidence', () => {
+  const profile = {
+    fullName: 'Jordan Taylor', email: '', phone: '', location: '',
+    summary: 'Customer support professional.',
+    skills: 'Customer service\nMicrosoft Excel, Scheduling',
+    experience: 'Retail Associate - Northstar Market\n2023 - Present\n• Assisted customers and processed transactions.\n• Updated inventory records.',
+    education: 'High School Diploma - Northstar High School',
+    certifications: 'CPR and First Aid',
+    projects: '', volunteerExperience: '', awards: '', languages: ''
+  };
+
+  it('creates stable role, bullet, skill, education, and certification records with exact evidence', () => {
+    const first = buildStructuredResumeEntries(profile, 'resume-id');
+    const second = buildStructuredResumeEntries(profile, 'resume-id');
+    expect(first).toEqual(second);
+    expect(first.find((entry) => entry.entryType === 'experience')?.title).toBe('Retail Associate');
+    expect(first.filter((entry) => entry.entryType === 'experience_bullet')).toHaveLength(2);
+    expect(first.find((entry) => entry.entryType === 'experience_bullet')?.sourceText).toContain('Assisted customers');
+    expect(first.find((entry) => entry.value === 'Microsoft Excel')?.category).toBe('tool');
+    expect(first.some((entry) => entry.section === 'education')).toBe(true);
+    expect(first.some((entry) => entry.section === 'certifications')).toBe(true);
+    expect(first.every((entry) => entry.sourceResumeId === 'resume-id' && entry.evidenceHash.length === 64)).toBe(true);
+  });
+
+  it('keeps identical evidence identifiers stable when unrelated sections change', () => {
+    const before = buildStructuredResumeEntries(profile).find((entry) => entry.value === 'Microsoft Excel');
+    const after = buildStructuredResumeEntries({ ...profile, summary: 'A changed summary.' }).find((entry) => entry.value === 'Microsoft Excel');
+    expect(after?.id).toBe(before?.id);
+  });
+});

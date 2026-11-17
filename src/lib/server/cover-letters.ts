@@ -3,6 +3,7 @@ import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
+import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, skillEquivalentPhrases, splitSkillList } from './resume-matching.js';
 
 export interface CoverLetterContent {
   fullName: string;
@@ -27,6 +28,8 @@ export interface CoverLetterAnalysis {
   targetWords?: 250 | 300 | 350;
   wordCount?: number;
   belowTarget?: boolean;
+  priorityRequirements?: string[];
+  evidenceParagraphs?: string[];
 }
 
 export interface CoverLetterOptions {
@@ -98,27 +101,16 @@ export class CoverLetterError extends Error {
   }
 }
 
-function normalize(value: string): string {
-  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-function includesPhrase(value: string, phrase: string): boolean {
-  const haystack = ' ' + normalize(value) + ' ';
-  const needle = ' ' + normalize(phrase) + ' ';
-  return needle.trim().length > 0 && haystack.includes(needle);
-}
-
-function splitSkills(value: string): string[] {
-  return [...new Set(value.split(/\r?\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 80);
-}
-
 function getJob(jobId: string): CoverLetterJob {
   const row = getDatabase().sqlite.prepare(
     'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText FROM job_postings WHERE id = ?'
   ).get(jobId) as CoverLetterJob | undefined;
   if (!row) throw new CoverLetterError('Job not found.', 404);
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
+}
+
+function splitEntriesForCover(value: string): string[] {
+  return value.split(/\r?\n|[,;|]/).map((line) => line.replace(/^\s*[•●▪◦*-]\s+/, '').trim()).filter(Boolean);
 }
 
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
@@ -132,57 +124,56 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
     ...requirements.required, ...requirements.responsibilities, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills, ...requirements.preferred
   ])];
-  const equivalents: Record<string, string[]> = {
-    'customer service': ['customer support', 'client service', 'client support', 'guest services'],
-    'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
-    'scheduling': ['appointment scheduling', 'calendar management', 'staff scheduling'],
-    'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
-    'data entry': ['data processing', 'record entry', 'database updates'],
-    'troubleshooting': ['issue resolution', 'technical support', 'problem solving'],
-    'inventory management': ['stock control', 'inventory control', 'stock management'],
-    'order processing': ['order fulfillment', 'order management'],
-    'communication': ['written communication', 'verbal communication', 'customer communication'],
-    'project management': ['project coordination', 'project planning']
-  };
-  const skillAliases = (skill: string) => {
-    const key = normalize(skill);
-    const reverse = Object.entries(equivalents).filter(([canonical, aliases]) =>
-      canonical === key || aliases.some((alias) => normalize(alias) === key)
-    );
-    return [...new Set([skill, ...reverse.flatMap(([canonical, aliases]) => [canonical, ...aliases])])];
-  };
-  const skills = splitSkills(profile.skills);
-  const matchedSkills = skills.filter((skill) =>
-    skillAliases(skill).some((alias) => includesPhrase(posting, alias))
-  );
-  const missingTerms = parsedRequirements
-    .filter((term) => !includesPhrase(profileText, term) &&
-      !skills.some((skill) => skillAliases(skill).some((alias) => includesPhrase(term, alias))))
-    .slice(0, 30);
-  const requirementPhrases = parsedRequirements.filter((requirement) => includesPhrase(profileText, requirement));
+  const matchedSkills = matchProfileSkills(profile.skills, posting);
+  const missingTerms = findMissingRequirementTerms(parsedRequirements, profileText, profile.skills);
   const experienceLines = profile.experience.split(/\r?\n/)
     .map((line) => line.replace(/^\s*[•●▪◦*-]\s+/, '').trim())
     .filter((line) => line.length > 24 && !/^(?:19|20)\d{2}\s*[-–—]/.test(line) &&
       !/^(?:present|current)$/i.test(line));
-  const evidenceLines = experienceLines.map((line) => ({
-    text: line,
-    score: [...requirementPhrases, ...matchedSkills].filter((phrase) => includesPhrase(line, phrase)).length
-  })).filter((item) => item.score > 0)
-    .sort((left, right) => right.score - left.score)
-    .slice(0, options.targetWords === 250 ? 2 : options.targetWords === 300 ? 3 : 4)
-    .map((item) => item.text);
+  const weightedRequirements = [
+    ...requirements.required.map((text) => ({ text, weight: 5 })),
+    ...requirements.experience.map((text) => ({ text, weight: 4 })),
+    ...requirements.responsibilities.map((text) => ({ text, weight: 4 })),
+    ...requirements.skills.map((text) => ({ text, weight: 3 })),
+    ...requirements.education.map((text) => ({ text, weight: 2 })),
+    ...requirements.certifications.map((text) => ({ text, weight: 2 })),
+    ...requirements.preferred.map((text) => ({ text, weight: 1 }))
+  ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
+    includesPhrase(item.text, candidate.text)) === index);
+  const evidenceSources = [
+    ...experienceLines.map((text) => ({ text, source: 'experience' as const })),
+    ...splitSkillList(profile.skills).map((text) => ({ text, source: 'skills' as const })),
+    ...splitEntriesForCover(profile.summary).map((text) => ({ text, source: 'summary' as const })),
+    ...splitEntriesForCover(profile.education).map((text) => ({ text, source: 'education' as const })),
+    ...splitEntriesForCover(profile.certifications).map((text) => ({ text, source: 'certifications' as const })),
+    ...splitEntriesForCover(profile.projects ?? '').map((text) => ({ text, source: 'projects' as const })),
+    ...splitEntriesForCover(profile.volunteerExperience ?? '').map((text) => ({ text, source: 'volunteer' as const }))
+  ];
+  const mappedEvidence = weightedRequirements.map((requirement) => {
+    const phrases = skillEquivalentPhrases(requirement.text);
+    const evidence = evidenceSources.find((item) => phrases.some((phrase) => includesPhrase(item.text, phrase)));
+    return evidence ? { requirement: requirement.text, evidence: evidence.text, source: evidence.source, weight: requirement.weight } : null;
+  }).filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((left, right) => right.weight - left.weight);
+  const selectedEvidence = mappedEvidence.slice(0, 2);
+  const priorityRequirements = selectedEvidence.map((item) => item.requirement);
+  const evidenceParagraphs = selectedEvidence.map((item) =>
+    'For the role’s focus on ' + item.requirement + ', my ' +
+    (item.source === 'education' ? 'education includes ' : item.source === 'certifications' ? 'certifications include ' :
+      item.source === 'skills' ? 'confirmed skills include ' : 'experience includes ') + item.evidence + '.'
+  );
   const summary = profile.summary.trim();
-  const skillsParagraph = matchedSkills.length
-    ? (options.tone === 'formal' ? 'My relevant strengths include ' : 'I can bring strengths in ') + matchedSkills.slice(0, 5).join(', ') + '.'
-    : '';
-  const bodyParagraphs = [summary, ...evidenceLines, skillsParagraph].filter(Boolean);
-  const topRequirements = parsedRequirements.slice(0, 2);
-  const opening = matchedSkills.length
+  const summaryIsRedundant = selectedEvidence.some((item) => item.source === 'summary' && includesPhrase(summary, item.evidence));
+  const bodyParagraphs = [
+    ...(summary && !summaryIsRedundant ? [summary] : []),
+    ...evidenceParagraphs
+  ];
+  const opening = priorityRequirements.length
     ? (options.tone === 'formal'
-      ? 'I am interested in the ' + job.title + ' position at ' + job.employerName + ' because it aligns with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
-      : 'The ' + job.title + ' role at ' + job.employerName + ' caught my attention because it connects with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.')
-    : topRequirements.length
-      ? 'The ' + job.title + ' opportunity at ' + job.employerName + ' caught my attention because of its focus on ' + topRequirements.join(' and ') + '.'
+      ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. The role’s emphasis on ' + priorityRequirements.join(' and ') + ' closely relates to evidence in my background.'
+      : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. Its focus on ' + priorityRequirements.join(' and ') + ' connects with my background.')
+    : matchedSkills.length
+      ? 'I am interested in the ' + job.title + ' role at ' + job.employerName + ', where I can draw on my confirmed skills in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
       : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
   const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
@@ -214,7 +205,9 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       tone: options.tone,
       targetWords: options.targetWords,
       wordCount,
-      belowTarget: wordCount < options.targetWords
+      belowTarget: wordCount < options.targetWords,
+      priorityRequirements,
+      evidenceParagraphs
     }
   };
 }

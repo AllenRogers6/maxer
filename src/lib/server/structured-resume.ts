@@ -1,0 +1,165 @@
+import { createHash } from 'node:crypto';
+import type Database from 'better-sqlite3';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
+
+export type StructuredResumeSection = 'experience' | 'skills' | 'education' | 'certifications' | 'projects' | 'volunteer' | 'awards' | 'languages';
+export type StructuredResumeEntryType = 'experience' | 'experience_bullet' | 'skill' | 'education' | 'certification' | 'project' | 'volunteer' | 'award' | 'language';
+
+export interface StructuredResumeEntry {
+  id: string;
+  profileId: number;
+  sourceResumeId: string | null;
+  section: StructuredResumeSection;
+  entryType: StructuredResumeEntryType;
+  groupId: string | null;
+  sortOrder: number;
+  category: string | null;
+  title: string | null;
+  organization: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  value: string;
+  sourceText: string;
+  evidenceHash: string;
+}
+
+const BULLET = /^\s*([•●▪◦*-])\s+(.+)$/;
+const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
+
+function stableId(section: string, type: string, source: string, occurrence: number): string {
+  return createHash('sha256').update([section, type, source.normalize('NFKC').trim(), String(occurrence)].join('\0')).digest('hex');
+}
+
+function hash(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function splitEntries(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
+function skillCategory(value: string): string {
+  if (/\b(?:excel|sql|python|javascript|typescript|java|react|aws|azure|gcp|salesforce|jira|tableau|power\s?bi|sap|oracle|linux|git|docker|kubernetes|figma|quickbooks|workday|zendesk)\b/i.test(value)) return 'tool';
+  if (/\b(?:customer|communication|leadership|organization|problem.solving|teamwork|time management|scheduling)\b/i.test(value)) return 'transferable';
+  return 'domain';
+}
+
+function parseRoleHeader(value: string): { title: string; organization: string | null } {
+  const separator = value.match(/\s+(?:-|—|\|)\s+/);
+  if (!separator || separator.index === undefined) return { title: value.trim(), organization: null };
+  return {
+    title: value.slice(0, separator.index).trim(),
+    organization: value.slice(separator.index + separator[0].length).trim() || null
+  };
+}
+
+export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, sourceResumeId: string | null = null): StructuredResumeEntry[] {
+  const result: StructuredResumeEntry[] = [];
+  const add = (entry: Omit<StructuredResumeEntry, 'id' | 'profileId' | 'sourceResumeId' | 'evidenceHash'> & { occurrence?: number }) => {
+    const { occurrence = result.length, ...value } = entry;
+    result.push({
+      ...value,
+      id: stableId(value.section, value.entryType, value.sourceText, occurrence),
+      profileId: 1,
+      sourceResumeId,
+      evidenceHash: hash(value.sourceText)
+    });
+  };
+
+  let role: { id: string; title: string; organization: string | null; startDate: string | null; endDate: string | null; source: string; bullets: string[] } | null = null;
+  const flushRole = () => {
+    if (!role) return;
+    add({
+      section: 'experience', entryType: 'experience', groupId: role.id, sortOrder: result.length,
+      category: null, title: role.title, organization: role.organization,
+      startDate: role.startDate, endDate: role.endDate,
+      value: [role.title, role.startDate && role.endDate ? role.startDate + ' - ' + role.endDate : ''].filter(Boolean).join('\n'),
+      sourceText: role.source
+    });
+    for (const bullet of role.bullets) add({
+      section: 'experience', entryType: 'experience_bullet', groupId: role.id, sortOrder: result.length,
+      category: null, title: role.title, organization: role.organization,
+      startDate: role.startDate, endDate: role.endDate, value: bullet, sourceText: bullet
+    });
+    role = null;
+  };
+
+  for (const line of splitEntries(profile.experience)) {
+    const bullet = BULLET.exec(line);
+    if (bullet) {
+      if (!role) role = { id: stableId('experience', 'role', 'unassigned', result.length), title: 'Experience', organization: null, startDate: null, endDate: null, source: '', bullets: [] };
+      role.bullets.push(line);
+      role.source = [role.source, line].filter(Boolean).join('\n');
+      continue;
+    }
+    const dates = DATE_RANGE.exec(line);
+    if (dates && role) {
+      role.startDate = dates[1]!;
+      role.endDate = dates[2]!;
+      role.source = [role.source, line].filter(Boolean).join('\n');
+      continue;
+    }
+    flushRole();
+    const parsed = parseRoleHeader(line);
+    role = {
+      id: stableId('experience', 'role', line, result.length),
+      title: parsed.title,
+      organization: parsed.organization,
+      startDate: null,
+      endDate: null,
+      source: line,
+      bullets: []
+    };
+  }
+  flushRole();
+
+  const sections: Array<{ section: StructuredResumeSection; entryType: StructuredResumeEntryType; content: string; category?: string }> = [
+    { section: 'skills', entryType: 'skill', content: profile.skills },
+    { section: 'education', entryType: 'education', content: profile.education },
+    { section: 'certifications', entryType: 'certification', content: profile.certifications },
+    { section: 'projects', entryType: 'project', content: profile.projects ?? '' },
+    { section: 'volunteer', entryType: 'volunteer', content: profile.volunteerExperience ?? '' },
+    { section: 'awards', entryType: 'award', content: profile.awards ?? '' },
+    { section: 'languages', entryType: 'language', content: profile.languages ?? '' }
+  ];
+  for (const section of sections) {
+    const values = section.section === 'skills'
+      ? [...new Set(section.content.split(/\r?\n|[,;|]/).map((value) => value.trim()).filter(Boolean))]
+      : splitEntries(section.content);
+    values.forEach((value, index) => {
+      const category = section.entryType === 'skill' ? skillCategory(value) : null;
+      add({
+        section: section.section, entryType: section.entryType, groupId: null, sortOrder: index,
+        category, title: null, organization: null, startDate: null, endDate: null,
+        value, sourceText: value, occurrence: index
+      });
+    });
+  }
+  return result;
+}
+
+export function syncStructuredResumeProfile(
+  sqlite: Database.Database,
+  profile: ExtractedResumeProfile,
+  sourceResumeId: string | null
+): number {
+  const entries = buildStructuredResumeEntries(profile, sourceResumeId);
+  sqlite.prepare('DELETE FROM resume_profile_entries WHERE profile_id = 1').run();
+  const insert = sqlite.prepare(
+    'INSERT INTO resume_profile_entries (id, profile_id, source_resume_id, section, entry_type, group_id, sort_order, category, title, organization, start_date, end_date, value, source_text, evidence_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  const timestamp = new Date().toISOString();
+  for (const entry of entries) insert.run(
+    entry.id, entry.profileId, entry.sourceResumeId, entry.section, entry.entryType, entry.groupId,
+    entry.sortOrder, entry.category, entry.title, entry.organization, entry.startDate, entry.endDate,
+    entry.value, entry.sourceText, entry.evidenceHash, timestamp
+  );
+  return entries.length;
+}
+
+export function listStructuredResumeEntries(sqlite: Database.Database): StructuredResumeEntry[] {
+  const rows = sqlite.prepare(
+    'SELECT id, profile_id AS profileId, source_resume_id AS sourceResumeId, section, entry_type AS entryType, group_id AS groupId, sort_order AS sortOrder, category, title, organization, start_date AS startDate, end_date AS endDate, value, source_text AS sourceText, evidence_hash AS evidenceHash FROM resume_profile_entries WHERE profile_id = 1 ORDER BY section, sort_order, id'
+  ).all();
+  return rows as StructuredResumeEntry[];
+}

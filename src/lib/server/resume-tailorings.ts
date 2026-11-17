@@ -3,6 +3,7 @@ import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
+import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills } from './resume-matching.js';
 
 export interface TailoringJob {
   id: string;
@@ -113,52 +114,12 @@ export class ResumeTailoringError extends Error {
   }
 }
 
-const SKILL_EQUIVALENTS: Record<string, string[]> = {
-  'customer service': ['customer support', 'client service', 'client support', 'guest services'],
-  'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
-  'scheduling': ['appointment scheduling', 'calendar management', 'staff scheduling'],
-  'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
-  'data entry': ['data processing', 'record entry', 'database updates'],
-  'troubleshooting': ['issue resolution', 'technical support', 'problem solving'],
-  'inventory management': ['stock control', 'inventory control', 'stock management'],
-  'order processing': ['order fulfillment', 'order management'],
-  'communication': ['written communication', 'verbal communication', 'customer communication'],
-  'project management': ['project coordination', 'project planning']
-};
-
-function normalizeSearchText(value: string): string {
-  return value.normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9+#.]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function containsPhrase(haystack: string, phrase: string): boolean {
-  const normalizedHaystack = ' ' + normalizeSearchText(haystack) + ' ';
-  const normalizedPhrase = ' ' + normalizeSearchText(phrase) + ' ';
-  return normalizedPhrase.trim().length > 0 && normalizedHaystack.includes(normalizedPhrase);
-}
-
-function splitSkills(value: string): string[] {
-  return [...new Set(value.split(/\r?\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 80);
-}
-
 function getJob(id: string): TailoringJob {
   const row = getDatabase().sqlite.prepare(
     'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText, manual_url AS manualUrl FROM job_postings WHERE id = ?'
   ).get(id) as TailoringJob | undefined;
   if (!row) throw new ResumeTailoringError('Job not found.', 404);
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
-}
-
-function skillPhrases(skill: string): string[] {
-  const normalized = normalizeSearchText(skill);
-  const groups = Object.entries(SKILL_EQUIVALENTS).filter(([canonical, aliases]) =>
-    canonical === normalized || aliases.some((alias) => normalizeSearchText(alias) === normalized)
-  );
-  return [...new Set([skill, ...groups.flatMap(([canonical, aliases]) => [canonical, ...aliases])])];
 }
 
 const MATCH_STOP_WORDS = new Set([
