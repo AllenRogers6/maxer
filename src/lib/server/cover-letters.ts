@@ -162,17 +162,21 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       item.source === 'skills' ? 'confirmed skills include ' : 'experience includes ') + item.evidence + '.'
   );
   const summary = profile.summary.trim();
-  const summaryIsRedundant = selectedEvidence.some((item) => item.source === 'summary' && includesPhrase(summary, item.evidence));
+  const summaryIsRedundant = selectedEvidence.some((item) =>
+    includesPhrase(item.text, summary) || (includesPhrase(summary, item.text) && item.text.length >= summary.length * 0.7)
+  );
   const bodyParagraphs = [
     ...(summary && !summaryIsRedundant ? [summary] : []),
     ...evidenceParagraphs
   ];
   const opening = priorityRequirements.length
     ? (options.tone === 'formal'
-      ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. The role’s emphasis on ' + priorityRequirements.join(' and ') + ' closely relates to evidence in my background.'
-      : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. Its focus on ' + priorityRequirements.join(' and ') + ' connects with my background.')
+      ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. The posting places particular emphasis on ' + priorityRequirements.join(' and ') + ', which is what drew me to this opportunity.'
+      : 'The ' + job.title + ' role at ' + job.employerName + ' caught my attention because it focuses on ' + priorityRequirements.join(' and ') + '.')
     : matchedSkills.length
-      ? 'I am interested in the ' + job.title + ' role at ' + job.employerName + ', where I can draw on my confirmed skills in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
+      ? (options.tone === 'formal'
+        ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. My background includes ' + matchedSkills.slice(0, 2).join(' and ') + ', which are relevant to this role.'
+        : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. I would bring experience with ' + matchedSkills.slice(0, 2).join(' and ') + '.')
       : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
   const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
