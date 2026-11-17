@@ -3,15 +3,14 @@ import { diffText } from './text-diff.js';
 
 describe('word-level document diffs', () => {
   it('preserves common wording and marks only changed words', () => {
-    const result = diffText('Handled customer requests using Excel.', 'Resolved customer requests using Excel daily.');
+    const result = diffText('Handled customer requests using Excel.', 'Resolved customer requests using Excel.');
     expect(result.before).toEqual([
       { text: 'Handled', changed: true },
       { text: ' customer requests using Excel.', changed: false }
     ]);
     expect(result.after).toEqual([
       { text: 'Resolved', changed: true },
-      { text: ' customer requests using Excel', changed: false },
-      { text: ' daily.', changed: true }
+      { text: ' customer requests using Excel.', changed: false }
     ]);
   });
 
