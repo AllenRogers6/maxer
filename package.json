@@ -38,7 +38,14 @@
     "test:browser-worker": "python -m unittest discover -s python/tests -v",
     "verify:live-sources": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs scripts/verify-live-source-adapters.ts",
     "test:cluster": "svelte-kit sync && vitest run src/lib/server/cluster.test.ts src/lib/server/cluster-federation.test.ts",
-    "test:document-exports": "tsx scripts/test-document-export-interoperability.ts"
+    "test:document-exports": "tsx scripts/test-document-export-interoperability.ts",
+    "prepare:pdf-fonts": "node scripts/prepare-pdf-fonts.mjs",
+    "predev": "npm run prepare:pdf-fonts",
+    "precheck": "npm run prepare:pdf-fonts",
+    "pretest": "npm run prepare:pdf-fonts",
+    "pretest:twice": "npm run prepare:pdf-fonts",
+    "pretest:document-exports": "npm run prepare:pdf-fonts",
+    "prebuild": "npm run prepare:pdf-fonts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
