@@ -1,0 +1,123 @@
+import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
+import { classifyStoredJobs } from './categories.js';
+import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobSearchFilters } from './jobs.js';
+
+const PEER_JOB_LIMIT = 100;
+const RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
+const PEER_SYNC_INTERVAL_MS = 30000;
+
+let lastPeerSyncAt = 0;
+let lastPeerSyncKey = '';
+let peerSyncPromise: Promise<void> | null = null;
+
+function isOptionalText(value: unknown): boolean {
+  return value === null || typeof value === 'string';
+}
+
+function isFederatedJobPayload(value: unknown): value is FederatedJobPayload {
+  if (!value || typeof value !== 'object') return false;
+  const job = value as Partial<FederatedJobPayload>;
+  return typeof job.id === 'string'
+    && job.id.length > 0
+    && job.id.length <= 128
+    && typeof job.title === 'string'
+    && job.title.trim().length > 0
+    && job.title.length <= 250
+    && typeof job.employerName === 'string'
+    && job.employerName.trim().length > 0
+    && job.employerName.length <= 200
+    && isOptionalText(job.locationText)
+    && isOptionalText(job.employmentType)
+    && isOptionalText(job.workArrangement)
+    && (job.payMinCents === null || Number.isSafeInteger(job.payMinCents))
+    && (job.payMaxCents === null || Number.isSafeInteger(job.payMaxCents))
+    && isOptionalText(job.payPeriod)
+    && isOptionalText(job.currency)
+    && isOptionalText(job.descriptionText)
+    && isOptionalText(job.manualUrl)
+    && isOptionalText(job.postedAt)
+    && ['active', 'stale', 'closed', 'unknown'].includes(job.status ?? '')
+    && typeof job.firstSeenAt === 'string'
+    && typeof job.lastSeenAt === 'string'
+    && isOptionalText(job.lastVerifiedAt)
+    && isOptionalText(job.sourceUrl)
+    && isOptionalText(job.applyUrl)
+    && (job.sourceNames === null || typeof job.sourceNames === 'string')
+    && (job.isGovernment === undefined || typeof job.isGovernment === 'boolean');
+}
+
+async function fetchPeerJobs(nodeUrl: string, filters: Partial<JobSearchFilters>): Promise<FederatedJobPayload[]> {
+  const body = JSON.stringify({
+    limit: PEER_JOB_LIMIT,
+    filters: {
+      query: filters.query ?? '',
+      location: filters.location ?? '',
+      employmentType: filters.employmentType ?? '',
+      workArrangement: filters.workArrangement ?? '',
+      postedWithinDays: filters.postedWithinDays ?? null,
+      hasDescription: filters.hasDescription === true
+    }
+  });
+  const endpoint = new URL('/api/cluster/jobs', nodeUrl);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: makeClusterAuthHeaders(body, endpoint),
+    body,
+    signal: AbortSignal.timeout(3000)
+  });
+  if (!response.ok) throw new Error('Peer returned HTTP ' + response.status + '.');
+  const text = await response.text();
+  if (new TextEncoder().encode(text).byteLength > RESPONSE_LIMIT_BYTES) throw new Error('Peer job response exceeded the size limit.');
+  const payload = JSON.parse(text) as { jobs?: unknown };
+  if (!Array.isArray(payload.jobs)) return [];
+  return payload.jobs.filter(isFederatedJobPayload).slice(0, PEER_JOB_LIMIT);
+}
+
+async function syncPeerJobs(filters: Partial<JobSearchFilters>): Promise<void> {
+  if (!isClusterManaged()) return;
+  await refreshClusterMembership();
+  const peers = getHealthyClusterPeers().slice(0, 256);
+  const results: Array<PromiseSettledResult<{ nodeId: string; jobs: FederatedJobPayload[] }>> = [];
+  for (let index = 0; index < peers.length; index += 8) {
+    const batch = peers.slice(index, index + 8);
+    results.push(...await Promise.allSettled(batch.map(async (peer) => ({
+      nodeId: peer.nodeId,
+      jobs: await fetchPeerJobs(peer.nodeUrl, filters)
+    }))));
+  }
+  let imported = 0;
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    for (const job of result.value.jobs) {
+      if (saveFederatedJobMirror(job, result.value.nodeId)) imported++;
+    }
+  }
+  if (imported > 0) classifyStoredJobs(Math.min(5000, imported));
+  lastPeerSyncAt = Date.now();
+  lastPeerSyncKey = JSON.stringify(filters);
+}
+
+export async function syncFederatedJobs(filters: Partial<JobSearchFilters> = {}): Promise<void> {
+  if (!isClusterManaged()) return;
+  if (peerSyncPromise) await peerSyncPromise;
+  const key = JSON.stringify(filters);
+  if (key !== lastPeerSyncKey || Date.now() - lastPeerSyncAt >= PEER_SYNC_INTERVAL_MS) {
+    const task = syncPeerJobs(filters);
+    peerSyncPromise = task;
+    try {
+      await task;
+    } finally {
+      if (peerSyncPromise === task) peerSyncPromise = null;
+    }
+  }
+}
+
+export async function listFederatedJobs(limit = 50): Promise<JobListItem[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  await syncFederatedJobs();
+  return listJobs(safeLimit);
+}
+
+export function getLocalFederatedJobs(filters: Partial<JobSearchFilters> = {}, limit = PEER_JOB_LIMIT): FederatedJobPayload[] {
+  return listLocalJobsForFederation(filters, limit);
+}

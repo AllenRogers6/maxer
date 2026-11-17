@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { addManualJob, listJobs } from '#lib/server/jobs.js';
+import { addManualJob } from '#lib/server/jobs.js';
+import { listFederatedJobs } from '#lib/server/cluster-federation.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
@@ -11,9 +12,9 @@ const inputSchema = z.object({
   descriptionText: z.string().max(30000).optional()
 });
 
-export const GET: RequestHandler = ({ locals }) => {
+export const GET: RequestHandler = async ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ jobs: listJobs() });
+  return json({ jobs: await listFederatedJobs(50) });
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {

@@ -1,6 +1,7 @@
 import { getDatabase } from './db/index.js';
 import { getSourceAdapter } from './source-adapters.js';
 import type { SourceKind } from './sources.js';
+import { clusterSourceOwnedByThisNode, isClusterManaged } from './cluster.js';
 
 const TASK_ID = 'scheduled-search';
 const HEARTBEAT_ACTIVE_MS = 90000;
@@ -143,7 +144,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
         .run(sourceHostKey(source.kind, source.identifier), assignedShard(source.kind, source.identifier), source.sourceId);
     }
 
-    const source = client.prepare(`
+    const candidates = client.prepare(`
       SELECT state.source_configuration_id AS sourceId, source.kind AS sourceKind,
         source.display_name AS sourceName, source.identifier AS identifier,
         state.crawl_tier AS crawlTier, state.consecutive_failures AS consecutiveFailures,
@@ -163,7 +164,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
               AND (policy.approval_expires_at IS NULL OR policy.approval_expires_at > ?)
           )
         )
-        AND state.crawl_shard = ? AND state.next_crawl_at <= ?
+        AND (? = 1 OR state.crawl_shard = ?) AND state.next_crawl_at <= ?
         AND (state.lease_expires_at IS NULL OR state.lease_expires_at <= ?)
         AND (host.next_start_at IS NULL OR host.next_start_at <= ?)
         AND (
@@ -172,8 +173,9 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
         ) < ?
       ORDER BY CASE state.crawl_tier WHEN 'hot' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
         state.next_crawl_at, source.created_at
-      LIMIT 1
-    `).get(TASK_ID, now, QUEUE_SHARD_INDEX, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as (SourceCrawlTask & { crawlHost: string }) | undefined;
+    `).all(TASK_ID, now, isClusterManaged() ? 1 : 0, QUEUE_SHARD_INDEX, now, now, now, now, SOURCE_CRAWL_HOST_CONCURRENCY) as Array<SourceCrawlTask & { crawlHost: string }>;
+    const source = candidates.find((candidate) => !isClusterManaged()
+      || clusterSourceOwnedByThisNode(candidate.sourceKind, candidate.identifier));
     if (!source) return null;
     const state = client.prepare(`
       UPDATE source_crawl_state SET lease_owner = ?, lease_expires_at = ?, last_attempt_at = ?, updated_at = ?
@@ -188,6 +190,18 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
     `).run(source.crawlHost, new Date(nowMs + SOURCE_CRAWL_SPACING_MS).toISOString(), now);
     return source;
   }).immediate();
+}
+
+
+export function releaseSourceCrawlClaim(task: SourceCrawlTask, workerId: string, delayMs = 15000, nowMs = Date.now()): void {
+  const now = new Date(nowMs).toISOString();
+  const next = new Date(nowMs + Math.max(1000, Math.min(120000, delayMs))).toISOString();
+  getDatabase().sqlite.prepare(`
+    UPDATE source_crawl_state SET lease_owner = NULL, lease_expires_at = NULL,
+      next_crawl_at = CASE WHEN next_crawl_at < ? THEN ? ELSE next_crawl_at END,
+      updated_at = ?
+    WHERE source_configuration_id = ? AND lease_owner = ?
+  `).run(next, next, now, task.sourceId, workerId);
 }
 
 export function heartbeatSourceCrawl(task: SourceCrawlTask, workerId: string, nowMs = Date.now()): void {

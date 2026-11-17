@@ -952,4 +952,70 @@ export const localAiSettings = sqliteTable('local_ai_settings', {
   check('local_ai_memory_check', sql`${table.maxMemoryPercent} between 25 and 90`)
 ]);
 
-export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+
+export const clusterNodes = sqliteTable('cluster_nodes', {
+  nodeId: text('node_id').primaryKey(),
+  nodeUrl: text('node_url').notNull(),
+  capacity: integer('capacity').notNull().default(1),
+  lastHeartbeatAt: text('last_heartbeat_at').notNull(),
+  healthStatus: text('health_status').notNull().default('active'),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('cluster_node_capacity_check', sql`${table.capacity} between 1 and 100`),
+  check('cluster_node_health_check', sql`${table.healthStatus} in ('active','stale')`),
+  index('cluster_node_heartbeat_idx').on(table.lastHeartbeatAt, table.healthStatus)
+]);
+
+export const clusterNodeSources = sqliteTable('cluster_node_sources', {
+  nodeId: text('node_id').notNull().references(() => clusterNodes.nodeId, { onDelete: 'cascade' }),
+  sourceKey: text('source_key').notNull(),
+  sourceKind: text('source_kind').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.nodeId, table.sourceKey] }),
+  index('cluster_node_sources_lookup_idx').on(table.sourceKey, table.enabled, table.nodeId)
+]);
+
+export const clusterSourceAssignments = sqliteTable('cluster_source_assignments', {
+  sourceKey: text('source_key').primaryKey(),
+  ownerNodeId: text('owner_node_id').notNull().references(() => clusterNodes.nodeId, { onDelete: 'restrict' }),
+  generation: integer('generation').notNull().default(1),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [check('cluster_source_assignment_generation_check', sql`${table.generation} > 0`)]);
+
+export const clusterSourceLeases = sqliteTable('cluster_source_leases', {
+  sourceKey: text('source_key').primaryKey().references(() => clusterSourceAssignments.sourceKey, { onDelete: 'cascade' }),
+  nodeId: text('node_id').notNull().references(() => clusterNodes.nodeId, { onDelete: 'cascade' }),
+  workerId: text('worker_id').notNull(),
+  leaseToken: text('lease_token').notNull(),
+  generation: integer('generation').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('cluster_source_lease_generation_check', sql`${table.generation} > 0`),
+  index('cluster_source_leases_expiry_idx').on(table.expiresAt)
+]);
+
+export const federatedJobRecords = sqliteTable('federated_job_records', {
+  originNodeId: text('origin_node_id').notNull(),
+  remoteJobId: text('remote_job_id').notNull(),
+  jobPostingId: text('job_posting_id').notNull().references(() => jobPostings.id, { onDelete: 'cascade' }),
+  sourceUrl: text('source_url'),
+  applyUrl: text('apply_url'),
+  sourceNames: text('source_names').notNull().default(''),
+  lastSyncedAt: text('last_synced_at').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.originNodeId, table.remoteJobId] }),
+  index('federated_job_records_posting_idx').on(table.jobPostingId, table.lastSyncedAt),
+  index('federated_job_records_synced_idx').on(table.lastSyncedAt)
+]);
+
+
+export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
+  nonce: text('nonce').primaryKey(),
+  expiresAt: text('expires_at').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [index('cluster_request_nonces_expiry_idx').on(table.expiresAt)]);
+
+export const schema = { owners, sessions, preferences, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };

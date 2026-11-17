@@ -1,4 +1,5 @@
 import { ownerExists } from '#lib/server/auth.js';
+import { syncFederatedJobs } from '#lib/server/cluster-federation.js';
 import { listCategories } from '#lib/server/categories.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
 import { listSearchPresets } from '#lib/server/search-presets.js';
@@ -14,7 +15,7 @@ import {
 } from '#lib/server/jobs.js';
 import type { PageServerLoad } from './$types.js';
 
-export const load: PageServerLoad = ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
   const categories = authenticated ? listCategories() : [];
   const requestedCategoryIds = [...new Set(url.searchParams.getAll('category').filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
@@ -39,6 +40,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     hasDescription: hasDescriptionValue,
     categoryIds: requestedCategoryIds
   };
+  if (authenticated) await syncFederatedJobs(searchFilters);
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
   const searchSources = [

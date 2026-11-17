@@ -1142,7 +1142,7 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
   });
 }
 
-export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): JobListItem[] {
+export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false): JobListItem[] {
   const client = getDatabase().sqlite;
   rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
@@ -1156,24 +1156,38 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible'): Jo
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
-        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
         (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
-        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
-      (SELECT group_concat(DISTINCT source_name) FROM (
+      COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
         SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
-      )) AS sourceNames
+        UNION
+        SELECT NULLIF(r.source_names, '') AS source_name FROM federated_job_records r WHERE r.job_posting_id = j.id
+      )), '') AS sourceNames
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
-    WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden')) AND COALESCE(m.excluded, 0) = 0 AND (? = 1 OR j.is_government = 0)
+    WHERE ((? = 'visible' AND COALESCE(d.state, '') != 'hidden') OR (? = 'hidden' AND d.state = 'hidden'))
+      AND COALESCE(m.excluded, 0) = 0 AND (? = 1 OR j.is_government = 0)
+      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id))
+      AND (NOT EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id)
+        OR EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id AND federation.last_synced_at >= ?)
+        OR EXISTS (SELECT 1 FROM job_source_records local_source WHERE local_source.job_posting_id = j.id)
+        OR EXISTS (SELECT 1 FROM custom_feed_job_records local_feed WHERE local_feed.job_posting_id = j.id))
+      AND (? = 0 OR EXISTS (SELECT 1 FROM job_source_records source_row WHERE source_row.job_posting_id = j.id)
+        OR EXISTS (SELECT 1 FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id))
     ORDER BY COALESCE(m.score, 0) DESC, j.last_seen_at DESC
     LIMIT ?
-  `).all(view, view, preferences.includeGovernmentJobs === false ? 0 : 1, Math.max(1, Math.min(limit, 100))) as JobRow[];
+  `).all(view, view, preferences.includeGovernmentJobs === false ? 0 : 1, includeFederated ? 1 : 0,
+    new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), sourceBackedOnly ? 1 : 0,
+    Math.max(1, Math.min(limit, 100))) as JobRow[];
   return enrichJobRows(jobs, preferences);
 }
 
@@ -1209,9 +1223,14 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
   const relevanceExpression = ftsQuery
     ? '(10.0 + 10.0 * ABS(fts.rank) / (1.0 + ABS(fts.rank)))'
     : '0';
-  const conditions = ["COALESCE(m.excluded, 0) = 0", "COALESCE(d.state, '') != 'hidden'"];
-  if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
   const values: Array<string | number> = [];
+  const conditions = [
+    "COALESCE(m.excluded, 0) = 0",
+    "COALESCE(d.state, '') != 'hidden'",
+    "(NOT EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM federated_job_records federation WHERE federation.job_posting_id = j.id AND federation.last_synced_at >= ?) OR EXISTS (SELECT 1 FROM job_source_records local_source WHERE local_source.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records local_feed WHERE local_feed.job_posting_id = j.id))"
+  ];
+  values.push(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+  if (preferences.includeGovernmentJobs === false) conditions.push('j.is_government = 0');
   const categoryIds = [...new Set((filters.categoryIds ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 12);
   if (categoryIds.length) {
     conditions.push("EXISTS (SELECT 1 FROM job_category_assignments category_filter WHERE category_filter.job_posting_id = j.id AND category_filter.category_id IN (" + categoryIds.map(() => "?").join(",") + "))");
@@ -1231,8 +1250,11 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     values.push(workArrangement);
   }
   if (sourceId) {
-    conditions.push("(EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?) OR EXISTS (SELECT 1 FROM custom_feed_job_records filter_f WHERE filter_f.job_posting_id = j.id AND filter_f.feed_id = ?))");
-    values.push(sourceId, sourceId);
+    const sourceRow = client.prepare(
+      'SELECT display_name AS displayName FROM source_configurations WHERE id = ? UNION ALL SELECT display_name AS displayName FROM custom_feeds WHERE id = ? LIMIT 1'
+    ).get(sourceId, sourceId) as { displayName: string } | undefined;
+    conditions.push("(EXISTS (SELECT 1 FROM job_source_records filter_r WHERE filter_r.job_posting_id = j.id AND filter_r.source_configuration_id = ?) OR EXISTS (SELECT 1 FROM custom_feed_job_records filter_f WHERE filter_f.job_posting_id = j.id AND filter_f.feed_id = ?) OR (? != '' AND EXISTS (SELECT 1 FROM federated_job_records remote_filter WHERE remote_filter.job_posting_id = j.id AND instr(',' || lower(remote_filter.source_names) || ',', ',' || lower(?) || ',') > 0)))");
+    values.push(sourceId, sourceId, sourceRow?.displayName ?? '', sourceRow?.displayName ?? '');
   }
   if (postedWithinDays !== null) {
     conditions.push('j.posted_at >= ?');
@@ -1275,17 +1297,21 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
-        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+        (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
         (SELECT apply_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
-        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
+        (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
+        (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
-      (SELECT group_concat(DISTINCT source_name) FROM (
+      COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
         SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
-      )) AS sourceNames
+        UNION
+        SELECT NULLIF(r.source_names, '') AS source_name FROM federated_job_records r WHERE r.job_posting_id = j.id
+      )), '') AS sourceNames
     FROM job_postings j
     ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
@@ -1360,6 +1386,187 @@ export function addManualJob(input: { title: string; employerName: string; locat
   return { id };
 }
 
+
+export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId: string): string | null {
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(originNodeId) || !input.id || input.id.length > 128
+    || !input.title.trim() || !input.employerName.trim()) return null;
+  const sourceUrl = input.sourceUrl ?? input.manualUrl ?? input.applyUrl;
+  if (!sourceUrl || !isSafeJobUrl(sourceUrl)) return null;
+  const applyUrl = input.applyUrl && isSafeJobUrl(input.applyUrl) ? input.applyUrl : null;
+  const client = getDatabase().sqlite;
+  let key = canonicalJobKey(input.employerName, input.title, input.locationText, input.locationText ? null : sourceUrl);
+  const existing = client.prepare('SELECT id, canonical_key AS canonicalKey FROM job_postings WHERE canonical_key = ?')
+    .get(key) as { id: string; canonicalKey: string } | undefined
+    ?? (() => {
+      const byUrl = findPostingByUrl(client, sourceUrl);
+      if (!byUrl) return undefined;
+      return client.prepare('SELECT id, canonical_key AS canonicalKey FROM job_postings WHERE id = ?')
+        .get(byUrl.id) as { id: string; canonicalKey: string } | undefined;
+    })();
+  if (existing) key = existing.canonicalKey;
+  const id = existing?.id ?? randomUUID();
+  const timestamp = nowIso();
+  const firstSeenAt = input.firstSeenAt && Number.isFinite(Date.parse(input.firstSeenAt)) ? input.firstSeenAt : timestamp;
+  const lastSeenAt = input.lastSeenAt && Number.isFinite(Date.parse(input.lastSeenAt)) ? input.lastSeenAt : timestamp;
+  const postedAt = input.postedAt && Number.isFinite(Date.parse(input.postedAt)) ? input.postedAt : null;
+  const descriptionText = input.descriptionText ? normalizeJobDescription(input.descriptionText).slice(0, 30000) : null;
+  const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
+  const status = ['active', 'stale', 'closed', 'unknown'].includes(input.status) ? input.status : 'unknown';
+  const isGovernment = input.isGovernment || isGovernmentEmployer(input.employerName) || isGovernmentUrl(sourceUrl);
+  client.prepare(`
+    INSERT INTO job_postings (
+      id, canonical_key, title, employer_name, location_text, employment_type, work_arrangement,
+      pay_min_cents, pay_max_cents, pay_period, currency, description_text, description_hash,
+      is_government, manual_url, posted_at, status, first_seen_at, last_seen_at, last_verified_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(canonical_key) DO UPDATE SET
+      title = excluded.title,
+      employer_name = excluded.employer_name,
+      location_text = excluded.location_text,
+      employment_type = COALESCE(excluded.employment_type, job_postings.employment_type),
+      work_arrangement = COALESCE(excluded.work_arrangement, job_postings.work_arrangement),
+      pay_min_cents = COALESCE(excluded.pay_min_cents, job_postings.pay_min_cents),
+      pay_max_cents = COALESCE(excluded.pay_max_cents, job_postings.pay_max_cents),
+      pay_period = COALESCE(excluded.pay_period, job_postings.pay_period),
+      currency = COALESCE(excluded.currency, job_postings.currency),
+      description_text = CASE WHEN excluded.description_text IS NOT NULL THEN excluded.description_text ELSE job_postings.description_text END,
+      description_hash = COALESCE(excluded.description_hash, job_postings.description_hash),
+      is_government = CASE WHEN excluded.is_government = 1 THEN 1 ELSE job_postings.is_government END,
+      manual_url = COALESCE(job_postings.manual_url, excluded.manual_url),
+      posted_at = COALESCE(excluded.posted_at, job_postings.posted_at),
+      status = CASE WHEN excluded.status IN ('active','closed') THEN excluded.status ELSE job_postings.status END,
+      last_seen_at = CASE WHEN excluded.last_seen_at > job_postings.last_seen_at THEN excluded.last_seen_at ELSE job_postings.last_seen_at END,
+      last_verified_at = COALESCE(excluded.last_verified_at, job_postings.last_verified_at)
+  `).run(
+    id, key, input.title.slice(0, 250), input.employerName.slice(0, 200), input.locationText?.slice(0, 250) ?? null,
+    input.employmentType?.slice(0, 80) ?? null, input.workArrangement,
+    Number.isSafeInteger(input.payMinCents) ? input.payMinCents : null,
+    Number.isSafeInteger(input.payMaxCents) ? input.payMaxCents : null,
+    input.payPeriod?.slice(0, 40) ?? null, input.currency?.slice(0, 3) ?? null,
+    descriptionText, descriptionHash, isGovernment ? 1 : 0, null, postedAt, status,
+    firstSeenAt, lastSeenAt, input.lastVerifiedAt
+  );
+  const stored = client.prepare('SELECT id FROM job_postings WHERE canonical_key = ?').get(key) as { id: string } | undefined;
+  const jobId = stored?.id ?? id;
+  client.prepare(`
+    INSERT INTO federated_job_records (origin_node_id, remote_job_id, job_posting_id, source_url, apply_url, source_names, last_synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(origin_node_id, remote_job_id) DO UPDATE SET
+      job_posting_id = excluded.job_posting_id,
+      source_url = excluded.source_url,
+      apply_url = excluded.apply_url,
+      source_names = excluded.source_names,
+      last_synced_at = excluded.last_synced_at
+  `).run(originNodeId, input.id, jobId, sourceUrl, applyUrl, (input.sourceNames ?? '').slice(0, 2000), timestamp);
+  persistJobDedupSignature(client, jobId, timestamp);
+  const scoringContext = createScoringContext();
+  const match = scoreJob({
+    title: input.title,
+    employerName: input.employerName,
+    locationText: input.locationText,
+    employmentType: input.employmentType,
+    employmentRelationship: null,
+    workArrangement: input.workArrangement,
+    descriptionText,
+    postedAt
+  }, getSearchPreferences(), scoringContext.candidate, scoringContext);
+  client.prepare(`
+    INSERT INTO job_matches (id, job_posting_id, score, breakdown_json, reasons_json, requirement_matches_json, excluded, exclusion_reason, scoring_version, evaluated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SCORING_VERSION}, ?)
+    ON CONFLICT(job_posting_id) DO UPDATE SET
+      score = excluded.score, breakdown_json = excluded.breakdown_json, reasons_json = excluded.reasons_json,
+      requirement_matches_json = excluded.requirement_matches_json, excluded = excluded.excluded,
+      exclusion_reason = excluded.exclusion_reason, scoring_version = excluded.scoring_version, evaluated_at = excluded.evaluated_at
+  `).run(randomUUID(), jobId, match.score, JSON.stringify(match.breakdown), JSON.stringify(match.reasons),
+    JSON.stringify(match.requirementMatches), match.excluded ? 1 : 0, match.exclusionReason, timestamp);
+  invalidateRecommendationCache();
+  return jobId;
+}
+
+export type FederatedJobPayload = Pick<JobListItem,
+  'id' | 'title' | 'employerName' | 'locationText' | 'employmentType' | 'workArrangement'
+  | 'payMinCents' | 'payMaxCents' | 'payPeriod' | 'currency' | 'descriptionText' | 'manualUrl'
+  | 'postedAt' | 'status' | 'firstSeenAt' | 'lastSeenAt' | 'lastVerifiedAt' | 'sourceUrl'
+  | 'applyUrl' | 'sourceNames' | 'isGovernment'>;
+
+
+export function listLocalJobsForFederation(
+  filters: Partial<JobSearchFilters> = {},
+  limit = 100
+): FederatedJobPayload[] {
+  const client = getDatabase().sqlite;
+  const query = typeof filters.query === 'string' ? filters.query.trim().slice(0, 120) : '';
+  const location = typeof filters.location === 'string' ? filters.location.trim().slice(0, 100) : '';
+  const employmentType = ['fulltime', 'parttime', 'internship', 'contract', 'temporary'].includes(filters.employmentType ?? '')
+    ? filters.employmentType! : '';
+  const workArrangement = ['remote', 'hybrid', 'onsite'].includes(filters.workArrangement ?? '')
+    ? filters.workArrangement! : '';
+  const postedWithinDays = [7, 14, 30, 90].includes(filters.postedWithinDays ?? 0)
+    ? filters.postedWithinDays! : null;
+  const searchTerms = [...new Set(query.normalize('NFKC').toLocaleLowerCase('en-US')
+    .match(/[\p{L}\p{N}]+(?:[+#.]+)?/gu) ?? [])].slice(0, 8);
+  const ftsQuery = searchTerms.map((term) => '"' + term.replaceAll('"', '""') + '"*').join(' AND ');
+  const ftsJoin = ftsQuery
+    ? 'JOIN (SELECT rowid, bm25(job_postings_fts, 8.0, 3.0, 1.0) AS rank FROM job_postings_fts WHERE job_postings_fts MATCH ?) fts ON fts.rowid = j.rowid'
+    : '';
+  const conditions = [
+    "j.status != 'closed'",
+    "(EXISTS (SELECT 1 FROM job_source_records source_row WHERE source_row.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id))"
+  ];
+  const values: Array<string | number> = [];
+  if (ftsQuery) conditions.push('fts.rowid IS NOT NULL');
+  if (location) {
+    conditions.push("instr(lower(COALESCE(j.location_text, '')), lower(?)) > 0");
+    values.push(location);
+  }
+  if (employmentType) {
+    conditions.push('j.employment_type = ?');
+    values.push(employmentType);
+  }
+  if (workArrangement) {
+    conditions.push('j.work_arrangement = ?');
+    values.push(workArrangement);
+  }
+  if (postedWithinDays !== null) {
+    conditions.push('j.posted_at >= ?');
+    values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
+  }
+  if (filters.hasDescription === true) conditions.push("length(trim(COALESCE(j.description_text, ''))) > 0");
+  const rows = client.prepare(`
+    SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
+      j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
+      j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
+      j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
+      j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
+      j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
+      j.is_government AS isGovernment,
+      COALESCE(
+        (SELECT source_url FROM job_source_records source_row WHERE source_row.job_posting_id = j.id ORDER BY source_row.retrieved_at DESC LIMIT 1),
+        (SELECT source_url FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id ORDER BY feed_row.retrieved_at DESC LIMIT 1)
+      ) AS sourceUrl,
+      COALESCE(
+        (SELECT apply_url FROM job_source_records source_row WHERE source_row.job_posting_id = j.id ORDER BY source_row.retrieved_at DESC LIMIT 1),
+        (SELECT apply_url FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id ORDER BY feed_row.retrieved_at DESC LIMIT 1)
+      ) AS applyUrl,
+      COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
+        SELECT source.display_name AS source_name FROM job_source_records source_row
+          JOIN source_configurations source ON source.id = source_row.source_configuration_id
+          WHERE source_row.job_posting_id = j.id
+        UNION
+        SELECT feed.display_name AS source_name FROM custom_feed_job_records feed_row
+          JOIN custom_feeds feed ON feed.id = feed_row.feed_id
+          WHERE feed_row.job_posting_id = j.id
+      )), '') AS sourceNames
+    FROM job_postings j
+    ${ftsJoin}
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY ${ftsQuery ? 'fts.rank ASC, ' : ''}CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END,
+      j.posted_at DESC, j.last_seen_at DESC
+    LIMIT ?
+  `).all(...(ftsQuery ? [ftsQuery] : []), ...values, Math.max(1, Math.min(100, Math.floor(limit)))) as Array<FederatedJobPayload>;
+  return rows.map((row) => ({ ...row, isGovernment: Boolean(row.isGovernment), sourceNames: row.sourceNames ?? '' }));
+}
+
 export interface SearchSourceResult {
   sourceId: string;
   sourceName: string;
@@ -1390,7 +1597,12 @@ export interface RunSearchResult {
   newMatchingJobs: number;
 }
 
-export async function runSearch(input: { searchQuery?: string | undefined; locationLabel?: string | undefined; sourceIds?: string[] | undefined } = {}): Promise<RunSearchResult> {
+export async function runSearch(input: {
+  searchQuery?: string | undefined;
+  locationLabel?: string | undefined;
+  sourceIds?: string[] | undefined;
+  assertSourceLease?: (() => Promise<boolean>) | undefined;
+} = {}): Promise<RunSearchResult> {
   const client = getDatabase().sqlite;
   ensureJobDedupIndex(client);
   const runId = randomUUID();
@@ -1480,6 +1692,9 @@ export async function runSearch(input: { searchQuery?: string | undefined; locat
       };
     }
   });
+  if (input.assertSourceLease && !(await input.assertSourceLease())) {
+    throw new Error('Distributed source lease was lost before fetched postings could be persisted.');
+  }
   const fetched = [...fetchedBuiltIn, ...fetchedCustom];
   const sourceResults: SearchSourceResult[] = fetched.map((result) => ({
     sourceId: result.source.id,

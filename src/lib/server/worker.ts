@@ -5,7 +5,8 @@ import { getDatabase } from './db/index.js';
 import { runJobAvailabilityChecks } from './job-availability.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
 import { syncConfiguredJobAlertMailboxes } from './job-alert-mailbox.js';
-import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule } from './scheduler.js';
+import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule, releaseSourceCrawlClaim } from './scheduler.js';
+import { claimDistributedSourceLease, heartbeatDistributedSourceLease, isClusterManaged, refreshClusterMembership, releaseDistributedSourceLease, type DistributedSourceLease } from './cluster.js';
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
@@ -43,9 +44,32 @@ function enqueuePostSearchTasks(resultCount: number): void {
 }
 
 async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>>): Promise<void> {
-  const leaseHeartbeat = setInterval(() => heartbeatSourceCrawl(task, workerId), CRAWL_LEASE_HEARTBEAT_MS);
+  let distributedLease: DistributedSourceLease | null = null;
+  let distributedLeaseValid = true;
+  if (isClusterManaged()) {
+    distributedLease = await claimDistributedSourceLease(task.sourceKind, task.identifier, workerId);
+    if (!distributedLease) {
+      releaseSourceCrawlClaim(task, workerId);
+      activeCrawls = Math.max(0, activeCrawls - 1);
+      return;
+    }
+  }
+  const leaseHeartbeat = setInterval(() => {
+    heartbeatSourceCrawl(task, workerId);
+    if (distributedLease) {
+      void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
+        if (!valid) distributedLeaseValid = false;
+      });
+    }
+  }, CRAWL_LEASE_HEARTBEAT_MS);
   try {
-    const result = await runSearch({ sourceIds: [task.sourceId] });
+    const result = await runSearch({
+      sourceIds: [task.sourceId],
+      assertSourceLease: distributedLease
+        ? () => heartbeatDistributedSourceLease(distributedLease!)
+        : undefined
+    });
+    if (!distributedLeaseValid) throw new Error('Distributed source lease was lost during the crawl.');
     const sourceResult = result.sourceResults.find((item) => item.sourceId === task.sourceId);
     if (!sourceResult || sourceResult.status === 'failed') {
       throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
@@ -64,6 +88,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     });
   } finally {
     clearInterval(leaseHeartbeat);
+    if (distributedLease) await releaseDistributedSourceLease(distributedLease);
     activeCrawls = Math.max(0, activeCrawls - 1);
   }
 }
@@ -71,6 +96,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
 async function poll(): Promise<void> {
   if (!ownerExists()) return;
   heartbeatWorker(workerId, startedAt);
+  if (isClusterManaged()) await refreshClusterMembership();
   if (Date.now() - lastNotificationEmailCheck >= 60000) {
     lastNotificationEmailCheck = Date.now();
     await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
@@ -148,6 +174,7 @@ async function poll(): Promise<void> {
 
 async function main(): Promise<void> {
   getDatabase();
+  if (isClusterManaged()) await refreshClusterMembership(true);
   if (ownerExists()) {
     heartbeatWorker(workerId, startedAt);
     const client = getDatabase().sqlite;

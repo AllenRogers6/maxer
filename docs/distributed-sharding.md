@@ -1,0 +1,59 @@
+# Independent database sharding
+
+Maxer can run multiple application/worker nodes with separate SQLite databases. Each node owns its local job data and source checkpoints. A coordinator database stores only cluster membership, source assignments, and distributed lease state; job results are federated between nodes over authenticated HTTPS requests.
+
+## Node roles
+
+Every node needs a unique stable ID, a public base URL, a shared cluster secret of at least 32 characters, and its own persistent `MAXER_DATA_DIR`.
+
+Coordinator:
+
+```env
+MAXER_CLUSTER_NODE_ID=coordinator-1
+MAXER_CLUSTER_NODE_URL=https://maxer-coordinator.example.com
+MAXER_CLUSTER_ROLE=coordinator
+MAXER_CLUSTER_SHARED_SECRET=<same-random-secret-on-every-node>
+MAXER_CLUSTER_NODE_CAPACITY=2
+```
+
+Worker:
+
+```env
+MAXER_CLUSTER_NODE_ID=worker-1
+MAXER_CLUSTER_NODE_URL=https://maxer-worker-1.example.com
+MAXER_CLUSTER_ROLE=worker
+MAXER_CLUSTER_COORDINATOR_URL=https://maxer-coordinator.example.com
+MAXER_CLUSTER_SHARED_SECRET=<same-random-secret-on-every-node>
+MAXER_CLUSTER_NODE_CAPACITY=1
+```
+
+Generate a secret with `openssl rand -hex 32`. Use HTTPS URLs in production. HTTP is accepted only for loopback URLs outside production. Give every node a separate persistent data directory and run both the app and `npm run worker` on each node.
+
+## Source replication and placement
+
+Each node must have the same enabled source configuration and valid local source-access approval for any source it may crawl. The coordinator does not copy credentials or permission evidence between databases. Each node advertises a SHA-256 fingerprint of each enabled source. Weighted rendezvous hashing chooses one live replica as the owner; the capacity setting controls relative placement weight.
+
+Only nodes that advertise the exact same source kind and normalized identifier are eligible to own or take over that source. A node without the source configuration and local permission evidence is never assigned that source. This is intentional: a cluster failover must not bypass a source's access policy.
+
+When a node has not heartbeated for 75 seconds, it is marked stale. The next coordinator reconciliation rebalances its sources among healthy advertising replicas. Reassignment increments a fencing generation and removes the previous lease.
+
+## Distributed leases and health
+
+Workers heartbeat membership every 15 seconds. Source leases last 90 seconds and workers renew them during a crawl. A lease is bound to the source, node, worker, random token, and assignment generation. Heartbeat and release calls must present the current token and generation. Lease claims are serialized in the coordinator database, so independent local SQLite files cannot independently claim the same source.
+
+Cluster API requests use an HMAC-SHA256 signature over the timestamp, unique nonce, and exact request body. Timestamps outside a five-minute window and replayed nonces are rejected. The shared secret makes cluster membership a trusted-node boundary; only deploy nodes you control with the same secret.
+
+## Federated jobs
+
+The authenticated local `GET /api/jobs` endpoint syncs public source-backed postings from healthy peers and returns the local ranked list. Peer calls use signed internal endpoints and have bounded timeouts and response sizes. A peer only exports jobs associated with a configured source; manually entered jobs, resume data, applications, saved/hidden dispositions, and recommendation feedback are not federated.
+
+Imported records are locally re-scored against that node's preferences, deduplicated by normalized employer/title/location and posting URL, and refreshed on a 30-second peer-sync interval. Mirrored postings age out of the visible list after 30 days without a refresh. Existing local save, hide, category, and application actions work because the mirror is stored as a local job posting.
+
+## Operations
+
+- Apply migrations through `npm run worker` or application startup on every node, including the coordinator.
+- Keep each `MAXER_DATA_DIR` on persistent storage and back up each node independently.
+- Verify membership and ownership using the authenticated `GET /api/cluster/status` endpoint.
+- Make sure each eligible source is configured and approved on at least two nodes when failover is required.
+- Keep clocks synchronized across nodes; request signatures have a five-minute clock-skew tolerance.
+- If the coordinator is unavailable, workers fail closed and stop claiming new distributed source leases. Already-running requests may finish, but a worker cannot renew its lease.
