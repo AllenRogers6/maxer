@@ -1,0 +1,29 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+describe('Maxer browser extension', () => {
+  it('uses a valid Manifest V3 definition', () => {
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), 'browser-extension/manifest.json'), 'utf8')) as {
+      manifest_version: number;
+      permissions: string[];
+      background: { service_worker: string };
+    };
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.permissions).toContain('activeTab');
+    expect(manifest.permissions).toContain('scripting');
+    expect(manifest.background?.service_worker).toBe('background.js');
+    const background = readFileSync(join(process.cwd(), 'browser-extension/background.js'), 'utf8');
+    expect(background).toContain('awaitingNavigation');
+    expect(background).toContain('clickPublicJobLoadMore');
+  });
+
+  it('passes the Node JavaScript parser', () => {
+    for (const file of ['popup.js', 'background.js']) {
+      expect(() => execFileSync(process.execPath, [
+        '--check', join(process.cwd(), 'browser-extension', file)
+      ], { stdio: 'pipe' })).not.toThrow();
+    }
+  });
+});

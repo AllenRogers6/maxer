@@ -1,0 +1,245 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { getApplicationPreparationReview } from './application-preparation.js';
+import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
+import { getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
+import { createUserNotification } from './notifications.js';
+
+function snapshotHash(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
+  recoverInterruptedApplicationSubmissions();
+  const item = getApplicationSessionItem(itemId);
+  if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
+  const client = getDatabase().sqlite;
+  const application = client.prepare('SELECT a.status, a.final_reviewed_at AS finalReviewedAt, j.title, j.employer_name AS employerName FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?')
+    .get(item.applicationId) as { status: string; finalReviewedAt: string | null; title: string; employerName: string } | undefined;
+  if (!application) throw new Error('Application was not found.');
+  const session = client.prepare('SELECT status, daily_quota FROM application_sessions WHERE id = ?').get(sessionId) as { status: string; daily_quota: number } | undefined;
+  if (!session) throw new Error('Application session was not found.');
+  const preparation = getApplicationPreparationReview(item.applicationId);
+  const reasons: string[] = [];
+  let adapter = null as typeof item.adapter;
+  try { adapter = requireApplicationCapability(item.applicationId, 'submit'); }
+  catch { reasons.push('This exact employer host has no approved submit permission and public evidence. Use manual submission.'); }
+  if (item.status !== 'awaiting_approval') reasons.push('Move the queue item to review-ready before requesting submission approval.');
+  if (application.status !== 'ready' || !application.finalReviewedAt) reasons.push("Complete the application's final review first.");
+  if (preparation.missing.length) reasons.push(...preparation.missing);
+  if (!preparation.checklistComplete) reasons.push('Complete every application preparation checklist item.');
+  if (!['queued','running'].includes(session.status)) reasons.push('Resume the application session before submitting.');
+  let review: Awaited<ReturnType<typeof getBrowserFinalApplicationReview>> | null = null;
+  try { review = await getBrowserFinalApplicationReview(item.applicationId); }
+  catch (error) { reasons.push(error instanceof Error ? error.message : 'Open the assisted employer browser before submitting.'); }
+  if (review) {
+    if (adapter) {
+      try {
+        if (new URL(review.pageUrl).hostname.toLowerCase() !== adapter.host) reasons.push('The live page host does not exactly match the employer permission record.');
+      } catch { reasons.push('The current employer page URL is invalid.'); }
+    }
+    if (review.additionalFieldCount > 0) reasons.push('Additional employer fields were omitted from the review. Review and submit manually.');
+    const emptyRequired = review.fields.filter((field) => field.required && field.status === 'empty');
+    if (emptyRequired.length) reasons.push('Complete required profile fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
+    const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
+    if (missingAttachments.length) reasons.push('Select the required employer attachments manually: ' + missingAttachments.map((field) => field.label).join(', ') + '.');
+    if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
+  }
+  if (adapter) {
+    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(adapter.platformId) as { count: number };
+    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(adapter.platformId) as { count: number };
+    if (platformDaily.count >= MAX_PLATFORM_SUBMISSIONS_PER_DAY) reasons.push('Maxer platform-wide daily submission limit reached for this ATS.');
+    if (platformActive.count >= MAX_PLATFORM_SUBMISSION_CONCURRENCY) reasons.push('Maxer platform-wide concurrent submission limit reached for this ATS.');
+    const daily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(adapter.id) as { count: number };
+    const active = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(adapter.id) as { count: number };
+    if (daily.count >= adapter.maxDailySubmissions) reasons.push('The employer platform daily submission limit has been reached.');
+    if (active.count >= adapter.maxConcurrency) reasons.push('The employer platform concurrency limit has been reached.');
+  }
+  const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(sessionId) as { count: number };
+  if (sessionDaily.count >= session.daily_quota) reasons.push('The application session daily quota has been reached.');
+  const duplicate = client.prepare("SELECT status FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') ORDER BY created_at DESC LIMIT 1").get(item.applicationId) as { status: string } | undefined;
+  if (duplicate) reasons.push(duplicate.status === 'uncertain'
+    ? 'A previous submission outcome is uncertain. Verify it directly with the employer before doing anything else.'
+    : 'A submission is already approved, in progress, or recorded for this application.');
+
+  const hashPayload = {
+    applicationId: item.applicationId,
+    sessionId,
+    itemId,
+    employerName: application.employerName,
+    title: application.title,
+    adapterId: adapter?.id ?? null,
+    host: adapter?.host ?? null,
+    finalReviewedAt: application.finalReviewedAt,
+    selection: preparation.selection,
+    selectedDocuments: preparation.selectedDocuments,
+    checklist: preparation.checklist,
+    profileFields: preparation.profileFields,
+    review: review ? {
+      pageUrl: review.pageUrl,
+      fields: review.fields,
+      attachments: review.attachments,
+      submitControlCount: review.submitControlCount,
+      submitControlIndex: review.submitControlIndex,
+      submitControlLabel: review.submitControlLabel
+    } : null
+  };
+  return {
+    applicationId: item.applicationId, sessionId, itemId, employerName: application.employerName,
+    title: application.title, host: review ? new URL(review.pageUrl).hostname : adapter?.host ?? null,
+    permission: adapter ? {
+      status: adapter.permissionStatus, host: adapter.host, platformId: adapter.platformId,
+      evidenceUrl: adapter.evidenceUrl, maxDailySubmissions: adapter.maxDailySubmissions,
+      maxConcurrency: adapter.maxConcurrency
+    } : null,
+    platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
+    review: review ? {
+      pageUrl: review.pageUrl, fields: review.fields, attachments: review.attachments,
+      additionalFieldCount: review.additionalFieldCount,
+      submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
+    } : null,
+    selectedDocuments: preparation.selectedDocuments,
+    requiresManualReview: Boolean(review?.fields.some((field) => field.required && field.status === 'manual-review')),
+    manualReviewFields: review?.fields.filter((field) => field.required && field.status === 'manual-review').map((field) => field.label) ?? [],
+    canSubmit: reasons.length === 0,
+    reasons: [...new Set(reasons)],
+    reviewHash: snapshotHash(hashPayload)
+  };
+}
+
+export async function approveAndSubmitApplication(input: {
+  sessionId: string; itemId: string; reviewHash: string;
+  confirmed: boolean; manualReviewConfirmed: boolean;
+}) {
+  if (input.confirmed !== true || input.manualReviewConfirmed !== true) {
+    throw new Error('Explicit approval and confirmation of manual screening/legal review are required.');
+  }
+  const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId);
+  if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
+  if (!preview.canSubmit || !preview.permission || !preview.review) {
+    throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
+  }
+  const approvedControlIndex = preview.review.submitControlIndex;
+  if (approvedControlIndex === null) throw new Error('The employer submit control is no longer available. Refresh the review.');
+  const permission = preview.permission;
+  const approvedReview = preview.review;
+  const item = getApplicationSessionItem(input.itemId);
+  const approvedAdapter = item?.adapter;
+  if (!item || item.sessionId !== input.sessionId || !approvedAdapter ||
+      approvedAdapter.host !== permission.host || approvedAdapter.platformId !== permission.platformId) {
+    throw new Error('The approved destination no longer matches this queue item.');
+  }
+  const id = randomUUID();
+  const approvalHash = createHash('sha256').update(id + ':' + preview.reviewHash).digest('hex');
+  const timestamp = new Date().toISOString();
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const currentPermission = requireApplicationCapability(preview.applicationId, 'submit');
+    if (currentPermission.id !== approvedAdapter.id || currentPermission.host !== permission.host) {
+      throw new Error('The employer permission changed after approval.');
+    }
+    const duplicate = client.prepare("SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1").get(preview.applicationId);
+    if (duplicate) throw new Error('A submission already exists for this application. Verify its employer-side result first.');
+    const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(approvedAdapter.platformId) as { count: number };
+    const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(approvedAdapter.platformId) as { count: number };
+    const sessionInfo = client.prepare('SELECT max_concurrency, daily_quota FROM application_sessions WHERE id = ?').get(input.sessionId) as { max_concurrency: number; daily_quota: number } | undefined;
+    if (!sessionInfo) throw new Error('Application session was not found.');
+    const sessionActive = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status = 'submitting'").get(input.sessionId) as { count: number };
+    const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(input.sessionId) as { count: number };
+    if (platformDaily.count >= MAX_PLATFORM_SUBMISSIONS_PER_DAY || platformActive.count >= MAX_PLATFORM_SUBMISSION_CONCURRENCY) {
+      throw new Error('The Maxer platform-wide ATS limit was reached before approval could be reserved.');
+    }
+    const employerDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(approvedAdapter.id) as { count: number };
+    const employerActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE adapter_id = ? AND status IN ('approved','submitting')").get(approvedAdapter.id) as { count: number };
+    if (employerDaily.count >= currentPermission.maxDailySubmissions || employerActive.count >= currentPermission.maxConcurrency) {
+      throw new Error('The employer platform rate or concurrency limit was reached before approval could be reserved.');
+    }
+    if (sessionDaily.count >= sessionInfo.daily_quota || sessionActive.count >= sessionInfo.max_concurrency) {
+      throw new Error('The application session quota or concurrency limit was reached before approval could be reserved.');
+    }
+    const changed = client.prepare("UPDATE application_session_items SET status = 'submitting', last_error = NULL, updated_at = ? WHERE id = ? AND session_id = ? AND status = 'awaiting_approval'")
+      .run(timestamp, input.itemId, input.sessionId).changes;
+    if (!changed) throw new Error('The queue item is no longer awaiting your approval.');
+    client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
+    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
+  }).immediate();
+
+  let result: { clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string };
+  try {
+    result = await submitReviewedBrowserApplication(
+      preview.applicationId,
+      permission.host,
+      approvedReview.pageUrl,
+      approvedControlIndex,
+      approvedReview
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'The browser submission outcome could not be verified.';
+    return markUncertainSubmission(id, input.itemId, input.sessionId, message);
+  }
+  if (result.confirmed) {
+    recordSubmissionResult(id, input.itemId, input.sessionId, preview.applicationId, result, true);
+    return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
+  }
+  return markUncertainSubmission(id, input.itemId, input.sessionId, 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
+}
+
+function recordSubmissionResult(
+  id: string, itemId: string, sessionId: string, applicationId: string,
+  result: { clicked: true; confirmed: boolean; result: string; pageUrl: string }, confirmed: boolean
+): void {
+  const client = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: result.pageUrl });
+  client.transaction(() => {
+    client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, updated_at = ? WHERE id = ?')
+      .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary, timestamp, id);
+    client.prepare('UPDATE application_session_items SET status = ?, submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ?')
+      .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
+    if (confirmed) {
+      const current = client.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
+      client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?").run(timestamp, timestamp, applicationId);
+      if (current?.status !== 'applied') client.prepare("INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'Employer submission confirmation detected after explicit user approval')").run(randomUUID(), applicationId, timestamp);
+      client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(timestamp, timestamp, sessionId, sessionId);
+    }
+  }).immediate();
+}
+
+function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string) {
+  const client = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  const error = message.replace(/\s+/g, ' ').slice(0, 500);
+  client.transaction(() => {
+    client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, updated_at = ? WHERE id = ?").run(error, timestamp, timestamp, id);
+    client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
+  }).immediate();
+  createUserNotification({
+    kind: 'action_required',
+    title: 'Verify an application submission',
+    body: 'Maxer could not confirm whether the employer received this application. Check your employer account before resolving the queue item.',
+    href: '/application-sessions',
+    dedupeKey: 'submission-uncertain:' + id
+  });
+  return { status: 'uncertain', confirmed: false, error: 'Submission result is uncertain. Verify directly with the employer; Maxer will not retry automatically.' };
+}
+
+const MAX_PLATFORM_SUBMISSIONS_PER_DAY = 25;
+const MAX_PLATFORM_SUBMISSION_CONCURRENCY = 2;
+let interruptedSubmissionRecoveryDone = false;
+
+export function recoverInterruptedApplicationSubmissions(): void {
+  if (interruptedSubmissionRecoveryDone) return;
+  interruptedSubmissionRecoveryDone = true;
+  const client = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  client.transaction(() => {
+    const interrupted = client.prepare("SELECT id, session_id AS sessionId, session_item_id AS itemId FROM application_submission_runs WHERE status IN ('approved','submitting')").all() as Array<{ id: string; sessionId: string; itemId: string }>;
+    for (const row of interrupted) {
+      client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = 'The app restarted during submission. Verify the employer outcome before any retry.', completed_at = ?, updated_at = ? WHERE id = ?").run(timestamp, timestamp, row.id);
+      client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = 'The app restarted during submission. Verify the employer outcome before any retry.', updated_at = ? WHERE id = ?").run(timestamp, row.itemId);
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An interrupted submission needs manual verification', updated_at = ? WHERE id = ?").run(timestamp, row.sessionId);
+    }
+  }).immediate();
+}

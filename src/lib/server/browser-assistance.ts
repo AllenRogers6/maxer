@@ -1,0 +1,1490 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl } from '../application-adapters.js';
+import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
+export type { BrowserProvider } from './browser-driver.js';
+import { getDatabase } from './db/index.js';
+import { getConnectedAccount } from './connected-accounts.js';
+import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
+import { getResumeTailoring } from './resume-tailorings.js';
+import { getCoverLetter } from './cover-letters.js';
+import { getApplicationPreparationReview } from './application-preparation.js';
+import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
+import {
+  listApplicationAnswerDrafts,
+  pauseApplicationSessionsForInterruption,
+  pauseApplicationSessionsForVerification,
+  requireApplicationCapability,
+  resumeApplicationSessionsAfterVerification
+} from './application-automation.js';
+import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
+
+export type BrowserVerificationKind = 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
+
+export interface BrowserVerificationAttention {
+  kind: BrowserVerificationKind;
+  message: string;
+  detectedAt: string;
+}
+
+export interface BrowserAssistanceSession {
+  id: string;
+  applicationId: string;
+  accountId: string;
+  provider: BrowserProvider;
+  employerName: string;
+  title: string;
+  host: string;
+  startedAt: string;
+  status: 'running' | 'paused' | 'interrupted' | 'stopped';
+  attention: BrowserVerificationAttention | null;
+  recovered?: boolean;
+}
+
+interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'status' | 'attention' | 'recovered'> {
+  url: string;
+}
+
+interface ActiveBrowserSession {
+  details: BrowserAssistanceSession;
+  driverSession: BrowserDriverSession;
+  page: BrowserPage;
+  monitor: NodeJS.Timeout | null;
+}
+
+export class BrowserAssistanceError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'BrowserAssistanceError';
+  }
+}
+
+const AUXILIARY_HOSTS = new Set([
+  'www.google.com',
+  'www.gstatic.com',
+  'www.recaptcha.net',
+  'recaptcha.net',
+  'www.hcaptcha.com',
+  'hcaptcha.com'
+]);
+
+
+export type ConfirmedProfileField =
+  | 'fullName'
+  | 'firstName'
+  | 'lastName'
+  | 'email'
+  | 'phone'
+  | 'location'
+  | 'city'
+  | 'state'
+  | 'postalCode'
+  | 'country'
+  | 'applicationSource';
+
+export interface BrowserFormField {
+  tagName: string;
+  type: string;
+  name?: string;
+  id?: string;
+  autocomplete?: string;
+  label?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+}
+
+const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
+
+function fieldSignal(field: BrowserFormField): string {
+  return [field.name, field.id, field.autocomplete, field.label, field.ariaLabel, field.placeholder]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[._\[\]-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function classifyConfirmedProfileField(field: BrowserFormField): ConfirmedProfileField | null {
+  const tagName = field.tagName.toLowerCase();
+  const type = field.type.toLowerCase();
+  if (!['input', 'textarea', 'select'].includes(tagName)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel', 'url'].includes(type)) return null;
+
+  const signal = fieldSignal(field);
+  const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
+  if (SENSITIVE_FIELD_SIGNAL.test(signal) || autocomplete.includes('off')) return null;
+
+  const countryField = autocomplete.includes('country-name') || /(?:^|\s)country(?:\s|$)/.test(signal);
+  const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
+  if (tagName === 'select' && !countryField && !referralField) return null;
+  if (countryField) return 'country';
+
+  if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
+  if (autocomplete.includes('tel') || type === 'tel' || /\b(phone|telephone|mobile)\b/.test(signal)) return 'phone';
+
+  if (autocomplete.includes('given-name') || /\b(first name|given name)\b/.test(signal)) return 'firstName';
+  if (autocomplete.includes('family-name') || /\b(last name|family name|surname)\b/.test(signal)) return 'lastName';
+  if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name)\b/.test(signal)) return 'fullName';
+  if (/\bname\b/.test(signal)) return 'fullName';
+
+  if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
+  if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
+  if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
+  if (referralField) return 'applicationSource';
+  if (/^(current )?location$/.test(signal)) return 'location';
+  return null;
+}
+
+function profileLocationParts(profile: ExtractedResumeProfile): { city: string; state: string; postalCode: string } {
+  const match = /^(.+?),\s*([A-Z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(profile.location.trim());
+  return {
+    city: profile.city?.trim() || match?.[1]?.trim() || '',
+    state: profile.state?.trim() || match?.[2] || '',
+    postalCode: profile.postalCode?.trim() || match?.[3] || ''
+  };
+}
+
+export function confirmedProfileFieldValue(
+  field: ConfirmedProfileField,
+  profile: ExtractedResumeProfile
+): string {
+  const names = profile.fullName.trim().split(/\s+/).filter(Boolean);
+  const location = profileLocationParts(profile);
+  switch (field) {
+    case 'fullName': return profile.fullName.trim();
+    case 'firstName': return names[0] ?? '';
+    case 'lastName': return names.length > 1 ? names[names.length - 1] ?? '' : '';
+    case 'email': return profile.email.trim();
+    case 'phone': return profile.phone.trim();
+    case 'location': return profile.location.trim();
+    case 'city': return location.city;
+    case 'state': return location.state;
+    case 'postalCode': return location.postalCode;
+    case 'country': return profile.country?.trim() ?? '';
+    case 'applicationSource': return profile.applicationSource?.trim() ?? '';
+  }
+}
+
+let activeSession: ActiveBrowserSession | null = null;
+let startingSession: Promise<BrowserAssistanceSession> | null = null;
+let recoveryInitialized = false;
+
+function initializeBrowserSessionRecovery(): void {
+  if (recoveryInitialized) return;
+  const timestamp = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    "UPDATE browser_assistance_sessions SET state = 'interrupted', attention_type = COALESCE(attention_type, 'session_interrupted'), attention_message = COALESCE(attention_message, 'The previous browser process ended unexpectedly. Start the assisted browser to restore its last encrypted profile checkpoint, then review the employer page manually.'), interrupted_at = ?, updated_at = ? WHERE state IN ('running','paused')"
+  ).run(timestamp, timestamp);
+  recoveryInitialized = true;
+}
+
+function persistBrowserSession(details: BrowserAssistanceSession): void {
+  const timestamp = new Date().toISOString();
+  getDatabase().sqlite.prepare(
+    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
+  ).run(
+    details.id, details.applicationId, details.accountId, details.provider, details.status,
+    details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
+    details.status === 'interrupted' ? timestamp : null, timestamp
+  );
+}
+
+function persistedBrowserSession(applicationId: string): BrowserAssistanceSession | null {
+  initializeBrowserSessionRecovery();
+  const row = getDatabase().sqlite.prepare(
+    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
+  ).get(applicationId) as {
+    id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status'];
+    attentionType: BrowserVerificationKind | null; attentionMessage: string | null; startedAt: string;
+    employerName: string; title: string; url: string | null;
+  } | undefined;
+  if (!row) return null;
+  let host = '';
+  try { host = row.url ? new URL(row.url).hostname : ''; } catch { host = ''; }
+  return {
+    id: row.id, applicationId: row.applicationId, accountId: row.accountId, provider: row.provider,
+    employerName: row.employerName, title: row.title, host, startedAt: row.startedAt,
+    status: row.state,
+    attention: row.attentionType && row.attentionMessage
+      ? { kind: row.attentionType, message: row.attentionMessage, detectedAt: row.startedAt }
+      : null
+  };
+}
+
+export function detectBrowserVerification(inspection: BrowserPageInspection): BrowserVerificationAttention | null {
+  const pageUrl = inspection.url.toLowerCase();
+  const content = (inspection.title + '\n' + inspection.text + '\n' + pageUrl).slice(0, 10_000);
+  const detectedAt = new Date().toISOString();
+  if (inspection.httpStatus === 429 || /too many requests|rate.?limit|try again later|temporarily blocked|request limit/i.test(content)) {
+    return { kind: 'rate_limit', message: 'The employer is rate-limiting this session. Follow the employer’s instructions and wait before continuing. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
+  }
+  if (/captcha|robot check|verify (?:that )?you (?:are|re) human|unusual traffic|automated request|security challenge/i.test(content)) {
+    return { kind: 'captcha', message: 'Complete the CAPTCHA or human verification in the visible employer browser. Do not bypass it. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
+  }
+  if (inspection.httpStatus !== 403 && /multi[-\s]?factor|two[-\s]?factor|authenticator|one[-\s]?time (?:password|passcode)|verification code|security code|verify your identity|enter (?:the )?(?:code|passcode)|check your (?:email|phone)|text message code/i.test(content)) {
+    return { kind: 'mfa', message: 'Complete the employer’s MFA or identity verification in the visible browser. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
+  }
+  if ([401, 403].includes(inspection.httpStatus ?? 0) || /access denied|not authorized|forbidden|request blocked|permission denied|you do not have access|account suspended/i.test(content)) {
+    return { kind: 'access_denied', message: 'The employer has denied access to this page. Follow the employer’s instructions or contact the employer. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
+  }
+  return null;
+}
+
+async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Promise<void> {
+  if (session.monitor) clearInterval(session.monitor);
+  session.monitor = null;
+  if (activeSession === session) activeSession = null;
+  session.details.status = 'interrupted';
+  session.details.attention = {
+    kind: 'session_interrupted',
+    message: 'The browser process stopped unexpectedly. Start the assisted browser to restore the last encrypted profile checkpoint. Review the employer page manually; unsaved form changes may not be recoverable.',
+    detectedAt: new Date().toISOString()
+  };
+  persistBrowserSession(session.details);
+  pauseApplicationSessionsForInterruption(session.details.applicationId, session.details.attention.message);
+}
+
+async function inspectActiveBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  if (activeSession !== session) return;
+  if (!(await session.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(session);
+    return;
+  }
+  let inspection: BrowserPageInspection;
+  try { inspection = await session.page.inspect(); }
+  catch {
+    if (!(await session.driverSession.isConnected().catch(() => false))) await markBrowserSessionInterrupted(session);
+    return;
+  }
+  const attention = detectBrowserVerification(inspection);
+  if (!attention) return;
+  if (session.details.attention?.kind === attention.kind && session.details.status === 'paused') return;
+  session.details.attention = attention;
+  session.details.status = 'paused';
+  await session.driverSession.pause().catch(() => undefined);
+  persistBrowserSession(session.details);
+  pauseApplicationSessionsForVerification(session.details.applicationId, attention.message);
+}
+
+async function requireRunningBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  await inspectActiveBrowserSession(session);
+  if (session.details.status === 'interrupted') {
+    throw new BrowserAssistanceError(session.details.attention?.message ?? 'The browser session was interrupted. Reopen it to restore the last encrypted profile checkpoint.', 503);
+  }
+  if (session.details.attention) throw new BrowserAssistanceError(session.details.attention.message, 423);
+  if (session.details.status === 'paused' || await session.driverSession.isPaused()) {
+    throw new BrowserAssistanceError('Browser assistance is paused. Resume it from Applications after reviewing the visible employer page.', 423);
+  }
+}
+
+async function monitorBrowserSession(session: ActiveBrowserSession): Promise<void> {
+  await inspectActiveBrowserSession(session);
+}
+
+registerVaultLockHandler(async () => {
+  const current = activeSession;
+  if (!current) return;
+  try { await stopApplicationBrowserAssistance(current.details.applicationId); }
+  catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
+});
+
+export function resolveSupportedApplicationUrl(
+  value: string | null | undefined,
+  sourceKind: string | null = null
+): { provider: BrowserProvider; url: string; host: string } | null {
+  const resolved = resolveApplicationAdapterUrl(value);
+  if (!resolved || (sourceKind !== null && sourceKind !== resolved.adapter.id)) return null;
+  return { provider: resolved.adapter.id, url: resolved.url, host: resolved.host };
+}
+
+export function isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost?: string): boolean {
+  let url: URL;
+  try { url = new URL(value); } catch { return false; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+  const hostname = url.hostname.toLowerCase();
+  if (expectedHost && hostname !== expectedHost.toLowerCase()) return false;
+  return isApplicationAdapterHost(hostname, provider) || AUXILIARY_HOSTS.has(hostname);
+}
+
+
+function getBrowserTarget(applicationId: string): BrowserTarget | null {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT a.id AS applicationId, j.title, j.employer_name AS employerName, ' +
+    "COALESCE(NULLIF(a.browser_application_url, ''), NULLIF(r.apply_url, ''), NULLIF(r.source_url, ''), NULLIF(j.manual_url, '')) AS applicationUrl, " +
+    'a.browser_application_url AS browserApplicationUrl, ' +
+    's.kind AS sourceKind ' +
+    'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id ' +
+    'LEFT JOIN job_source_records r ON r.id = (' +
+      'SELECT id FROM job_source_records WHERE job_posting_id = j.id ' +
+      'ORDER BY retrieved_at DESC, id DESC LIMIT 1) ' +
+    'LEFT JOIN source_configurations s ON s.id = r.source_configuration_id ' +
+    'WHERE a.id = ?'
+  ).get(applicationId) as {
+    applicationId: string;
+    title: string;
+    employerName: string;
+    applicationUrl: string | null;
+    browserApplicationUrl: string | null;
+    sourceKind: string | null;
+  } | undefined;
+
+  if (!row) return null;
+  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, row.browserApplicationUrl ? null : row.sourceKind);
+  if (!resolved) return null;
+
+  return {
+    id: '',
+    applicationId: row.applicationId,
+    provider: resolved.provider,
+    employerName: row.employerName,
+    title: row.title,
+    host: resolved.host,
+    startedAt: '',
+    url: resolved.url
+  };
+}
+
+export function getApplicationBrowserAssistanceState(applicationId: string): {
+  supported: boolean;
+  session: BrowserAssistanceSession | null;
+  url: string | null;
+} {
+  const target = getBrowserTarget(applicationId);
+  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : null;
+  return { supported: target !== null, session, url: target?.url ?? null };
+}
+
+export function setApplicationBrowserAssistanceUrl(applicationId: string, value: string): string {
+  const normalized = normalizePublicHttpsUrl(value);
+  if (!normalized) {
+    throw new BrowserAssistanceError('Enter a public HTTPS application-page URL. Local, private, and non-HTTPS destinations are not allowed.', 400);
+  }
+  const resolved = resolveSupportedApplicationUrl(normalized, null);
+  const savedUrl = resolved?.url ?? normalized;
+  const result = getDatabase().sqlite.prepare(
+    'UPDATE applications SET browser_application_url = ?, updated_at = ? WHERE id = ?'
+  ).run(savedUrl, new Date().toISOString(), applicationId);
+  if (result.changes === 0) throw new BrowserAssistanceError('Application was not found.', 404);
+  return savedUrl;
+}
+
+export async function startApplicationBrowserAssistance(applicationId: string, accountId: string): Promise<BrowserAssistanceSession> {
+  initializeBrowserSessionRecovery();
+  const target = getBrowserTarget(applicationId);
+  if (!target) throw new BrowserAssistanceError('Browser assistance requires a supported ATS page and a matching employer-specific permission record.', 422);
+  const account = getConnectedAccount(accountId);
+  if (!account || account.platformId !== target.provider) throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
+  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
+  try { requireApplicationCapability(applicationId, 'open'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer browser access is not permitted.', 403); }
+
+  if (activeSession) {
+    if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
+      await markBrowserSessionInterrupted(activeSession);
+    } else if (activeSession.details.applicationId === applicationId && activeSession.details.accountId === accountId) {
+      await inspectActiveBrowserSession(activeSession);
+      return activeSession.details;
+    } else {
+      throw new BrowserAssistanceError('Another assisted browser session is already open. Stop it before opening another application.', 409);
+    }
+  }
+  if (startingSession) throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
+
+  const launch = (async (): Promise<BrowserAssistanceSession> => {
+    const prior = getDatabase().sqlite.prepare(
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND account_id = ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
+    ).get(applicationId, accountId) as { id: string } | undefined;
+    const details: BrowserAssistanceSession = {
+      id: prior?.id ?? randomUUID(),
+      applicationId: target.applicationId,
+      accountId,
+      provider: target.provider,
+      employerName: target.employerName,
+      title: target.title,
+      host: target.host,
+      startedAt: new Date().toISOString(),
+      status: 'running',
+      attention: null,
+      recovered: Boolean(prior)
+    };
+
+    try {
+      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId);
+      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
+      activeSession = current;
+      persistBrowserSession(details);
+      current.monitor = setInterval(() => { void monitorBrowserSession(current); }, 3000);
+      current.monitor.unref?.();
+      await inspectActiveBrowserSession(current);
+      return details;
+    } catch (error) {
+      if (activeSession?.details.id === details.id) activeSession = null;
+      throw new BrowserAssistanceError(
+        error instanceof Error ? error.message : 'A visible browser could not be started. Verify the selected driver and graphical desktop.',
+        503
+      );
+    }
+  })();
+
+  startingSession = launch;
+  try { return await launch; }
+  finally { if (startingSession === launch) startingSession = null; }
+}
+
+export async function inspectApplicationBrowserAssistanceSession(applicationId: string): Promise<BrowserAssistanceSession | null> {
+  initializeBrowserSessionRecovery();
+  const current = activeSession;
+  if (current?.details.applicationId === applicationId) await inspectActiveBrowserSession(current);
+  return current?.details.applicationId === applicationId ? current.details : persistedBrowserSession(applicationId);
+}
+
+export async function pauseApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Open the assisted browser before pausing it.', 409);
+  if (!(await current.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(current);
+    throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
+  }
+  await current.driverSession.pause();
+  current.details.status = 'paused';
+  persistBrowserSession(current.details);
+  return current.details;
+}
+
+export async function resumeApplicationBrowserAssistance(applicationId: string): Promise<BrowserAssistanceSession> {
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) throw new BrowserAssistanceError('Reopen the assisted browser before resuming it.', 409);
+  if (!(await current.driverSession.isConnected().catch(() => false))) {
+    await markBrowserSessionInterrupted(current);
+    throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
+  }
+  const attention = detectBrowserVerification(await current.page.inspect());
+  if (attention) {
+    current.details.attention = attention;
+    current.details.status = 'paused';
+    await current.driverSession.pause().catch(() => undefined);
+    persistBrowserSession(current.details);
+    pauseApplicationSessionsForVerification(applicationId, attention.message);
+    throw new BrowserAssistanceError(attention.message, 423);
+  }
+  await current.driverSession.resume();
+  current.details.attention = null;
+  current.details.status = 'running';
+  persistBrowserSession(current.details);
+  resumeApplicationSessionsAfterVerification(applicationId);
+  return current.details;
+}
+
+
+
+export type BrowserApplicationQuestionKind =
+  | 'short-text'
+  | 'long-text'
+  | 'single-choice'
+  | 'multi-select'
+  | 'checkbox'
+  | 'date'
+  | 'number';
+
+export interface BrowserApplicationQuestion {
+  id: string;
+  prompt: string;
+  kind: BrowserApplicationQuestionKind;
+  required: boolean;
+  options: string[];
+  controlIndexes: number[];
+  controlOptionLabels: string[];
+}
+
+export interface BrowserQuestionControl extends BrowserFormField {
+  controlIndex?: number;
+  required: boolean;
+  labels: string[];
+  groupLabel?: string;
+  groupName?: string;
+  optionLabel?: string;
+  choices?: string[];
+  multiple?: boolean;
+}
+
+function cleanQuestionText(value: string | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+}
+
+function humanizeQuestionName(value: string | undefined): string {
+  return cleanQuestionText(value?.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' '));
+}
+
+export function buildBrowserApplicationQuestions(
+  controls: readonly BrowserQuestionControl[]
+): BrowserApplicationQuestion[] {
+  const grouped = new Map<string, {
+    prompt: string;
+    kind: BrowserApplicationQuestionKind;
+    required: boolean;
+    options: string[];
+    controlIndexes: number[];
+    controlOptionLabels: string[];
+  }>();
+
+  for (const [index, control] of controls.entries()) {
+    const controlIndex = control.controlIndex ?? index;
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+    if (classifyConfirmedProfileField(control)) continue;
+
+    const isRadio = tagName === 'input' && type === 'radio';
+    const isCheckbox = tagName === 'input' && type === 'checkbox';
+    const isSelect = tagName === 'select';
+    const isChoice = isRadio || isCheckbox;
+    const prompt = cleanQuestionText(
+      control.groupLabel ||
+      control.ariaLabel ||
+      (isChoice ? '' : control.label || control.labels.join(' ')) ||
+      control.placeholder ||
+      (isChoice ? humanizeQuestionName(control.groupName || control.name || control.id) : '')
+    );
+    if (!prompt) continue;
+
+    const kind: BrowserApplicationQuestionKind = isRadio || (isSelect && !control.multiple)
+      ? 'single-choice'
+      : isCheckbox
+        ? 'checkbox'
+        : isSelect
+          ? 'multi-select'
+          : tagName === 'textarea'
+            ? 'long-text'
+            : type === 'date'
+              ? 'date'
+              : type === 'number'
+                ? 'number'
+                : 'short-text';
+    const groupingKey = isRadio && control.groupName
+      ? `radio:${control.groupName}`
+      : isCheckbox && control.groupName && control.groupLabel
+        ? `checkbox:${control.groupName}`
+        : `field:${control.id || control.name || index}`;
+    const existing = grouped.get(groupingKey);
+    const options = isChoice
+      ? [cleanQuestionText(control.optionLabel || control.labels.join(' '))]
+      : (control.choices ?? []).map(cleanQuestionText);
+    const validOptions = options.filter(Boolean).slice(0, 30);
+
+    if (existing) {
+      existing.required ||= control.required;
+      existing.controlIndexes.push(controlIndex);
+      existing.controlOptionLabels.push(cleanQuestionText(control.optionLabel || ''));
+      for (const option of validOptions) {
+        if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
+      }
+    } else {
+      grouped.set(groupingKey, {
+        prompt,
+        kind,
+        required: control.required,
+        options: [...new Set(validOptions)],
+        controlIndexes: [controlIndex],
+        controlOptionLabels: [cleanQuestionText(control.optionLabel || '')]
+      });
+    }
+    if (grouped.size >= 40) break;
+  }
+
+  return [...grouped.values()].map((question, index) => ({
+    id: 'question-' + createHash('sha256').update(JSON.stringify([normalizeApplicationAnswerOption(question.prompt), question.kind, question.options.map(normalizeApplicationAnswerOption)])).digest('hex').slice(0, 20) + '-' + (index + 1),
+    prompt: question.prompt,
+    kind: question.kind,
+    required: question.required,
+    options: question.options,
+    controlIndexes: question.controlIndexes,
+    controlOptionLabels: question.controlOptionLabels
+  }));
+}
+
+function normalizeApplicationAnswerOption(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+export async function fillReviewedApplicationAnswers(
+  applicationId: string,
+  questionKeys: string[]
+): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
+  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
+    questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
+    new Set(questionKeys).size !== questionKeys.length) {
+    throw new BrowserAssistanceError('Select between 1 and 40 distinct reviewed questions.', 400);
+  }
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before filling saved answers.', 409);
+  }
+  try {
+    requireApplicationCapability(applicationId, 'autofill');
+    requireRecentVaultAuthentication();
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Unlock and re-authenticate the vault before using saved answers.', 423);
+  }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
+  }
+
+  const questions = await getApplicationBrowserQuestions(applicationId);
+  const drafts = listApplicationAnswerDrafts(applicationId);
+  const draftsByKey = new Map(drafts.map((draft) => [draft.questionKey, draft]));
+  const questionByKey = new Map(questions.map((question) => [question.id, question]));
+  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const filledQuestions: string[] = [];
+  const skipped: Array<{ prompt: string; reason: string }> = [];
+
+  for (const key of questionKeys) {
+    const question = questionByKey.get(key);
+    const saved = draftsByKey.get(key);
+    if (!question) {
+      skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if (!saved?.reviewedAt || !saved.answer.trim()) {
+      skipped.push({ prompt: question.prompt, reason: 'Save and mark your answer as reviewed first.' });
+      continue;
+    }
+    const locators = question.controlIndexes.map((index) => session.page.locator(selector).nth(index));
+    if (!locators.length) {
+      skipped.push({ prompt: question.prompt, reason: 'No matching employer form control was found.' });
+      continue;
+    }
+    try {
+      const meta = await Promise.all(locators.map((locator) => locator.evaluate((element) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const tagName = control.tagName.toLowerCase();
+        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        return {
+          tagName,
+          type,
+          value: control.value,
+          checked: control instanceof HTMLInputElement && control.checked,
+          selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
+          disabled: control.disabled,
+          readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
+          options: control instanceof HTMLSelectElement
+            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '' }))
+            : []
+        };
+      })));
+      if (meta.some((item) => item.disabled || item.readOnly)) {
+        skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
+        continue;
+      }
+      if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
+        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' || meta[0]!.type === 'checkbox') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
+          continue;
+        }
+        if (meta[0]!.value.trim()) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
+          continue;
+        }
+        await locators[0]!.fill(saved.answer.trim(), { timeout: 2500 });
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'single-choice') {
+        const target = normalizeApplicationAnswerOption(saved.answer);
+        if (!target) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
+          continue;
+        }
+        if (locators.length === 1 && meta[0]!.tagName === 'select') {
+          if (meta[0]!.value) {
+            skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+            continue;
+          }
+          const matches = meta[0]!.options.filter((option) =>
+            normalizeApplicationAnswerOption(option.label) === target || normalizeApplicationAnswerOption(option.value) === target
+          );
+          if (matches.length !== 1) {
+            skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+            continue;
+          }
+          await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
+          filledQuestions.push(question.prompt);
+          continue;
+        }
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+          continue;
+        }
+        const matches = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => normalizeApplicationAnswerOption(item.label) === target);
+        if (matches.length !== 1) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+          continue;
+        }
+        const optionIndex = matches[0]!.index;
+        const option = await locators[optionIndex]!.evaluate((element) => ({
+          type: (element as HTMLInputElement).type.toLowerCase(),
+          tagName: element.tagName.toLowerCase()
+        }));
+        if (option.tagName !== 'input' || option.type !== 'radio') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
+          continue;
+        }
+        await locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).click());
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'multi-select') {
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select' || meta[0]!.selectedOptionsCount > 0) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control.' });
+          continue;
+        }
+        const requested = [...new Set(saved.answer.split(/[\\r\\n;]+/).map((value) => value.trim()).filter(Boolean))];
+        const matches = requested.map((answer) => {
+          const normalized = normalizeApplicationAnswerOption(answer);
+          return meta[0]!.options.filter((option) =>
+            normalizeApplicationAnswerOption(option.label) === normalized ||
+            normalizeApplicationAnswerOption(option.value) === normalized
+          );
+        });
+        if (!requested.length || matches.some((options) => options.length !== 1)) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
+          continue;
+        }
+        await locators[0]!.selectOption(matches.map((options) => options[0]!.value), { timeout: 2500 });
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'checkbox') {
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
+          continue;
+        }
+        const values = saved.answer.split(/[\r\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
+        const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => singleExplicitCheck || values.includes(normalizeApplicationAnswerOption(item.label)));
+        if (!targets.length || targets.some((item) => !item.label && !singleExplicitCheck)) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
+          continue;
+        }
+        for (const item of targets) {
+          const control = await locators[item.index]!.evaluate((element) => ({
+            tagName: element.tagName.toLowerCase(),
+            type: (element as HTMLInputElement).type.toLowerCase()
+          }));
+          if (control.tagName !== 'input' || control.type !== 'checkbox') continue;
+          await locators[item.index]!.evaluate((element) => (element as HTMLInputElement).click());
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      skipped.push({ prompt: question.prompt, reason: 'This question type requires manual entry.' });
+    } catch {
+      skipped.push({ prompt: question.prompt, reason: 'The employer control rejected the saved response. Enter it manually.' });
+    }
+  }
+
+  getDatabase().sqlite.prepare(
+    'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
+  return { filledCount: filledQuestions.length, filledQuestions, skipped };
+}
+
+export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
+  }
+  try { requireApplicationCapability(applicationId, 'screening'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
+  }
+
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+    elements.flatMap((element, controlIndex) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) || control.getClientRects().length === 0) return [];
+      if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
+
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const name = control.getAttribute('name') ?? '';
+      const id = control.id;
+      const isChoice = type === 'radio' || type === 'checkbox';
+      const choices = control instanceof HTMLSelectElement
+        ? Array.from(control.options).filter((option) => !option.disabled)
+          .map((option) => option.label || option.textContent || '')
+        : [];
+
+      return [{
+        controlIndex,
+        tagName,
+        type,
+        name,
+        id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: labels.join(' '),
+        labels,
+        ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        groupLabel: groupLabel ?? '',
+        groupName: name || id,
+        optionLabel: isChoice ? labels.join(' ') : '',
+        choices,
+        multiple: control instanceof HTMLSelectElement && control.multiple,
+        required: control.required
+      }];
+    })
+  );
+
+  return buildBrowserApplicationQuestions(controls);
+}
+
+
+export type BrowserReviewFieldStatus = 'populated' | 'empty' | 'manual-review';
+
+export interface BrowserReviewField {
+  label: string;
+  type: string;
+  required: boolean;
+  status: BrowserReviewFieldStatus;
+  value?: string;
+}
+
+export interface BrowserReviewAttachmentField {
+  label: string;
+  required: boolean;
+  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+}
+
+export interface BrowserFinalApplicationReview {
+  employerName: string;
+  role: string;
+  pageUrl: string;
+  reviewedAt: string;
+  fields: BrowserReviewField[];
+  additionalFieldCount: number;
+  attachments: BrowserReviewAttachmentField[];
+  submitControlCount: number;
+  submitControlIndex: number | null;
+  submitControlLabel: string | null;
+}
+
+export interface BrowserReviewControl extends BrowserFormField {
+  required: boolean;
+  visible?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+}
+
+function browserReviewFieldLabel(control: BrowserReviewControl): string {
+  return cleanQuestionText(
+    control.label ||
+    control.ariaLabel ||
+    control.placeholder ||
+    humanizeQuestionName(control.name || control.id) ||
+    'Unlabeled field'
+  ) || 'Unlabeled field';
+}
+
+export function buildBrowserReviewFields(
+  controls: readonly BrowserReviewControl[],
+  populatedStandardFields: ReadonlySet<number>,
+  standardFieldValues: ReadonlyMap<number, string> = new Map()
+): BrowserReviewField[] {
+  const fields = new Map<string, BrowserReviewField>();
+  for (const [index, control] of controls.entries()) {
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (control.visible === false || control.disabled || control.readOnly) continue;
+    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+
+    const standardField = classifyConfirmedProfileField(control);
+    const label = browserReviewFieldLabel(control);
+    const field: BrowserReviewField = {
+      label,
+      type: tagName === 'input' ? type : tagName,
+      required: control.required,
+      status: standardField
+        ? populatedStandardFields.has(index) ? 'populated' : 'empty'
+        : 'manual-review',
+      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
+    };
+    const groupKey = (type === 'radio' || type === 'checkbox') && control.name
+      ? `${type}:${control.name}:${label}`
+      : `${tagName}:${control.name || control.id || index}`;
+    if (!fields.has(groupKey)) fields.set(groupKey, field);
+    if (fields.size >= 60) break;
+  }
+  return [...fields.values()];
+}
+
+export async function getBrowserFinalApplicationReview(applicationId: string): Promise<BrowserFinalApplicationReview> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing it.', 409);
+  }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
+  }
+
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+    elements.map((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      return {
+        tagName,
+        type,
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: groupLabel || labels.join(' '),
+        ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        required: control.required,
+        visible: control.getClientRects().length > 0,
+        disabled: control.disabled,
+        readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
+      };
+    })
+  );
+
+  const populatedStandardFields = new Set<number>();
+  const standardFieldValues = new Map<number, string>();
+  for (const [index, control] of controls.entries()) {
+    if (!control.visible || control.disabled || control.readOnly) continue;
+    if (!classifyConfirmedProfileField(control)) continue;
+    try {
+      const value = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
+      if (value.trim()) {
+        populatedStandardFields.add(index);
+        standardFieldValues.set(index, value.trim().slice(0, 500));
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  const attachments = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
+    elements.slice(0, 20).map((element) => {
+      const control = element as HTMLInputElement;
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const fieldLabel = labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
+        control.getAttribute('name') || control.id || 'File attachment';
+      return {
+        label: fieldLabel.trim().replaceAll('\n', ' ').replaceAll('\r', ' ').slice(0, 200),
+        required: control.required,
+        files: Array.from(control.files ?? []).slice(0, 10).map((file) => ({
+          name: file.name.slice(0, 200),
+          sizeBytes: file.size,
+          contentType: file.type.slice(0, 120)
+        }))
+      };
+    })
+  );
+
+  const submitControls = await session.page.locator('form button[type="submit"], form input[type="submit"]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLButtonElement | HTMLInputElement;
+      const label = (control instanceof HTMLInputElement ? control.value : control.innerText) ||
+        control.getAttribute('aria-label') || '';
+      const normalized = label.replaceAll('\n', ' ').replaceAll('\r', ' ').trim().split(' ').filter(Boolean).join(' ').slice(0, 120);
+      if (!/^submit (?:my |your )?application$/i.test(normalized)) return [];
+      return [{
+        index,
+        label: normalized,
+        visible: control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden',
+        enabled: !control.disabled
+      }];
+    })
+  );
+  const visibleSubmitControls = submitControls.filter((control) => control.visible);
+  const url = new URL(await session.page.url());
+  return {
+    employerName: session.details.employerName,
+    role: session.details.title,
+    pageUrl: `${url.origin}${url.pathname}`,
+    reviewedAt: new Date().toISOString(),
+    fields: buildBrowserReviewFields(controls, populatedStandardFields, standardFieldValues),
+    additionalFieldCount: Math.max(0, controls.filter((control) =>
+      control.visible && !control.disabled && !control.readOnly &&
+      ['input', 'textarea', 'select'].includes(control.tagName) &&
+      !(control.tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(control.type))
+    ).length - 60),
+    attachments,
+    submitControlCount: visibleSubmitControls.length,
+    submitControlIndex: visibleSubmitControls.length === 1 && visibleSubmitControls[0]!.enabled ? visibleSubmitControls[0]!.index : null,
+    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]!.label : null
+  };
+}
+
+
+export async function submitReviewedBrowserApplication(
+  applicationId: string,
+  expectedHost: string,
+  expectedPageUrl: string,
+  expectedControlIndex: number,
+  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel'>
+): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the visible employer browser before submitting.', 409);
+  }
+  const adapter = requireApplicationCapability(applicationId, 'submit');
+  if (adapter.host !== expectedHost || adapter.platformId !== session.details.provider) {
+    throw new BrowserAssistanceError('The exact employer host no longer has approved submit permission.', 403);
+  }
+  await requireRunningBrowserSession(session);
+  const currentUrl = new URL(await session.page.url());
+  if (currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
+      session.details.host !== expectedHost || !isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, expectedHost)) {
+    throw new BrowserAssistanceError('Submission was blocked because the browser no longer matches the approved employer host.', 403);
+  }
+  if (currentUrl.origin + currentUrl.pathname !== expectedPageUrl) {
+    throw new BrowserAssistanceError('The employer application page changed after approval. Review it again before submitting.', 409);
+  }
+  const review = await getBrowserFinalApplicationReview(applicationId);
+  if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex ||
+      JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields) ||
+      JSON.stringify(review.attachments) !== JSON.stringify(expectedReview.attachments) ||
+      review.additionalFieldCount !== expectedReview.additionalFieldCount ||
+      review.submitControlLabel !== expectedReview.submitControlLabel) {
+    throw new BrowserAssistanceError('The employer form or selected attachments changed after approval. Review the current page again.', 409);
+  }
+  const selector = 'form button[type="submit"], form input[type="submit"]';
+  const control = session.page.locator(selector).nth(expectedControlIndex);
+  const clicked = await control.evaluate((element) => {
+    const button = element as HTMLButtonElement | HTMLInputElement;
+    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
+    if (!/^submit (?:my |your )?application$/i.test(label) ||
+        button.disabled || button.getClientRects().length === 0) return false;
+    button.click();
+    return true;
+  });
+  if (!clicked) throw new BrowserAssistanceError('The approved employer submit control is no longer available.', 409);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  try {
+    const result = await session.page.inspect();
+    const after = new URL(result.url);
+    const successSignal = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i.test(result.text) ||
+      /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
+    return {
+      clicked: true,
+      confirmed: successSignal,
+      result: successSignal ? 'success_signal' : 'outcome_uncertain',
+      pageUrl: after.origin + after.pathname
+    };
+  } catch {
+    return {
+      clicked: true,
+      confirmed: false,
+      result: 'outcome_uncertain',
+      pageUrl: expectedPageUrl
+    };
+  }
+}
+
+export interface BrowserAutofillResult {
+  filledCount: number;
+  fields: ConfirmedProfileField[];
+}
+
+
+interface ApplicationUploadDocument {
+  role: 'resume' | 'coverLetter' | 'attachment';
+  filename: string;
+  contentType: string;
+  bytes: Buffer;
+}
+
+interface EmployerFileInput {
+  index: number;
+  label: string;
+  accept: string;
+  multiple: boolean;
+  hasFiles: boolean;
+  disabled: boolean;
+}
+
+function safeEmployerFilename(value: string, index: number): string {
+  const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100);
+  return String(index).padStart(2, '0') + '-' + (safe || 'document.pdf');
+}
+
+function employerAcceptsFile(accept: string, document: ApplicationUploadDocument): boolean {
+  if (!accept.trim()) return true;
+  const extension = document.filename.toLowerCase().split('.').at(-1) ?? '';
+  return accept.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean).some((item) => {
+    if (item.startsWith('.')) return item.slice(1) === extension;
+    if (item.endsWith('/*')) return document.contentType.startsWith(item.slice(0, -1));
+    return item === document.contentType.toLowerCase();
+  });
+}
+
+function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadDocument[] {
+  const preparation = getApplicationPreparationReview(applicationId);
+  const selection = preparation.selection;
+  if (!selection.resumeId && !selection.tailoringId) throw new BrowserAssistanceError('Select one resume before attaching employer documents.', 409);
+  if (selection.resumeId && selection.tailoringId) throw new BrowserAssistanceError('Select either an original or tailored resume, not both.', 409);
+  const documents: ApplicationUploadDocument[] = [];
+  if (selection.tailoringId) {
+    const tailoring = getResumeTailoring(selection.tailoringId);
+    if (tailoring.status !== 'confirmed') throw new BrowserAssistanceError('Confirm the selected tailored resume before attaching it.', 409);
+    documents.push({
+      role: 'resume',
+      filename: (tailoring.content.targetTitle || tailoring.jobTitle) + '-resume.pdf',
+      contentType: 'application/pdf',
+      bytes: renderDocumentPdf(buildResumeDocumentBlocks(tailoring.content), tailoring.content.targetTitle || tailoring.jobTitle)
+    });
+  } else if (selection.resumeId) {
+    const resume = getResumeDocument(selection.resumeId);
+    if (!resume) throw new BrowserAssistanceError('The selected resume file is no longer available.', 404);
+    documents.push({ role: 'resume', filename: resume.document.filename, contentType: resume.document.contentType, bytes: resume.bytes });
+  }
+  if (selection.coverLetterId) {
+    const letter = getCoverLetter(selection.coverLetterId);
+    if (letter.status !== 'confirmed') throw new BrowserAssistanceError('Confirm the selected cover letter before attaching it.', 409);
+    documents.push({
+      role: 'coverLetter',
+      filename: (preparation.jobTitle || 'application') + '-cover-letter.pdf',
+      contentType: 'application/pdf',
+      bytes: renderDocumentPdf(buildCoverLetterDocumentBlocks(letter.content), preparation.jobTitle + ' cover letter')
+    });
+  }
+  for (const id of selection.attachmentIds) {
+    const attachment = getResumeDocument(id);
+    if (!attachment) throw new BrowserAssistanceError('One of the selected supporting files is no longer available.', 404);
+    documents.push({ role: 'attachment', filename: attachment.document.filename, contentType: attachment.document.contentType, bytes: attachment.bytes });
+  }
+  if (documents.length > 10) throw new BrowserAssistanceError('Select no more than ten total documents for one employer form.', 400);
+  const total = documents.reduce((sum, document) => sum + document.bytes.length, 0);
+  if (documents.some((document) => document.bytes.length > 10 * 1024 * 1024) || total > 30 * 1024 * 1024) {
+    for (const document of documents) document.bytes.fill(0);
+    throw new BrowserAssistanceError('The selected documents exceed the 10 MB per-file or 30 MB combined upload limit.', 413);
+  }
+  return documents;
+}
+
+export async function attachSelectedApplicationDocuments(applicationId: string): Promise<{
+  attachedCount: number;
+  attachedFiles: string[];
+  notAttached: string[];
+}> {
+  let adapter: ReturnType<typeof requireApplicationCapability>;
+  try {
+    adapter = requireApplicationCapability(applicationId, 'attach_documents');
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer permission for document attachments is not approved.', 403);
+  }
+  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using the assisted browser.', 423);
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) {
+    throw new BrowserAssistanceError('Open the assisted employer browser for this application before attaching documents.', 409);
+  }
+  await requireRunningBrowserSession(current);
+  const currentUrl = await current.page.url();
+  if (!isPermittedBrowserRequestUrl(currentUrl, current.details.provider, adapter.host)) {
+    throw new BrowserAssistanceError('The active browser is not on the employer host covered by the attachment permission.', 403);
+  }
+
+  const documents = buildSelectedUploadDocuments(applicationId);
+  let tempDirectory: string | null = null;
+  try {
+    const fileInputs = await current.page.locator('input[type="file"]').evaluateAll((elements) =>
+      elements.map((element, index) => {
+        const input = element as HTMLInputElement;
+        const explicitLabels = Array.from(document.querySelectorAll('label'))
+          .filter((label) => label.htmlFor === input.id && Boolean(input.id))
+          .map((label) => label.textContent ?? '');
+        const group = input.closest('label, fieldset, [role="group"]') ?? input.parentElement?.parentElement;
+        return {
+          index,
+          label: [input.name, input.id, input.getAttribute('aria-label'), ...explicitLabels, group?.textContent ?? '']
+            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
+          accept: input.accept ?? '',
+          multiple: input.multiple,
+          hasFiles: Boolean(input.files?.length),
+          disabled: input.disabled
+        };
+      })
+    ) as EmployerFileInput[];
+    if (!fileInputs.length) {
+      throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
+    }
+
+    const assignments = new Map<number, ApplicationUploadDocument[]>();
+    const assigned = new Set<ApplicationUploadDocument>();
+    const available = (input: EmployerFileInput) => !input.disabled && !input.hasFiles;
+    const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
+      if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
+      const currentDocs = assignments.get(input.index) ?? [];
+      if (currentDocs.length && !input.multiple) return false;
+      assignments.set(input.index, [...currentDocs, document]);
+      assigned.add(document);
+      return true;
+    };
+
+    const resumeInput = fileInputs.find((input) => available(input) && /\b(resume|cv|curriculum vitae)\b/i.test(input.label));
+    const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
+    const selectedResume = documents.find((document) => document.role === 'resume');
+    const genericResumeInput = genericSingle && /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label)
+      ? genericSingle
+      : undefined;
+    if (selectedResume) assign(resumeInput ?? genericResumeInput, selectedResume);
+
+    const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\b(cover letter|covering letter)\b/i.test(input.label));
+    const selectedCover = documents.find((document) => document.role === 'coverLetter');
+    if (selectedCover) assign(coverInput, selectedCover);
+
+    const extraInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
+      /\b(attachments?|additional documents?|supporting documents?|other documents?|portfolio|transcript|certifications?)\b/i.test(input.label));
+    const extras = documents.filter((document) => document.role === 'attachment');
+    for (const document of extras) {
+      const target = extraInputs.find((input) => input.multiple || !(assignments.get(input.index)?.length));
+      if (target) assign(target, document);
+    }
+
+    if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
+      for (const document of documents.filter((item) => !assigned.has(item))) {
+        if (employerAcceptsFile(genericSingle.accept, document)) {
+          assignments.set(genericSingle.index, [...(assignments.get(genericSingle.index) ?? []), document]);
+          assigned.add(document);
+        }
+      }
+    }
+
+    tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
+    try { chmodSync(tempDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
+    const attachedFiles: string[] = [];
+    try {
+      let fileIndex = 0;
+      for (const [inputIndex, assignedDocuments] of assignments) {
+        const paths = assignedDocuments.map((item) => {
+          fileIndex += 1;
+          const path = join(tempDirectory!, safeEmployerFilename(item.filename, fileIndex));
+          writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
+          return path;
+        });
+        await current.page.locator('input[type="file"]').nth(inputIndex).setInputFiles(paths);
+        attachedFiles.push(...assignedDocuments.map((item) => item.filename));
+      }
+    } catch (error) {
+      throw new BrowserAssistanceError(
+        'The employer upload field rejected the selected documents: ' + (error instanceof Error ? error.message : 'upload failed') +
+        '. Check the file type and upload limit, then continue manually in the visible browser.',
+        409
+      );
+    }
+
+    const notAttached = documents.filter((document) => !assigned.has(document)).map((document) => document.filename);
+    return { attachedCount: attachedFiles.length, attachedFiles, notAttached };
+  } finally {
+    for (const document of documents) document.bytes.fill(0);
+    if (tempDirectory) rmSync(tempDirectory, { recursive: true, force: true });
+  }
+}
+
+export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
+  }
+  try { requireApplicationCapability(applicationId, 'autofill'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 403); }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Autofill was stopped.', 409);
+  }
+
+  const profile = getConfirmedResumeProfile();
+  if (!profile) {
+    throw new BrowserAssistanceError('Confirm your resume profile before using autofill.', 409);
+  }
+
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+    elements.map((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      return {
+        tagName: control.tagName.toLowerCase(),
+        type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
+        name: control.getAttribute('name') ?? '',
+        id: control.id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        label: Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+        ariaLabel: control.getAttribute('aria-label') ?? '',
+        placeholder: control.getAttribute('placeholder') ?? '',
+        value: control.value,
+        disabled: control.disabled,
+        readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
+      };
+    })
+  );
+
+  const fields = new Set<ConfirmedProfileField>();
+  let filledCount = 0;
+  for (const [index, control] of controls.entries()) {
+    if (control.disabled || control.readOnly || control.value.trim()) continue;
+    const field = classifyConfirmedProfileField(control);
+    if (!field) continue;
+    const value = confirmedProfileFieldValue(field, profile);
+    if (!value) continue;
+
+    const locator = session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index);
+    try {
+      if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
+      if ((await locator.inputValue()).trim()) continue;
+      if (control.tagName.toLowerCase() === 'select') {
+        const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
+          value: option.value,
+          label: option.label || option.textContent || ''
+        })));
+        const normalize = (item: string) => item.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+        const target = normalize(value);
+        const aliases = new Set([target]);
+        if (['us', 'usa', 'unitedstatesofamerica', 'unitedstates'].includes(target)) {
+          for (const alias of ['us', 'usa', 'unitedstatesofamerica', 'unitedstates']) aliases.add(alias);
+        }
+        const match = options.find((option) => aliases.has(normalize(option.value)) || aliases.has(normalize(option.label)));
+        if (!match) continue;
+        await locator.selectOption(match.value, { timeout: 2500 });
+      } else {
+        await locator.fill(value, { timeout: 2500 });
+      }
+      filledCount += 1;
+      fields.add(field);
+    } catch {
+      continue;
+    }
+  }
+
+  return { filledCount, fields: [...fields] };
+}
+
+export async function handoffExternalCredentialToActiveBrowser(
+  expectedHost: string,
+  credential: { username: string | null; password: string }
+): Promise<{ usernameFilled: boolean; passwordFilled: boolean; host: string }> {
+  const session = activeSession;
+  if (!session || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the visible assisted browser for this application before handing off credentials.', 409);
+  }
+  const applicationId = session.details.applicationId;
+  const target = getBrowserTarget(applicationId);
+  let currentUrl: URL;
+  try { currentUrl = new URL(await session.page.url()); } catch { throw new BrowserAssistanceError('The active browser page is not a valid destination.', 409); }
+  if (!target || target.host !== expectedHost || session.details.host !== expectedHost ||
+      currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
+      !isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('Credential handoff was blocked because the active page does not exactly match the linked password-manager URL.', 403);
+  }
+  if (!credential.password || credential.password.length > 2048) {
+    throw new BrowserAssistanceError('The selected password-manager item has no valid password.', 422);
+  }
+
+  const passwordFields = session.page.locator('input[type="password"]:visible');
+  if (await passwordFields.count() !== 1) {
+    throw new BrowserAssistanceError('Credential handoff requires exactly one visible password field. Nothing was filled.', 422);
+  }
+  const passwordField = passwordFields.first();
+  if (!(await passwordField.isEnabled()) || await passwordField.isDisabled() || (await passwordField.inputValue()).trim()) {
+    throw new BrowserAssistanceError('The password field is disabled or already contains a value. Nothing was overwritten.', 409);
+  }
+  const passwordSignal = await passwordField.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    return [
+      input.autocomplete,
+      input.name,
+      input.id,
+      input.getAttribute('aria-label') ?? '',
+      Array.from(input.labels ?? []).map((label) => label.textContent ?? '').join(' ')
+    ].join(' ').toLowerCase();
+  });
+  if (!passwordSignal.includes('current-password') && !/(current password|login password|sign in password|sign-in password)/.test(passwordSignal)) {
+    throw new BrowserAssistanceError('The password field is not identified as an existing sign-in field. Nothing was filled.', 422);
+  }
+
+  let usernameFieldIndex: number | null = null;
+  if (credential.username) {
+    const usernameCandidates = await session.page.locator('input:visible').evaluateAll((elements) =>
+      elements.flatMap((element, index) => {
+        const input = element as HTMLInputElement;
+        const signal = [
+          input.getAttribute('autocomplete') ?? '',
+          input.getAttribute('name') ?? '',
+          input.id,
+          input.getAttribute('aria-label') ?? '',
+          input.getAttribute('placeholder') ?? '',
+          Array.from(input.labels ?? []).map((label) => label.textContent ?? '').join(' ')
+        ].join(' ').toLowerCase();
+        if (input.disabled || input.readOnly || input.type === 'password' || !['text', 'email'].includes(input.type)) return [];
+        if (input.getClientRects().length === 0 || !(/username|user name|login/.test(signal) || input.autocomplete.toLowerCase() === 'username')) return [];
+        return [{ index, value: input.value }];
+      })
+    );
+    if (usernameCandidates.length > 1) {
+      throw new BrowserAssistanceError('More than one possible username field was found. Nothing was filled.', 422);
+    }
+    if (usernameCandidates.length === 1 && !usernameCandidates[0]!.value.trim()) usernameFieldIndex = usernameCandidates[0]!.index;
+  }
+
+  if (usernameFieldIndex !== null) {
+    await session.page.locator('input:visible').nth(usernameFieldIndex).fill(credential.username!, { timeout: 2500 });
+  }
+  await passwordField.fill(credential.password, { timeout: 2500 });
+  return { usernameFilled: usernameFieldIndex !== null, passwordFilled: true, host: expectedHost };
+}
+
+
+
+export async function stopBrowserProfileSession(accountId: string): Promise<boolean> {
+  const current = activeSession;
+  if (!current || current.details.accountId !== accountId) return false;
+  return stopApplicationBrowserAssistance(current.details.applicationId);
+}
+
+export async function stopApplicationBrowserAssistance(applicationId: string): Promise<boolean> {
+  if (!activeSession || activeSession.details.applicationId !== applicationId) return false;
+  const current = activeSession;
+  activeSession = null;
+  if (current.monitor) clearInterval(current.monitor);
+  current.monitor = null;
+  await current.driverSession.close();
+  current.details.status = 'stopped';
+  current.details.attention = null;
+  persistBrowserSession(current.details);
+  return true;
+}
+
+export function getApplicationBrowserAssistanceSession(applicationId: string): BrowserAssistanceSession | null {
+  initializeBrowserSessionRecovery();
+  return activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId);
+}

@@ -1,0 +1,72 @@
+import { json } from '@sveltejs/kit';
+import { z } from 'zod';
+import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
+import type { RequestHandler } from './$types.js';
+
+const schema = z.object({
+  locationLabel: z.string().trim().min(2).max(120),
+  postalCode: z.string().trim().regex(/^\d{5}$/).nullable(),
+  radiusMiles: z.number().int().min(1).max(150),
+  employmentTypes: z.array(z.enum(['fulltime', 'parttime', 'internship', 'contract', 'temporary'])).min(1).max(5),
+  includeRemote: z.boolean(),
+  preferredWorkArrangement: z.enum(['any', 'remote', 'hybrid', 'onsite']).default('any'),
+  includeContract: z.boolean(),
+  includeGovernmentJobs: z.boolean().default(true),
+  minimumPayCents: z.number().int().min(0).max(20000000).nullable(),
+  searchQuery: z.string().trim().max(120).default(''),
+  targetTitles: z.array(z.string().trim().min(1).max(80)).max(10).default([]),
+  requiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  preferredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  excludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  maxPostingAgeDays: z.number().int().min(1).max(365).nullable().default(null),
+  softRequiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  softExcludedKeywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  allowedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  preferredCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12).default([]),
+  preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5).default([]),
+  maxCommuteMinutes: z.number().int().min(5).max(180).default(45),
+  minimumPayHard: z.boolean().default(true),
+  maxPostingAgeHard: z.boolean().default(true),
+  maxCommuteHard: z.boolean().default(false),
+  workArrangementHard: z.boolean().default(false),
+  preferredIndustriesHard: z.boolean().default(false),
+  preferredShiftsHard: z.boolean().default(false),
+  recommendationFocus: z.enum(['balanced', 'pay', 'commute', 'relevance']).default('balanced'),
+  includeStretchRoles: z.boolean().default(true),
+  recommendationExplorationPercent: z.number().int().min(0).max(30).default(10),
+  recommendationRelevanceWeight: z.number().int().min(0).max(100).default(34),
+  recommendationQualificationWeight: z.number().int().min(0).max(100).default(22),
+  recommendationPayWeight: z.number().int().min(0).max(100).default(14),
+  recommendationCommuteWeight: z.number().int().min(0).max(100).default(8),
+  recommendationFreshnessWeight: z.number().int().min(0).max(100).default(8),
+  recommendationCompanyWeight: z.number().int().min(0).max(100).default(6),
+  recommendationQualityWeight: z.number().int().min(0).max(100).default(8),
+  recommendationBehaviorDecayDays: z.number().int().min(30).max(730).default(180),
+  recommendationFeedbackDecayDays: z.number().int().min(7).max(730).default(120),
+  recommendationMaxPerCompany: z.number().int().min(1).max(5).default(2),
+  recommendationMaxPerSource: z.number().int().min(1).max(10).default(3),
+  recommendationExplorationStrategy: z.enum(['balanced','adjacent-careers','new-employers','skill-expansion']).default('balanced'),
+  recommendationSemanticEnabled: z.boolean().default(true),
+  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced')
+});
+
+export const GET: RequestHandler = ({ locals }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  return json({ preferences: getSearchPreferences() });
+};
+
+export const PUT: RequestHandler = async ({ locals, request }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  let body: unknown;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
+  try {
+    updateSearchPreferences(parsed.data);
+    return json({ ok: true, preferences: getSearchPreferences() });
+  } catch {
+    return json({ error: 'Preferences could not be saved.' }, { status: 500 });
+  }
+};

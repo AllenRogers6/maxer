@@ -1,0 +1,377 @@
+<script lang="ts">
+  import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+import { invalidateAll } from '$app/navigation';
+import type { PageData } from './$types.js';
+export let data: PageData;
+type Content = { fullName:string; email:string; phone:string; location:string; targetTitle:string; targetEmployer:string; summary:string; skills:string; experience:string; education:string; certifications:string; city?:string; state?:string; postalCode?:string; country?:string; linkedinUrl?:string; portfolioUrl?:string; githubUrl?:string; otherLinks?:string; projects?:string; volunteerExperience?:string; awards?:string; languages?:string };
+type Analysis = {
+  matchedSkills:string[];
+  otherProfileSkills:string[];
+  jobTermsNotFoundInProfile:string[];
+  experienceEvidence?: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; evidence:string[]}>;
+  hasJobDescription:boolean;
+  requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
+  intensity?:'standard'|'extreme'
+};
+type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
+type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
+let current: RecordItem | null = data.tailorings[0] ?? null;
+let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
+let analysis: Analysis | null = current?.analysis ?? null;
+let stage: 'edit'|'review' = 'edit';
+let acknowledged = false;
+let busy = false;
+let errorMessage = '';
+let notice = '';
+let revisions: Revision[] = data.revisions;
+let viewingRevision: Revision | null = null;
+let aiConsent = false;
+let intensity: 'standard' | 'extreme' = 'standard';
+let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
+$: revisions = data.revisions;
+
+function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
+async function generate() {
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity})});
+    const result = await response.json() as {tailoring?:RecordItem; error?:string};
+    if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; stage = 'edit';
+    await invalidateAll();
+    notice = 'Draft generated from your confirmed profile. Review and correct every section.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
+  finally { busy = false; }
+}
+async function improveWithAI() {
+  if ((data.aiRequiresConsent && !aiConsent) || !current || !draft || !data.aiProviderAvailable) return;
+  if (!(await persist('draft'))) return;
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/ai/improve', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({documentType:'resume',documentId:current.id,consent:true})
+    });
+    const result = await response.json() as {content?:Content; error?:string};
+    if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
+    draft = result.content;
+    aiConsent = false;
+    busy = false;
+    if (await persist('draft')) notice = 'AI suggestions saved as a new draft version. Review every change before confirming.';
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
+  finally { busy = false; }
+}
+async function persist(status:'draft'|'confirmed', reviewed = false): Promise<boolean> {
+  if (!draft || !current) return false;
+  busy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id, {
+      method:'PUT', headers:{'content-type':'application/json'},
+      body:JSON.stringify({content:draft,status,reviewed})
+    });
+    const result = await response.json() as {tailoring?:RecordItem; error?:string};
+    if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not save the tailored resume.');
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis;
+    await invalidateAll();
+    return true;
+  } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not save the tailored resume.'; return false; }
+  finally { busy = false; }
+}
+async function preview(event:SubmitEvent) {
+  event.preventDefault();
+  if (!draft || !draft.fullName.trim() || !draft.targetTitle.trim() || !draft.targetEmployer.trim()) {
+    errorMessage = 'Candidate name, target role, and employer are required.'; return;
+  }
+  if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+    errorMessage = 'Correct the email address before continuing.'; return;
+  }
+  if (await persist('draft')) { stage = 'review'; acknowledged = false; }
+}
+async function restoreRevision(revision:Revision) {
+  if (!current || revision.documentId === '') return;
+  busy = true; errorMessage = ''; notice = '';
+  try {
+    const response = await fetch('/api/resume-tailorings/' + revision.documentId + '/revisions/' + revision.version + '/restore', {method:'POST'});
+    const result = await response.json() as {tailoring?:RecordItem; error?:string};
+    if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Revision could not be restored.');
+    current = result.tailoring;
+    draft = {...result.tailoring.content};
+    analysis = result.tailoring.analysis;
+    stage = 'edit';
+    acknowledged = false;
+    viewingRevision = null;
+    notice = 'Version ' + revision.version + ' was restored as a new draft version ' + result.tailoring.version + '.';
+    await invalidateAll();
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'Revision could not be restored.';
+  } finally {
+    busy = false;
+  }
+}
+async function confirmVersion() {
+  if (!acknowledged || !draft) return;
+  if (await persist('confirmed', true)) { draft = null; stage = 'edit'; notice = 'Confirmed tailored resume is ready to download.'; }
+}
+</script>
+
+<svelte:head><title>Tailor resume · {data.job.title} · Maxer</title></svelte:head>
+<main class="content standalone">
+  <a class="back-link" href="/">← Dashboard</a>
+  <p class="eyebrow">JOB-SPECIFIC RESUME</p>
+  <h1>{data.job.title}</h1>
+  <p class="muted">{data.job.employerName} · {data.job.locationText ?? 'Location not disclosed'}</p>
+  <p class="fine-print">Uses your confirmed local profile. Existing experience bullets are prioritized by evidence against this posting. Optional AI editing may improve wording but cannot add qualifications, metrics, employers, or achievements.</p>
+  <DisclosureSection id="tailor-resume-design" title="More options" summary="Choose a template and tailoring intensity" tier="more">
+<section class="panel section">
+    <h2>Resume design</h2>
+    <label>Export template
+      <select bind:value={template}>
+        <option value="ats">ATS Classic</option>
+        <option value="modern">Modern Teal</option>
+        <option value="compact">Compact</option>
+        <option value="executive">Executive</option>
+      </select>
+    </label>
+    <p class="fine-print">PDF and DOCX exports use the selected single-column, text-based template.</p>
+  </section>
+</DisclosureSection>
+  <p><a class="text-link" href={'/cover-letters/' + data.job.id}>Create a cover letter for this job</a></p>
+  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
+  {#if !data.hasConfirmedProfile}
+    <section class="panel"><h2>Confirm your resume profile first</h2><a class="primary" href="/resumes">Review resume profile</a></section>
+  {:else}
+    <DisclosureSection id="tailor-job-posting" title="More options" summary="Inspect the source posting and its requirements" tier="more">
+<section class="panel section">
+      <h2>Job posting</h2>
+      <label>Tailoring intensity
+        <select bind:value={intensity} disabled={busy}>
+          <option value="standard">Standard · prioritize clear, direct matches</option>
+          <option value="extreme">Extreme · maximize keyword alignment using confirmed facts</option>
+        </select>
+      </label>
+      <p class="fine-print">Extreme tailoring more aggressively prioritizes related skills already in your profile. It does not add skills, experience, qualifications, dates, or achievements you have not confirmed.</p>
+      {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
+    </section>
+</DisclosureSection>
+    <div class="job-actions">
+      <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate job-specific draft'}</button>
+    </div>
+    {#if analysis}
+      <DisclosureSection id="tailor-profile-match" title="Advanced match analysis" summary="Inspect evidence, missing terms, and requirement coverage" tier="advanced" description="A missing term is not proof that you lack a qualification. Tailoring may only use facts already confirmed in your profile.">
+<section class="panel section">
+        <h2>Profile match analysis</h2>
+        <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
+        <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
+        <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
+        <h3>Posting terms not found in profile</h3>
+        <p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked gaps found.'}</p>
+        {#if analysis.requirements}
+        <div class="requirement-review">
+          <h3>What the posting asks for</h3>
+          <div class="requirement-grid">
+            {#if analysis.requirements.required.length}
+              <section><h4>Required</h4><ul>{#each analysis.requirements.required as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.preferred.length}
+              <section><h4>Preferred</h4><ul>{#each analysis.requirements.preferred as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.responsibilities.length}
+              <section><h4>Responsibilities</h4><ul>{#each analysis.requirements.responsibilities as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+            {#if analysis.requirements.experience.length}
+              <section><h4>Experience</h4><ul>{#each analysis.requirements.experience as item}<li>{item}</li>{/each}</ul></section>
+            {/if}
+          </div>
+        </div>
+      {/if}
+      {#if analysis.experienceEvidence?.length}
+        <h3>Experience evidence prioritized for this job</h3>
+        <p class="fine-print">Existing achievement bullets are reordered within their original lists. The employer, role, dates, and underlying facts are preserved.</p>
+        <ol>
+          {#each analysis.experienceEvidence.slice(0, 12) as item}
+            <li><strong>{item.text}</strong>
+              {#if item.matchedRequirements.length}<p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')}</p>{:else}<p class="fine-print">Retained from your profile; no direct requirement match was detected.</p>{/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if analysis.requirementCoverage?.length}
+        <h3>Requirement coverage</h3>
+        <p class="fine-print">Only confirmed profile evidence counts as supported. Unsupported requirements remain gaps rather than being turned into resume claims.</p>
+        <ul>
+          {#each analysis.requirementCoverage as item}
+            <li><strong>{item.supported ? 'Supported' : 'Not found'}:</strong> {item.requirement}
+              {#if item.evidence.length}<p class="fine-print">{item.evidence.join(' · ')}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <p class="fine-print">A missing term is not a skill to add. Include it only if it accurately describes your experience. Related terms may rank verified skills higher, but they never create qualifications or claims.</p>
+      </section>
+      </DisclosureSection>
+    {/if}
+    {#if current?.status === 'confirmed' && !draft}
+      <section class="panel section">
+        <p class="eyebrow">CONFIRMED VERSION</p><h2>{current.content.targetTitle}</h2>
+        <p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
+        <div class="job-actions">
+          <a class="primary" href={'/api/resume-tailorings/' + current.id + '/export'}>Download TXT</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=pdf&template=' + template}>Download PDF</a>
+          <a class="secondary" href={'/api/resume-tailorings/' + current.id + '/export?format=docx&template=' + template}>Download DOCX</a>
+          <button class="secondary" type="button" onclick={startEdit}>Edit this version</button>
+        </div>
+      </section>
+    {/if}
+    {#if draft && current && stage === 'edit'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Review tailored content</h2>
+        <p class="muted">Matched skills are moved to the top. Work history, education, and certifications begin with the confirmed profile. Edit only what is accurate.</p>
+        <form class="compact-form" onsubmit={preview}>
+          <label for="tailor-name">Full name</label><input id="tailor-name" bind:value={draft.fullName} maxlength="90" required />
+          <label for="tailor-email">Email</label><input id="tailor-email" type="email" bind:value={draft.email} maxlength="254" />
+          <label for="tailor-phone">Phone</label><input id="tailor-phone" bind:value={draft.phone} maxlength="40" />
+          <label for="tailor-location">Location</label><input id="tailor-location" bind:value={draft.location} maxlength="100" />
+          <label for="tailor-title">Target role</label><input id="tailor-title" bind:value={draft.targetTitle} maxlength="250" required />
+          <label for="tailor-employer">Target employer</label><input id="tailor-employer" bind:value={draft.targetEmployer} maxlength="200" required />
+          <label for="tailor-summary">Professional summary</label><textarea id="tailor-summary" bind:value={draft.summary} rows="5" maxlength="5000"></textarea>
+          <label for="tailor-skills">Skills</label><textarea id="tailor-skills" bind:value={draft.skills} rows="6" maxlength="5000"></textarea>
+          <label for="tailor-experience">Work history</label><textarea id="tailor-experience" bind:value={draft.experience} rows="8" maxlength="12000"></textarea>
+          <label for="tailor-education">Education</label><textarea id="tailor-education" bind:value={draft.education} rows="5" maxlength="8000"></textarea>
+          <label for="tailor-certs">Certifications and licenses</label><textarea id="tailor-certs" bind:value={draft.certifications} rows="5" maxlength="8000"></textarea>
+          <h3>Location and professional links</h3>
+          <div class="form-grid">
+            <label>City<input bind:value={draft.city} maxlength="100" /></label>
+            <label>State / province<input bind:value={draft.state} maxlength="100" /></label>
+            <label>Postal code<input bind:value={draft.postalCode} maxlength="24" /></label>
+          </div>
+          <label>Country<input bind:value={draft.country} maxlength="100" /></label>
+          <div class="form-grid">
+            <label>LinkedIn URL<input type="url" bind:value={draft.linkedinUrl} maxlength="2048" /></label>
+            <label>Portfolio URL<input type="url" bind:value={draft.portfolioUrl} maxlength="2048" /></label>
+            <label>GitHub URL<input type="url" bind:value={draft.githubUrl} maxlength="2048" /></label>
+          </div>
+          <label>Other professional links<textarea bind:value={draft.otherLinks} rows="3" maxlength="5000"></textarea></label>
+          <h3>Additional sections</h3>
+          <label>Projects and selected work<textarea bind:value={draft.projects} rows="5" maxlength="12000"></textarea></label>
+          <label>Volunteer experience<textarea bind:value={draft.volunteerExperience} rows="4" maxlength="8000"></textarea></label>
+          <label>Awards and honors<textarea bind:value={draft.awards} rows="3" maxlength="5000"></textarea></label>
+          <label>Languages<textarea bind:value={draft.languages} rows="3" maxlength="3000"></textarea></label>
+          <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
+          <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
+        </form>
+        {#if data.aiProviderAvailable}
+          <div class="section">
+            <p class="eyebrow">{data.aiProviderLabel === 'Local AI' ? 'ON-DEVICE AI' : 'OPTIONAL EXTERNAL AI'}</p>
+            {#if data.aiProviderLabel === 'Local AI'}
+              <p class="fine-print">Runs on this device. Your resume, job description, and draft stay on this device. {#if data.aiSearchEnabled}Your optional local SearXNG connection may add employer and role context; it does not send your resume to the search provider.{:else}No search results are sent to the model.{/if} The model unloads after a short idle period.</p>
+              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy}>Improve draft with local AI</button>
+            {:else}
+              <p class="fine-print">If you consent, Maxer sends your confirmed resume profile, this job posting (including its description), and this draft to OpenAI for editing. OpenAI processes the data under its API terms. The API key stays on this device. {#if data.aiSearchEnabled}Your enabled local SearXNG search results are also included as background context.{/if} Nothing is sent until you check the box and click the button.</p>
+              <label class="check-option"><input type="checkbox" bind:checked={aiConsent} /> I consent to send these details to OpenAI for this one request.</label>
+              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {:else if draft && current && stage === 'review'}
+      <section class="panel section">
+        <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
+        <p><strong>{draft.fullName}</strong></p><p>{[draft.email,draft.phone,draft.location].filter(Boolean).join(' · ')}</p>
+        <h3>{draft.targetTitle} · {draft.targetEmployer}</h3>
+        <h3>Professional summary</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.summary || 'Not provided'}</pre>
+        <h3>Skills</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.skills || 'Not provided'}</pre>
+        <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.experience || 'Not provided'}</pre>
+        <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.education || 'Not provided'}</pre>
+        <h3>Certifications and licenses</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.certifications || 'Not provided'}</pre>
+        <h3>Projects and selected work</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.projects || 'Not provided'}</pre>
+        <h3>Volunteer experience</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.volunteerExperience || 'Not provided'}</pre>
+        <h3>Awards and honors</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.awards || 'Not provided'}</pre>
+        <h3>Languages</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{draft.languages || 'Not provided'}</pre>
+        <h3>Professional links</h3><p>{[draft.linkedinUrl,draft.portfolioUrl,draft.githubUrl].filter(Boolean).join(' · ') || draft.otherLinks || 'Not provided'}</p>
+        <label class="check-option"><input type="checkbox" bind:checked={acknowledged} /> I reviewed this job-specific version and confirm every statement is accurate.</label>
+        <div class="job-actions">
+          <button class="secondary" type="button" onclick={() => {stage='edit';acknowledged=false;}} disabled={busy}>Back to edit</button>
+          <button class="primary" type="button" onclick={confirmVersion} disabled={busy || !acknowledged}>{busy ? 'Saving…' : 'Confirm tailored resume'}</button>
+        </div>
+      </section>
+    {/if}
+    {#if revisions.length}
+      <DisclosureSection id="tailor-version-history" title="Advanced" summary="View and restore previous tailored drafts" tier="advanced" description="Restoring a version creates a draft and does not submit or send it.">
+<section class="section">
+        <p class="eyebrow">IMMUTABLE REVISIONS</p><h2>Document version history</h2>
+        <p class="muted">Every saved change is preserved. Restoring a version creates a new draft and never overwrites history.</p>
+        <div class="job-list">
+          {#each data.tailorings as item (item.id)}
+            <article class="job-card">
+              <div class="job-main"><h3>{item.content.targetTitle} · {item.content.targetEmployer}</h3><p class="fine-print">Current version {item.version} · {item.status}</p></div>
+              <div class="version-list">
+                {#each revisions.filter((revision) => revision.documentId === item.id) as revision (revision.id)}
+                  <div class="source-row">
+                    <div><strong>Version {revision.version} · {revision.status}</strong><small>{new Date(revision.createdAt).toLocaleString()} · {revision.changeNote ?? 'Saved revision'}</small></div>
+                    <div class="job-actions">
+                      <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
+                      {#if revision.status === 'confirmed'}
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version + '&template=' + template}>PDF</a>
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=docx&version=' + revision.version + '&template=' + template}>DOCX</a>
+                      {/if}
+                      <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            </article>
+          {/each}
+        </div>
+      </section>
+</DisclosureSection>
+    {/if}
+    {#if viewingRevision}
+      <section class="panel section">
+        <p class="eyebrow">READ-ONLY SNAPSHOT · VERSION {viewingRevision.version}</p>
+        <h2>{viewingRevision.content.targetTitle} · {viewingRevision.content.targetEmployer}</h2>
+        <p class="fine-print">{viewingRevision.status} · {new Date(viewingRevision.createdAt).toLocaleString()} · {viewingRevision.changeNote ?? 'Saved revision'}</p>
+        <h3>{viewingRevision.content.fullName}</h3>
+        <h3>Professional summary</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.summary || 'Not provided'}</pre>
+        <h3>Skills</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.skills || 'Not provided'}</pre>
+        <h3>Work history</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.experience || 'Not provided'}</pre>
+        <h3>Education</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.education || 'Not provided'}</pre>
+        <h3>Certifications</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">{viewingRevision.content.certifications || 'Not provided'}</pre>
+        <div class="job-actions"><button class="secondary" type="button" onclick={() => viewingRevision = null}>Close snapshot</button><button class="primary" type="button" onclick={() => restoreRevision(viewingRevision!)} disabled={busy}>Restore as draft</button></div>
+      </section>
+    {/if}
+  {/if}
+</main>
+
+<style>
+  .requirement-review {
+    margin-top: 1.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border, currentColor);
+  }
+
+  .requirement-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: 0.9rem;
+  }
+
+  .requirement-grid section {
+    min-width: 0;
+  }
+
+  .requirement-grid h4 {
+    margin: 0 0 0.35rem;
+  }
+
+  .requirement-grid ul {
+    margin: 0;
+    padding-left: 1.2rem;
+  }
+
+  .requirement-grid li {
+    margin: 0.2rem 0;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -1,0 +1,550 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { normalizePublicHttpsUrl } from '../application-platforms.js';
+import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { getDatabase } from './db/index.js';
+import { createUserNotification } from './notifications.js';
+import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
+
+export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
+export type ApplicationCapability = typeof APPLICATION_CAPABILITIES[number];
+export type ApplicationSessionMode = 'prepare';
+export type ApplicationPlatformAdapter = ApplicationAdapterDefinition;
+export const APPLICATION_PLATFORM_ADAPTERS = APPLICATION_ADAPTER_REGISTRY;
+
+
+
+export interface ApplicationAdapter {
+  id: string;
+  platformId: string;
+  employerName: string;
+  host: string;
+  permissionStatus: 'unreviewed' | 'declared' | 'approved' | 'blocked';
+  evidenceUrl: string | null;
+  permissionNotes: string | null;
+  allowedCapabilities: ApplicationCapability[];
+  maxDailySubmissions: number;
+  maxConcurrency: number;
+  reviewedAt: string | null;
+}
+
+export interface ApplicationSessionItem {
+  id: string;
+  applicationId: string;
+  title: string;
+  employerName: string;
+  host: string | null;
+  adapterId: string | null;
+  accountId: string | null;
+  status: string;
+  attempts: number;
+  submissionResult: string | null;
+  submittedAt: string | null;
+  lastError: string | null;
+  submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
+}
+
+export interface ApplicationSession {
+  id: string;
+  mode: ApplicationSessionMode;
+  status: string;
+  maxConcurrency: number;
+  dailyQuota: number;
+  pauseReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: ApplicationSessionItem[];
+}
+
+function now(): string { return new Date().toISOString(); }
+function audit(event: string, entityType: string, entityId: string): void {
+  getDatabase().sqlite.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)').run(randomUUID(), event, entityType, entityId, now());
+}
+function normalizedHost(value: string): string {
+  const host = value.trim().toLowerCase();
+  if (host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) throw new Error('Enter an exact application host.');
+  return host;
+}
+
+export function listApplicationAdapters(): ApplicationAdapter[] {
+  const rows = getDatabase().sqlite.prepare('SELECT * FROM application_adapters ORDER BY employer_name COLLATE NOCASE, host').all() as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    id: String(row.id), platformId: String(row.platform_id), employerName: String(row.employer_name),
+    host: String(row.host), permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
+    evidenceUrl: row.evidence_url === null ? null : String(row.evidence_url),
+    permissionNotes: row.permission_notes === null ? null : String(row.permission_notes),
+    allowedCapabilities: JSON.parse(String(row.allowed_capabilities_json)) as ApplicationCapability[],
+    maxDailySubmissions: Number(row.max_daily_submissions), maxConcurrency: Number(row.max_concurrency),
+    reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
+  }));
+}
+
+export function saveApplicationAdapter(input: {
+  platformId: string; employerName: string; host: string; evidenceUrl?: string | null;
+  permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
+  maxDailySubmissions?: number; maxConcurrency?: number;
+}): ApplicationAdapter {
+  if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
+  const host = normalizedHost(input.host);
+  if (!isApplicationAdapterHost(host, input.platformId)) throw new Error('The host does not match the selected application platform.');
+  const employerName = input.employerName.trim();
+  if (!employerName || employerName.length > 160) throw new Error('Enter an employer name between 1 and 160 characters.');
+  const capabilities = [...new Set(input.capabilities)];
+  if (capabilities.some((capability) => !(APPLICATION_CAPABILITIES as readonly string[]).includes(capability))) throw new Error('Unsupported application capability.');
+  const evidenceUrl = input.evidenceUrl?.trim() || null;
+  if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
+    throw new Error('Permission evidence must use a public HTTPS URL.');
+  }
+  const status = input.permissionConfirmed && evidenceUrl && input.permissionNotes?.trim() ? 'approved' : 'declared';
+  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
+  const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
+  const client = getDatabase().sqlite;
+  const existing = client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string } | undefined;
+  const id = existing?.id ?? randomUUID();
+  const timestamp = now();
+  client.prepare(
+    'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+  ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+  audit('application_adapter_permission_updated', 'application_adapter', id);
+  const result = listApplicationAdapters().find((item) => item.id === id);
+  if (!result) throw new Error('The application adapter could not be loaded.');
+  return result;
+}
+
+function resolveApplication(applicationId: string): { host: string | null; platformId: string | null; employerName: string; title: string } {
+  const row = getDatabase().sqlite.prepare(
+    "SELECT j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url,''), NULLIF(r.apply_url,''), NULLIF(r.source_url,''), NULLIF(j.manual_url,'')) AS url FROM applications a JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE a.id = ?"
+  ).get(applicationId) as { employerName: string; title: string; url: string | null } | undefined;
+  if (!row) throw new Error('An application in the session no longer exists.');
+  if (!row.url) return { host: null, platformId: null, employerName: row.employerName, title: row.title };
+  let url: URL;
+  try { url = new URL(row.url); } catch { return { host: null, platformId: null, employerName: row.employerName, title: row.title }; }
+  const resolved = resolveApplicationAdapterUrl(url.toString());
+  const platformId = resolved?.adapter.id ?? null;
+  return { host: platformId ? url.hostname.toLowerCase() : null, platformId, employerName: row.employerName, title: row.title };
+}
+
+function adapterForApplication(applicationId: string): ApplicationAdapter | null {
+  const target = resolveApplication(applicationId);
+  if (!target.host || !target.platformId) return null;
+  const adapter = getDatabase().sqlite.prepare(
+    'SELECT * FROM application_adapters WHERE platform_id = ? AND host = ? AND lower(employer_name) = lower(?)'
+  ).get(target.platformId, target.host, target.employerName) as Record<string, unknown> | undefined;
+  if (!adapter) return null;
+  return listApplicationAdapters().find((item) => item.id === String(adapter.id)) ?? null;
+}
+
+export function createApplicationSession(input: {
+  applicationIds: string[]; mode: ApplicationSessionMode; accountByApplication?: Record<string, string>;
+  maxConcurrency?: number; dailyQuota?: number;
+}): ApplicationSession {
+  const ids = [...new Set(input.applicationIds)];
+  if (ids.length < 1 || ids.length > 50) throw new Error('Select between 1 and 50 applications.');
+  if (input.mode !== 'prepare') throw new Error('Only user-controlled prepare/review sessions are supported.');
+  const client = getDatabase().sqlite;
+  const targets = ids.map((applicationId) => {
+    const target = resolveApplication(applicationId);
+    const adapter = adapterForApplication(applicationId);
+    const accountId = input.accountByApplication?.[applicationId] ?? null;
+    if (target.platformId && !accountId) throw new Error('Choose a connected destination account for each supported employer application.');
+    if (accountId) {
+      const account = client.prepare('SELECT platform_id FROM connected_accounts WHERE id = ?').get(accountId) as { platform_id: string } | undefined;
+      if (!account || (target.platformId && account.platform_id !== target.platformId)) throw new Error('Choose a connected account matching the application platform.');
+    }
+    const active = client.prepare("SELECT 1 FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') LIMIT 1").get(applicationId);
+    if (active) throw new Error('This application is already present in an active or paused queue.');
+    return { applicationId, target, adapter, accountId };
+  });
+  const id = randomUUID();
+  const timestamp = now();
+  const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
+  const quota = Math.max(1, Math.min(25, Math.trunc(input.dailyQuota ?? 3)));
+  client.transaction(() => {
+    client.prepare('INSERT INTO application_sessions (id, mode, status, max_concurrency, daily_quota, automatic_consent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, 'prepare', 'queued', concurrency, quota, null, timestamp, timestamp);
+    const insert = client.prepare('INSERT INTO application_session_items (id, session_id, application_id, adapter_id, account_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const item of targets) insert.run(randomUUID(), id, item.applicationId, item.adapter?.id ?? null, item.accountId, 'queued', timestamp, timestamp);
+  })();
+  audit('application_session_created', 'application_session', id);
+  const result = getApplicationSession(id);
+  if (!result) throw new Error('The application session could not be loaded.');
+  return result;
+}
+
+export function getApplicationSession(id: string): ApplicationSession | null {
+  const client = getDatabase().sqlite;
+  const session = client.prepare('SELECT * FROM application_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+  if (!session) return null;
+  const rows = client.prepare(
+    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE i.session_id = ? ORDER BY i.created_at, i.id'
+  ).all(id) as Array<Record<string, unknown>>;
+  const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
+  return {
+    id, mode: session.mode as ApplicationSessionMode, status: String(session.status),
+    maxConcurrency: Number(session.max_concurrency), dailyQuota: Number(session.daily_quota),
+    pauseReason: session.pause_reason === null ? null : String(session.pause_reason),
+    createdAt: String(session.created_at), updatedAt: String(session.updated_at),
+    items: rows.map((row) => {
+      let host: string | null = null;
+      try { host = row.url ? new URL(String(row.url)).hostname : null; } catch { host = null; }
+      return {
+        id: String(row.id), applicationId: String(row.applicationId), title: String(row.title),
+        employerName: String(row.employerName), host, adapterId: row.adapterId ? String(row.adapterId) : null,
+        accountId: row.accountId ? String(row.accountId) : null, status: String(row.status),
+        attempts: Number(row.attempts), submissionResult: row.submissionResult ? String(row.submissionResult) : null,
+        submittedAt: row.submittedAt ? String(row.submittedAt) : null,
+        lastError: row.lastError ? String(row.lastError) : null,
+        submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory']
+      };
+    })
+  };
+}
+
+export function listApplicationSessions(): ApplicationSession[] {
+  const ids = getDatabase().sqlite.prepare('SELECT id FROM application_sessions ORDER BY created_at DESC LIMIT 50').all() as Array<{ id: string }>;
+  return ids.map((row) => getApplicationSession(row.id)).filter((value): value is ApplicationSession => value !== null);
+}
+
+export function setApplicationSessionState(id: string, action: 'pause' | 'resume' | 'stop'): ApplicationSession {
+  const client = getDatabase().sqlite;
+  const session = client.prepare('SELECT status, pause_reason AS pauseReason FROM application_sessions WHERE id = ?').get(id) as { status: string; pauseReason: string | null } | undefined;
+  if (!session) throw new Error('Application session was not found.');
+  if (action !== 'stop') {
+    const verification = client.prepare(
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+    ).get(id);
+    if (verification) throw new Error('Complete the employer verification in Applications before changing or resuming this queue.');
+    const interrupted = client.prepare(
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+    ).get(id);
+    if (interrupted) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
+  }
+  if (action === 'pause') {
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Paused by user', updated_at = ? WHERE id = ?").run(now(), id);
+    client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), id);
+  }
+  if (action === 'resume') {
+    if (!['paused','queued','running'].includes(session.status)) throw new Error('This application session cannot be resumed.');
+    if (session.pauseReason?.startsWith('Verification required:')) {
+      throw new Error('Complete the employer verification in Applications, then resume the browser session there.');
+    }
+    if (session.pauseReason?.startsWith('Browser interrupted:')) {
+      const unrecovered = client.prepare(
+        "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+      ).get(id);
+      if (unrecovered) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
+    }
+    const unresolved = client.prepare("SELECT 1 FROM application_session_items WHERE session_id = ? AND status = 'needs_user' LIMIT 1").get(id);
+    if (unresolved) throw new Error('Resolve the uncertain application outcome before resuming this session.');
+    client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, updated_at = ? WHERE id = ?").run(now(), id);
+    client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'").run(now(), id);
+  }
+  if (action === 'stop') {
+    client.prepare("UPDATE application_sessions SET status = 'stopped', pause_reason = 'Stopped by user', updated_at = ?, completed_at = ? WHERE id = ?").run(now(), now(), id);
+    client.prepare("UPDATE application_session_items SET status = 'blocked', last_error = 'Cancelled when the session was stopped by the user', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','paused')").run(now(), id);
+  }
+  audit('application_session_' + action, 'application_session', id);
+  const result = getApplicationSession(id);
+  if (!result) throw new Error('Application session was not found.');
+  return result;
+}
+
+
+export function pauseApplicationSessionsForVerification(applicationId: string, message: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const reason = 'Verification required: ' + message.replace(/\s+/g, ' ').slice(0, 400);
+  const ids = client.prepare(
+    "SELECT DISTINCT session_id AS id FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+        .run(reason, timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET last_error = ? WHERE session_id = ? AND application_id = ? AND status = 'paused'")
+        .run(reason, id, applicationId);
+    }
+  })();
+  for (const { id } of ids) audit('application_session_verification_paused', 'application_session', id);
+}
+
+export function pauseApplicationSessionsForInterruption(applicationId: string, message: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const reason = 'Browser interrupted: ' + message.replace(/\s+/g, ' ').slice(0, 400);
+  const ids = client.prepare(
+    "SELECT DISTINCT session_id AS id FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+        .run(reason, timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET last_error = ? WHERE session_id = ? AND application_id = ? AND status = 'paused'")
+        .run(reason, id, applicationId);
+    }
+  })();
+}
+
+export function resumeApplicationSessionsAfterVerification(applicationId: string): void {
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  const ids = client.prepare(
+    "SELECT DISTINCT s.id FROM application_sessions s JOIN application_session_items i ON i.session_id = s.id WHERE i.application_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Verification required:%' AND s.status = 'paused' AND s.pause_reason LIKE 'Verification required:%'"
+  ).all(applicationId) as Array<{ id: string }>;
+  client.transaction(() => {
+    for (const { id } of ids) {
+      client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?")
+        .run(timestamp, id);
+      client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'")
+        .run(timestamp, id);
+    }
+  })();
+  for (const { id } of ids) audit('application_session_verification_cleared', 'application_session', id);
+}
+
+export function claimNextApplicationSessionItem(id: string): ApplicationSessionItem | null {
+  const client = getDatabase().sqlite;
+  return client.transaction(() => {
+    const session = client.prepare('SELECT status, max_concurrency FROM application_sessions WHERE id = ?').get(id) as { status: string; max_concurrency: number } | undefined;
+    if (!session || !['queued','running'].includes(session.status)) throw new Error('Resume this application session before processing its queue.');
+    const active = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND status IN ('preparing','ready','awaiting_approval','submitting')").get(id) as { count: number };
+    if (active.count >= session.max_concurrency) throw new Error('The session concurrency limit has been reached.');
+    const quota = client.prepare("SELECT daily_quota FROM application_sessions WHERE id = ?").get(id) as { daily_quota: number };
+    const submitted = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND julianday(submitted_at) >= julianday('now','-1 day')").get(id) as { count: number };
+    if (submitted.count >= quota.daily_quota) {
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Daily submission quota reached', updated_at = ? WHERE id = ?").run(now(), id);
+      return null;
+    }
+    const row = client.prepare(
+      "SELECT i.id, i.application_id AS applicationId, i.adapter_id AS adapterId, i.account_id AS accountId, i.attempts FROM application_session_items i WHERE i.session_id = ? AND i.status = 'queued' ORDER BY i.created_at, i.id LIMIT 1"
+    ).get(id) as { id: string; applicationId: string; adapterId: string | null; accountId: string | null; attempts: number } | undefined;
+    if (!row) {
+      client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(now(), now(), id, id);
+      return null;
+    }
+    const changed = client.prepare("UPDATE application_session_items SET status = 'preparing', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'queued'").run(now(), row.id).changes;
+    if (!changed) return null;
+    client.prepare("UPDATE application_sessions SET status = 'running', updated_at = ? WHERE id = ?").run(now(), id);
+    const target = resolveApplication(row.applicationId);
+    return {
+      id: row.id, applicationId: row.applicationId, title: target.title, employerName: target.employerName,
+      host: target.host, adapterId: row.adapterId, accountId: row.accountId, status: 'preparing', attempts: row.attempts + 1,
+      submissionResult: null, submittedAt: null, lastError: null, submissionHistory: []
+    };
+  }).immediate();
+}
+
+export function updateApplicationSessionItem(id: string, status: 'ready' | 'awaiting_approval' | 'needs_user' | 'blocked' | 'failed', message?: string): void {
+  const client = getDatabase().sqlite;
+  const row = client.prepare('SELECT session_id, application_id FROM application_session_items WHERE id = ?').get(id) as { session_id: string; application_id: string } | undefined;
+  if (!row) throw new Error('Application session item was not found.');
+  if (status === 'awaiting_approval') {
+    const review = client.prepare('SELECT final_reviewed_at FROM applications WHERE id = ?')
+      .get(row.application_id) as { final_reviewed_at: string | null } | undefined;
+    if (!review?.final_reviewed_at) {
+      throw new Error('Complete and confirm the final review before marking this application ready.');
+    }
+  }
+  const changed = client.prepare("UPDATE application_session_items SET status = ?, last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','queued','needs_user','paused')").run(status, message?.slice(0, 500) ?? null, now(), id).changes;
+  if (!changed) throw new Error('This application queue item cannot be changed from its current state.');
+  if (status === 'ready' || status === 'awaiting_approval') {
+    client.prepare("UPDATE applications SET status = 'ready', updated_at = ? WHERE id = ? AND status IN ('saved','preparing')").run(now(), row.application_id);
+  }
+  if (status === 'needs_user') {
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An application outcome needs manual verification', updated_at = ? WHERE id = ?").run(now(), row.session_id);
+    client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), row.session_id);
+  }
+  if (status === 'awaiting_approval') {
+    createUserNotification({
+      kind: 'action_required',
+      title: 'Application ready for your review',
+      body: 'A prepared application is waiting for your final review and approval before submission.',
+      href: '/application-sessions',
+      dedupeKey: 'application-review:' + id
+    });
+  } else if (status === 'needs_user') {
+    createUserNotification({
+      kind: 'action_required',
+      title: 'Application needs your attention',
+      body: message?.trim() || 'A queued application has paused and needs you to review the employer page.',
+      href: '/application-sessions',
+      dedupeKey: 'application-action:' + id + ':' + now()
+    });
+  }
+  audit('application_session_item_' + status, 'application_session_item', id);
+}
+
+export function retryApplicationSessionItem(id: string): void {
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    const row = client.prepare('SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status, i.attempts, s.status AS sessionStatus, a.status AS applicationStatus FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ?').get(id) as { sessionId: string; applicationId: string; status: string; attempts: number; sessionStatus: string; applicationStatus: string } | undefined;
+    if (!row || row.status !== 'failed') throw new Error('Only a known failed preparation can be retried.');
+    if (row.attempts >= 10) throw new Error('The retry limit has been reached.');
+    if (['applied','withdrawn','closed'].includes(row.applicationStatus)) throw new Error('This application is no longer eligible for retry.');
+    const duplicate = client.prepare("SELECT 1 FROM application_session_items WHERE application_id = ? AND id <> ? AND status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') LIMIT 1").get(row.applicationId, id);
+    if (duplicate) throw new Error('Another queue already contains this application.');
+    if (row.sessionStatus === 'stopped') throw new Error('A stopped session cannot be retried. Create a new session instead.');
+    client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE id = ? AND status = 'failed'").run(now(), id);
+    if (['completed','failed'].includes(row.sessionStatus)) client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?").run(now(), row.sessionId);
+  }).immediate();
+  audit('application_session_item_retried', 'application_session_item', id);
+}
+
+export function getApplicationSessionItem(id: string): {
+  sessionId: string;
+  applicationId: string;
+  mode: ApplicationSessionMode;
+  accountId: string | null;
+  adapter: ApplicationAdapter | null;
+  status: string;
+} | null {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.account_id AS accountId, i.status, s.mode FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ?'
+  ).get(id) as {
+    sessionId: string;
+    applicationId: string;
+    accountId: string | null;
+    status: string;
+    mode: ApplicationSessionMode;
+  } | undefined;
+  if (!row) return null;
+  return { ...row, adapter: adapterForApplication(row.applicationId) };
+}
+
+export interface ApplicationCapabilityStatus {
+  allowed: boolean;
+  capability: ApplicationCapability;
+  employerName: string;
+  title: string;
+  host: string | null;
+  platformId: string | null;
+  permissionStatus: ApplicationAdapter['permissionStatus'] | null;
+  allowedCapabilities: ApplicationCapability[];
+  reason: string | null;
+}
+
+export function getApplicationCapabilityStatus(applicationId: string, capability: ApplicationCapability): ApplicationCapabilityStatus {
+  const target = resolveApplication(applicationId);
+  const adapter = adapterForApplication(applicationId);
+  let reason: string | null = null;
+
+  if (!target.host || !target.platformId) {
+    reason = 'The saved application URL is not a supported direct ATS application page. Save the exact employer application URL before requesting browser assistance.';
+  } else if (!adapter) {
+    reason = 'No permission record matches the exact employer name "' + target.employerName + '" and host "' + target.host + '". Add a matching record under Application Sessions → Employer adapter permissions. A generic Greenhouse domain or another employer’s record does not count.';
+  } else if (adapter.permissionStatus !== 'approved') {
+    reason = 'The permission record for "' + target.employerName + '" on "' + target.host + '" is "' + adapter.permissionStatus + '", not approved. Approval requires an HTTPS evidence URL, notes describing the employer’s permission, and your confirmation that the source authorizes this action.';
+  } else if (!adapter.evidenceUrl || !adapter.permissionNotes?.trim()) {
+    reason = 'The permission record for "' + target.employerName + '" on "' + target.host + '" is missing its evidence URL or permission notes. Update the record with the actual employer authorization.';
+  } else if (!adapter.allowedCapabilities.includes(capability)) {
+    reason = 'The approved permission record for "' + target.employerName + '" on "' + target.host + '" does not include the "' + capability + '" capability. Update the record only when the cited employer permission explicitly allows it.';
+  }
+
+  return {
+    allowed: reason === null,
+    capability,
+    employerName: target.employerName,
+    title: target.title,
+    host: target.host,
+    platformId: target.platformId,
+    permissionStatus: adapter?.permissionStatus ?? null,
+    allowedCapabilities: adapter?.allowedCapabilities ?? [],
+    reason
+  };
+}
+
+export function requireApplicationCapability(applicationId: string, capability: ApplicationCapability): ApplicationAdapter {
+  const status = getApplicationCapabilityStatus(applicationId, capability);
+  if (!status.allowed) throw new Error(status.reason ?? 'The employer permission does not allow this application action.');
+  const adapter = adapterForApplication(applicationId);
+  if (!adapter) throw new Error(status.reason ?? 'The employer permission record could not be found.');
+  return adapter;
+}
+
+export function recordManualApplicationSubmission(itemId: string, confirmed: boolean): void {
+  if (confirmed !== true) throw new Error('Explicit confirmation of manual employer submission is required.');
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    "SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status AS itemStatus, i.adapter_id AS adapterId, a.status AS applicationStatus FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status IN ('awaiting_approval','needs_user') AND s.mode = 'prepare' AND a.final_reviewed_at IS NOT NULL"
+  ).get(itemId) as { sessionId: string; applicationId: string; itemStatus: string; adapterId: string | null; applicationStatus: string } | undefined;
+  if (!row) throw new Error('Complete the final review before recording a user-confirmed manual submission.');
+  const timestamp = now();
+  client.transaction(() => {
+    const changed = client.prepare(
+      "UPDATE application_session_items SET status = 'submitted', submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND status IN ('awaiting_approval','needs_user')"
+    ).run(row.itemStatus === 'needs_user' ? 'User verified the employer submission after an uncertain automated result.' : 'User confirmed manual submission on employer site.', timestamp, timestamp, itemId).changes;
+    if (!changed) throw new Error('This application was already recorded or is no longer awaiting confirmation.');
+    const prior = client.prepare('SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1').get(row.applicationId) as { id: string; status: string } | undefined;
+    if (prior?.status === 'submitted') throw new Error('A submission is already recorded for this application.');
+    if (prior?.status === 'uncertain') {
+      client.prepare("UPDATE application_submission_runs SET status = 'submitted', error = NULL, result_json = ?, completed_at = ?, updated_at = ? WHERE id = ?")
+        .run(JSON.stringify({ method: 'manual_verification', result: 'User verified the employer submission.' }), timestamp, timestamp, prior.id);
+    } else {
+      client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(randomUUID(), row.applicationId, row.sessionId, itemId, row.adapterId, createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'), 'submitted', timestamp, timestamp, timestamp, JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }), timestamp, timestamp);
+    }
+    client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?")
+      .run(timestamp, timestamp, row.applicationId);
+    if (row.applicationStatus !== 'applied') client.prepare(
+      "INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at, note) VALUES (?, ?, ?, 'applied', ?, 'User confirmed submission on employer site')"
+    ).run(randomUUID(), row.applicationId, row.applicationStatus, timestamp);
+    client.prepare(
+      "UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))"
+    ).run(timestamp, timestamp, row.sessionId, row.sessionId);
+  }).immediate();
+  audit('application_manual_submission_confirmed', 'application_session_item', itemId);
+}
+
+export function recordManualNonSubmission(itemId: string, confirmed: boolean): void {
+  if (confirmed !== true) throw new Error('Explicit confirmation that the employer did not receive the application is required.');
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    "SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.status AS itemStatus FROM application_session_items i JOIN applications a ON a.id = i.application_id WHERE i.id = ? AND i.status = 'needs_user' AND a.final_reviewed_at IS NOT NULL"
+  ).get(itemId) as { sessionId: string; applicationId: string; itemStatus: string } | undefined;
+  if (!row) throw new Error('Only an uncertain application with a completed final review can be resolved this way.');
+  const timestamp = now();
+  client.transaction(() => {
+    const prior = client.prepare("SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1")
+      .get(row.applicationId) as { id: string; status: string } | undefined;
+    if (!prior || prior.status !== 'uncertain') throw new Error('There is no uncertain submission to resolve.');
+    const changed = client.prepare("UPDATE application_submission_runs SET status = 'failed', error = 'User verified that the employer did not receive this application.', completed_at = ?, updated_at = ? WHERE id = ? AND status = 'uncertain'")
+      .run(timestamp, timestamp, prior.id).changes;
+    if (!changed) throw new Error('The submission outcome was already resolved.');
+    client.prepare("UPDATE application_session_items SET status = 'failed', submission_result = 'User verified not submitted; retry requires a new review and approval.', last_error = 'User verified the previous attempt was not submitted.', updated_at = ? WHERE id = ? AND status = 'needs_user'")
+      .run(timestamp, itemId);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Previous submission verified not sent; review before retrying', updated_at = ? WHERE id = ?")
+      .run(timestamp, row.sessionId);
+  }).immediate();
+  audit('application_submission_verified_not_sent', 'application_session_item', itemId);
+}
+
+export function saveApplicationAnswerDraft(applicationId: string, questionKey: string, answer: string, reviewed: boolean): void {
+  if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before saving screening-answer drafts.');
+  const normalized = questionKey.trim();
+  if (!normalized || normalized.length > 160 || answer.length > 10000) throw new Error('The answer draft is too large or its question key is invalid.');
+  const id = randomUUID();
+  const plaintext = Buffer.from(answer, 'utf8');
+  let ciphertext: string;
+  const questionDigest = createHash('sha256').update(normalized).digest('hex');
+  try { ciphertext = encryptVaultArtifact('application-answer-v1:' + applicationId + ':' + questionDigest, plaintext); }
+  finally { plaintext.fill(0); }
+  const timestamp = now();
+  getDatabase().sqlite.prepare(
+    'INSERT INTO application_answer_drafts (id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(application_id, question_key) DO UPDATE SET ciphertext = excluded.ciphertext, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+  ).run(id, applicationId, normalized, ciphertext, reviewed ? timestamp : null, timestamp, timestamp);
+  audit(reviewed ? 'application_answer_reviewed' : 'application_answer_saved', 'application', applicationId);
+}
+
+export function listApplicationAnswerDrafts(applicationId: string): Array<{ questionKey: string; answer: string; reviewedAt: string | null }> {
+  if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before viewing screening-answer drafts.');
+  const rows = getDatabase().sqlite.prepare('SELECT question_key AS questionKey, ciphertext, reviewed_at AS reviewedAt FROM application_answer_drafts WHERE application_id = ? ORDER BY question_key').all(applicationId) as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
+  return rows.map((row) => {
+    const questionDigest = createHash('sha256').update(row.questionKey).digest('hex');
+    const bytes = decryptVaultArtifact('application-answer-v1:' + applicationId + ':' + questionDigest, row.ciphertext);
+    try { return { questionKey: row.questionKey, answer: bytes.toString('utf8'), reviewedAt: row.reviewedAt }; }
+    finally { bytes.fill(0); }
+  });
+}

@@ -1,0 +1,152 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+
+  interface Command {
+    label: string;
+    description: string;
+    href: string;
+    icon: string;
+    keywords: string;
+  }
+
+  const commands: Command[] = [
+    { label: 'Search jobs', description: 'Find and compare opportunities', href: '/', icon: 'search', keywords: 'jobs discovery search' },
+    { label: 'Applications', description: 'Track stages, follow-ups, and documents', href: '/applications', icon: 'assignment', keywords: 'pipeline apply tracker' },
+    { label: 'Application sessions', description: 'Review queues, progress, and permissions', href: '/application-sessions', icon: 'queue', keywords: 'automation queue pause submit' },
+    { label: 'Sources and access policies', description: 'Manage employer boards, feeds, and allowed access', href: '/sources', icon: 'travel_explore', keywords: 'sources feeds permissions policy' },
+    { label: 'Connected accounts', description: 'Manage destination account metadata', href: '/accounts', icon: 'manage_accounts', keywords: 'accounts login employer' },
+    { label: 'Resumes and profile', description: 'Upload documents and confirm profile facts', href: '/resumes', icon: 'description', keywords: 'resume cv profile tailoring' },
+    { label: 'Browser profiles', description: 'Manage isolated browser sessions', href: '/browser-profiles', icon: 'folder_managed', keywords: 'browser chrome profile session' },
+    { label: 'Credential vault', description: 'Unlock and manage encrypted credentials', href: '/vault', icon: 'lock', keywords: 'password vault secrets credentials' },
+    { label: 'Insights', description: 'Review search activity and career trends', href: '/insights', icon: 'insights', keywords: 'analytics stats trends' },
+    { label: 'Job categories', description: 'Organize opportunities with categories', href: '/categories', icon: 'category', keywords: 'categories labels' },
+    { label: 'Plugins', description: 'Configure scoring and organization plugins', href: '/plugins', icon: 'extension', keywords: 'plugins scoring rules' },
+    { label: 'Settings', description: 'Preferences, local AI, themes, and privacy', href: '/preferences', icon: 'settings', keywords: 'settings preferences ai theme privacy' }
+  ];
+
+  let paletteOpen = false;
+  let helpOpen = false;
+  let query = '';
+  let activeIndex = 0;
+  let searchInput: HTMLInputElement;
+
+  $: filteredCommands = commands.filter((command) => {
+    const text = (command.label + ' ' + command.description + ' ' + command.keywords).toLowerCase();
+    return text.includes(query.trim().toLowerCase());
+  });
+  $: if (activeIndex >= filteredCommands.length) activeIndex = 0;
+
+  function openPalette(): void {
+    helpOpen = false;
+    paletteOpen = true;
+    query = '';
+    activeIndex = 0;
+    requestAnimationFrame(() => searchInput?.focus());
+  }
+
+  function openHelp(): void {
+    paletteOpen = false;
+    helpOpen = true;
+  }
+
+  function handleGlobalKeydown(event: KeyboardEvent): void {
+    const target = event.target;
+    const typing = target instanceof HTMLElement &&
+      (target.isContentEditable || Boolean(target.closest('input, textarea, select, [contenteditable="true"]')));
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      openPalette();
+      return;
+    }
+    if (event.key === '?' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      openHelp();
+    }
+  }
+
+  function handleSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      activeIndex = filteredCommands.length ? (activeIndex + 1) % filteredCommands.length : 0;
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      activeIndex = filteredCommands.length ? (activeIndex - 1 + filteredCommands.length) % filteredCommands.length : 0;
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const command = filteredCommands[activeIndex];
+      if (command) void runCommand(command);
+    }
+  }
+
+  async function runCommand(command: Command): Promise<void> {
+    paletteOpen = false;
+    await goto(command.href);
+  }
+
+  onMount(() => {
+    window.addEventListener('keydown', handleGlobalKeydown);
+    return () => window.removeEventListener('keydown', handleGlobalKeydown);
+  });
+</script>
+
+<div class="command-tools">
+  <button class="command-trigger" type="button" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K" onclick={openPalette}>
+    <Icon name="search" size={17} />
+    <span>Jump to…</span>
+    <kbd>Ctrl / ⌘ K</kbd>
+  </button>
+  <button class="shortcuts-trigger" type="button" aria-label="Show keyboard shortcuts" onclick={openHelp}>?</button>
+</div>
+
+<Dialog bind:open={paletteOpen} title="Command palette" description="Search pages and jump directly to a workspace.">
+  <div class="command-palette">
+    <label for="maxer-command-search">Find a page or action</label>
+    <input
+      id="maxer-command-search"
+      bind:this={searchInput}
+      bind:value={query}
+      oninput={() => activeIndex = 0}
+      onkeydown={handleSearchKeydown}
+      placeholder="Try “applications”, “resume”, or “settings”…"
+      autocomplete="off"
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={paletteOpen}
+      aria-controls="maxer-command-results"
+      aria-activedescendant={filteredCommands.length ? 'maxer-command-option-' + activeIndex : undefined}
+    />
+    <div class="command-results" id="maxer-command-results" role="listbox" aria-label="Available pages">
+      {#each filteredCommands as command, index (command.href)}
+        <button
+          id={'maxer-command-option-' + index}
+          type="button"
+          role="option"
+          aria-selected={index === activeIndex}
+          class:active={index === activeIndex}
+          onclick={() => void runCommand(command)}
+        >
+          <span class="command-result-icon"><Icon name={command.icon} size={18} /></span>
+          <span><strong>{command.label}</strong><small>{command.description}</small></span>
+          <span class="command-enter" aria-hidden="true">↵</span>
+        </button>
+      {/each}
+      {#if filteredCommands.length === 0}
+        <p class="command-empty">No matching pages. Try another search.</p>
+      {/if}
+    </div>
+  </div>
+</Dialog>
+
+<Dialog bind:open={helpOpen} title="Keyboard shortcuts" description="Shortcuts work throughout Maxer. They do not trigger while you are typing.">
+  <div class="shortcut-list">
+    <div><span>Open command palette</span><kbd>Ctrl / ⌘ + K</kbd></div>
+    <div><span>Show this shortcuts panel</span><kbd>?</kbd></div>
+    <div><span>Move through command results</span><kbd>↑ / ↓</kbd></div>
+    <div><span>Open selected command</span><kbd>Enter</kbd></div>
+    <div><span>Close dialog or menu</span><kbd>Esc</kbd></div>
+  </div>
+  <p class="fine-print">Application changes, queue actions, and employer submissions still require their normal confirmation steps.</p>
+</Dialog>

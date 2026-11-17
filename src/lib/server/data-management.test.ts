@@ -1,0 +1,186 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createOwner, createSession, ownerExists } from './auth.js';
+import { getDatabase } from './db/index.js';
+import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
+import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
+import { saveResumeDocument } from './resumes.js';
+import { addCustomBoard } from './custom-boards.js';
+import { addCustomFeed } from './custom-feeds.js';
+import { addConnectedAccount } from './connected-accounts.js';
+import { createVault, saveVaultCredential } from './vault.js';
+import { saveCredentialProviderLink } from './credential-providers.js';
+import { createApplicationSession } from './application-automation.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-data-management-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+afterEach(async () => await deleteWorkspaceData());
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+function seedWorkspace(): void {
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('not-exported', now);
+  client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+  const source = addSource({ kind: 'greenhouse', displayName: 'Export Test Board', identifier: 'export-test-board' });
+  addCustomBoard({ displayName: 'Custom export board', url: 'https://careers.custom-export.com/jobs' });
+  const account = addConnectedAccount({ platformId: 'greenhouse', displayName: 'Primary Greenhouse', loginIdentifier: 'candidate@example.com', status: 'connected' });
+  saveCredentialProviderLink({
+    accountId: account.id,
+    provider: 'bitwarden',
+    itemRef: 'provider-login-reference',
+    itemTitle: 'Primary employer login',
+    itemUrl: 'https://boards.greenhouse.io'
+  });
+  const feed = addCustomFeed({
+    displayName: 'Custom export feed',
+    feedUrl: 'https://feeds.custom-export.com/jobs.json',
+    feedFormat: 'json',
+    permissionBasis: 'terms_of_service',
+    termsUrl: 'https://feeds.custom-export.com/terms',
+    accessConfirmed: true
+  });
+  saveResumeDocument('export-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
+  const job = addManualJob({
+    title: 'Export Test Associate',
+    employerName: 'Export Test Employer',
+    locationText: 'Minneapolis, MN',
+    url: 'https://example.com/jobs/export-test'
+  });
+  client.prepare('INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('export-source-record', job.id, source.id, 'export-source-job', 'https://example.com/jobs/export-test', 'https://example.com/apply', now);
+  client.prepare('INSERT INTO custom_feed_job_records (id, feed_id, job_posting_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('export-custom-feed-record', feed.id, job.id, 'feed-export-job', 'https://example.com/feed-job', 'https://example.com/feed-apply', now);
+  const application = createApplication(job.id);
+  updateApplication(application.id, { notes: 'Private application note.' });
+  const applicationSession = createApplicationSession({ applicationIds: [application.id], mode: 'prepare' });
+  const applicationItem = applicationSession.items[0]!;
+  client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-submission-run', application.id, applicationSession.id, applicationItem.id, 'a'.repeat(64), 'submitted', now, now, now, JSON.stringify({ method: 'manual', result: 'User-confirmed submission' }), now, now);
+  client.prepare('INSERT INTO resume_tailorings (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-resume-tailoring', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
+  client.prepare('INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
+    .run('export-resume-tailoring-v1', 'export-resume-tailoring', 'confirmed', '{}', 'Initial export version', now);
+  client.prepare('INSERT INTO cover_letters (id, job_posting_id, source_profile_json, job_snapshot_json, content_json, analysis_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-cover-letter', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
+  client.prepare('INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
+    .run('export-cover-letter-v1', 'export-cover-letter', 'confirmed', '{}', 'Initial export version', now);
+  client.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)')
+    .run('private-session-hash', now, new Date(Date.now() + 3600000).toISOString(), now);
+  client.prepare('INSERT INTO search_runs (id, status, started_at, completed_at, source_count, result_count, error_count) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run('export-search-run', 'completed', now, now, 1, 1, 0);
+  client.prepare("INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run('export-audit-event', 'job_added', 'job', job.id, now);
+  client.prepare("INSERT INTO scheduled_tasks (id, task_type, enabled, interval_minutes, created_at, updated_at) VALUES (?, 'search', 1, 1440, ?, ?)")
+    .run('scheduled-search', now, now);
+  client.prepare('INSERT INTO worker_heartbeats (worker_id, started_at, heartbeat_at) VALUES (?, ?, ?)')
+    .run('export-worker', now, now);
+  client.prepare(`INSERT INTO source_health_events (source_configuration_id, search_run_id, status, started_at, completed_at, duration_ms, jobs_returned) VALUES (?, ?, 'success', ?, ?, ?, ?)`)
+    .run(source.id, 'export-search-run', now, now, 125, 1);
+}
+
+describe('workspace data management', () => {
+  it('exports workspace records without authentication or vault secrets', async () => {
+    seedWorkspace();
+    await createVault('data export test master password');
+    const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
+    saveVaultCredential(account.id, 'Do-not-export-this-password');
+    const result = exportWorkspaceData();
+
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 14 });
+    expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
+    expect(result.data.preferences).toHaveLength(1);
+    expect(result.data.search_presets).toHaveLength(0);
+    expect(result.data.search_activity).toHaveLength(0);
+    expect(result.data.notifications).toHaveLength(0);
+    expect(result.data.custom_boards).toHaveLength(1);
+    expect(result.data.connected_accounts).toHaveLength(1);
+    expect(result.data.credential_provider_links).toHaveLength(1);
+    expect(JSON.stringify(result.data.credential_provider_links)).not.toContain('password');
+    expect(result.data.custom_feeds).toHaveLength(1);
+    expect(result.data.custom_feed_job_records).toHaveLength(1);
+    expect(result.data.source_configurations).toHaveLength(3);
+    expect(result.data.source_access_policies).toHaveLength(3);
+    expect(result.data.source_access_capabilities).toHaveLength(12);
+    expect(result.data.job_postings).toHaveLength(1);
+    expect(result.data.applications).toHaveLength(1);
+    expect(result.data.application_status_events).toHaveLength(1);
+    expect(result.data.application_submission_runs).toHaveLength(1);
+    expect(result.data.job_source_records).toHaveLength(1);
+    expect(result.data.source_health_events).toHaveLength(1);
+    expect(result.data.resume_documents).toHaveLength(1);
+    expect(result.data.cover_letters).toHaveLength(1);
+    expect(result.data.resume_tailorings).toHaveLength(1);
+    expect(result.data.resume_tailoring_revisions).toHaveLength(1);
+    expect(result.data.cover_letter_revisions).toHaveLength(1);
+    expect(result.resumeFiles).toHaveLength(1);
+    expect(Buffer.from(result.resumeFiles[0]!.contentBase64, 'base64').toString()).toContain('%PDF-1.7');
+    expect(JSON.stringify(result.data.resume_documents)).not.toContain('storage_key');
+    expect(result.excludedTables).toEqual(expect.arrayContaining(['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials']));
+    expect(result.data).not.toHaveProperty('vault_credentials');
+    expect(JSON.stringify(result)).not.toContain('Do-not-export-this-password');
+    expect(JSON.stringify(result)).not.toContain('not-exported');
+    expect(JSON.stringify(result)).not.toContain('private-session-hash');
+  });
+
+  it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
+    seedWorkspace();
+    await createVault('data deletion test master password');
+    const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
+    saveVaultCredential(account.id, 'Delete-this-vault-password');
+    const migrationsBefore = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    const result = await deleteWorkspaceData();
+
+    expect(result.deletedCounts.owners).toBe(1);
+    expect(result.deletedCounts.custom_boards).toBe(1);
+    expect(result.deletedCounts.connected_accounts).toBe(1);
+    expect(result.deletedCounts.credential_provider_links).toBe(1);
+    expect(result.deletedCounts.vault_credentials).toBe(1);
+    expect(result.deletedCounts.vault_config).toBe(1);
+    expect(result.deletedCounts.custom_feeds).toBe(1);
+    expect(result.deletedCounts.custom_feed_job_records).toBe(1);
+    expect(result.deletedCounts.resume_documents).toBe(1);
+    expect(result.deletedCounts.cover_letters).toBe(1);
+    expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
+    expect(result.deletedCounts.cover_letter_revisions).toBe(1);
+    expect(result.deletedCounts.application_submission_runs).toBe(1);
+    expect(result.deletedCounts.notifications).toBe(0);
+    expect(result.deletedCounts.search_presets).toBe(0);
+    expect(result.deletedCounts.search_activity).toBe(0);
+    expect(result.deletedCounts.applications).toBe(1);
+    expect(result.deletedCounts.job_postings).toBe(1);
+    expect(ownerExists()).toBe(false);
+
+    const client = getDatabase().sqlite;
+    for (const table of [
+      'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
+      'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
+      'scheduled_tasks', 'worker_heartbeats', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
+    ]) {
+      const row = client.prepare('SELECT COUNT(*) AS count FROM "' + table + '"').get() as { count: number };
+      expect(row.count, table).toBe(0);
+    }
+
+    const migrationsAfter = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    expect(migrationsAfter.count).toBe(migrationsBefore.count);
+    await createOwner('new-local-owner-password');
+    expect(ownerExists()).toBe(true);
+    expect(client.prepare('SELECT COUNT(*) AS count FROM preferences').get()).toEqual({ count: 1 });
+  });
+});

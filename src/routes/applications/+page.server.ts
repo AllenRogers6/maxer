@@ -1,0 +1,26 @@
+import { redirect } from '@sveltejs/kit';
+import { listApplications } from '#lib/server/jobs.js';
+import { getApplicationBrowserAssistanceState } from '#lib/server/browser-assistance.js';
+import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
+import { detectApplicationPlatform } from '#lib/application-platforms.js';
+import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
+import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
+import { isVaultUnlocked } from '#lib/server/vault.js';
+import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
+import type { PageServerLoad } from './$types.js';
+
+export const load: PageServerLoad = ({ locals }) => {
+  if (!locals.ownerId) throw redirect(303, '/');
+  const applications = listApplications().map((application) => {
+    const browser = getApplicationBrowserAssistanceState(application.id);
+    const platform = detectApplicationPlatform(application.browserApplicationUrl ?? application.postingUrl);
+    const browserPermissions = {
+      open: getApplicationCapabilityStatus(application.id, 'open'),
+      autofill: getApplicationCapabilityStatus(application.id, 'autofill'),
+      attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
+      submit: getApplicationCapabilityStatus(application.id, 'submit')
+    };
+    return { ...application, preparation: getApplicationPreparationReview(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
+  });
+  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
+};

@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto';
+import { ownerExists } from './auth.js';
+import { getSearchSuggestions, runSearch } from './jobs.js';
+import { getDatabase } from './db/index.js';
+import { runJobAvailabilityChecks } from './job-availability.js';
+import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
+import { syncConfiguredJobAlertMailboxes } from './job-alert-mailbox.js';
+import { claimDueSourceCrawl, completeSourceCrawl, heartbeatSourceCrawl, heartbeatWorker, getSearchSchedule, releaseSourceCrawlClaim } from './scheduler.js';
+import { claimDistributedSourceLease, heartbeatDistributedSourceLease, isClusterManaged, refreshClusterMembership, releaseDistributedSourceLease, type DistributedSourceLease } from './cluster.js';
+import { sendPendingEmailNotifications } from './notifications.js';
+import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
+import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
+
+const workerId = randomUUID();
+const startedAt = new Date().toISOString();
+const POLL_INTERVAL_MS = 5000;
+const CRAWL_LEASE_HEARTBEAT_MS = 45000;
+const MAX_CONCURRENT_CRAWLS = Math.max(1, Math.min(8, Number.parseInt(process.env.MAXER_SOURCE_WORKER_CONCURRENCY ?? '2', 10) || 2));
+let stopping = false;
+let activeCrawls = 0;
+let recommendationBusy = false;
+let lastNotificationEmailCheck = 0;
+let lastAvailabilityCheck = 0;
+let availabilityCheckBusy = false;
+let lastEmployerDirectoryRefresh = Date.now();
+let employerDirectoryRefreshBusy = false;
+let lastMailboxSync = 0;
+let mailboxSyncBusy = false;
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function enqueuePostSearchTasks(resultCount: number): void {
+  if (resultCount <= 0) return;
+  const batchKey = new Date().toISOString().slice(0, 16);
+  enqueueRecommendationTask('quality_batch', 'quality-batch:search:' + batchKey, {}, 2, 1000);
+  enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:search:' + batchKey, {}, 2, 1000);
+  const semantic = getRecommendationEmbeddingStatus();
+  if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {
+    enqueueRecommendationTask('job_embedding_batch', 'job-embedding-search:' + batchKey, {}, 2, 1000);
+    enqueueRecommendationTask('profile_embedding', 'profile-embedding-search:' + batchKey, {}, 2, 1000);
+  }
+}
+
+async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>>): Promise<void> {
+  let distributedLease: DistributedSourceLease | null = null;
+  let distributedLeaseValid = true;
+  if (isClusterManaged()) {
+    distributedLease = await claimDistributedSourceLease(task.sourceKind, task.identifier, workerId);
+    if (!distributedLease) {
+      releaseSourceCrawlClaim(task, workerId);
+      activeCrawls = Math.max(0, activeCrawls - 1);
+      return;
+    }
+  }
+  const leaseHeartbeat = setInterval(() => {
+    heartbeatSourceCrawl(task, workerId);
+    if (distributedLease) {
+      void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
+        if (!valid) distributedLeaseValid = false;
+      });
+    }
+  }, CRAWL_LEASE_HEARTBEAT_MS);
+  try {
+    const result = await runSearch({
+      sourceIds: [task.sourceId],
+      assertSourceLease: distributedLease
+        ? () => heartbeatDistributedSourceLease(distributedLease!)
+        : undefined
+    });
+    if (!distributedLeaseValid) throw new Error('Distributed source lease was lost during the crawl.');
+    const sourceResult = result.sourceResults.find((item) => item.sourceId === task.sourceId);
+    if (!sourceResult || sourceResult.status === 'failed') {
+      throw new Error(sourceResult?.error ?? 'Source was not included in the crawl result.');
+    }
+    completeSourceCrawl(task, workerId, {
+      success: true,
+      jobsReturned: sourceResult.jobsReturned,
+      jobsRelevant: Math.max(0, sourceResult.jobsParsed - sourceResult.jobsExcluded)
+    });
+    enqueuePostSearchTasks(result.resultCount);
+  } catch (error) {
+    completeSourceCrawl(task, workerId, {
+      success: false,
+      jobsReturned: 0,
+      error: error instanceof Error ? error.message : 'Source crawl failed.'
+    });
+  } finally {
+    clearInterval(leaseHeartbeat);
+    if (distributedLease) await releaseDistributedSourceLease(distributedLease);
+    activeCrawls = Math.max(0, activeCrawls - 1);
+  }
+}
+
+async function poll(): Promise<void> {
+  if (!ownerExists()) return;
+  heartbeatWorker(workerId, startedAt);
+  if (isClusterManaged()) await refreshClusterMembership();
+  if (Date.now() - lastNotificationEmailCheck >= 60000) {
+    lastNotificationEmailCheck = Date.now();
+    await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
+  }
+  if (!availabilityCheckBusy && Date.now() - lastAvailabilityCheck >= 15 * 60 * 1000) {
+    lastAvailabilityCheck = Date.now();
+    availabilityCheckBusy = true;
+    void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
+      .finally(() => { availabilityCheckBusy = false; });
+  }
+  if (!mailboxSyncBusy && Date.now() - lastMailboxSync >= 5 * 60 * 1000) {
+    lastMailboxSync = Date.now();
+    mailboxSyncBusy = true;
+    void syncConfiguredJobAlertMailboxes(20).catch(() => ({ configured: 0, checked: 0, imported: 0, failed: 0 }))
+      .finally(() => { mailboxSyncBusy = false; });
+  }
+  if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 30 * 60 * 1000) {
+    lastEmployerDirectoryRefresh = Date.now();
+    employerDirectoryRefreshBusy = true;
+    void refreshEmployerBoardDirectory(20).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
+      .finally(() => { employerDirectoryRefreshBusy = false; });
+  }
+  if (recommendationBusy) return;
+  if (getSearchSchedule().enabled) {
+    while (activeCrawls < MAX_CONCURRENT_CRAWLS) {
+      const crawlTask = claimDueSourceCrawl(workerId);
+      if (!crawlTask) break;
+      activeCrawls++;
+      void runCrawl(crawlTask);
+    }
+  }
+  if (activeCrawls > 0) return;
+  const recommendationTask = claimRecommendationTask(workerId);
+  if (recommendationTask) {
+    recommendationBusy = true;
+    try {
+      switch (recommendationTask.taskType) {
+        case 'onet_sync':
+          await syncOnetDatabase();
+          break;
+        case 'quality_batch': {
+          const result = assessJobQualityBatch(250);
+          if (result.scanned === 250) enqueueRecommendationTask('quality_batch', 'quality-batch:continuation:' + randomUUID(), {}, 1, 1000);
+          break;
+        }
+        case 'job_embedding_batch': {
+          const status = getRecommendationEmbeddingStatus();
+          if (status.enabled && status.runtimeInstalled && status.modelInstalled) {
+            const result = await embedRecommendationJobsBatch(16);
+            if (result.remaining > 0) enqueueRecommendationTask('job_embedding_batch', 'job-embedding-batch:continuation:' + randomUUID(), {}, 1, 1000);
+          }
+          break;
+        }
+        case 'profile_embedding': {
+          const status = getRecommendationEmbeddingStatus();
+          if (status.enabled && status.runtimeInstalled && status.modelInstalled) await embedRecommendationProfile();
+          break;
+        }
+        case 'recommendation_precompute':
+          getSearchSuggestions();
+          break;
+        case 'model_training':
+          trainRecommendationRankingModel();
+          break;
+      }
+      completeRecommendationTask(recommendationTask.id, workerId);
+    } catch (error) {
+      failRecommendationTask(recommendationTask, workerId, error);
+    } finally {
+      recommendationBusy = false;
+    }
+    return;
+  }
+}
+
+async function main(): Promise<void> {
+  getDatabase();
+  if (isClusterManaged()) await refreshClusterMembership(true);
+  if (ownerExists()) {
+    heartbeatWorker(workerId, startedAt);
+    const client = getDatabase().sqlite;
+    const onetCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupations').get() as { count: number }).count;
+    const qualityCount = (client.prepare('SELECT COUNT(*) AS count FROM recommendation_job_quality').get() as { count: number }).count;
+    const jobCount = (client.prepare('SELECT COUNT(*) AS count FROM job_postings').get() as { count: number }).count;
+    if (onetCount < 800) enqueueRecommendationTask('onet_sync', 'onet-sync:31.0', {}, 5);
+    if (qualityCount < jobCount) enqueueRecommendationTask('quality_batch', 'quality-bootstrap:' + new Date().toISOString().slice(0,10), {}, 3);
+    const semantic = getRecommendationEmbeddingStatus();
+    if (semantic.enabled && semantic.modelInstalled && semantic.runtimeInstalled) {
+      enqueueRecommendationTask('job_embedding_batch', 'job-embedding-bootstrap:' + new Date().toISOString().slice(0,10), {}, 2);
+      enqueueRecommendationTask('profile_embedding', 'profile-embedding-bootstrap:' + new Date().toISOString().slice(0,10), {}, 3);
+    }
+    enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:worker-start:' + new Date().toISOString().slice(0,10), {}, 1);
+  }
+  process.stdout.write('Maxer recommendation and tiered source-crawl worker started.\n');
+  while (!stopping) {
+    await poll();
+    await wait(POLL_INTERVAL_MS);
+  }
+  process.stdout.write('Maxer recommendation and tiered source-crawl worker stopped.\n');
+}
+
+process.once('SIGINT', () => { stopping = true; });
+process.once('SIGTERM', () => { stopping = true; });
+
+main().catch(() => {
+  process.stderr.write('Maxer worker stopped after an unrecoverable error.\n');
+  process.exitCode = 1;
+});

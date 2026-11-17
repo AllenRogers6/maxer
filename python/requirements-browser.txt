@@ -1,0 +1,2 @@
+# Optional, experimental browser driver. Review AGPL-3.0 obligations before enabling.
+nodriver==0.50.99

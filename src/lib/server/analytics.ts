@@ -1,0 +1,213 @@
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { classifyStoredJobs, ensureBuiltinCategories, getCategorySlugsForText } from './categories.js';
+
+const DAY=86400000;
+const iso=(value:number)=>new Date(value).toISOString();
+export type AnalyticsEventType='job_view'|'job_saved'|'job_application_created'|'job_apply_opened';
+
+export function trackAnalyticsEvent(type:AnalyticsEventType,jobPostingId:string|null,metadata:Record<string,unknown>={}):void {
+  const safeMetadata=JSON.stringify(Object.fromEntries(Object.entries(metadata).filter(([key,value])=>
+    ['source','origin','action'].includes(key)&&typeof value==='string').map(([key,value])=>[key,String(value).slice(0,80)])));
+  const client=getDatabase().sqlite;
+  const createdAt=new Date().toISOString();
+  client.prepare('INSERT INTO analytics_events(id,event_type,job_posting_id,metadata_json,created_at) VALUES(?,?,?,?,?)')
+    .run(randomUUID(),type,jobPostingId,safeMetadata,createdAt);
+  client.prepare('DELETE FROM analytics_events WHERE created_at<? OR id NOT IN (SELECT id FROM analytics_events ORDER BY created_at DESC LIMIT 25000)')
+    .run(iso(Date.now()-365*DAY));
+}
+
+export interface AnalyticsDay {
+  date:string;
+  jobsAdded:number;
+  applicationsCreated:number;
+  applicationsApplied:number;
+}
+export interface AnalyticsCount { label:string;count:number; }
+export interface AnalyticsJob { id:string;title:string;employerName:string;score:number;locationText:string|null;count:number; }
+export interface CategoryTrend { id:string;slug:string;name:string;color:string;recent:number;previous:number;changePercent:number; }
+export interface CalibrationAtK {
+  k: number;
+  positive: number;
+  negative: number;
+  judged: number;
+  precisionAtK: number | null;
+  labelCoverage: number;
+}
+export interface MatchingCalibration {
+  positiveLabels: number;
+  negativeLabels: number;
+  totalLabels: number;
+  ready: boolean;
+  note: string;
+  atK: CalibrationAtK[];
+}
+export interface RecommendationSectionEngagement {
+  section: string;
+  impressions: number;
+  clicks: number;
+  feedback: number;
+  clickThroughRate: number | null;
+}
+export interface RecommendationEngagement {
+  impressions30: number;
+  clicks30: number;
+  feedback30: number;
+  clickThroughRate: number | null;
+  sections: RecommendationSectionEngagement[];
+}
+export interface AnalyticsSnapshot {
+  generatedAt:string;
+  periodDays:number;
+  metrics:{totalJobs:number;jobsAdded30:number;applicationsTotal:number;applicationsCreated30:number;applied30:number;appliedAllTime:number;savedJobs:number;saved30:number;totalSearches:number;views30:number;applyOpens30:number};
+  daily:AnalyticsDay[];
+  topSearches:AnalyticsCount[];
+  topSearchCategories:AnalyticsCount[];
+  activeCategories:AnalyticsCount[];
+  popularJobs:AnalyticsJob[];
+  risingCategories:CategoryTrend[];
+  nicheJobs:AnalyticsJob[];
+  matchingCalibration:MatchingCalibration;
+  recommendationEngagement:RecommendationEngagement;
+  outlookNote:string;
+}
+
+export function getAnalyticsSnapshot():AnalyticsSnapshot {
+  const client=getDatabase().sqlite;
+  ensureBuiltinCategories();
+  classifyStoredJobs(20000);
+  const now=Date.now(), start=now-30*DAY, previousStart=now-60*DAY;
+  const startIso=iso(start), previousIso=iso(previousStart);
+  const scalar=(sql:string,...params:unknown[])=>Number((client.prepare(sql).get(...params) as {count?:number}|undefined)?.count??0);
+  const metrics={
+    totalJobs:scalar('SELECT COUNT(*) AS count FROM job_postings'),
+    jobsAdded30:scalar('SELECT COUNT(*) AS count FROM job_postings WHERE first_seen_at>=?',startIso),
+    applicationsTotal:scalar('SELECT COUNT(*) AS count FROM applications'),
+    applicationsCreated30:scalar('SELECT COUNT(*) AS count FROM applications WHERE created_at>=?',startIso),
+    applied30:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL AND applied_at>=?',startIso),
+    appliedAllTime:scalar('SELECT COUNT(*) AS count FROM applications WHERE applied_at IS NOT NULL'),
+    savedJobs:scalar(`SELECT COUNT(*) AS count FROM job_dispositions WHERE state='saved'`),
+    saved30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_saved' AND created_at>=?`,startIso),
+    totalSearches:scalar('SELECT COUNT(*) AS count FROM search_activity'),
+    views30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_view' AND created_at>=?`,startIso),
+    applyOpens30:scalar(`SELECT COUNT(*) AS count FROM analytics_events WHERE event_type='job_apply_opened' AND created_at>=?`,startIso)
+  };
+  const daily:AnalyticsDay[]=[];
+  const jobsByDay=client.prepare('SELECT substr(first_seen_at,1,10) AS date,COUNT(*) AS count FROM job_postings WHERE first_seen_at>=? GROUP BY substr(first_seen_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
+  const createdByDay=client.prepare('SELECT substr(created_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE created_at>=? GROUP BY substr(created_at,1,10)').all(startIso) as Array<{date:string;count:number}>;
+  const appliedByDay=client.prepare(`SELECT substr(applied_at,1,10) AS date,COUNT(*) AS count FROM applications WHERE applied_at>=? GROUP BY substr(applied_at,1,10)`).all(startIso) as Array<{date:string;count:number}>;
+  const index=(rows:Array<{date:string;count:number}>)=>new Map(rows.map(row=>[row.date,Number(row.count)]));
+  const jobsMap=index(jobsByDay),createdMap=index(createdByDay),appliedMap=index(appliedByDay);
+  for(let offset=29;offset>=0;offset--){
+    const date=iso(now-offset*DAY).slice(0,10);
+    daily.push({date,jobsAdded:jobsMap.get(date)??0,applicationsCreated:createdMap.get(date)??0,applicationsApplied:appliedMap.get(date)??0});
+  }
+
+  const topSearches=client.prepare(`SELECT trim(search_query) AS label,COUNT(*) AS count FROM search_activity
+    WHERE trim(search_query)<>'' GROUP BY lower(trim(search_query)) ORDER BY count DESC,label COLLATE NOCASE LIMIT 8`).all() as AnalyticsCount[];
+  const categoryRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,COUNT(DISTINCT a.job_posting_id) AS jobs,
+    COUNT(DISTINCT e.id) AS interactions
+    FROM job_categories c LEFT JOIN job_category_assignments a ON a.category_id=c.id
+    LEFT JOIN analytics_events e ON e.job_posting_id=a.job_posting_id AND e.event_type IN ('job_view','job_saved','job_application_created','job_apply_opened')
+    GROUP BY c.id ORDER BY interactions DESC,jobs DESC,c.name COLLATE NOCASE`).all() as Array<{id:string;slug:string;name:string;color:string;jobs:number;interactions:number}>;
+  const activeCategories=categoryRows.filter(row=>row.jobs>0).slice(0,8).map(row=>({label:row.name,count:Number(row.jobs)}));
+  const searchedCategoryCounts=new Map<string,number>();
+  for(const search of topSearches){
+    for(const slug of getCategorySlugsForText(search.label)){
+      searchedCategoryCounts.set(slug,(searchedCategoryCounts.get(slug)??0)+Number(search.count));
+    }
+  }
+  const topSearchCategories=categoryRows.map(category=>({label:category.name,count:searchedCategoryCounts.get(category.slug)??0}))
+    .filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
+
+  const popularJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
+    COALESCE(m.score,0) AS score,COUNT(e.id) AS count
+    FROM analytics_events e JOIN job_postings j ON j.id=e.job_posting_id
+    LEFT JOIN job_matches m ON m.job_posting_id=j.id
+    WHERE e.created_at>=? AND e.event_type IN ('job_view','job_saved','job_application_created','job_apply_opened')
+    GROUP BY j.id ORDER BY count DESC,score DESC,j.last_seen_at DESC LIMIT 8`).all(startIso) as AnalyticsJob[];
+
+  const risingRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,
+    SUM(CASE WHEN j.first_seen_at>=? THEN 1 ELSE 0 END) AS recent,
+    SUM(CASE WHEN j.first_seen_at>=? AND j.first_seen_at<? THEN 1 ELSE 0 END) AS previous
+    FROM job_categories c JOIN job_category_assignments a ON a.category_id=c.id
+    JOIN job_postings j ON j.id=a.job_posting_id
+    GROUP BY c.id HAVING recent>0 ORDER BY recent DESC LIMIT 12`).all(startIso,previousIso,startIso) as Array<{id:string;slug:string;name:string;color:string;recent:number;previous:number}>;
+  const risingCategories= risingRows.map(row=>({id:row.id,slug:row.slug,name:row.name,color:row.color,recent:Number(row.recent),previous:Number(row.previous),changePercent:row.previous?Math.round((row.recent-row.previous)/row.previous*100):100}))
+    .sort((a,b)=>b.changePercent-a.changePercent||b.recent-a.recent).slice(0,8);
+
+  const labels = client.prepare(
+    "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
+    "SUM(CASE WHEN state='hidden' THEN 1 ELSE 0 END) AS negative " +
+    "FROM job_dispositions WHERE state IN ('saved','applied','hidden')"
+  ).get() as { positive: number | null; negative: number | null };
+  const positiveLabels = Number(labels.positive ?? 0);
+  const negativeLabels = Number(labels.negative ?? 0);
+  const totalLabels = positiveLabels + negativeLabels;
+  const atK = [5, 10, 20].map((k): CalibrationAtK => {
+    const result = client.prepare(
+      "WITH ranked AS ( " +
+      "SELECT d.state, ROW_NUMBER() OVER (ORDER BY m.score DESC, j.last_seen_at DESC, j.id) AS position " +
+      "FROM job_postings j JOIN job_matches m ON m.job_posting_id = j.id " +
+      "LEFT JOIN job_dispositions d ON d.job_posting_id = j.id " +
+      "WHERE m.excluded = 0 AND j.status IN ('active','unknown')) " +
+      "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
+      "SUM(CASE WHEN state='hidden' THEN 1 ELSE 0 END) AS negative " +
+      "FROM ranked WHERE position <= ?"
+    ).get(k) as { positive: number | null; negative: number | null };
+    const positive = Number(result.positive ?? 0);
+    const negative = Number(result.negative ?? 0);
+    const judged = positive + negative;
+    return { k, positive, negative, judged, precisionAtK: judged ? positive / judged : null, labelCoverage: judged / k };
+  });
+  const matchingCalibration: MatchingCalibration = {
+    positiveLabels, negativeLabels, totalLabels, ready: totalLabels >= 10, atK,
+    note: totalLabels < 10
+      ? 'Collect at least 10 saved, applied, or hidden decisions before interpreting these as a useful calibration signal. Unlabelled jobs are not counted as negative.'
+      : 'Precision is calculated only among top-ranked jobs with an explicit saved, applied, or hidden decision. Label coverage shows how much of each top-k list has been judged.'
+  };
+  const eventCounts=client.prepare(`
+    SELECT
+      COUNT(DISTINCT CASE WHEN event_type='impression' THEN job_posting_id END) AS impressions,
+      COUNT(DISTINCT CASE WHEN event_type='click' THEN job_posting_id END) AS clicks,
+      SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
+    FROM recommendation_events WHERE created_at>=?
+  `).get(startIso) as {impressions:number|null;clicks:number|null;feedback:number|null};
+  const recommendationSections=client.prepare(`
+    SELECT section,
+      COUNT(DISTINCT CASE WHEN event_type='impression' THEN job_posting_id END) AS impressions,
+      COUNT(DISTINCT CASE WHEN event_type='click' THEN job_posting_id END) AS clicks,
+      SUM(CASE WHEN event_type='feedback' THEN 1 ELSE 0 END) AS feedback
+    FROM recommendation_events WHERE created_at>=?
+    GROUP BY section ORDER BY impressions DESC,clicks DESC,section COLLATE NOCASE LIMIT 8
+  `).all(startIso) as Array<{section:string;impressions:number;clicks:number;feedback:number}>;
+  const impressions30=Number(eventCounts.impressions??0);
+  const clicks30=Number(eventCounts.clicks??0);
+  const recommendationEngagement:RecommendationEngagement={
+    impressions30,clicks30,feedback30:Number(eventCounts.feedback??0),
+    clickThroughRate:impressions30?clicks30/impressions30:null,
+    sections:recommendationSections.map(row=>({
+      section:row.section,impressions:Number(row.impressions),clicks:Number(row.clicks),
+      feedback:Number(row.feedback),clickThroughRate:Number(row.impressions)?Number(row.clicks)/Number(row.impressions):null
+    }))
+  };
+
+  const nicheJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
+    COALESCE(m.score,0) AS score,COALESCE(frequency.count,1) AS count
+    FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
+    LEFT JOIN (SELECT lower(trim(title)) AS title_key,COUNT(*) AS count FROM job_postings GROUP BY lower(trim(title))) frequency
+      ON frequency.title_key=lower(trim(j.title))
+    WHERE COALESCE(m.score,0)>=55 AND j.status IN ('active','unknown') AND COALESCE(frequency.count,1)<=2
+      AND COALESCE(j.description_text,'')<>''
+    ORDER BY COALESCE(m.score,0) DESC,j.first_seen_at DESC LIMIT 10`).all() as AnalyticsJob[];
+
+  return {
+    generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,
+    topSearches:topSearches.map(row=>({label:row.label,count:Number(row.count)})),
+    topSearchCategories,activeCategories,
+    popularJobs:popularJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
+    risingCategories,nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
+    matchingCalibration,recommendationEngagement,
+    outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'
+  };
+}

@@ -1,0 +1,171 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { page } from '$app/state';
+  import './app.css';
+  import './design-system.css';
+  import NotificationBridge from '#lib/components/NotificationBridge.svelte';
+  import ToastHost from '#lib/components/ui/ToastHost.svelte';
+  import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
+  import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
+  import OnboardingChecklist from '#lib/components/ui/OnboardingChecklist.svelte';
+  import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
+  import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
+  import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
+  import Icon from '#lib/components/ui/Icon.svelte';
+  import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
+  import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
+  import type { LayoutData } from './$types.js';
+
+  export let data: LayoutData;
+
+  interface ApplicationRecord {
+    id: string;
+    title: string;
+    employerName: string;
+    status: string;
+    updatedAt?: string;
+    history?: Array<{ occurredAt: string; fromStatus: string | null; toStatus: string }>;
+    followUpAt?: string | null;
+    preparation?: { missing?: string[]; checklistComplete?: boolean };
+  }
+
+  interface SessionRecord {
+    id: string;
+    status: string;
+    items?: Array<{ status: string }>;
+  }
+
+  let menuOpen = false;
+  let showTop = false;
+  let animationsEnabled = true;
+  let announcement = '';
+  let interfacePreferences: InterfacePreferences = { animations: true, suggestedSearches: true, mode: 'simple' };
+  let pageData: Record<string, unknown> = {};
+  let dashboardApplications: ApplicationRecord[] = [];
+  let applicationSessions: SessionRecord[] = [];
+  let firstSearchComplete = false;
+
+  $: pageData = page.data as unknown as Record<string, unknown>;
+  $: dashboardApplications = Array.isArray(pageData.applications) ? pageData.applications as ApplicationRecord[] : [];
+  $: applicationSessions = Array.isArray(pageData.sessions) ? pageData.sessions as SessionRecord[] : [];
+  $: firstSearchComplete = Boolean(
+    pageData.suggestions &&
+    typeof pageData.suggestions === 'object' &&
+    Array.isArray((pageData.suggestions as { searches?: Array<{ searches?: number }> }).searches) &&
+    (pageData.suggestions as { searches: Array<{ searches?: number }> }).searches.some((item) => (item.searches ?? 0) > 0)
+  );
+
+  afterNavigate(async () => {
+    if (typeof document === 'undefined') return;
+    await tick();
+    const main = document.getElementById('main-content');
+    const heading = main?.querySelector('h1');
+    if (main instanceof HTMLElement) main.focus({ preventScroll: true });
+    if (heading?.textContent) announcement = heading.textContent.trim();
+    menuOpen = false;
+  });
+
+  onMount(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const darkMode = window.matchMedia('(prefers-color-scheme: dark)');
+    interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
+    animationsEnabled = interfacePreferences.animations;
+    applyMotionPreference(animationsEnabled);
+    applyInterfaceMode(interfacePreferences.mode);
+    let themePreferences = loadThemePreferences(window.localStorage);
+    applyThemePreferences(themePreferences, darkMode.matches);
+    const syncVisualPreferences = () => {
+      themePreferences = loadThemePreferences(window.localStorage);
+      interfacePreferences = loadInterfacePreferences(window.localStorage, reducedMotion.matches);
+      animationsEnabled = interfacePreferences.animations;
+      applyThemePreferences(themePreferences, darkMode.matches);
+      applyMotionPreference(animationsEnabled);
+      applyInterfaceMode(interfacePreferences.mode);
+    };
+    const updateTheme = (event: MediaQueryListEvent) => {
+      if (themePreferences.mode === 'system') applyThemePreferences(themePreferences, event.matches);
+    };
+    const updateScroll = () => showTop = window.scrollY > 480;
+    window.addEventListener('maxer-ui-preferences-change', syncVisualPreferences);
+    darkMode.addEventListener('change', updateTheme);
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    updateScroll();
+    return () => {
+      darkMode.removeEventListener('change', updateTheme);
+      window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
+      window.removeEventListener('scroll', updateScroll);
+    };
+  });
+</script>
+
+<svelte:head>
+  <title>Maxer — Job search, organized</title>
+  <meta name="description" content="A private, local-first job discovery and application tracker." />
+  <meta name="theme-color" content="#F4F7F8" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1&display=block" />
+</svelte:head>
+
+<a class="skip-link" href="#main-content">Skip to content</a>
+<ToastHost />
+{#if data.authenticated}
+  <NotificationBridge data={data} />
+  <LocalAiSetupPrompt setupPending={data.localAiSetupPending} />
+  <header class="global-nav">
+    <a class="brand" href="/" aria-label="Maxer home"><span class="brand-mark small">M</span><span>Maxer</span></a>
+    <button class="mobile-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="primary-navigation" onclick={() => menuOpen = !menuOpen}>
+      <Icon name={menuOpen ? 'close' : 'menu'} size={19} />
+    </button>
+    <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
+      <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" />Jobs</a>
+      <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" />Applications</a>
+      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" />Documents</a>
+      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" />Sources</a>
+      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" />Preferences</a>
+      <details class="nav-more">
+        <summary aria-label="More destinations">More</summary>
+        <div class="nav-more-menu">
+          <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
+          <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions">Queue</a>
+          <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts">Accounts</a>
+          <a class:active={page.url.pathname.startsWith('/browser-profiles')} href="/browser-profiles">Browser profiles</a>
+          <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
+          <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
+          <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
+
+        </div>
+      </details>
+    </nav>
+    <div class="nav-tools"><CommandPalette /></div>
+  </header>
+
+  <nav class="mobile-bottom-nav" aria-label="Quick navigation">
+    <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" size={20} /><span>Jobs</span></a>
+    <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" size={20} /><span>Applications</span></a>
+    <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" size={20} /><span>Sources</span></a>
+    <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" size={20} /><span>Resumes</span></a>
+    <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" size={20} /><span>Settings</span></a>
+  </nav>
+{/if}
+
+{#if data.authenticated && page.url.pathname === '/' && data.onboarding}
+  <OnboardingChecklist progress={data.onboarding} hasSearched={firstSearchComplete} />
+{/if}
+{#if data.authenticated && page.url.pathname === '/applications'}
+  <ApplicationPipeline applications={dashboardApplications} />
+  {#if dashboardApplications.length}
+    <BulkApplicationActions applications={dashboardApplications} />
+  {/if}
+{/if}
+{#if data.authenticated && page.url.pathname === '/application-sessions' && applicationSessions.length}
+  <GlobalQueueControl sessions={applicationSessions} />
+{/if}
+
+<p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
+<div id="main-content" class="route-transition" tabindex="-1">
+  <slot />
+</div>
+
+{#if data.authenticated && showTop}
+  <button class="back-to-top" type="button" aria-label="Back to top" onclick={() => window.scrollTo({ top: 0, behavior: animationsEnabled ? 'smooth' : 'auto' })}>↑</button>
+{/if}

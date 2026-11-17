@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Typecheck, tests (2 passes), and production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Set up Python 3.12 for the optional browser worker protocol tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run browser worker protocol and IPC tests
+        run: npm run test:browser-worker
+
+      - name: Install locked dependencies and generate SvelteKit config
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=high
+
+
+      - name: Check OAuth and WDC scripts parse
+        run: |
+          node --check scripts/authorize-mailbox-oauth.mjs
+          node --check scripts/discover-employers-wdc.mjs
+          node --check scripts/test-public-page-http-preload.mjs
+
+      - name: Validate live source provider verification catalog
+        run: npm run verify:live-sources -- --list
+
+      - name: Typecheck
+        run: npm run check
+
+      - name: Run full test suite twice
+        run: npm run test:twice
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Verify production server rejects non-loopback binding
+        run: |
+          if HOST=0.0.0.0 node --env-file-if-exists=.env scripts/start.mjs; then
+            echo "Production server accepted a non-loopback bind address."
+            exit 1
+          fi
+
+      - name: Rehearse SQLite backup and restore
+        run: npm run test:backup-restore
+
+      - name: Rehearse scheduled worker failure backoff and restart
+        run: npm run test:worker-restart
+
+      - name: Rehearse active-crawl SIGKILL recovery with two workers
+        run: npm run test:worker-active-crawl
+
+      - name: Rehearse cross-process employer verification leases
+        run: npm run test:employer-refresh-workers
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser end-to-end tests
+        run: npm run test:e2e
+        env:
+          PLAYWRIGHT_DATA_DIR: ${{ runner.temp }}/maxer-e2e-data

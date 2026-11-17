@@ -1,673 +1,493 @@
 # Maxer — Product and Technical Specification
 
-**Status:** Approved foundation / implementation not started  
-**Version:** 2.0  
-**Last updated:** 2026-11-09  
-**Product:** Local-first job discovery and application assistant  
-**Initial user model:** Single user  
-**Initial search area:** Minneapolis–Saint Paul, Minnesota metro (configurable)
+**Version:** 3.0  
+**Last updated:** 2026-11-11  
+**Product:** Local-first, unified job discovery and application automation platform  
+**Initial deployment:** Single-user local application  
+**Initial search region:** Minneapolis–Saint Paul, Minnesota metro; configurable
 
 ## 1. Product overview
 
-Maxer helps one user find suitable, currently advertised jobs, evaluate them against personal preferences, organize applications, and reduce repetitive application work. It combines permitted job-source integrations, manual job capture, transparent matching, an application tracker, and later document and browser assistance.
+Maxer is a centralized job-search and application workspace. Users should be able to discover jobs from many sources, search and filter listings inside Maxer, inspect and open original postings, compare opportunities against a confirmed candidate profile, prepare job-specific application materials, manage destination accounts, and complete applications through supported integrations or visible browser sessions.
 
-The initial objective is to help the user identify **stable, direct-hire, entry-level full-time or part-time work** with low qualification barriers. Roles that accept a high school diploma or GED, require little or no experience, or provide training should be prioritized when other preferences are comparable.
+The goal is to make finding and applying to relevant jobs substantially faster without sacrificing accuracy, user control, privacy, or destination access rules. Maxer is not limited to API-only application workflows: browser automation is a first-class integration method when the actual destination permits the intended interaction.
 
-Maxer is a decision-support and workflow tool. It does not guarantee that a job is open, that an employer is legitimate, or that an application will succeed. It must never represent the user to an employer or submit an application without a deliberate, informed user action.
+The initial matching objective remains stable, direct-hire, entry-level full-time or part-time work with reasonable qualification requirements. All preferences are configurable and must never be silently inferred.
+
+### Current implementation status
+
+The branch contains discovery, matching, document preparation/versioning/export, connected accounts, the local encrypted vault and password-manager integrations, six ATS browser adapters, employer-level permission records, durable preparation queues, encrypted user-authored screening-answer drafts, final review, explicit per-application submit approval, permission-gated browser submission, manual fallback, and durable submission history. Users choose required attachments and personally review screening/legal answers.
+
+Remaining work is explicitly separated from the implemented baseline: broader job-source ingestion; live headed-Nodriver/Chrome compatibility and lifecycle acceptance; independent security and AGPL licensing review; production packaging across supported operating systems; and broader platform/employer adapter coverage. Playwright remains the default.
+
+The discovery interface also includes a curated employer switchboard for common Greenhouse and Lever companies, saved search presets, suggestions based on recent searches and saved/applied roles, and opt-in browser and SMTP email notifications. Email alerts require local SMTP configuration; browser notifications require Maxer to remain open in the browser.
 
 ## 2. Product principles
 
-1. **Useful results over inflated result counts.** Do not show weak or duplicate matches just to fill a list.
-2. **Stable employment by default.** Prefer regular employee positions over temporary staffing, day labor, gig work, and short-term contracts.
-3. **Truthful matching.** Never invent qualifications, employment history, compensation, job status, or employer information.
-4. **Explainability.** Every match score and exclusion must be understandable.
-5. **Source transparency.** Show where a listing came from, when it was retrieved, and whether its current status was verified.
-6. **User control.** The user reviews and approves materials and any action that sends information outside Maxer.
-7. **Local-first privacy.** Keep personal data on the user's device by default; disclose and obtain consent before sending it to an external service.
-8. **Small, maintainable system.** Avoid unnecessary services, infrastructure, abstractions, or dependencies.
+1. **One job-search hub.** Discovery, inspection, matching, preparation, and application tracking should be available inside Maxer wherever the source permits it.
+2. **Coverage with provenance.** Show source, retrieval time, freshness, attribution, and original destination. Never imply complete market coverage.
+3. **Permission-aware automation.** Support APIs, feeds, public-page collection, and browser workflows only within the destination's documented permissions and access rules.
+4. **Explicitly approved submission.** Maxer may activate an employer's final Submit control only when the exact employer host has documented, reviewed submit permission and the user separately approves the current application review. Otherwise, hand off to manual submission.
+5. **Human control over truth-sensitive answers.** Never invent profile facts, screening responses, work authorization, eligibility, demographic answers, or legal declarations.
+6. **Local-first privacy.** Keep profile, documents, credentials, and browser state local by default. Obtain explicit consent before sending personal data externally.
+7. **Secure by design.** Minimize secret exposure, encrypt the credential vault and sensitive session data at rest, isolate browser profiles, and never log secrets.
+8. **Honest status.** Distinguish implemented, planned, unsupported, blocked, stale, unknown, prepared, and submitted states.
+9. **Efficient architecture.** Prefer focused adapters and shared services over one-off integrations or unnecessary infrastructure.
 
 ## 3. Goals
 
-- Search a configurable set of permitted job sources.
-- Support user-configured employer career boards and manual job capture.
-- Normalize, deduplicate, filter, and rank listings.
-- Prioritize relevant entry-level and low-barrier roles.
-- Show job details, source attribution, freshness, unknown information, and reasons for matching.
-- Save, dismiss, revisit, and organize jobs.
-- Track applications, follow-ups, interviews, and outcomes.
-- Run scheduled refreshes reliably across application restarts.
-- Add truthful resume and cover-letter assistance in a later phase.
-- Add permitted, user-visible browser assistance in a later phase.
+- Search multiple integrated sources from one Maxer search interface.
+- Display full available job-posting information inside Maxer, with links to original postings and application destinations.
+- Support documented APIs, licensed/partner feeds, public job feeds, and permission-aware public-page collection.
+- Let users add custom employer boards, feeds, and supported source configurations, or enable popular employer boards from a curated directory.
+- Save and load reusable search presets containing job wants and dashboard filters.
+- Recommend searches and postings from recent searches and saved/applied roles.
+- Send opt-in browser notifications and email digests for new matches and applications that need attention.
+- Normalize, deduplicate, filter, rank, and explain listings.
+- Tailor resumes and cover letters using confirmed profile facts.
+- Manage destination accounts through user-authorized connections or a local encrypted vault.
+- Integrate with established password managers through their official interfaces.
+- Run persistent, visible browser sessions for supported platform adapters.
+- Process user-selected application queues with pause, resume, retry, and per-platform limits.
+- Never activate an employer's final Submit control without exact-host documented permission, a current review snapshot, and explicit per-application approval. Never submit autonomously or retry an uncertain outcome.
+- Support a full review-and-approval workflow, with manual submission when automation is not permitted.
+- Keep an accurate, privacy-conscious application and session history.
 
-## 4. Non-goals and prohibited behavior
+## 4. Boundaries and prohibited behavior
 
-Maxer will not:
+Maxer must not:
 
-- Guarantee interviews, hiring, job availability, or employer legitimacy.
-- Submit applications, accept offers, schedule interviews, or contact employers without explicit user approval at the point of action.
-- Automatically submit applications in the background. The final submission remains a user-controlled action.
-- Bypass CAPTCHAs, MFA, bot detection, access controls, paywalls, robots restrictions, or provider rate limits.
-- Use stealth browser plugins or disguise automation as a human.
-- Scrape a website when its terms prohibit automated access.
-- Store employer passwords or extract/reuse browser cookies outside the user's chosen browser session.
-- Fabricate or embellish experience, skills, credentials, references, availability, screening answers, or legal declarations.
-- Rank or exclude jobs using protected characteristics.
-- Send resumes or other personal information to an AI provider without explicit, informed configuration and consent.
-- Depend on Redis, Kubernetes, microservices, or a hosted database for the initial single-user release.
+- Bypass CAPTCHA, MFA, bot detection, browser challenges, access controls, login walls, paywalls, robots restrictions, provider rate limits, or explicit site restrictions.
+- Use stealth plugins, fingerprint concealment, spoofed locale/timezone, residential proxies, rotating IPs, TLS impersonation, cookie replay, or browser-to-HTTP cookie transfer to evade detection or access restrictions.
+- Continue automated requests after a 401, 403, 429, CAPTCHA, access-denied page, or explicit warning. Respect documented Retry-After instructions and stop or pause when access is denied.
+- Scrape or retain content where terms, licensing, robots directives, or source-specific conditions do not permit the intended access and use.
+- Treat a disclaimer, user acceptance of liability, Maxer rate limits, or low request volume as permission to bypass destination controls.
+- Create accounts, accept legal terms, attest to eligibility, answer sensitive screening questions, or make commitments for the user without the required user action.
+- Submit an application without required user authorization and destination permission.
+- Fabricate or embellish candidate facts, qualifications, work history, compensation, references, availability, or application answers.
+- Send resumes, credentials, session cookies, or personal data to an external AI or third-party service without specific, informed consent.
+- Use protected characteristics for job ranking.
+- Require users to abandon an existing password manager or upload an entire password database to Maxer.
 
-## 5. Initial user profile and search defaults
+A product disclaimer should explain that users are responsible for verifying application details and complying with destination requirements. It does not replace Maxer's permission checks, security controls, or responsibility to operate within its documented boundaries.
 
-All preferences below are defaults and must be editable through the UI.
+## 5. Candidate profile and search preferences
+
+All search preferences are editable. Initial defaults:
 
 | Setting | Initial default |
 |---|---|
-| Location | Minneapolis–Saint Paul metro, Minnesota |
-| Radius | User-configurable; initial value should be confirmed in onboarding |
+| Location | Minneapolis–Saint Paul metro |
+| Radius | User-configurable; confirm during onboarding |
 | Employment type | Full-time and part-time |
 | Employment relationship | Direct-hire employee preferred |
 | Seniority | Entry-level, trainee, junior, or no-experience-required |
-| Education | High school diploma/GED acceptable; do not require a degree |
+| Education | High school diploma/GED acceptable |
 | Experience | No experience required or limited experience preferred |
 | Stability | Ongoing/regular positions preferred |
 | Temporary staffing | Excluded by default |
-| Contract / gig / seasonal | Excluded by default; user may enable |
-| Work arrangement | On-site and hybrid; remote can be enabled |
-| Minimum pay | Not assumed; ask the user during setup or leave unset |
-| Schedule | Any schedule until the user narrows it |
-| Pay disclosure | Do not reject solely because pay is undisclosed; label it clearly |
-
-Maxer must not silently infer a minimum salary, exact commute radius, shift preference, or transportation constraint. These are explicit onboarding choices.
-
-### 5.1 Profile data
-
-The profile may contain:
-
-- Name and contact details.
-- General location or ZIP code. An exact residential address is not required for job discovery.
-- Resume file and confirmed structured work history.
-- Education, skills, certifications, and languages.
-- Desired hours, availability, and shift preferences.
-- Optional commute and transportation preferences.
+| Contract, gig, seasonal | Excluded by default; user may enable |
+| Work arrangement | On-site and hybrid; remote configurable |
+| Minimum pay | Unset until the user specifies it |
+| Schedule | Any schedule until narrowed |
 
-Collect work authorization, demographic, background-check, or other sensitive answers only when a specific user-selected application requires them. Explain why each is requested. Do not use protected-characteristic information for ranking.
+The confirmed candidate profile may contain name, contact details, general location, resumes, work history, education, skills, certifications, languages, availability, and user-selected application answers. Collect sensitive information only when a specific application requires it. Explain why it is needed and do not use it for ranking.
 
-## 6. Product scope and workflows
+## 6. Unified job discovery and source ingestion
 
-### 6.1 First launch
+### 6.1 In-app search experience
 
-1. The user opens Maxer on the local machine.
-2. On first run, the user initializes the local owner account and unlock credential.
-3. The user sets a general search location and editable employment preferences.
-4. The user may add employer career-board identifiers, add a manual job, or import a supported file in a later phase.
-5. Maxer explains which sources are configured and which are not available.
-6. The user runs the first search and reviews results.
+Users should enter a search query and combine it with location, radius, job title, company, employment type, work arrangement, salary, experience, education, date posted, keywords, and other supported filters. Results from different providers appear in one normalized list with source attribution and original links.
 
-### 6.2 Job discovery
+The job detail view should display all available posting content the source permits Maxer to retain: title, employer, description, location, compensation, employment type, qualifications, benefits, publication/update date, source, first-seen/last-checked time, and application URL. Unknown fields remain explicitly unknown. Users can open the original posting or application page from Maxer.
 
-1. A user starts a search or a persisted scheduled search becomes due.
-2. The search worker loads enabled source configurations.
-3. Each source adapter retrieves listings within its supported API and rate limits.
-4. Results are validated and normalized into Maxer's internal job format.
-5. Duplicate source records are associated with one canonical job where confidence is sufficient.
-6. Hard filters are applied before ranking.
-7. Eligible jobs are scored and accompanied by positive match reasons, concerns, and missing information.
-8. Results are saved and displayed with source, retrieval time, source-provided dates, and verification status.
-9. One source failing must not discard results from other sources.
+The search engine fans out to enabled sources independently. A failed source must not discard other results. Show partial-result status, per-source health, freshness, source-specific limits, and the time of the last successful retrieval.
 
-### 6.3 Job review
+### 6.2 Source categories
 
-A job detail screen should show, when available:
+Each source adapter implements the shared typed contract and declares its access type, endpoint host, documentation reference, request budget, pagination limit, and maximum supported capabilities. Each configured source has a separately reviewed access policy and an explicit grant for every operation. New and migrated policies default to unreviewed with no grants. Search requires approved discovery, detail retrieval, storage, and display capabilities. Supported access types include:
 
-- Title, employer, and employer career page.
-- Work location and approximate distance from the selected search point, if reliable coordinates are available.
-- Full-time/part-time, employment relationship, and work arrangement.
-- Pay range, currency, and pay period.
-- Schedule/shift information.
-- Experience and education requirements.
-- Training availability.
-- A concise day-to-day summary.
-- Original posting/update date when supplied by the source.
-- First-seen and last-checked times.
-- Source name, original listing URL, and apply URL.
-- Match score, positive reasons, concerns, and unknown fields.
+1. **Official API:** documented search or job-posting API.
+2. **Licensed or partner feed:** provider integration with explicit permission.
+3. **Public feed:** RSS, XML, JSON, or another documented public job feed with compatible terms.
+4. **Permitted public-page collector:** public, unauthenticated job pages where terms and access rules permit the intended crawling, storage, display, and use. Prefer Schema.org JobPosting data, sitemaps, public career pages, and documented pagination.
+5. **Employer ATS integration:** documented public job-board endpoints and separately reviewed candidate-application workflows.
+6. **Manual/custom source:** user-provided board URL, feed/API configuration, or manually imported posting. Unknown sources remain manual until a reviewed adapter exists.
 
-Unknown is not equivalent to negative. For example, undisclosed pay is not proof of low pay, and an unconfirmed employment relationship is not proof that a job is temporary.
+Public visibility alone is not permission to crawl, store, republish, or automate against a site. Review terms, licenses, robots directives, attribution, retention, rate limits, and technical instructions for each source. A robots allowance does not override terms that prohibit the intended use.
 
-### 6.4 Save and disposition
+### 6.3 Custom board and source builder
 
-The user can save, hide/dismiss, reopen, mark as previously seen, and mark as applied. A hidden job should remain recoverable. The same canonical job should not appear multiple times merely because multiple sources list it.
+Custom employer boards can be saved as manual links. Custom RSS 2.0, Atom, and JSON Feed URLs can be configured as read-only job sources. The feed editor captures a name, public feed URL, format (or automatic detection), terms/documentation URL, and permission basis. Users must test the connection and inspect a sample preview before saving; the server repeats the test when saving, feeds remain disabled by default, and the latest saved test must succeed before a disabled feed can be enabled for unified searches. Explicit access confirmation is also required.
 
-### 6.5 Application tracking
+Feed retrieval accepts public HTTPS hosts only, checks DNS answers for private and non-public IP ranges, rejects redirects, applies a 12-second timeout and 5 MB response limit, validates response content types, and rejects XML document-type/entity declarations. Only recognized job entries with a title are normalized. Feed provenance is retained separately so source filters, deduplication, attribution, and data export continue to work. Curated public career pages can be added through the permission-reviewed public-page adapter, which extracts Schema.org JobPosting data from JSON-LD and HTML microdata on bounded public pages. Pages without usable structured data, and dynamic or otherwise unsupported career portals, remain manual links.
 
-Each application can store:
+Custom URLs must not enable arbitrary server-side fetching. Apply response-size limits, timeouts, bounded item counts, content-type validation, and strict URL validation. Credentials are not accepted for these public-feed connectors; future authenticated feed support must use the local secret store, not ordinary source configuration JSON. A user-directed single-posting import may fetch one pasted HTTPS URL after public-address and robots checks, but rejects restricted hosts, redirects, access challenges, and pages without usable JobPosting structured data. A pasted ATS URL can register a supported employer feed disabled for review; detection is not permission or activation.
 
-- Job and employer reference.
-- Status and status history.
-- Date applied.
-- Follow-up date.
-- Contact name and contact details, if provided by the user.
-- Interview schedule/details.
-- Notes and outcome.
-- Related documents and user-confirmed submission evidence.
+### 6.4 Source behavior and quality
 
-Initial statuses:
+- Preserve canonical source URL, application URL, source identifier, and provider attribution.
+- Keep retrieval dates distinct from provider publication dates.
+- Store only fields allowed by source retention rules.
+- Deduplicate conservatively using source requisition identity and exact posting/apply URLs before source-aware fallback keys; preserve multiple source records for a canonical job.
+- Keep a per-source ingestion funnel with returned, parsed, new, merged, excluded, malformed, and visible posting counts, including exclusion reasons.
+- Use the persistent worker queue for opt-in per-board scheduled crawls, with leases, inter-board spacing, hot/active/cold tiers, activity-aware refresh intervals, and bounded failure/empty-board backoff.
+- Discover supported ATS boards from observed job URLs, but register discoveries disabled so users review and enable them before crawling.
+- Expand aggregator searches across a small set of target-title synonyms and nearby ZIP locations, using bounded pagination and provider-side radius filters where documented.
+- Cache and use conditional requests where supported.
+- Use transparent, identifiable requests and source-specific request budgets.
+- Use bounded backoff for permitted transient errors only. Do not retry challenges or access denials to evade controls.
+- Honor provider deletion, retention, and attribution requirements.
+- Let each provider be disabled independently.
 
-- Saved
-- Preparing
-- Ready to apply
-- Applied
-- Assessment requested
-- Interview requested
-- Interview scheduled
-- Offer received
-- Rejected
-- Withdrawn
-- Closed / no response
+### 6.5 Initial source inventory
 
-Duplicate application records for one user and one canonical job must be prevented unless the user deliberately chooses to create a separate application attempt.
+Implemented feeds include Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable's public careers widget, Personio's employer-enabled XML feed, Breezy, Recruitee, Teamtailor, Jobicy, Remote OK, and user-configured RSS, Atom, and JSON feeds. Adzuna and USAJOBS are optional documented API integrations requiring user-provided keys. Pagination is bounded; SmartRecruiters and Workday use list-first ingestion and fetch only a capped number of details. User-pasted job URLs can import a single structured posting, and discovered ATS boards are registered disabled pending review. Curated retailer pages can be added to the permission-reviewed public-page collector. This is partial coverage, not a complete job-market index.
 
-### 6.6 Resume and application preparation (later phase)
+The platform directory recognizes common ATS and job-board systems including Greenhouse, Lever, Workday, iCIMS, Oracle/Taleo, SAP SuccessFactors, SmartRecruiters, Ashby, Workable, BambooHR, ADP, UKG, Jobvite, Indeed, LinkedIn, ZipRecruiter, Glassdoor, Handshake, USAJOBS, NEOGOV, JazzHR, Breezy HR, Recruitee, Teamtailor, Pinpoint, Personio, Avature, Phenom, Eightfold, and others. Recognition is not an integration or permission claim. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require a permitted partner integration or other documented authorization; otherwise use manual links/imports.
 
-1. The user imports a PDF or DOCX resume.
-2. Maxer extracts candidate fields locally where practical.
-3. The user corrects and confirms the extracted profile.
-4. The user selects a job and requests tailored document assistance.
-5. Suggestions may use only confirmed profile facts. Missing facts must be highlighted for user completion.
-6. Generated documents are saved as separate versions; the original remains unchanged.
-7. The user reviews and exports the final document.
+## 7. Matching and review
 
-Any optional AI provider integration must be disabled until configured. Before sending profile or resume content externally, Maxer must show what data will be sent, to which provider, and for what purpose, and obtain explicit consent.
+- Apply user-selected hard filters before ranking.
+- Explain each 0–100 score with a persisted breakdown and scoring version.
+- Use confirmed resume skills, target titles, keywords, qualifications, compensation, schedule, location, employment type, and freshness when available.
+- Unknown values remain unknown and are not proof of poor quality or a confirmed match.
+- Never use protected characteristics for filtering or ranking.
+- Recalculate scores when the confirmed profile or preferences change.
+- Display source freshness and verification status. Never claim a job is open solely because it appeared in an old result.
 
-### 6.7 Browser assistance (later phase)
+The current matching profile prioritizes entry-level fit, direct-hire/stable employment, location, qualification fit, schedule, pay, and freshness. Weights remain configurable and must sum to 100.
 
-Browser assistance is user-triggered, visible, and limited to workflows permitted by the target site. It may help open the application, navigate fields, and fill confirmed non-sensitive information. It must not bypass anti-automation protections or invent answers. Legal declarations, eligibility attestations, demographic questions, and background-check questions require the user to answer and confirm them. The user performs the final submit action.
+## 8. Application preparation and automation
 
-## 7. Job source strategy
+### 8.1 Platform-independent application adapters
 
-### 7.1 Source integration rules
+Build one application engine with individual adapters for ATS/job-board systems. Initial adapter candidates include Greenhouse, Lever, Workday, iCIMS, Oracle/Taleo, SAP SuccessFactors, SmartRecruiters, Ashby, Workable, BambooHR, ADP, UKG, Jobvite, JazzHR, Breezy HR, Recruitee, Teamtailor, Pinpoint, Personio, Avature, and other commonly encountered systems.
 
-Every source adapter must document:
+Each adapter declares capabilities independently:
 
-- Official API/feed or documented access method.
-- Terms and permitted use.
-- Whether search is global or limited to a specific employer board.
-- Required configuration/credentials.
-- Supported filters and returned fields.
-- Attribution requirements, rate limits, and refresh limits.
-- Timeout, retry, and error behavior.
+- Recognize and open a job/application destination.
+- Navigate supported application steps.
+- Read visible field labels and validation requirements.
+- Populate confirmed standard profile fields.
+- Select user-approved documents and attachments.
+- Prepare screening-question drafts without inventing answers.
+- Validate required fields and identify missing information.
+- Present a complete final review.
+- Submit through an authorized API or permitted browser workflow.
+- Pause for user action or manual completion.
 
-Use official APIs, licensed feeds, or employer-provided public career endpoints. Do not assume that public visibility permits arbitrary scraping or automated application submission.
+A platform name or public job-feed API does not imply permission for every application operation. Permissions can vary by employer tenant and must be recorded at that level. Job-feed permissions and application-form permissions are distinct records; a feed approval never grants browser assistance, autofill, attachment, screening, or submission rights. Unsupported workflows degrade to manual completion.
 
-### 7.2 Initial integrations
+### 8.2 Application sessions and queues
 
-**Greenhouse public Job Board API:** supports public GET access to job board data without authentication. It retrieves jobs for a specific employer board token; it is not a cross-employer job search index. See [Greenhouse Job Board API](https://docs.greenhouse.io/job-board).
+Users can select one or more jobs and start a visible application session. Maxer prepares job-specific documents, opens the correct destination, fills only permitted blank fields, helps review the form, and records progress. The user selects attachments directly in the employer browser.
 
-**Lever Postings API:** provides published postings for a particular employer site and documents global/EU endpoints. It does not provide a universal full-text search across all open jobs. See [Lever Postings API](https://github.com/lever/postings-api).
+A session queue supports pause, resume, stop, safe transient retries, per-platform concurrency/request limits, maximum applications per session, duplicate checks, and detailed outcomes. Never submit the same application twice because a timeout obscured the prior result. When a challenge, access denial, or unsupported step occurs, pause and show what requires attention.
 
-For the MVP, these integrations require the user to configure known employer board identifiers. Maxer may provide a simple registry editor; it must not imply that every local employer is covered.
+### 8.3 Explicitly approved submission and manual handoff
 
-### 7.3 Additional sources
+Maxer may activate a final Submit control only after all of the following checks pass: the exact employer host and platform adapter match; the employer permission record is approved with HTTPS evidence and includes the distinct `submit` capability; the application preparation checklist and final review are complete; selected documents are confirmed and required attachments are already selected in the employer page; a live review snapshot matches the current page and identifies exactly one visible, enabled Submit Application control; no standard required profile fields are empty, and all required manual fields have been personally completed and reviewed by the user; the platform and session rate/concurrency limits allow the operation; and the user explicitly approves that exact review snapshot for that application.
 
-A broad job aggregator may be added only after an API/feed has been selected and its licensing, terms, rate limits, attribution, and data retention requirements have been reviewed. Provider keys must be supplied by the user and stored outside source control. Do not build a connector around undocumented private endpoints.
+The user must personally review and answer all screening, work-eligibility, demographic, and legal declaration fields. Maxer does not read, generate, autofill, or change those answers. Required file selection remains manual in the employer's file chooser. If the destination has no documented submit permission, the live form is ambiguous, a required field needs manual review, or an attachment is missing, the workflow hands control to the user for manual submission.
 
-### 7.4 Manual capture
+After an explicitly approved click, Maxer records a success only when the employer page displays a supported confirmation signal. If the browser crashes, times out, or no reliable confirmation appears, the attempt becomes `uncertain`, the queue pauses, and the user must verify the result directly with the employer. Uncertain outcomes are never retried automatically. The user can record a manually verified result in the durable application history.
 
-The MVP must support manually adding a job with title, employer, location, job URL, optional pay/type/schedule, notes, and capture date. For the MVP, an arbitrary URL is stored and opened by the user's browser; Maxer must not fetch arbitrary user-provided URLs server-side. This avoids unnecessary server-side request forgery exposure.
+### 8.4 Preparation, review, and confirmation
 
-## 8. Functional requirements
+The final review shows:
 
-### 8.1 Accounts and preferences
+- Employer, job title, application URL, and platform.
+- Populated-field status without disclosing values in API responses.
+- Screening, eligibility, demographic, and legal answers that the user authored or explicitly confirmed.
+- Attachment fields and any files the employer page currently reports as selected.
+- Missing required fields, validation warnings, and unresolved questions.
+- A clear reminder that the user controls the final employer Submit action.
 
-- **FR-001:** Support one local owner account for the initial release.
-- **FR-002:** Require an owner unlock credential before accessing profile, documents, and applications.
-- **FR-003:** Allow profile and search preferences to be viewed, edited, exported, and deleted.
-- **FR-004:** Store only profile fields necessary for the enabled workflows.
-- **FR-005:** Provide a first-run setup and a clear local data directory location.
+The user can edit the employer form, select documents, submit or cancel. Maxer may record that the user reports submitting only after an explicit confirmation in Maxer.
 
-### 8.2 Search and connectors
+### 8.5 Screening questions and legal declarations
 
-- **FR-010:** Support independently configured source adapters.
-- **FR-011:** Provide Greenhouse and Lever employer-board connectors when configured.
-- **FR-012:** Support manual job creation and manual job URLs.
-- **FR-013:** Preserve original listing URLs and source attribution.
-- **FR-014:** Store source retrieval time separately from source-provided posting/update times.
-- **FR-015:** Support on-demand and persisted scheduled searches.
-- **FR-016:** Show source health, last successful retrieval, and per-source errors.
-- **FR-017:** Continue a search when one or more sources fail.
-- **FR-018:** Enforce source-specific request timeouts, rate limits, and retry policies.
+Never infer or fabricate screening, work-authorization, sponsorship, eligibility, demographic, background-check, or legal-declaration answers. The user supplies or explicitly selects each answer. Saved answer templates may be offered as drafts, but must be reviewed for the specific application. Legal declarations and attestations require direct user confirmation. Show the user what will be submitted.
 
-### 8.3 Normalization and deduplication
+### 8.6 Application ledger
 
-- **FR-020:** Normalize job title, employer, location, employment type, work arrangement, pay, schedule, and dates when source data is available.
-- **FR-021:** Keep raw source metadata to the minimum needed for troubleshooting and revalidation.
-- **FR-022:** Detect duplicates using source identifiers, normalized employer/title/location, and application URLs.
-- **FR-023:** Preserve all source records attached to a canonical job.
-- **FR-024:** Avoid merging uncertain matches automatically; show them as possible duplicates for review.
+Track the job/employer, platform, application URL, documents and versions, application mode, session ID, preparation/review state, user authorization, submission attempt/result, timestamps, errors, and follow-up status. Keep secrets and full sensitive answers out of ordinary logs. Prevent accidental duplicates while allowing an explicit separate application attempt.
 
-### 8.4 Filtering and ranking
+## 9. Account manager and credential vault
 
-- **FR-030:** Implement hard filters for user-selected location, radius, employment type, work arrangement, excluded employers/industries, and keywords.
-- **FR-031:** Implement preferences for entry-level fit, experience, education, pay, schedule, direct-hire confidence, and training.
-- **FR-032:** Exclude configured categories such as temporary staffing, gig, commission-only, unpaid, and independent-contractor jobs by default only when reliably identified.
-- **FR-033:** Treat unknown values as unknown, not as a confirmed match or violation.
-- **FR-034:** Allow the user to override default inclusion/exclusion preferences.
-- **FR-035:** Rank eligible jobs with an explainable 0–100 score.
-- **FR-036:** A high score must never override a hard exclusion.
-- **FR-037:** Recalculate affected scores when preferences change.
-- **FR-038:** Allow user feedback on relevance without silently changing hard filters.
+### 9.1 Connected account manager
 
-Initial ranking weights (configurable):
+Provide a central account manager for job boards and ATS sites. The account manager supports platform-linked metadata and user-managed status; a Connected status is not a verified sign-in. Its optional account identifier and notes are ordinary workspace metadata, not encrypted. The separate vault encrypts an optional username/email and password for each saved account. Tokens, cookies, verified sign-in sessions, and browser profiles are not stored.
 
-| Signal | Weight |
-|---|---:|
-| Entry-level / no-experience fit | 20 |
-| Direct-hire and ongoing-employment confidence | 20 |
-| Location and commute fit | 15 |
-| Education and qualification fit | 15 |
-| Employment type and schedule fit | 10 |
-| Pay disclosure and fit | 10 |
-| Listing freshness and source confidence | 10 |
-| **Total** | **100** |
-
-The score must be stored with its breakdown and scoring version. Missing information may reduce confidence but must not be represented as evidence of a poor employer.
-
-### 8.5 Listing freshness
-
-- **FR-040:** Track first-seen, last-seen, and last-verified times.
-- **FR-041:** Distinguish active, stale, closed, and unknown status.
-- **FR-042:** Recheck a posting before application preparation when the source supports revalidation.
-- **FR-043:** Never label a listing currently open solely because it appeared in an old search result.
-- **FR-044:** Show the source-provided publication date separately from Maxer's retrieval date.
-
-### 8.6 Applications
-
-- **FR-050:** Create and update an application record linked to a canonical job.
-- **FR-051:** Support the defined application statuses and status history.
-- **FR-052:** Support user-entered follow-up dates, interview details, contacts, and notes.
-- **FR-053:** Prevent accidental duplicate applications.
-- **FR-054:** Record submission as confirmed only when the user confirms it or verifiable evidence is available.
-- **FR-055:** Never contact employers or submit forms without explicit approval for that action.
-
-### 8.7 Documents (Phase 2)
-
-- **FR-060:** Import PDF and DOCX resumes with size and content validation.
-- **FR-061:** Preserve the original upload unchanged.
-- **FR-062:** Present extracted profile details for user correction and confirmation.
-- **FR-063:** Generate tailored suggestions from confirmed facts only.
-- **FR-064:** Version generated documents and keep them separate from originals.
-- **FR-065:** Export reviewed documents to PDF and DOCX.
-
-### 8.8 Browser assistance (Phase 3)
-
-- **FR-070:** Use a visible, user-initiated Playwright workflow only where permitted.
-- **FR-071:** Do not use stealth plugins or bypass access controls.
-- **FR-072:** Require user input for screening questions and legal declarations.
-- **FR-073:** Show employer, role, answers, and attachments before the final action.
-- **FR-074:** Leave final submission to the user.
-
-### 8.9 Notifications and dashboard
-
-- **FR-080:** Provide dashboard summaries for new matches, saved jobs, active applications, and upcoming follow-ups.
-- **FR-081:** Provide in-app notices for new high-match listings and source failures.
-- **FR-082:** Suppress unchanged repeat notifications by comparing stable job/source identifiers and prior seen state.
-- **FR-083:** Support configurable notification thresholds and quiet hours.
-- **FR-084:** Allow scheduled searches to be paused without deleting their preferences.
-
-## 9. Technology decisions
-
-### 9.1 Application stack
-
-| Layer | Decision | Reason |
-|---|---|---|
-| Runtime | Node.js 26 LTS | Current LTS line at project foundation date |
-| Language | TypeScript, strict mode | Shared types across UI, server, and worker |
-| Full-stack framework | SvelteKit + Svelte 5 | One application with server routes and modern UI |
-| Deployment | `@sveltejs/adapter-node` | Run as a standard Node server locally |
-| Styling | Tailwind CSS 4 | Utility-first styling with a small setup |
-| Database | SQLite | Local-first, no external database service |
-| ORM/migrations | Drizzle ORM + Drizzle Kit | Typed schema and controlled migrations |
-| SQLite driver | `better-sqlite3` | Mature local SQLite driver with WAL support |
-| Validation | Zod | Validate API inputs, configuration, and source payloads |
-| Package manager | npm | Avoid workspace/tooling overhead for one application |
-| Unit/integration tests | Vitest | Fast TypeScript test runner |
-| Browser/E2E tests | Playwright | Real-browser interaction and later permitted assistance |
-| Worker runtime | Separate Node process using the same application services | Durable tasks without a separate queue service |
-
-Dependency versions must be selected and locked during project bootstrap. Do not assume a package version from this specification. Use maintained stable releases and verify their Node 26 compatibility before installation.
-
-### 9.2 Application structure
-
-Start as one SvelteKit application with clear internal modules, not microservices:
-
-- SvelteKit pages and server endpoints for the UI/API.
-- Domain modules for profiles, preferences, jobs, matching, applications, and notifications.
-- Source adapters behind a small common interface.
-- A persistence layer using Drizzle repositories.
-- A separate worker entry point that imports shared search and notification services.
-- A local data directory outside the public/static web root.
-
-Suggested structure (adjust only when a concrete requirement justifies it):
-
-```text
-maxer/
-├── AGENTS.md
-├── README.md
-├── SECURITY.md
-├── spec.md
-├── src/
-│   ├── app.html
-│   ├── routes/
-│   └── lib/
-│       ├── components/
-│       ├── domain/
-│       ├── server/
-│       │   ├── auth/
-│       │   ├── db/
-│       │   ├── jobs/
-│       │   ├── applications/
-│       │   ├── sources/
-│       │   └── worker/
-│       └── shared/
-├── drizzle/
-├── tests/
-├── static/
-├── scripts/
-├── package.json
-├── package-lock.json
-└── svelte.config.js
-```
-
-### 9.3 Background processing
-
-The worker must be a separate process from the web server. Durable work state is stored in SQLite, not only in memory.
-
-- Scheduled searches and one-off search runs are persisted.
-- Worker claims use transactional state changes and time-limited leases.
-- Jobs have idempotency keys where practical.
-- A crashed worker's lease expires and work becomes eligible for retry.
-- Retry count, next attempt, last error category, and timestamps are stored.
-- Use bounded retries with exponential backoff and source-specific limits.
-- The initial deployment runs one worker process against one SQLite database.
-- Do not add Redis or a general-purpose queue unless actual throughput or concurrency requires it.
-
-SQLite must use WAL mode, a busy timeout, foreign keys, and explicit transaction boundaries. Keep write transactions short. The worker must not hold a database transaction open while waiting for a network request.
-
-### 9.4 Runtime and deployment
-
-- Bind to loopback (`127.0.0.1`) by default.
-- Store the database and uploaded documents in a private user-data directory, not in the repository or web root.
-- Provide separate commands for the web server and worker.
-- Support running both in development and as user-level systemd services on Linux after the base application is working.
-- Remote hosting is out of MVP scope. If added later, it requires a separate threat-model and deployment review.
-
-## 10. Core data model
-
-All records use stable internal IDs. Store timestamps in UTC and render in the user's local timezone. Avoid storing exact home coordinates when an approximate search location is sufficient.
-
-### 10.1 Main entities
-
-**Profile**
-- `id`, `display_name`, `email`, `phone` (optional)
-- `search_location_label`, `search_postal_code` (optional)
-- `created_at`, `updated_at`
-
-**JobPreferences**
-- `id`, `profile_id`
-- `employment_types`, `employment_relationships`, `work_arrangements`
-- `experience_level`, `education_maximum`
-- `minimum_pay`, `pay_period`, `currency`
-- `schedule_preferences`, `include_keywords`, `exclude_keywords`
-- `excluded_industries`, exclusion booleans
-- `notification_threshold`, `refresh_interval`, `quiet_hours`
-
-**SourceConfiguration**
-- `id`, `source_type`, `display_name`, `enabled`
-- `public_board_identifier` or provider credential reference
-- `configuration_json` with validated, non-secret fields only
-- `last_success_at`, `last_error_at`, `last_error_code`
-
-**JobPosting**
-- `id`, `canonical_key`, `title`, `employer_name`
-- `location_text`, optional coarse coordinates
-- `employment_type`, `employment_relationship`, `work_arrangement`
-- `pay_min`, `pay_max`, `pay_period`, `currency`
-- `experience_requirements`, `education_requirements`, `schedule_text`
-- `description_text`, `posted_at`, `updated_at_source`
-- `first_seen_at`, `last_seen_at`, `last_verified_at`
-- `status` (`active`, `stale`, `closed`, `unknown`)
-
-**JobSourceRecord**
-- `id`, `job_posting_id`, `source_configuration_id`
-- `source_job_id`, `source_url`, `apply_url`
-- `retrieved_at`, source-provided dates/status
-- minimized `raw_metadata_json`
-
-**JobMatch**
-- `id`, `profile_id`, `job_posting_id`
-- `score`, `score_breakdown_json`, `match_reasons_json`, `concerns_json`
-- `scoring_version`, `evaluated_at`
-
-**JobDisposition**
-- `id`, `profile_id`, `job_posting_id`
-- `state` (`saved`, `hidden`, `seen`, `applied`)
-- `updated_at`
-
-**Application**
-- `id`, `profile_id`, `job_posting_id`
-- `status`, `applied_at`, `follow_up_at`
-- optional contact details, notes, submission confirmation
-- `created_at`, `updated_at`
-
-**ApplicationStatusEvent**
-- `id`, `application_id`, `from_status`, `to_status`, `occurred_at`, optional note
-
-**ApplicationDocument** (Phase 2)
-- `id`, `application_id`, `document_type`, `file_path`, `version`
-- `generated_at`, `user_approved_at`, `content_hash`
-
-**ScheduledTask / SearchRun**
-- persisted search schedule, due time, lease, retry count, state, and run history
-
-**AuditEvent**
-- `id`, `event_type`, `entity_type`, `entity_id`, minimized details, `created_at`
-
-## 11. Initial API surface
-
-Routes may change during implementation, but equivalent capabilities must exist.
-
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/api/profile` | Read local profile |
-| PUT | `/api/profile` | Update local profile |
-| GET | `/api/preferences` | Read preferences |
-| PUT | `/api/preferences` | Update preferences |
-| GET | `/api/sources` | List configured source boards and health |
-| POST | `/api/sources` | Add a source configuration |
-| PATCH | `/api/sources/:id` | Edit/enable/disable a source |
-| POST | `/api/searches` | Start an on-demand search |
-| GET | `/api/searches/:id` | Read search progress/results |
-| GET | `/api/jobs` | List, filter, sort jobs |
-| POST | `/api/jobs` | Add a manually captured job |
-| GET | `/api/jobs/:id` | Read details and match reasons |
-| PATCH | `/api/jobs/:id/disposition` | Save, hide, reopen, or mark seen |
-| POST | `/api/jobs/:id/recheck` | Revalidate with a supported source |
-| GET | `/api/applications` | List/filter applications |
-| POST | `/api/applications` | Create application record |
-| PATCH | `/api/applications/:id` | Update status, notes, and follow-up |
-| GET | `/api/system/health` | Check app, DB, and worker status |
-
-All private endpoints require an authenticated local owner session and server-side authorization.
-
-## 12. User interface
-
-### 12.1 Primary navigation
-
-- Dashboard
-- Find jobs
-- Saved jobs
-- Applications
-- Profile
-- Search preferences
-- Sources and system status
-
-Resume/document tools may appear when Phase 2 is implemented.
-
-### 12.2 Job result card
-
-Each card should show:
-
-- Job title and employer.
-- Location and work arrangement.
-- Pay when available, otherwise “Pay not disclosed”.
-- Employment type and direct-hire confidence/unknown status.
-- Match score and a short, concrete match explanation.
-- Posting date if supplied and last-checked time.
-- Visible warnings for missing information, unverified/stale listings, and potential staffing-agency roles.
-- Actions: View, Save, Dismiss, Track application.
-
-Keep scanning efficient. Avoid decorative metrics, oversized cards, and redundant labels.
-
-### 12.3 Dashboard
-
-Show new high-match jobs, saved jobs, active applications, upcoming follow-ups, recent changes, and source health. Empty states must explain how to add sources or start a search.
-
-### 12.4 Application tracker
-
-Provide a searchable list and compact status grouping. Make follow-up dates and next actions easy to find. Avoid requiring kanban as the only way to use the tracker.
-
-## 13. Reliability and performance
-
-- A failed connector must not fail an entire search.
-- Every source request uses bounded timeouts and provider-specific limits.
-- Scheduled work survives web server and worker restarts.
-- Repeated search runs do not create duplicate jobs or applications.
-- UI states distinguish loading, empty, partial results, stale results, and errors.
-- Timestamps are stored in UTC and displayed in local time.
-- The MVP should remain responsive with thousands of listings and hundreds of applications.
-- Health status exposes database connectivity, worker heartbeat, queued work, and source health.
-- No background process may silently consume unbounded CPU, memory, disk, or network resources.
-
-## 14. Testing and quality requirements
-
-### Unit tests
-
-- Source payload parsing and validation.
-- Normalization and canonical keys.
-- Duplicate detection and ambiguous-match behavior.
-- Hard filters and ranking breakdowns.
-- Unknown/missing field handling.
-- Application status transitions and duplicate prevention.
-- Task leasing, retries, idempotency, and recovery after lease expiry.
-
-### Integration tests
-
-- SQLite migrations from an empty database.
-- Repository operations and constraints.
-- Each connector using sanitized fixtures and mocked HTTP responses.
-- Partial-source failure behavior.
-- Authenticated and unauthenticated API access.
-- Data export and deletion.
-
-### End-to-end tests
-
-- First-run setup.
-- Configure a source and run a search with fixtures.
-- Review, save, hide, and reopen a job.
-- Create and update an application.
-- Restart worker and verify scheduled work persists.
-
-### Quality gates
-
-Before a change is considered complete, run formatting/lint, type checking, unit/integration tests, and production build. Run E2E tests for changes to critical workflows. Keep the lockfile committed and avoid unreviewed dependency additions.
-
-## 15. Implementation phases
-
-### Phase 0 — Foundation (current)
-
-- Establish project specification, README, agent instructions, and security policy.
-- Confirm stack and source strategy.
-- No application code until this documentation foundation exists.
-
-**Exit criteria:** Four project documents are present, consistent, and reviewed.
-
-### Phase 1 — Functional core
-
-- Scaffold SvelteKit + Svelte 5 + TypeScript + Tailwind CSS.
-- Set up SQLite, Drizzle schema, migrations, and private data directory.
-- Implement local owner setup/authentication.
-- Implement profile and preference storage.
-- Implement source registry and Greenhouse/Lever employer-board adapters.
-- Implement manual job capture.
-- Implement normalization, deduplication, hard filters, and explainable scoring.
-- Implement persisted worker and on-demand search.
-- Implement job dashboard, dispositions, and application tracker.
-
-**Exit criteria:** A user can configure employer boards, run a search, review traceable results, save/dismiss jobs, and track applications across restarts. A failed source does not destroy successful results.
-
-### Phase 2 — Documents and application preparation
-
-- Local PDF/DOCX resume parsing and validation.
-- Confirmed profile extraction and correction.
-- Truthful, job-specific resume suggestions and cover letters.
-- Optional AI provider adapter with explicit external-data consent.
-- Versioned document storage and PDF/DOCX export.
-- Application checklist and final review.
-
-**Exit criteria:** User can prepare and export accurate documents, with generated claims traceable to confirmed profile data.
-
-### Phase 3 — Permitted browser assistance
-
-- User-triggered, visible Playwright workflows for supported sites.
-- Autofill only for confirmed data and permitted flows.
-- User-controlled answers to screening and legal questions.
-- Explicit final review with employer, role, fields, and attachments.
-- Final submission remains a user action.
-
-**Exit criteria:** Browser assistance never bypasses site controls or submits an application without a deliberate user action.
-
-### Phase 4 — Expanded sources and operational polish
-
-- Add approved aggregator connectors when access and licensing are verified.
-- Improve source discovery, ranking feedback, backup/restore, notifications, and commute estimates.
-- Add optional multi-profile or hosted operation only if justified by a concrete need and a revised security review.
-
-## 16. Definition of done for Phase 1
-
-- [ ] App runs locally using documented commands.
-- [ ] Loopback binding and local owner authentication are enabled by default.
-- [ ] User can configure profile and search preferences.
-- [ ] User can configure Greenhouse/Lever employer-board identifiers.
-- [ ] User can manually capture a job.
-- [ ] Search runs through a persistent worker and survives restarts.
-- [ ] Results are normalized and deduplicated without unsafe merging.
-- [ ] Hard filters run before scoring.
-- [ ] Scores have a reproducible explanation and scoring version.
-- [ ] Source, retrieval time, and verification state are visible.
-- [ ] Failed sources produce partial results and a visible error.
-- [ ] User can save, hide, reopen, and revisit jobs.
-- [ ] User can create and update application records and reminders.
-- [ ] Duplicate applications are prevented by default.
-- [ ] Sensitive data is outside the web root and absent from logs.
-- [ ] User can export and permanently delete local data.
-- [ ] Unit, integration, and critical E2E tests pass.
-
-## 17. Open decisions (must be resolved during onboarding or when needed)
-
-1. Exact preferred search ZIP/location and commute radius.
-2. Minimum acceptable pay and pay period.
-3. Acceptable shifts, weekends, evenings, and overnight schedules.
-4. Whether remote roles should be included.
-5. Employer career boards to configure initially.
-6. Whether any licensed aggregator API is available and permitted.
-7. Whether the user wants optional AI document assistance and which provider they authorize.
-8. Whether notifications should remain in-app or include an external channel.
-
-Do not block the first implementation on optional Phase 2–4 decisions. Ask only for preferences needed by the feature being implemented.
-
-## 18. Reference documentation
-
-- [SvelteKit adapters](https://svelte.dev/docs/kit/adapters)
-- [Drizzle ORM — SQLite](https://orm.drizzle.team/docs/get-started/sqlite-new)
-- [Node.js release schedule](https://nodejs.org/en/about/previous-releases)
+Users may choose to store a site's login email/username and password in Maxer's native vault. Passwords are masked by default and require explicit reveal/copy plus recent reauthentication. Do not silently capture credentials from page fields or browser traffic. Prefer the user's chosen password manager as the source of truth when connected.
+
+### 9.2 Native local vault
+
+The native vault is an opt-in, local-only encrypted store. It encrypts each optional username/email and password as one account-bound payload using AES-256-GCM with a fresh 96-bit nonce, 128-bit authentication tag, versioned envelope, and additional authenticated data containing the credential ID. A random 256-bit data key is wrapped separately using scrypt (N=131072, r=8, p=1) for the master password and HKDF-SHA256 for an independent random 256-bit recovery key. Neither the master password nor plaintext data key is persisted. The existing owner-login verifier is not a vault key.
+
+The server keeps the data key in process memory only while unlocked. The vault auto-locks after five minutes of inactivity, and reveal/copy/export/delete require master-password or recovery-key authentication within the previous 60 seconds. Unlock/recovery attempts are rate-limited. Passwords are masked by default; copy attempts to clear the clipboard after 30 seconds where browser permissions allow. Backup archives encrypt vault configuration, linked account metadata, and already encrypted credential records with a key derived from the recovery key. Restore authenticates and validates the archive before insertion. Ordinary JSON exports exclude vault tables and secrets. Independent cryptographic review remains required before production.
+
+Maxer's current SQLite workspace is not application-encrypted. Do not imply the whole database is encrypted. The credential vault and persisted browser profile secrets must be separately protected at rest until whole-database encryption is designed and tested. Full-disk encryption remains recommended.
+
+### 9.3 Password-manager integrations
+
+Read-only integrations for KeePassXC Secret Service (`secret-tool`), Bitwarden CLI (`bw`), 1Password CLI (`op`), and Proton Pass CLI (`pass-cli`) are implemented. The user searches login metadata, selects one item, and links its provider reference and supported HTTPS origin to one Maxer account. Provider passwords and provider session tokens are never persisted by Maxer. Provider authentication remains in the provider's official application/CLI; Maxer does not request provider master passwords or import whole vaults.
+
+Credential handoff requires explicit user confirmation and an active visible Greenhouse/Lever browser session. The linked item origin, supported application target, and current page hostname must match exactly. Maxer fills only a unique empty visible password field and, when unambiguous, an empty username/email field. It does not overwrite values, fill screening/legal fields, submit the form, or bypass MFA/CAPTCHA. The final application action remains with the user. Unlinking removes only Maxer's local item reference; provider logout remains the responsibility of the provider app.
+
+## 10. Browser-session architecture
+
+### 10.1 Browser driver
+
+The browser layer now has a platform-independent `BrowserDriver` contract. Playwright implements the default driver; an opt-in nodriver adapter runs Chrome/Chromium through CDP in a supervised Python sidecar. Application workflows depend on the shared locator/page/session interfaces, not a specific driver.
+
+The nodriver worker is experimental and disabled by default. Each run uses a 0700 private directory and disposable Chrome profile, which is removed after session stop. Its version-1 IPC uses a 0600 Unix-domain socket, a random per-process authentication token, same-user peer checks where supported, bounded newline-delimited JSON messages, request timeouts, a parent-process watchdog, capped restart attempts, and process-group termination. The worker provides only the browser operations required by the current assisted-form flow. It enforces the current host allowlist with CDP Fetch interception, blocks WebSocket URLs and downloads, bypasses service workers, and closes new page targets. It does not expose a TCP listener or accept arbitrary browser JavaScript from API clients.
+
+Nodriver's current release is marked Alpha and licensed AGPL-3.0; the upstream project also advertises anti-detection behavior. Maxer does not call its challenge-solving, stealth, fingerprint-altering, cookie-replay, or certificate-warning bypass APIs. Keep nodriver disabled unless explicitly enabled for local compatibility testing. Do not make it the production default until license obligations, upstream behavior, live headed-Chrome compatibility, security boundaries, and packaging are reviewed. Playwright remains the supported default.
+
+Persistent profiles and PDF/DOCX file attachment are implemented for the current driver contracts. Nodriver remains experimental: it requires live headed-Linux Chrome lifecycle testing, profile persistence/cancellation/crash-cleanup tests, IPC/network restriction acceptance, cross-platform packaging, and legal/security review. The Nodriver worker currently requires Unix-domain sockets and the local tar utility; Playwright remains the default. General-purpose browser control is intentionally unsupported.
+
+### 10.2 Visible and persistent sessions
+
+Run Chrome headed. On a local desktop, show the actual browser window. On a remote Linux host, Xvfb may provide a headed display, but it is not itself a user-visible interface; provide a secure interactive viewer/control path whenever the user must inspect, authenticate, answer, or approve something.
+
+Each connected destination account may have one separate persistent browser profile. Playwright storage state and Nodriver Chrome profile archives are encrypted using the local vault key and account-specific authenticated data; the vault must be unlocked before opening a profile. The application stops the active browser and re-encrypts its profile before vault lock. Disconnect saves the encrypted profile; delete requires recent vault authentication. Profiles are exported only in the encrypted vault backup, capped at 50 MiB, and are never shared across accounts. The user selects and sees the account used for each browser session.
+
+### 10.3 Network and browser configuration
+
+Use the user's normal network connection by default. Optional proxy configuration may be supported for a legitimate privacy, enterprise-network, or connectivity requirement where the destination permits it. Never use residential proxies, sticky/rotating IP selection, altered timezone/locale, user-agent/TLS impersonation, or fingerprint changes to disguise automation or bypass destination controls. Browser locale and timezone should reflect the user's actual preferences/device configuration.
+
+Use ordinary HTTP clients for documented APIs and permitted public feeds. Do not copy browser cookies and user-agent values into curl_cffi or another impersonating client for bulk requests or restricted-source access.
+
+If the destination presents CAPTCHA, MFA, bot detection, access denial, a rate-limit response, or an explicit restriction, stop automated activity. The user may complete an allowed verification step themselves in the genuine browser session; Maxer must not solve, conceal, relay, or work around the challenge. Resume only after the destination permits the workflow and the user explicitly resumes it.
+
+## 11. Privacy, consent, and retention
+
+- Personal profile, resume, application, vault, and browser profile data remain local by default.
+- No automatic cloud synchronization or credential upload.
+- External AI is disabled until configured and separately consented to for each relevant data category.
+- Disclose data sent to an external API or password manager and why it is needed.
+- Keep source data only for the period and uses allowed by the provider.
+- Exports exclude authentication hashes, sessions, access tokens, and secrets unless the user explicitly requests a separate encrypted vault export.
+- Backups containing credentials or browser data must be encrypted and opt-in.
+- Permanent deletion removes application-owned records, stored documents, credential records, and browser profiles under Maxer's control, while explaining limits such as filesystem snapshots and external providers.
+
+## 12. Functional requirements
+
+### 12.1 Accounts and preferences
+- **FR-001:** Maintain a local owner account and authenticated private workspace.
+- **FR-002:** Support editable profile and search preferences.
+- **FR-003:** Keep local data outside the web root with restrictive permissions.
+- **FR-004:** Provide export, backup, restore, lock, and permanent deletion controls.
+
+### 12.2 Discovery and source adapters
+- **FR-010:** Search all enabled sources through one interface.
+- **FR-011:** Support documented APIs, licensed/partner feeds, public feeds, and permitted public-page collection.
+- **FR-012:** Let users add custom boards, feeds, and source configurations.
+- **FR-013:** Preserve source attribution, canonical URL, application URL, and retrieval timestamps.
+- **FR-014:** Normalize and deduplicate without unsafe merging.
+- **FR-015:** Show source health, quotas, last success, failures, and partial-result state.
+- **FR-016:** Enforce SSRF protection, bounded requests, provider-specific limits, and retention requirements.
+- **FR-017:** Stop on access denial, challenge, disallowed terms, or explicit provider restriction.
+
+### 12.3 Matching
+- **FR-020:** Apply user-selected filters before explainable ranking.
+- **FR-021:** Store score breakdown and scoring version.
+- **FR-022:** Treat unknown information conservatively.
+- **FR-023:** Never use protected characteristics for ranking.
+
+### 12.4 Documents
+- **FR-030:** Import and validate PDF/DOCX resumes in private local storage.
+- **FR-031:** Extract candidate information into a reviewable draft.
+- **FR-032:** Save profile facts only after user confirmation.
+- **FR-033:** Generate job-specific resume and cover-letter versions from confirmed facts.
+- **FR-034:** Export reviewed documents to PDF and DOCX.
+
+### 12.5 Accounts and vault
+- **FR-040:** Show connected job-board/ATS accounts and their login identifiers/status.
+- **FR-041:** Support an opt-in encrypted local vault for email, username, password, and user-approved account metadata.
+- **FR-042:** Mask secrets by default and require recent authentication for reveal/export.
+- **FR-043:** Support KeePassXC, Bitwarden, 1Password, and Proton Pass through official interfaces.
+- **FR-044:** Isolate account credentials and browser profiles by destination and user.
+- **FR-045:** Provide vault lock, unlock, recovery, export, and permanent deletion workflows.
+
+### 12.6 Application automation
+- **FR-050:** Support per-platform and per-employer application adapters with declared capabilities and permissions.
+- **FR-051:** Support user-selected multi-job application sessions and persisted queues.
+- **FR-052:** Support pause, resume, stop, failure recovery, per-platform concurrency limits, quotas, and duplicate protection.
+- **FR-053:** Prepare job-specific documents and autofill confirmed profile facts where permitted.
+- **FR-054:** Keep screening and legal answers user-authored or explicitly user-selected and reviewed.
+- **FR-055:** Never programmatically activate an employer's final Submit control or submit an application on the user's behalf.
+- **FR-056:** Provide preparation/review queues and keep attachment selection and final submission under direct user control.
+- **FR-057:** Show a complete final review, including missing fields, answers, and attachment status.
+- **FR-058:** Record the user's explicit post-submission confirmation as user-reported status without claiming independent verification.
+
+### 12.7 Browser sessions
+- **FR-060:** Provide a supervised nodriver/Chrome worker behind a typed local interface, subject to compatibility/security acceptance.
+- **FR-061:** Run headed sessions and provide a secure visible control surface for user interaction.
+- **FR-062:** Support explicit, isolated, persistent profiles per destination account.
+- **FR-063:** Support credential-manager handoff without exposing credentials in logs or page telemetry.
+- **FR-064:** Stop on CAPTCHA, MFA, bot challenges, rate limits, access denial, or site restrictions.
+- **FR-065:** Never implement stealth, fingerprint concealment, cookie replay, or access-control bypass.
+
+## 13. Architecture and technology
+
+### 13.1 Core stack
+
+| Layer | Decision |
+|---|---|
+| Runtime | Node.js 26 LTS |
+| Application | TypeScript, SvelteKit, Svelte 5 |
+| Styling | Tailwind CSS 4 |
+| Server | @sveltejs/adapter-node |
+| Database | SQLite + better-sqlite3 |
+| ORM/migrations | Drizzle ORM and reviewed SQL migrations |
+| Validation | Zod |
+| Package manager | npm |
+| Unit/integration tests | Vitest |
+| E2E | Playwright |
+| Browser automation target | Playwright by default; optional experimental nodriver + Chrome/CDP Python worker pending live compatibility and security acceptance |
+| Persistent work | Separate Node worker and SQLite task records |
+
+The existing implementation uses Playwright for E2E and the current assisted-browser prototype. Playwright E2E tests do not imply the production application driver must be Playwright.
+
+### 13.2 Application modules
+
+Use one modular application, not premature microservices:
+- Search orchestration and typed source-adapter registry.
+- Public-page collection service with strict SSRF and source-policy enforcement.
+- Job normalization, deduplication, filters, matching, and provenance.
+- Application adapter registry and session queue.
+- Candidate profile, resume, document generation, and version history.
+- Account manager, vault service, password-provider adapters, and browser-profile manager.
+- Supervised browser worker with a narrow local IPC contract.
+- SQLite repositories and separate durable worker process.
+
+### 13.3 Runtime and data directory
+
+Bind to loopback by default. Keep database, resumes, encrypted vault, browser profiles, and session data under a private data directory outside the repository and web root. Use owner-only permissions. Never run concurrent workers against the same leased task or allow two processes to write to one browser profile.
+
+## 14. Core data model additions
+
+Retain existing Profile, JobPreferences, SourceConfiguration, JobPosting, JobSourceRecord, JobMatch, JobDisposition, Application, ApplicationStatusEvent, ApplicationDocument, ScheduledTask, SearchRun, and AuditEvent entities.
+
+Add or extend:
+- **SourceAccessPolicy:** source type, host/domain scope, access/terms evidence, approved capabilities, attribution, rate limits, retention, review date, and status.
+- **CustomSourceConfiguration:** validated public feed/API/career-page settings and a secret-provider reference; never store secret values in ordinary JSON.
+- **ExternalAccount:** platform, login identifier, credential-provider reference, connection state, associated browser profile, and timestamps.
+- **VaultConfig / VaultCredential:** singleton key wrappers and per-account versioned AES-256-GCM ciphertext; master-password scrypt parameters and salts; recovery-key wrapper; no plaintext password or username columns.
+- **BrowserProfile:** owner/account reference, directory reference, encrypted-at-rest state, driver version, lock state, and last-used time.
+- **ApplicationAdapter:** platform/tenant, version, supported capabilities, permission evidence/status, and tested destinations.
+- **ApplicationSession:** owner, selected applications, queue state, mode, limits, pause reason, and timestamps.
+- **ApplicationSessionItem:** application, adapter, step state, user approval, submission result, retry count, and error category.
+
+Schema and encryption details require review before migration. Do not persist raw browser cookies or credentials in ordinary application tables.
+
+## 15. Initial API and UI surface
+
+Routes may evolve, but equivalent operations must be behind authenticated owner authorization.
+
+| Area | Example operations |
+|---|---|
+| Search | Create/search runs, progress, results, filters, source health |
+| Sources | List/add/test/edit/disable custom sources, review policy evidence, manage per-operation grants, request budgets, retention, and attribution |
+| Jobs | List, details, open source/apply page, save, dismiss, recheck |
+| Documents | Upload, parse, confirm profile, generate versions, export/delete |
+| Accounts | List/add/edit/connect/disconnect/delete account records |
+| Vault | Initialize, unlock/recover/lock, change master password, create/update/reveal/copy/delete records, encrypted backup/restore |
+| Password providers | Connect provider, choose credential, revoke access |
+| Browser sessions | Start, attach/view, pause, resume, stop, clean up |
+| Applications | Prepare, review, user-controlled manual submission tracking, and application history |
+| System | Health, worker status, audit history, backup, deletion |
+
+Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications, Application Sessions, Accounts, Documents, Profile, Search Preferences, Sources, and Settings/Security.
+
+## 16. Reliability and quality requirements
+
+- One failing source or adapter must not fail unrelated work.
+- Network requests are bounded by time, size, concurrency, and source-specific limits.
+- Application sessions survive restarts without duplicate submissions.
+- Browser processes and profiles are locked, supervised, and cleaned up on shutdown.
+- A session pauses rather than retries when a human verification or access restriction occurs.
+- UI distinguishes prepared, awaiting approval, user action required, submitted, failed, blocked, stale, and unknown.
+- Test source permissions, SSRF protections, vault encryption/recovery, profile isolation, password-manager revocation, browser lifecycle, challenge-stop behavior, final review, and user-confirmed manual submission tracking.
+- Do not mark an employer integration accepted until its exact workflow and permission review pass.
+
+## 17. Implementation roadmap
+
+### Existing foundation — implemented baseline
+- Local owner authentication, preferences, source registry, search, normalization, matching, source history, application tracking, data export/deletion.
+- Greenhouse, Lever, Jobicy, Remote OK, and optional Adzuna/USAJOBS ingestion.
+- Resume parsing, confirmed profile extraction, tailored resume/cover letters, version history, PDF/DOCX export, preparation checklist.
+- Initial visible Playwright browser assistance for supported Greenhouse/Lever pages, with constrained autofill and manual final submission.
+
+### Next Phase A — unified discovery expansion
+- Extend the typed source-adapter and source-access policy registries as providers are reviewed; keep all unapproved operations denied.
+- Expand public API/feed coverage and implement permission-reviewed public-page collection.
+- Add custom feed/API/board configuration, test/preview, indexing, deduplication, source attribution, and in-app search.
+- Add per-source limits, retention, errors, and review controls.
+- Keep restricted platforms manual or partner-authorized.
+
+### Next Phase B — account manager and local vault
+- Account manager UI and records (implemented).
+- Initial local AES-256-GCM vault with a random data key, scrypt master-password wrapping, independent recovery-key wrapping, encrypted username/password payloads, masked credentials, reauthenticated reveal/copy/delete, five-minute auto-lock, and authenticated encrypted backup/restore (implemented; independent security review remains required).
+- Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI providers; account/item linking; exact-origin, user-confirmed active-browser handoff (implemented; independent security review remains required).
+- Recovery-key-encrypted backup export and authenticated restore (implemented).
+- Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations with explicit exact-origin credential handoff (implemented).
+- Persistent, isolated browser profiles tied to an account, protected at rest.
+
+### Next Phase C — application automation engine
+- Platform-independent browser/app adapter contract and employer-specific permission/capability registry (implemented for Greenhouse and Lever).
+- Account-scoped encrypted browser profiles, with vault-lock flush, disconnect, deletion and encrypted backup/restore (implemented; independent review required).
+- Confirmed profile autofill, PDF/DOCX attachment, user-authored encrypted answer drafts, required-field checks, and final review workflow (implemented for supported pages).
+- Durable multi-application sessions with queue claim, pause/resume/stop, single-browser concurrency, quotas, duplicate prevention, and audit history (implemented).
+- Prepare/review queues and explicit user-confirmed manual submission tracking (implemented; destination-specific live acceptance remains required).
+- Complete headed Nodriver/Chrome compatibility, crash/lifecycle, packaging, licensing, and security acceptance before production use.
+
+Do not describe permission declarations as independent legal verification or automatically enable capabilities not explicitly recorded for the exact employer.
+
+## 18. Definition of done for the expanded product
+
+- Users can search integrated sources inside Maxer and inspect full permitted posting details.
+- Users can add/test custom feeds or boards without SSRF or arbitrary-fetch vulnerabilities.
+- Every listing retains source provenance, freshness, and application destination.
+- Users can connect accounts and choose native vault or supported password-manager credentials.
+- All locally stored vault secrets are encrypted at rest and never appear in logs or plaintext exports.
+- Users can run visible, isolated application sessions against tested platform adapters.
+- The final employer Submit control is never activated by Maxer; the user controls every submission.
+- User-authored legal/screening answers and final reviews are preserved.
+- Restrictions, CAPTCHA, MFA, bot detection, rate limits, and access denials stop automation without circumvention.
+- Application outcomes are durable, auditable, and protected against duplicate submission.
+- Unit, integration, security, and local employer acceptance checks pass.
+
+## 19. Open decisions
+
+1. Nodriver licensing/redistribution review, live browser acceptance, user-operated attachment selection, cross-platform worker packaging, and production security review.
+2. Independent review of the implemented vault cryptography, scrypt parameters, recovery-key lifecycle, authenticated backup format, and memory/clipboard handling.
+3. Which providers permit public-page crawling, storage, and display of their data.
+4. Provider-specific automated application permissions for each employer/tenant.
+5. Initial custom source builder scope: feeds/API first, public-page collection after SSRF and policy review.
+6. Whether encrypted browser profiles are unlocked through the vault master key or OS keyring.
+7. Whether optional encrypted sync is justified; none is enabled by default.
+
+Resolve decisions when their features are implemented. Do not guess about destination permission or security-sensitive cryptography.
+
+## 20. References
+
 - [Greenhouse Job Board API](https://docs.greenhouse.io/job-board)
 - [Lever Postings API](https://github.com/lever/postings-api)
+- [USAJOBS Search API](https://developer.usajobs.gov/)
+- [Adzuna API](https://developer.adzuna.com/)
+- [Schema.org JobPosting](https://schema.org/JobPosting)
+- [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)
+- [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
+- [nodriver project](https://github.com/ultrafunkamsterdam/nodriver)
+
+
+## Search and resume quality updates
+
+- Search filters support a minimum match score and requiring a substantive job description, in addition to keyword, location, employment type, work arrangement, source, posting age, sorting, and page-size controls. Saved presets preserve these advanced filters.
+- Employer ATS board APIs (Greenhouse and Lever) and documented public/official job APIs/feeds do not require per-employer permission review to enable ordinary job discovery. Permission review remains for custom public career-page extraction and other externally configured sources where authorization or terms must be verified. This job-discovery exemption does not grant browser automation, document upload, screening, or application submission rights.
+- Resume tailoring uses normalized skill-token overlap as well as exact phrase matches. Suggested resume terms are gaps to review, never qualifications to copy into a resume without confirming they are true.
+- Match scoring version is advanced so stored scores are recalculated using the current scoring logic.

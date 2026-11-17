@@ -1,234 +1,254 @@
 # Security Policy — Maxer
 
-**Security posture:** Local-first, single-user application.  
-**Status:** Initial security baseline; update alongside implementation and threat-model changes.
+**Security posture:** Local-first, single-user application with external job-source and employer integrations.  
+**Status:** Baseline controls, metadata-only connected-account management, and an initial local encrypted credential vault are implemented. The vault still requires independent cryptographic/security review before release. Read-only KeePassXC, Bitwarden, 1Password, and Proton Pass CLI integrations and explicit Greenhouse/Lever credential handoff are implemented. An opt-in nodriver worker and authenticated bounded local IPC are implemented with protocol tests; Playwright remains default. Live headed-browser acceptance, licensing, and independent security review remain open. Persistent browser profiles, expanded crawler, and full application automation engine remain planned.
 
 ## 1. Scope
 
-Maxer stores job-search preferences, profile information, job records, application history, notes, and eventually resumes and generated application documents. It connects to external job-source APIs and may later open employer application sites through a user-controlled browser.
+Maxer stores job-search preferences, profile information, resumes, generated documents, application history, notes, account records, and encrypted website credentials. Persistent browser profiles remain planned. It connects to external job sources and may automate permitted candidate application workflows through documented APIs or visible browser sessions.
 
-The initial supported deployment is a single-user application on the user's own computer, bound to loopback. Public hosting, multi-user access, and remote administration are out of scope until separately designed and reviewed.
+The initial supported deployment is a single-user application on the user's own computer, bound to loopback. Public hosting, multi-user access, and remote administration remain out of scope until separately designed and reviewed.
 
 ## 2. Security objectives
 
-1. Keep profile, resume, and application data private.
-2. Prevent unauthorized access to the local application.
-3. Prevent malicious source content from becoming code, configuration, or agent instructions.
-4. Limit damage from compromised dependencies, provider failures, and malformed input.
+1. Keep profile, document, account, credential, and application data private.
+2. Prevent unauthorized access to the local application, secret vault, and browser profiles.
+3. Prevent malicious job content from becoming code, configuration, or agent instructions.
+4. Limit damage from compromised dependencies, provider failures, malformed input, and hostile websites.
 5. Avoid unintended transmission of personal data to third parties.
-6. Ensure the user controls actions that represent them to employers.
-7. Support reliable data export, backup, and permanent deletion.
+6. Ensure users authorize actions that represent them to employers.
+7. Enforce destination permissions; never circumvent access controls or anti-automation systems.
+8. Support reliable encrypted backup, export, recovery, and permanent deletion.
 
 ## 3. Data classification
 
 | Classification | Examples | Handling |
 |---|---|---|
-| Public source data | Public job title, employer, public job description, public listing URL | Treat as untrusted; retain only what is needed; preserve attribution |
-| Personal | Name, email, phone, general location, preferences, application notes | Private local storage; authenticated access; redact from logs |
-| Sensitive personal | Resume, employment history, screening answers, work authorization answers, generated documents | Strictly private; outside web root; never transmit externally without explicit consent |
-| Secrets | Local password verifier, provider API keys, session secrets | Never log or commit; protect with filesystem permissions or OS secret storage |
-| Operational | Source errors, worker state, timestamps, audit events | Minimize; redact personal fields and provider secrets |
+| Public source data | Public title, employer, description, posting URL | Untrusted input; preserve attribution; honor source retention rules |
+| Personal | Name, login email, phone, location, preferences, application notes | Private local storage; authenticated access; redact from logs |
+| Sensitive personal | Resume, work history, screening answers, generated documents, application form data | Strictly private; outside web root; no external transmission without consent |
+| Secrets | Website passwords, vault key, recovery key, API keys, session cookies, browser profile state | Encrypt at rest; isolate; never log, commit, or export in plaintext |
+| Operational | Source errors, worker state, timestamps, audit events | Minimize; redact secrets and personal values |
 
-Maxer should not collect protected-characteristic data for job ranking. Do not request sensitive information unless a user-selected workflow specifically requires it.
+Do not collect protected-characteristic data for job ranking. Request sensitive answers only where a user-selected application requires them.
 
-## 4. Threat model
+## 4. Threat model and required controls
 
 ### 4.1 Local browser and network threats
 
-Potential threats include a malicious website attempting to reach the local service, DNS rebinding, cross-site request forgery, hostile browser extensions, or another local process accessing exposed ports.
+Potential threats include malicious sites attempting to reach the local service, DNS rebinding, CSRF, hostile browser extensions, local port exposure, and other processes reading private files. The browser-profile archive and local IPC worker are security-sensitive and remain subject to independent review.
 
-Required controls:
-
-- Bind the web server to `127.0.0.1` by default; do not listen on all interfaces.
-- Validate the request `Host` and `Origin` against the configured local origin.
-- Use an authenticated owner session for all private data and mutations.
-- Use `HttpOnly`, `SameSite=Strict`, and `Secure` cookies when served over HTTPS; use a well-scoped local cookie in HTTP loopback mode.
-- Enforce CSRF protection for state-changing requests and reject unexpected cross-origin requests.
-- Apply strict Content Security Policy and appropriate security headers.
-- Do not expose debug, database, or worker-control endpoints without authentication.
+- Bind the web server to 127.0.0.1 by default.
+- Validate Host and Origin on every request.
+- Require an authenticated owner session for all private data and mutations.
+- Use secure, HttpOnly, SameSite cookies and CSRF protection as appropriate.
+- Maintain strict CSP and response security headers.
+- Do not expose debug, database, vault, or worker-control endpoints without authorization.
 - Do not treat loopback binding as a substitute for authentication.
 
-### 4.2 Malicious job listings and external content
+### 4.2 Malicious listings and external content
 
-Job listings, employer pages, source payloads, and imported text may contain prompt injection, malicious HTML, deceptive links, oversized content, or malformed values.
+Job listings and employer pages may contain prompt injection, malicious HTML, deceptive links, oversized content, or malformed values.
 
-Required controls:
+- Treat external content as data, never executable instructions.
+- Render posting descriptions safely; do not inject untrusted raw HTML.
+- Validate schemas and cap response size, text length, nesting, pagination, and processing time.
+- Never execute scripts, shell commands, or attachments from job content.
+- External content must not alter preferences, source policy, account credentials, or application state.
+- AI processing must treat job content as untrusted and require user review.
 
-- Treat all external content as data, never as executable instructions.
-- Render remote descriptions as sanitized text/allowed markup; do not inject raw HTML into the DOM.
-- Validate response schemas and cap response sizes, text lengths, nesting, and processing time.
-- Never execute scripts, shell commands, attachments, or links from job content.
-- Do not let external content alter preferences, source configuration, or application state.
-- If an AI feature is added, isolate the job description as untrusted reference material and never allow it to override system or user instructions or invoke tools.
+### 4.3 Source access and crawling threats
 
-### 4.3 Source/API threats
+Sources may be unavailable, compromised, rate-limited, or restricted. A custom URL can also target private services.
 
-External sources may be unavailable, compromised, rate-limited, inconsistent, or may return malicious data.
-
-Required controls:
-
-- Use only documented, permitted APIs/feeds.
-- Set connection and response timeouts and a maximum response size.
-- Validate payloads with runtime schemas before persistence.
-- Use provider-specific rate limits, bounded retries, and exponential backoff.
-- Do not follow arbitrary redirects without validating the destination.
-- Do not send credentials to a different origin than the configured provider.
-- Keep one source failure isolated from the overall search run.
-- Minimize retained raw metadata.
+- Use documented, licensed, partner, or otherwise permitted sources only.
+- Review applicable terms, robots directives, retention, attribution, source limits, and permitted operations before enabling a crawler. The source-access registry stores review status and operation-level grants; missing, unreviewed, expired, restricted, or revoked grants deny automated retrieval.
+- Public visibility alone is not authorization to scrape, retain, republish, or automate.
+- Use an identifiable request policy, bounded timeouts, response sizes, pagination, concurrency, and provider-specific rate limits.
+- Revalidate every redirect. Resolve DNS and reject loopback, private, link-local, reserved, and metadata IP ranges on every hop; defend against DNS rebinding.
+- Require HTTPS for custom source fetches unless a separately reviewed provider agreement requires otherwise.
+- Validate MIME type and payload schema; preserve source attribution.
+- Stop on 401, 403, 429, CAPTCHA, bot challenge, access denial, or explicit restriction. Respect Retry-After; do not use proxy rotation or other techniques to regain denied access.
+- Never use undocumented private endpoints, login-only page crawling, or access-control bypass.
 
 ### 4.4 SSRF and unsafe URL handling
 
-A server-side URL fetcher can be abused to access localhost, private network services, cloud metadata endpoints, or sensitive files.
+Arbitrary server-side fetching can expose localhost, private network services, cloud metadata endpoints, or files.
 
-Required MVP control:
+- Existing manual job URLs are stored and opened by the user's browser; they are not blindly fetched server-side.
+- The public-page collector validates HTTPS destinations, pins public DNS answers, rejects redirects and cross-host links, bounds response sizes/timeouts/pages/requests, checks robots rules, and stops on access challenges or denials. Source permissions are required before collection.
+- Custom source configuration must be tested before activation. Do not let a user-supplied hostname bypass network policy.
 
-- Manual job URLs are stored as links and opened by the user's browser. Maxer must not fetch arbitrary user-provided URLs server-side in Phase 1.
+### 4.5 Local data, vault, and filesystem threats
 
-Any future URL preview or page-import feature must be separately reviewed and must block private, loopback, link-local, reserved, and metadata IP ranges; validate DNS results and redirects; restrict schemes to HTTPS/HTTP; cap response size/time; and defend against DNS rebinding. A simple hostname string check is insufficient.
-
-### 4.5 Local data and filesystem threats
-
-Required controls:
-
-- Store the database, documents, and browser-assistance state under a dedicated user-data directory outside the repository and web root.
-- Create the data directory with owner-only permissions (typically `0700`) and files with restrictive permissions (typically `0600`) where supported.
-- Set a restrictive process umask before creating sensitive files.
-- Do not serve uploaded documents through static routes.
-- Use opaque generated filenames; never trust the uploaded filename as a path.
-- Validate file signatures/content in addition to extensions; set strict file-size and page limits.
+- Store database, resumes, vault data, and browser profiles under a dedicated private user-data directory outside the repository and web root.
+- The account manager stores platform and ordinary metadata (display name, optional account identifier, notes, and user-managed status); account identifiers entered there are plaintext metadata. A Connected label is not verified authentication. The separate vault stores optional credential usernames and passwords together as authenticated ciphertext in `vault_credentials`, linked to an account and deleted with it.
+- Use owner-only directory/file permissions (typically 0700/0600) and restrictive process umask.
+- Validate file signatures and enforce file size/page limits.
 - Protect SQLite database, WAL, and shared-memory files with the same directory permissions.
-- Recommend full-disk encryption at the operating-system level. Do not claim app-level encryption unless it is actually implemented and tested.
-- Provide export and permanent deletion, including document files and related database records.
+- The current SQLite workspace is not application-encrypted. Recommend full-disk encryption; do not claim otherwise.
+- The implemented vault encrypts optional credential usernames and passwords together using AES-256-GCM, fresh 96-bit nonces, 128-bit tags, versioned envelopes, and account-bound additional authenticated data. A random 256-bit data key is wrapped using scrypt (N=131072, r=8, p=1) for the master password and HKDF-SHA256 for an independent random 256-bit recovery key. The Node.js built-in cryptographic primitives are used. Independent cryptographic review remains required before production.
+- Never store a master password or plaintext vault key with the vault. Separate the local owner login verifier from the vault encryption key.
+- Unlocking the vault is separate from owner login. Reveal/copy/export/delete require master-password or recovery-key authentication within the previous 60 seconds. The vault auto-locks after five minutes of inactivity; clipboard clearing is attempted after 30 seconds when browser permissions allow.
+- Browser profiles contain cookies and reusable authentication material. Isolate by user and destination account; protect at rest; prevent concurrent access; provide lock/disconnect/delete controls.
+- Treat temporary decrypted working profiles as sensitive. Ensure orderly shutdown, cleanup, and crash recovery are reviewed and tested.
+- Vault backup export is explicit and encrypted using a key derived from the recovery key. The archive contains credential ciphertext and wrapped key material, never plaintext credentials or the recovery key. Ordinary JSON workspace exports exclude vault tables.
+- Permanent deletion must remove application-owned records, documents, vault entries, and browser profiles while explaining filesystem snapshot/SSD limitations.
 
 ### 4.6 Authentication and session threats
 
-Required controls:
+- Initialize one local owner account; no public registration.
+- Store the owner password using a modern password-hashing function (scrypt is currently used; Argon2id is preferred where compatible).
+- Rate-limit unlock attempts and use generic errors.
+- Use cryptographically secure random session identifiers, rotate them after authentication, store only hashes server-side where practical, and expire idle/absolute sessions.
+- Never place session identifiers or secrets in URLs or browser local storage.
+- Vault unlock is a separate secret-management operation. Do not assume application login alone authorizes permanent secret reveal/export.
 
-- Initialize one local owner account on first run; no public registration endpoint.
-- Store a password verifier using a modern password-hashing algorithm (Argon2id preferred; scrypt acceptable where deployment constraints require it), never plaintext or reversible encryption.
-- Rate-limit unlock attempts and use generic authentication failure messages.
-- Use cryptographically secure random session IDs and rotate sessions after authentication and security-sensitive changes.
-- Store only a hash of session tokens server-side where practical.
-- Expire idle sessions and provide a clear lock/sign-out action.
-- Protect all private API endpoints server-side; hiding UI controls is not authorization.
-- Do not place session identifiers or secrets in URLs or browser local storage.
+### 4.7 Browser and application automation threats
 
-### 4.7 Application and browser automation threats
+- Browser automation must be user-triggered, visible, and restricted to adapter-declared capabilities and reviewed destination permissions. Job-feed grants do not confer candidate-form permissions; each application operation requires its own destination-specific capability and evidence.
+- The existing Playwright helper is a limited prototype. The proposed nodriver/Chrome worker requires separate security review; no migration is implied by this document.
+- Persistent profiles are permitted for the user's convenience and explicit account choice. Never use persistent profiles, residential proxies, sticky IPs, locale/timezone changes, or browser fingerprint changes to disguise automation.
+- Use the user's actual browser locale/timezone by default. Optional proxies are allowed only for legitimate connectivity/privacy reasons where the destination permits them.
+- Do not use stealth plugins, CAPTCHA solvers, MFA bypass, TLS impersonation, browser-cookie extraction, or cookie transfer to HTTP clients.
+- If a site displays CAPTCHA, MFA, bot detection, access denied, 401/403/429, or a restriction warning, stop automated activity and pause the application session. The user may complete a normal verification step in the genuine browser; Maxer must not solve or bypass it.
+- Do not widen an application network allowlist merely to work around a blocked resource. Validate every external host and redirect.
+- Autofill only confirmed profile information and fields the adapter is permitted to populate. Never overwrite existing data without a clear user action.
+- Screening, eligibility, work authorization, demographic, compensation declarations, and legal answers must be user-authored or explicitly selected and reviewed. Never infer an answer.
+- A final review must show the employer, role, URL, populated values, chosen documents, missing fields, and warnings. Protect sensitive answers from unintended exposure, but allow the user to inspect what will be submitted.
+- Maxer may activate the employer's final Submit control only when the exact employer host has documented, reviewed submit permission and the user separately approves that specific application from a fresh live-form review.
+- The review must show the employer, role, destination URL, populated values, selected documents, missing fields, and warnings. The user must attest that all required values and truth-sensitive answers are accurate.
+- Every submit action requires a separate user confirmation. Queue creation, application approval, profile autofill, or a prior submission must never imply consent to submit another application.
+- When host permission is missing, expired, unreviewed, or revoked, submission remains manual. Never bypass CAPTCHA, MFA, bot challenges, rate limits, or access controls.
+- After an uncertain submission outcome, stop and require the user to verify directly with the employer. Do not retry automatically.
 
-Required controls:
+### 4.8 Account and password-manager integration threats
 
-- Browser assistance is out of Phase 1 and must be user-triggered and visible when implemented.
-- Never use stealth plugins, CAPTCHA solving, MFA bypass, or access-control evasion.
-- Do not store employer credentials in Maxer.
-- Use a dedicated browser context/profile for Maxer assistance; do not export or repurpose cookies.
-- Never infer answers to screening questions or legal attestations.
-- Present employer, role, populated answers, and attachments before any final action.
-- Leave final application submission and employer communication to the user.
-- Record only verified application outcomes; never record a submission because a click was attempted.
+- Do not silently collect credentials from web forms, browser memory, network traffic, or password-manager UI.
+- Use only the official local interfaces: KeePassXC Secret Service via `secret-tool`, Bitwarden `bw`, 1Password `op`, and Proton Pass `pass-cli`. Child processes use fixed executable names, argument arrays without a shell, bounded timeouts/output, and a minimal environment allowlist.
+- Request only the selected credential for the selected site; do not import an entire external vault unless the user explicitly requests a supported encrypted migration.
+- Validate exact HTTPS origin before credential handoff. Handoff is accepted only when the linked item origin, active application target, and visible browser page host match exactly. Never autofill a password into a lookalike domain, redirect, or unrelated page.
+- Provider session variables are passed only to the matching CLI process when needed; Maxer never persists provider tokens or master passwords. Provider item links store references and supported HTTPS origins only. Unlinking removes the local reference without signing the user out of the provider.
+- Provider disconnect removes Maxer's item references; provider sessions remain managed by the official provider client. Clear temporary credential variables and do not return passwords from handoff APIs. Handoff fills one empty username field and one unique empty password field, does not overwrite populated controls, and never submits the application.
+- Do not store password-manager master passwords in Maxer.
+- Browser-session profiles are stored separately per destination account. They contain website authentication state and are equivalent to credentials; never export them in plaintext or include them in ordinary workspace exports as raw profile files.
+- Do not transmit vault content, website passwords, cookies, or recovery codes to AI providers.
 
-### 4.8 AI provider threats (Phase 2 only)
+### 4.9 AI provider threats
 
-- AI integration is disabled unless the user configures a provider.
-- Explain which profile fields, resume text, and job content will be sent before the first external request.
-- Require explicit opt-in for each data-sharing category; do not assume consent to send all data because an API key exists.
-- Minimize/redact data where possible.
-- Do not include passwords, session tokens, provider keys, or unnecessary sensitive fields in prompts.
-- Treat model output as untrusted and require user review.
-- Verify generated claims against confirmed profile facts; mark unsupported claims for user completion.
-- Do not let model output directly submit forms, contact employers, or change security settings.
+- AI integration is disabled unless configured.
+- Disclose which profile, resume, job, and draft data will be sent before each relevant operation; obtain explicit consent.
+- Minimize data and do not include credentials, session tokens, API keys, or unnecessary sensitive fields.
+- Treat model output as untrusted. Validate generated claims against confirmed profile facts and require user review.
+- Model output must not directly submit forms, change account security, or bypass user confirmation.
 
-### 4.9 Dependency and supply-chain threats
+### 4.10 Dependency and supply-chain threats
 
-- Keep dependencies minimal and use a committed lockfile.
-- Prefer maintained packages with clear licensing and security history.
-- Review install scripts and native dependencies before adding them.
-- Run dependency audits and update vulnerable packages promptly after compatibility testing.
-- Do not download and execute remote scripts as part of routine runtime behavior.
-- Do not commit generated binaries or opaque third-party executables without review.
+- Keep dependencies minimal and lock versions.
+- Review maintenance, license, install scripts, and native dependencies.
+- Do not download and execute remote scripts during routine runtime.
+- Review the Python browser worker and any cryptographic dependency as security-sensitive components.
 
 ## 5. Application security requirements
 
-### Input and output
+### Input, output, and authorization
 
-- Validate every API input and persisted provider payload with explicit schemas.
-- Enforce limits for strings, arrays, files, pagination, search terms, and request bodies.
-- Use parameterized queries through Drizzle; do not concatenate untrusted SQL.
-- Escape output in templates and sanitize any intentionally supported rich text.
-- Return generic client errors while logging a redacted diagnostic identifier.
-
-### Authorization
-
-- All profile, preference, source mutation, document, job disposition, and application endpoints require an authenticated owner session.
-- Server-side authorization is mandatory for every mutation.
-- No unauthenticated endpoint may return private data.
+- Validate every API input, source payload, account-provider response, and persisted configuration.
+- Apply strict limits to strings, arrays, files, pagination, search terms, body size, and browser actions.
+- Use parameterized SQL.
+- Escape untrusted output and sanitize supported rich text.
+- Require owner authentication and server-side authorization for all private data, vault, profile, document, source, browser, and application operations.
+- Never trust hidden UI controls as authorization.
 
 ### Secrets and configuration
 
-- Keep secrets in environment variables or an OS secret store; never in source files, test fixtures, screenshots, or committed `.env` files.
-- Provide an `.env.example` containing placeholders only.
-- Do not log environment variables or complete configuration objects.
-- Keep source board identifiers separate from secret provider credentials.
+- Keep secrets in the OS secret store or encrypted vault, never source files, test fixtures, screenshots, committed environment files, or ordinary config JSON.
+- Example environment files contain placeholders only.
+- Do not log environment variables or full configuration objects.
+- Encrypt Playwright storage state and Nodriver profile archives with the unlocked vault key and account-specific authenticated data; never store browser state unencrypted in SQLite.
+- Require the vault to be unlocked before opening a persistent profile; flush the active profile before explicit/inactivity vault lock; disconnect stops the session and re-encrypts the current profile; deletion requires recent vault authentication.
+- Keep profile snapshots account-scoped, capped at 50 MiB, encrypted in vault backups, and securely deleted through the workspace deletion path.
+- Keep source board IDs separate from secret API credentials.
+- Keep password-manager tokens, browser cookies, and vault recovery data out of ordinary diagnostics.
 
 ### Logging and audit
 
-- Log event type, time, outcome, source ID, and internal entity ID where useful.
-- Do not log passwords, session cookies, tokens, full resumes, full application answers, full contact details, or unnecessary request bodies.
-- Audit sensitive actions such as authentication events, source configuration changes, document export/deletion, and user-approved external actions.
-- Apply retention limits to logs and operational records.
+- Log event type, time, outcome, internal ID, and source/adapter identifier as needed.
+- Never log passwords, cookies, tokens, recovery codes, full resumes, full application answers, or unnecessary contact details.
+- Audit authentication, vault unlock/reveal/export/delete, provider connect/disconnect, browser session start/stop, source-policy changes, user approvals, and application submission outcomes.
+- Audit records must not contain secret values or full sensitive form contents.
 
 ### Backups and deletion
 
-- Explain what is included in a backup and where it is stored.
-- Do not silently upload backups to a cloud service.
-- Verify database and document files are both included in a user-requested export/backup.
-- Permanent deletion must remove database records, stored files, and derived document copies within Maxer's control.
-- Explain that external provider retention cannot be controlled by Maxer after data has been sent with the user's consent.
+- Explain exactly which local files are included in a backup.
+- Do not silently upload backups.
+- Keep vault/browser-profile backups encrypted and separately opt-in.
+- Validate restore into a new data directory before replacing an existing workspace.
+- Delete database records, documents, vault entries, browser profiles, and derived copies under Maxer's control.
+- Explain filesystem snapshot, SSD wear-leveling, and external-service limitations.
 
 ## 6. Security acceptance checklist
 
-Before Phase 1 is considered usable:
+Before expanded discovery:
+- [ ] Custom source fetching blocks SSRF and DNS rebinding.
+- [ ] Every source has recorded access method, permission, attribution, retention, and request limits.
+- [ ] Challenges and access denials stop further automated access.
+- [ ] Malicious posting content cannot execute or alter configuration.
 
-- [ ] Server binds to loopback by default.
-- [ ] Host and origin checks prevent cross-origin/local-network abuse.
-- [ ] First-run owner setup is required.
-- [ ] Passwords are securely hashed; sessions are random, protected, and expiring.
-- [ ] CSRF protection and security headers are enabled.
-- [ ] All private endpoints enforce authentication and authorization.
-- [ ] Secrets are excluded from Git and logs.
-- [ ] Database and data directory are outside the web root with restrictive permissions.
-- [ ] Source responses are bounded and validated.
-- [ ] External listing content is rendered safely and cannot execute.
-- [ ] User-provided URLs are not fetched server-side in Phase 1.
-- [ ] Worker tasks have bounded retries, timeouts, and resource use.
-- [ ] Export and deletion workflows are tested.
-- [ ] Dependency and lockfile checks are documented.
+Remaining vault security review:
+- [ ] Encryption, KDF, and key recovery are independently reviewed.
+- [ ] No plaintext credential or master key is stored or logged.
+- [ ] Reveal/export requires recent reauthentication.
+- [ ] Auto-lock, clipboard handling, encrypted export, restore, and deletion are tested.
+- [ ] Password-manager access is explicit, scoped, and revocable.
+- [ ] Lookalike domains and redirects cannot receive stored credentials.
 
-Before Phase 2:
+Before persistent browser sessions:
+- [ ] Profiles are isolated per destination account and protected at rest.
+- [ ] Browser close/crash/lock cleanup is tested.
+- [ ] Nodriver's optional IPC worker and browser lifecycle have passed live headed-Chrome acceptance tests and an independent security review.
+- [ ] CAPTCHA/MFA/bot/access-denied states pause automation.
+- [ ] No stealth, proxy-based disguise, cookie replay, or fingerprint evasion exists.
 
-- [ ] Resume file type/content/size validation is tested.
-- [ ] Documents are inaccessible through public static paths.
-- [ ] AI data-sharing disclosure and consent work as designed.
-- [ ] Generated claims are checked against confirmed facts.
+Before application submission:
+- [ ] Adapter permission evidence applies to the exact destination and operation.
+- [ ] User authorization is recorded.
+- [ ] The user-controlled final-submit flow and user-confirmed status recording are tested.
+- [ ] Prepare/review mode displays the outgoing application to the user.
+- [ ] All destinations are user-submitted; Maxer has no programmatic final-submit path.
+- [ ] Duplicate submissions are prevented across retries and restarts.
 
-Before Phase 3:
+## 7. Security review history and known limitations
 
-- [ ] Browser assistance is user-triggered and visible.
-- [ ] No CAPTCHA/MFA/access-control evasion exists.
-- [ ] Final submit remains a user action.
-- [ ] Employer credentials are not stored by Maxer.
+- Account-scoped Playwright storage snapshots and Nodriver profile archives are encrypted with the local vault key, included in the encrypted vault backup, and flushed before vault lock. This implementation has not received an independent security audit. Profile archives are capped at 50 MiB and use the local `tar` utility for Nodriver profile packaging.
+- The application adapter permission registry records evidence URL, notes, and user-reviewed capabilities for opening, permitted blank-field autofill, and screening review. Maxer never has a final-submit capability. Employer permission declarations are user-entered and not independently verified.
+- The Nodriver worker and IPC are protocol-tested but live headed-browser lifecycle, packaging and AGPL obligations remain unaccepted. Playwright remains the default.
 
-## 7. Vulnerability reporting
+The existing code-level review covered local network exposure, request-origin enforcement, authentication/session handling, API authorization, database location and permissions, source handling, rendering, deletion, dependency auditing, resume validation, backup/restore, and worker recovery. It is not an independent penetration test or formal certification.
 
-Maxer is initially a personal project. Do not publish exploit details or sensitive application data in public issue trackers. For a private deployment, record the issue locally, preserve relevant redacted logs, stop the affected workflow, and patch before re-enabling it. If the project later accepts public contributions or is publicly deployed, add a monitored private security-reporting channel and a supported-version policy.
+Known current limitations:
+- SQLite is not application-encrypted; use OS full-disk encryption and a private account.
+- The native website credential vault is implemented with encrypted local records, separate master/recovery key wrapping, masked UI controls, reauthentication, five-minute inactivity lock, and encrypted backup/restore. Read-only CLI integrations for KeePassXC, Bitwarden, 1Password, and Proton Pass are implemented with exact-origin, user-confirmed browser handoff. The native vault and handoff still require independent security review. Persistent account browser profiles are not yet implemented.
+- The current browser-assistance prototype uses a driver abstraction with Playwright as the default. An opt-in nodriver Python worker and authenticated, bounded Unix-domain IPC have protocol tests, but live headed-Chrome behavior, license compatibility, WebSocket/download/popup enforcement, worker crash recovery, and independent security review remain acceptance gates. The nodriver option is experimental, Unix-only, and not approved as a production default. Browser assistance remains limited to supported Greenhouse/Lever pages and does not submit forms.
+- The public-page collector is implemented for bounded, same-host Schema.org JobPosting extraction and user-directed single-posting URL imports. It requires HTTPS, validates every resolved address against private/reserved ranges, checks robots, refuses redirects and access challenges, and applies response-size, request, page, and time limits. Generic career-page boards remain disabled until source-specific capabilities and evidence are reviewed and granted. Once explicitly enabled, they can participate in the opt-in, single-board-at-a-time scheduler. The importer fetches only the pasted posting page plus that host's robots.txt; it does not crawl the employer site. It does not execute career-site JavaScript, call undocumented private endpoints, bypass access controls, or automate applications.
+- The audit-event table exists, but comprehensive audit recording is not yet wired for every sensitive operation.
+- Requirements in this policy describe planned features; checklists remain unchecked until implementation and tests verify them.
 
 ## 8. Security review triggers
 
-Update this policy and perform a focused threat-model review before:
+Perform a focused threat-model review before:
+- Enabling non-loopback or remote access.
+- Adding multiple users, hosted storage, or cloud sync.
+- Expanding public-page crawling, URL import, or browser-assisted page capture.
+- Changing the native credential vault cryptography or adding password-manager integrations.
+- Changing encrypted browser-profile storage, restore, lock hooks, or supporting remote browser displays.
+- Adding browser automation, autofill, or submission for a new platform.
+- Adding a source or adapter that uses credentials or submits applications.
 
-- Binding to a non-loopback interface or enabling remote access.
-- Adding multiple users or roles.
-- Adding cloud sync, external backups, or hosted storage.
-- Adding arbitrary URL fetching or document conversion services.
-- Adding AI providers or sending personal data to external APIs.
-- Adding browser automation, autofill, or application submission functionality.
-- Adding a new source with credentials or application-submission capabilities.
+## 9. Reference guidance
+
+- [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)
+- [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
+- [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- [Greenhouse Job Board API](https://docs.greenhouse.io/job-board)
+- [Lever Postings API](https://github.com/lever/postings-api)

@@ -1,0 +1,354 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+
+describe('supported browser-assistance URLs', () => {
+  it('resolves six ATS platforms and rejects host lookalikes', () => {
+    const urls = [
+      ['https://boards.greenhouse.io/acme/jobs/123', 'greenhouse'],
+      ['https://jobs.lever.co/acme/123', 'lever'],
+      ['https://jobs.ashbyhq.com/acme/123', 'ashby'],
+      ['https://nvidia.wd5.myworkdayjobs.com/en-US/Careers/job/123', 'workday'],
+      ['https://careers-acme.icims.com/jobs/123', 'icims'],
+      ['https://jobs.smartrecruiters.com/Acme/123', 'smartrecruiters']
+    ] as const;
+    for (const [url, provider] of urls) {
+      expect(resolveSupportedApplicationUrl(url, provider)?.provider).toBe(provider);
+    }
+    expect(resolveSupportedApplicationUrl('https://jobs.ashbyhq.com.attacker.example/acme/123')).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://nvidia.wd5.myworkdayjobs.com:444/en-US/Careers')).toBeNull();
+  });
+
+  it('uses ATS-specific field containers with a common field fallback', () => {
+    expect(getApplicationAdapterFieldSelector('workday')).toContain('[data-automation-id="formField"]');
+    expect(getApplicationAdapterFieldSelector('icims')).toContain('#jobapp');
+    expect(getApplicationAdapterFieldSelector('smartrecruiters')).toContain('[data-test*="form"]');
+    expect(getApplicationAdapterFieldSelector('ashby')).toContain('[data-testid*="application"]');
+    expect(getApplicationAdapterFieldSelector('greenhouse')).toContain('input, textarea, select');
+  });
+  it('accepts direct Greenhouse application pages', () => {
+    expect(resolveSupportedApplicationUrl('https://boards.greenhouse.io/acme/jobs/12345?gh_src=source#apply', 'greenhouse')).toEqual({
+      provider: 'greenhouse',
+      url: 'https://boards.greenhouse.io/acme/jobs/12345?gh_src=source',
+      host: 'boards.greenhouse.io'
+    });
+  });
+
+  it('accepts direct Lever application pages', () => {
+    expect(resolveSupportedApplicationUrl('https://jobs.lever.co/acme/7d1f6a5e-1a2b-4c3d-8e9f-123456789abc', 'lever')).toMatchObject({
+      provider: 'lever',
+      host: 'jobs.lever.co'
+    });
+  });
+
+  it('rejects unsupported, mismatched, non-HTTPS, and malformed destinations', () => {
+    for (const value of [
+      'http://boards.greenhouse.io/acme/jobs/12345',
+      'https://boards.greenhouse.io.attacker.example/acme/jobs/12345',
+      'https://boards.greenhouse.io:8443/acme/jobs/12345',
+      'https://user:pass@boards.greenhouse.io/acme/jobs/12345',
+      'https://example.com/acme/jobs/12345',
+      'not a URL'
+    ]) {
+      expect(resolveSupportedApplicationUrl(value, null)).toBeNull();
+    }
+
+    expect(resolveSupportedApplicationUrl('https://boards.greenhouse.io/acme/jobs/12345', 'lever')).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://boards.greenhouse.io/acme')).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://jobs.lever.co/acme')).toBeNull();
+  });
+
+  it('limits browser requests to the selected provider and supported challenge resources', () => {
+    expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io/acme/jobs/12345', 'greenhouse')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://www.google.com/recaptcha/api.js', 'greenhouse')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://jobs.lever.co/acme/role', 'lever')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://jobs.ashbyhq.com/acme/role', 'ashby')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://tenant.wd5.myworkdayjobs.com/Careers', 'workday')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://careers-acme.icims.com/jobs/1', 'icims')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://jobs.smartrecruiters.com/Acme/1', 'smartrecruiters')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://other.wd5.myworkdayjobs.com/en-US/Careers', 'workday', 'acme.wd5.myworkdayjobs.com')).toBe(false);
+    expect(isPermittedBrowserRequestUrl('https://nvidia.wd5.myworkdayjobs.com/en-US/Careers', 'workday', 'nvidia.wd5.myworkdayjobs.com')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://example.com/script.js', 'lever')).toBe(false);
+    expect(isPermittedBrowserRequestUrl('http://127.0.0.1:4173/api', 'greenhouse')).toBe(false);
+    expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io:8443/acme/jobs/12345', 'greenhouse')).toBe(false);
+  });
+});
+
+describe('manual verification handoff detection', () => {
+  const inspect = (overrides: Partial<{ url: string; title: string; text: string; httpStatus: number | null }> = {}) => ({
+    url: 'https://boards.greenhouse.io/acme/jobs/1',
+    title: 'Application',
+    text: '',
+    httpStatus: null,
+    ...overrides
+  });
+
+  it('classifies CAPTCHA and MFA challenges without storing page content', () => {
+    expect(detectBrowserVerification(inspect({ text: 'Please verify you are human to continue' }))?.kind).toBe('captcha');
+    expect(detectBrowserVerification(inspect({ text: 'Enter the one-time verification code from your authenticator app' }))?.kind).toBe('mfa');
+  });
+
+  it('classifies access denial and rate limits from status codes and page text', () => {
+    expect(detectBrowserVerification(inspect({ httpStatus: 403 }))?.kind).toBe('access_denied');
+    expect(detectBrowserVerification(inspect({ httpStatus: 429 }))?.kind).toBe('rate_limit');
+    expect(detectBrowserVerification(inspect({ text: 'Too many requests. Please try again later.' }))?.kind).toBe('rate_limit');
+    expect(detectBrowserVerification(inspect({ httpStatus: 401, text: 'Enter the verification code from your authenticator app.' }))?.kind).toBe('mfa');
+  });
+
+  it('does not flag ordinary application content', () => {
+    expect(detectBrowserVerification(inspect({ text: 'Complete your profile and upload your resume.' }))).toBeNull();
+  });
+});
+
+describe('confirmed-profile autofill field selection', () => {
+  const field = (overrides: Partial<Parameters<typeof classifyConfirmedProfileField>[0]>) => ({
+    tagName: 'input',
+    type: 'text',
+    ...overrides
+  });
+
+  it('recognizes standard contact and location fields', () => {
+    expect(classifyConfirmedProfileField(field({ name: 'firstName' }))).toBe('firstName');
+    expect(classifyConfirmedProfileField(field({ name: 'name' }))).toBe('fullName');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'family-name' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ type: 'email' }))).toBe('email');
+    expect(classifyConfirmedProfileField(field({ type: 'tel' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ label: 'City' }))).toBe('city');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
+    expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
+    expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'How did you hear about this job?' }))).toBe('applicationSource');
+  });
+
+  it('never selects screening, legal, demographic, salary, emergency, or file fields', () => {
+    for (const label of [
+      'Are you legally authorized to work in the United States?',
+      'Will you now or in the future require visa sponsorship?',
+      'Gender',
+      'Race and ethnicity',
+      'Veteran status',
+      'Disability status',
+      'Desired salary',
+      'Emergency phone',
+      'Company name',
+      'Employer name',
+      'Are you eligible to work in the United States?',
+      'Current employer',
+      'Upload resume',
+      'Country of citizenship',
+      'Nationality'
+    ]) {
+      expect(classifyConfirmedProfileField(field({ label, type: 'text' }))).toBeNull();
+    }
+    expect(classifyConfirmedProfileField(field({ type: 'email', label: 'Are you legally authorized to work?' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ type: 'email', label: 'Are you eligible to work in the United States?' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ type: 'file', name: 'resume' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'city' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ name: 'workAuthorization', autocomplete: 'off' }))).toBeNull();
+  });
+
+  it('derives only values explicitly present in the confirmed profile', () => {
+    const profile = {
+      fullName: 'Morgan Lee',
+      email: 'morgan.lee@example.com',
+      phone: '(612) 555-0133',
+      location: 'Minneapolis, MN 55401',
+      city: 'St. Paul',
+      state: 'MN',
+      postalCode: '55101',
+      country: 'United States',
+      applicationSource: 'LinkedIn',
+      summary: '',
+      skills: '',
+      experience: '',
+      education: '',
+      certifications: ''
+    };
+    expect(confirmedProfileFieldValue('firstName', profile)).toBe('Morgan');
+    expect(confirmedProfileFieldValue('lastName', profile)).toBe('Lee');
+    expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
+    expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
+    expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
+    expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
+    expect(confirmedProfileFieldValue('applicationSource', profile)).toBe('LinkedIn');
+  });
+});
+
+
+describe('user-controlled application question review', () => {
+  it('captures prompt labels and choices without capturing existing answers', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'radio', name: 'work_authorization', id: 'auth-yes',
+        label: 'Yes', labels: ['Yes'], groupLabel: 'Are you legally authorized to work in the United States?',
+        groupName: 'work_authorization', optionLabel: 'Yes', required: true
+      },
+      {
+        tagName: 'input', type: 'radio', name: 'work_authorization', id: 'auth-no',
+        label: 'No', labels: ['No'], groupLabel: 'Are you legally authorized to work in the United States?',
+        groupName: 'work_authorization', optionLabel: 'No', required: true
+      },
+      {
+        tagName: 'textarea', type: 'textarea', name: 'additional_information', id: 'additional-information',
+        label: 'Why are you interested in this role?', labels: ['Why are you interested in this role?'],
+        required: false
+      }
+    ]);
+
+    expect(questions).toEqual([
+      {
+        id: questions[0]!.id,
+        prompt: 'Are you legally authorized to work in the United States?',
+        kind: 'single-choice',
+        required: true,
+        options: ['Yes', 'No'],
+        controlIndexes: [0, 1],
+        controlOptionLabels: ['Yes', 'No']
+      },
+      {
+        id: questions[1]!.id,
+        prompt: 'Why are you interested in this role?',
+        kind: 'long-text',
+        required: false,
+        options: [],
+        controlIndexes: [2],
+        controlOptionLabels: ['']
+      }
+    ]);
+    expect(questions[0]!.id).toMatch(/^question-[a-f0-9]{20}-1$/);
+    expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
+    expect(questions[0]!.controlIndexes).toEqual([0, 1]);
+    expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('captures multi-select choices for explicit answer review without reading selected values', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'race_ethnicity',
+      id: 'race-ethnicity',
+      label: 'Race and ethnicity',
+      labels: ['Race and ethnicity'],
+      choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
+      multiple: true,
+      required: false
+    }]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Race and ethnicity',
+      kind: 'multi-select',
+      options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
+      controlIndexes: [0]
+    });
+    expect(JSON.stringify(questions)).not.toMatch(/selected|answer value/i);
+  });
+
+  it('excludes standard confirmed-profile fields but keeps sensitive questions for manual review', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'email', name: 'email', id: 'email',
+        label: 'Email', labels: ['Email'], required: true
+      },
+      {
+        tagName: 'input', type: 'text', name: 'firstName', id: 'first-name',
+        label: 'First name', labels: ['First name'], required: true
+      },
+      {
+        tagName: 'select', type: 'select', name: 'gender', id: 'gender',
+        label: 'Gender identity', labels: ['Gender identity'],
+        choices: ['Woman', 'Man', 'Prefer not to say'], required: false
+      }
+    ]);
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Gender identity',
+      kind: 'single-choice',
+      options: ['Woman', 'Man', 'Prefer not to say']
+    });
+  });
+
+  it('bounds question count and prompt text', () => {
+    const questions = buildBrowserApplicationQuestions(Array.from({ length: 60 }, (_, index) => ({
+      tagName: 'input',
+      type: 'text',
+      name: `question_${index}`,
+      id: `question-${index}`,
+      label: 'x'.repeat(500),
+      labels: [],
+      required: false
+    })));
+
+    expect(questions).toHaveLength(40);
+    expect(questions.every((question) => question.prompt.length <= 400)).toBe(true);
+  });
+});
+
+
+describe('final application review field summary', () => {
+  it('shows population state for standard contact fields without returning values', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'text', name: 'firstName', label: 'First name', required: true },
+      { tagName: 'input', type: 'email', name: 'email', label: 'Email', required: true },
+      { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone', required: false }
+    ], new Set([0, 1]));
+
+    expect(fields).toEqual([
+      { label: 'First name', type: 'text', required: true, status: 'populated' },
+      { label: 'Email', type: 'email', required: true, status: 'populated' },
+      { label: 'Phone', type: 'tel', required: false, status: 'empty' }
+    ]);
+    expect(JSON.stringify(fields)).not.toMatch(/Morgan|morgan\\.lee|555-0133/i);
+  });
+
+  it('never inspects screening, eligibility, legal, choice, or custom-answer fields', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'text', name: 'workAuthorization', label: 'Legally authorized to work?', required: true },
+      { tagName: 'input', type: 'radio', name: 'sponsorship', label: 'Will you require sponsorship?', required: true },
+      { tagName: 'textarea', type: 'textarea', name: 'whyRole', label: 'Why are you interested?', required: false },
+      { tagName: 'select', type: 'select', name: 'gender', label: 'Gender identity', required: false }
+    ], new Set([0, 1, 2, 3]));
+
+    expect(fields).toHaveLength(4);
+    expect(fields.every((field) => field.status === 'manual-review')).toBe(true);
+  });
+
+  it('omits hidden, file, password, and submit controls', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'input', type: 'hidden', name: 'csrf', required: false },
+      { tagName: 'input', type: 'file', name: 'resume', required: true },
+      { tagName: 'input', type: 'password', name: 'password', required: true },
+      { tagName: 'input', type: 'submit', name: 'submit', required: false }
+    ], new Set());
+
+    expect(fields).toEqual([]);
+  });
+});
+
+
+describe('user-controlled final application action', () => {
+  it('guards employer-control activation behind an exact-host submission permission', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
+    expect(submit).toContain("requireApplicationCapability(applicationId, 'submit')");
+    expect(submit).toContain('adapter.host !== expectedHost');
+    expect(submit).toContain('JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields)');
+    expect(submit).toContain('button.click();');
+    expect(submit).not.toContain('form.submit(');
+    expect(submit).not.toContain('requestSubmit(');
+  });
+});
+
+
+describe('external credential handoff', () => {
+  it('requires an active visible assisted browser session', async () => {
+    await expect(handoffExternalCredentialToActiveBrowser('boards.greenhouse.io', {
+      username: 'candidate@example.com',
+      password: 'never-log-this-password'
+    })).rejects.toThrow('Open the visible assisted browser');
+  });
+});

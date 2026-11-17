@@ -1,0 +1,26 @@
+ALTER TABLE browser_assistance_sessions RENAME TO browser_assistance_sessions_old;
+
+CREATE TABLE browser_assistance_sessions (
+  id TEXT PRIMARY KEY,
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL REFERENCES connected_accounts(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('greenhouse','lever','ashby','workday','icims','smartrecruiters')),
+  state TEXT NOT NULL CHECK (state IN ('running','paused','interrupted','stopped')),
+  attention_type TEXT,
+  attention_message TEXT,
+  started_at TEXT NOT NULL,
+  interrupted_at TEXT,
+  updated_at TEXT NOT NULL
+);
+
+INSERT INTO browser_assistance_sessions (
+  id, application_id, account_id, provider, state, attention_type, attention_message, started_at, interrupted_at, updated_at
+)
+SELECT
+  id, application_id, account_id, provider, state, attention_type, attention_message, started_at, interrupted_at, updated_at
+FROM browser_assistance_sessions_old;
+
+DROP TABLE browser_assistance_sessions_old;
+
+CREATE INDEX browser_assistance_application_idx
+  ON browser_assistance_sessions(application_id, account_id, updated_at);

@@ -1,0 +1,102 @@
+export const APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'attach_documents', 'screening', 'submit'] as const;
+export type ApplicationAdapterCapability = typeof APPLICATION_ADAPTER_CAPABILITIES[number];
+
+export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters'] as const;
+export type ApplicationAdapterId = typeof APPLICATION_ADAPTER_IDS[number];
+
+export interface ApplicationAdapterDefinition {
+  id: ApplicationAdapterId;
+  displayName: string;
+  allowedDomains: readonly string[];
+  capabilities: readonly ApplicationAdapterCapability[];
+  fieldSelectors: readonly string[];
+}
+
+const DEFAULT_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
+
+export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId, ApplicationAdapterDefinition>> = {
+  greenhouse: {
+    id: 'greenhouse',
+    displayName: 'Greenhouse',
+    allowedDomains: ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.eu.greenhouse.io'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['#application_form input, #application_form textarea, #application_form select']
+  },
+  lever: {
+    id: 'lever',
+    displayName: 'Lever',
+    allowedDomains: ['jobs.lever.co', 'jobs.eu.lever.co'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['.application-form input, .application-form textarea, .application-form select']
+  },
+  ashby: {
+    id: 'ashby',
+    displayName: 'Ashby',
+    allowedDomains: ['jobs.ashbyhq.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['[data-testid*="application"] input, [data-testid*="application"] textarea, [data-testid*="application"] select']
+  },
+  workday: {
+    id: 'workday',
+    displayName: 'Workday Recruiting',
+    allowedDomains: ['myworkdayjobs.com', 'myworkdaysite.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['[data-automation-id="formField"] input, [data-automation-id="formField"] textarea, [data-automation-id="formField"] select']
+  },
+  icims: {
+    id: 'icims',
+    displayName: 'iCIMS',
+    allowedDomains: ['icims.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['#jobapp input, #jobapp textarea, #jobapp select, #icims_form input, #icims_form textarea, #icims_form select']
+  },
+  smartrecruiters: {
+    id: 'smartrecruiters',
+    displayName: 'SmartRecruiters',
+    allowedDomains: ['jobs.smartrecruiters.com', 'careers.smartrecruiters.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['[data-test*="form"] input, [data-test*="form"] textarea, [data-test*="form"] select']
+  }
+};
+
+export function isApplicationAdapterHost(hostValue: string, platformId?: string): boolean {
+  const host = hostValue.trim().toLowerCase();
+  if (!host || host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) return false;
+  if (platformId && !Object.hasOwn(APPLICATION_ADAPTER_REGISTRY, platformId)) return false;
+  const adapters = platformId
+    ? [APPLICATION_ADAPTER_REGISTRY[platformId as ApplicationAdapterId]]
+    : Object.values(APPLICATION_ADAPTER_REGISTRY);
+  return adapters.some((adapter) => adapter.allowedDomains.some((domain) =>
+    host === domain || host.endsWith('.' + domain)
+  ));
+}
+
+export function resolveApplicationAdapterUrl(value: string | null | undefined): {
+  adapter: ApplicationAdapterDefinition;
+  url: string;
+  host: string;
+} | null {
+  if (!value || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hostname.endsWith('.')) return null;
+  const host = url.hostname.toLowerCase();
+  const adapter = Object.values(APPLICATION_ADAPTER_REGISTRY).find((item) => isApplicationAdapterHost(host, item.id));
+  if (!adapter) return null;
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (adapter.id === 'greenhouse') {
+    const jobsIndex = segments.indexOf('jobs');
+    if (jobsIndex < 1 || !segments[jobsIndex + 1]) return null;
+  } else if (['lever', 'ashby', 'smartrecruiters'].includes(adapter.id)) {
+    if (segments.length < 2) return null;
+  } else if (segments.length < 1) {
+    return null;
+  }
+  url.hash = '';
+  return { adapter, url: url.toString(), host };
+}
+
+export function getApplicationAdapterFieldSelector(platformId: ApplicationAdapterId): string {
+  const selectors = APPLICATION_ADAPTER_REGISTRY[platformId].fieldSelectors;
+  return [...selectors, 'input, textarea, select'].join(', ');
+}

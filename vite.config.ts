@@ -1,0 +1,30 @@
+import tailwindcss from '@tailwindcss/vite';
+import adapter from '@sveltejs/adapter-node';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [tailwindcss(), sveltekit({
+    adapter: adapter(),
+    csp: {
+      mode: 'nonce',
+      directives: {
+        'default-src': ['self'],
+        'base-uri': ['self'],
+        'object-src': ['none'],
+        'frame-ancestors': ['none'],
+        'form-action': ['self'],
+        'img-src': ['self', 'data:'],
+        'connect-src': ['self'],
+        'script-src': ['self'],
+        'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
+        'font-src': ['self', 'https://fonts.gstatic.com']
+      }
+    }
+  })],
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+    coverage: { reporter: ['text', 'lcov'], include: ['src/lib/server/**/*.ts'] }
+  }
+});

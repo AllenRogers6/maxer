@@ -1,86 +1,217 @@
 # Maxer
 
-**A local-first job discovery and application assistant.**
+**A local-first, unified job-search and application automation workspace.**
 
-Maxer is designed to help find stable, entry-level full-time or part-time work, compare openings against configurable preferences, and keep applications organized. The first release focuses on reliable job discovery, explainable matching, saved jobs, and application tracking. Resume assistance and browser-assisted application workflows are later phases.
+Maxer is being built as a central hub to find jobs, search across integrated sources, inspect and open postings, compare matches, prepare job-specific documents, manage job-board accounts, and complete applications through permitted integrations and visible browser sessions.
 
-> **Project status:** Documentation foundation created. Application code has not been started.
+Maxer supports explicit per-application submission approval only when the exact employer host has documented, reviewed permission for submission. It revalidates the live form and review snapshot, requires the user to confirm screening/legal answers and attachments, then activates one unambiguous employer Submit control. Destinations without permission or forms needing manual review remain user-submitted. Uncertain outcomes pause for manual verification and are never retried automatically.
 
-## Goals
+> **Current status:** Maxer is an implemented local-first job discovery, matching, document-preparation, and application-management workspace. The current branch includes 25 typed provider adapters, employer discovery from current postings and Web Data Commons, resumable and deduplicated ingestion, source-level funnel metrics, mailbox OAuth, resume and document workflows, an encrypted credential vault, encrypted browser profiles, six ATS browser-assistance workflows, and an opt-in live-source verification tool. Independent-database sharding includes coordinator-managed membership, source placement, health checks, fenced leases, failover reassignment, and federated public-job search. Production use still requires per-provider authorization and configuration; only one public Rippling board has previously been reported as live-verified. Nodriver remains experimental and is not production-approved.
 
-- Find suitable entry-level and low-barrier job opportunities.
-- Prefer regular, direct-hire employment by default.
-- Show the source, freshness, pay transparency, and match reasons for each listing.
-- Avoid duplicates and distinguish unknown information from confirmed facts.
-- Track saved jobs, applications, interviews, and follow-ups.
-- Keep personal information local and require user approval for external actions.
+## Discovery, presets, and notifications
 
-## Technology stack
+- The Sources page includes a curated employer directory with one-switch Greenhouse/Lever setup for common companies, including Stripe and Cloudflare. Enabling an employer adds its source; each source still requires its own permission review before listings can be fetched.
+- Search presets save your job-want preferences and the dashboard filters. Load a preset to restore the saved preferences and search filters.
+- Suggested searches and job postings are derived from recent searches and the roles you save or apply to. Suggestions never change filters automatically.
+- Browser/computer notifications are opt-in and appear while Maxer is open in the browser with notification permission granted. Email digests are opt-in and require SMTP settings in `.env`: `MAXER_SMTP_HOST`, `MAXER_SMTP_PORT=465`, `MAXER_SMTP_USER`, `MAXER_SMTP_PASSWORD`, and `MAXER_SMTP_FROM`. SMTP credentials remain in environment variables, not the Maxer database. Email currently supports implicit TLS SMTP on port 465.
+
+## Search quality and employer access
+
+The dashboard includes advanced match-score and description-quality filters, and saved presets retain these controls. Search scoring is versioned and recalculated when the matching model changes. Resume tailoring compares normalized skill terms and phrases; gaps are suggestions only and must never be represented as candidate qualifications without confirmation.
+
+Greenhouse/Lever employer board APIs and documented public/official job feeds can be enabled without a separate permission workflow for each employer. Permission review remains for custom public career-page extraction and other sources requiring authorization. This discovery access does not authorize automated application submission or bypass application-site controls.
+
+## Core product direction
+
+- One in-app search across public feeds, documented APIs, licensed/partner sources, and permitted public job pages.
+- Full available job details, source attribution, freshness, match explanations, and original posting/application links.
+- Custom employer boards, feeds, curated one-switch employer directory, and source configurations with preview and access-policy review.
+- Saved search presets, pattern-based job suggestions, browser notifications, and opt-in email digests.
+- Job-specific resume and cover-letter preparation from confirmed profile facts.
+- Central account manager with an opt-in encrypted local credential vault and password-manager integrations.
+- Persistent, isolated, user-authorized browser profiles and visible application sessions.
+- Application queues with pause/resume, duplicate prevention, source-specific limits, and durable status.
+- Explicitly approved submission for exact employer hosts with documented submit permission; manual handoff remains the default when any check fails.
+
+## Existing implementation
+
+- SvelteKit + Svelte 5, TypeScript, Tailwind CSS 4, Node.js 26, SQLite, Drizzle, and Zod.
+- Local owner setup/login/logout, scrypt password hashing, hashed session tokens, login throttling, session expiration, and loopback/Host/origin protections.
+- Versioned SQLite migrations, WAL mode, private local data directory, export/deletion, and persistent worker scheduling.
+- Read-only Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable, Personio, Breezy, Recruitee, and Teamtailor employer-board feeds, Jobicy and Remote OK public feeds, permission-reviewed Schema.org career-page extraction, and optional Adzuna and USAJOBS documented API integrations.
+- A shared typed adapter registry for Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable, Personio, Breezy, Recruitee, Teamtailor, Jobicy, Remote OK, Adzuna, USAJOBS, and permission-reviewed public career pages, plus configurable RSS/Atom/JSON feeds. Adapters paginate within bounded request budgets, use query/title expansion and nearby ZIP coverage for aggregators, and retain usable list records when optional detail calls fail. Personio XML feeds must be enabled by the employer; Workable and Personio identifiers are account slugs. Source policies use per-operation grants, and custom feeds require explicit permission confirmation.
+- Resume PDF/DOCX upload, local extraction, user-confirmed profile fields, tailored resume/cover-letter drafts, version history, and TXT/PDF/DOCX export.
+- Multi-platform ATS/job-board recognition, custom public career-board bookmarks, and account metadata CRUD associated with the supported platform catalog. Website usernames/passwords and per-account browser profile state are stored as authenticated ciphertext in the local vault; external password-manager master passwords and provider session tokens are not stored.
+- User-triggered visible browser assistance for supported Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters pages, with limited blank-field autofill, encrypted user-authored screening-answer drafts, full review, explicit submission approval, and manual handoff for restricted or ambiguous forms.
+- A typed browser-driver abstraction, default Playwright implementation, and opt-in supervised nodriver Python worker with authenticated Unix-domain IPC and dependency-free protocol tests.
+
+## Implementation status and remaining acceptance
+
+1. **Discovery and ingestion — implemented.** The system includes employer-board adapters, curated board discovery, Web Data Commons release discovery and resumable shard scanning, permission-reviewed public-page collection, mailbox ingestion, cross-source deduplication, staged page-crawl recovery, and per-source ingestion-funnel reporting. WDC records are historical discovery signals, not live vacancy data.
+2. **Profiles and documents — implemented.** Resume PDF/DOCX import and extraction, user-confirmed profile data, job-specific resume and cover-letter drafts, document revisions, and TXT/PDF/DOCX export are available. External AI use remains opt-in.
+3. **Credentials and browser assistance — implemented with live acceptance outstanding.** The local vault encrypts credentials and browser-profile snapshots; password-manager handoff is read-only and user-authorized. The Playwright workflow supports six ATS destinations, durable sessions, review, and permission checks. Nodriver is experimental. Real employer testing, legal review, and independent security review remain required.
+4. **Distributed ingestion — implemented, deployment-dependent.** Independent SQLite nodes can advertise approved sources to a coordinator, receive weighted source assignments, acquire fenced distributed leases, rebalance after node health expiry, and federate public source-backed postings. The coordinator is a single point of coordination; automatic coordinator election and shared personal/application data are not provided. See [distributed sharding](docs/distributed-sharding.md).
+5. **Live provider verification — tooling implemented; evidence incomplete.** `npm run verify:live-sources` tests only explicitly configured, authorized boards and reports normalization results. The one previously reported live verification is a public Rippling board. Other provider adapters still require their own live board tests, credentials, and permission evidence where applicable. See [live source verification](docs/live-source-verification.md).
+6. **Operational setup — deployment-specific.** Production credentials, source approvals, mailbox OAuth registration, WDC import endpoints, backups, node URLs/secrets, and authorized employer boards must be configured by the operator.
+
+## Password manager integrations
+
+Maxer reads credentials from the password manager already installed and authorized on the same computer. It stores only the provider item reference linked to a Maxer account; provider passwords, master passwords, API keys, and session tokens are not copied into Maxer's database.
+
+| Provider | Local interface | Setup |
+|---|---|---|
+| KeePassXC | FreeDesktop Secret Service via `secret-tool` | Enable **Tools → Settings → Secret Service Integration** in KeePassXC, expose the group containing the login, and ensure `secret-tool` is installed. |
+| Bitwarden | Official `bw` CLI | Run `bw login`, then `bw unlock`. Start Maxer in an environment containing the resulting `BW_SESSION` variable. |
+| 1Password | Official `op` CLI | Install the 1Password CLI and sign in using the supported CLI/desktop-app authorization flow. |
+| Proton Pass | Official `pass-cli` | Install Pass CLI and run `pass-cli login`. |
+
+Provider sessions remain owned by their password-manager applications. Maxer does not sign out or revoke them; unlinking an item only removes Maxer's local reference. Searches are restricted to login entries, return metadata only, and are capped. The user selects one item and links it to a saved Maxer account.
+
+For credential handoff, the user explicitly confirms the action. Maxer requires a visible assisted browser session on the exact HTTPS origin saved with that provider item, currently limited to supported Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application hosts. It fills only an empty, uniquely identified username field and exactly one empty, visible password field. It never fills screening/legal answers, overwrites values, submits the form, or bypasses site controls. Review the page and perform the final action yourself.
+
+Official setup references: [KeePassXC Secret Service](https://keepassxc.org/docs/KeePassXC_UserGuide#_secret_service_integration), [Bitwarden CLI](https://bitwarden.com/help/cli/), [1Password CLI item commands](https://www.1password.dev/cli/reference/management-commands/item), and [Proton Pass CLI](https://protonpass.github.io/pass-cli/).
+
+## Source and automation policy
+
+Maxer may ingest public job data through documented APIs, licensed/partner feeds, public feeds, and public pages where the source's terms, robots directives, and other conditions permit the intended collection and retention. Users may add custom boards or feeds, but custom URLs are not automatically trusted or fetched without SSRF-safe validation and a documented access policy. Configured feed sources begin unreviewed, and Maxer will not fetch or persist their listings until the required capabilities have been explicitly approved with HTTPS evidence. Application-form permissions remain separate from job-feed permissions.
+
+A platform being recognized by Maxer does not mean every feature is supported. Indeed, LinkedIn, ZipRecruiter, and other restricted platforms require an authorized integration or other documented permission for automated access. Otherwise, Maxer provides manual access or import.
+
+Maxer does not bypass CAPTCHA, MFA, bot detection, access controls, paywalls, rate limits, or explicit provider restrictions. It does not use stealth/fingerprint concealment, proxy-based identity disguise, cookie replay, or HTTP impersonation to evade a destination's controls. A disclaimer and Maxer's own rate limits do not replace destination permission. When challenged or blocked, automation pauses and the user takes over only through the site's normal allowed flow.
+
+Application automation is broader than APIs, but every action is capability- and permission-aware. Browser form filling and automated submission are supported only where the relevant employer/platform permits them. When automated submission is not allowed, Maxer prepares the application and hands the final submit action to the user.
+
+## Technology
 
 | Area | Technology |
 |---|---|
 | Runtime | Node.js 26 LTS |
-| Language | TypeScript |
-| Application | SvelteKit + Svelte 5 |
+| Application | SvelteKit + Svelte 5 + TypeScript |
 | Styling | Tailwind CSS 4 |
-| Server deployment | `@sveltejs/adapter-node` |
-| Database | SQLite + `better-sqlite3` |
-| ORM and migrations | Drizzle ORM / Drizzle Kit |
+| Database | SQLite + Drizzle ORM |
 | Validation | Zod |
-| Package manager | npm |
-| Unit/integration testing | Vitest |
-| Browser/E2E testing | Playwright |
-| Background work | Separate Node worker with persisted SQLite tasks |
+| Unit/integration tests | Vitest |
+| E2E tests | Playwright |
+| Optional browser worker | Experimental nodriver + Chrome/CDP sidecar; Playwright remains the default |
 
-The initial deployment is a local application bound to loopback. No Redis, hosted database, or microservice architecture is required for the first release.
+### Browser drivers and optional nodriver worker
 
-## Job data sources
+The application uses a platform-independent browser-driver interface. Playwright remains the default driver. An optional Python/nodriver driver is available for compatibility testing and is disabled unless `MAXER_BROWSER_DRIVER=nodriver` is explicitly set.
 
-The initial integrations are employer-board connectors:
+Nodriver 0.50.99 is pinned in `python/requirements-browser.txt`; install it in a dedicated virtual environment and point Maxer at that interpreter:
 
-- **Greenhouse:** public job-board API for a configured employer board token.
-- **Lever:** public postings API for a configured employer site.
-- **Manual capture:** enter a job's title, employer, location, URL, and available details.
+```bash
+python3 -m venv .venv-browser
+.venv-browser/bin/python -m pip install -r python/requirements-browser.txt
+MAXER_BROWSER_DRIVER=nodriver MAXER_PYTHON="$PWD/.venv-browser/bin/python" npm run dev
+```
 
-These employer APIs do not provide a universal search of every job opening. Broader aggregator support requires a documented, permitted API/feed and a separate terms/licensing review. Maxer will not bypass site restrictions or scrape prohibited sources.
+The worker is started on demand in its own process group. Each run gets a 0700 private directory, a per-account Chrome profile restored from a vault-encrypted snapshot and removed from the temporary directory after it is encrypted again, a 0600 Unix-domain socket, and a random per-process token. Version-1 IPC verifies the same OS user where supported, uses one request per connection, caps messages at 2 MiB, and bounds request/startup times. A parent-process watchdog, capped restart backoff, and process-group termination cover abnormal shutdown. It does not expose a TCP listener or write browser secrets to Maxer's database/logs.
 
-## Documentation
+The worker launches a headed browser using an account-scoped profile; enforces the six-ATS host allowlist with CDP Fetch interception; blocks WebSocket URLs and downloads; bypasses service workers; closes pop-up page targets; and only provides bounded DOM operations required by the assisted-form workflow. File selection and the final employer Submit action remain under direct user control. It does not expose general-purpose browser control. The persistent profile is archived in a private directory and encrypted by the unlocked vault before the worker exits. Playwright remains the supported default until Nodriver's headed-browser acceptance tests and legal/security review pass.
 
-| File | Purpose |
-|---|---|
-| [`spec.md`](spec.md) | Product requirements, architecture, data model, milestones, and acceptance criteria |
-| [`AGENTS.md`](AGENTS.md) | Instructions and engineering rules for coding agents and contributors |
-| [`SECURITY.md`](SECURITY.md) | Threat model, data handling rules, security controls, and review checklist |
+**Nodriver is not production-approved.** Upstream currently labels it Alpha and distributes it under AGPL-3.0; it also advertises anti-detection capabilities. Maxer does not invoke its challenge-solving, stealth, fingerprint-changing, cookie-export, or insecure-certificate bypass features. The worker is opt-in and experimental while license obligations, transitive dependencies, runtime behavior, browser lifecycle, and policy parity are reviewed. Do not enable it in a distributed build without that review.
 
-Read all three documents before making implementation changes. The specification is the product source of truth; the security policy defines non-negotiable security boundaries.
+Run the worker protocol tests with `npm run test:browser-worker`. Browser profiles are limited to 50 MiB compressed state per destination account. Workspace exports contain profile ciphertext only; the authenticated vault backup carries the key-wrapped profile ciphertext and must be stored securely. The local server body limit is raised to support encrypted profile backup/restore; the service remains loopback-only.
 
-## Current implementation status
 
-| Phase | Status |
-|---|---|
-| Documentation foundation | Complete |
-| Phase 1 — Search and application tracking | Not started |
-| Phase 2 — Resume and document assistance | Planned |
-| Phase 3 — Permitted browser assistance | Planned |
-| Phase 4 — Expanded sources and operational polish | Planned |
+## Insights, job categories, and user plugins
+
+The Insights page adds local workspace analytics:
+
+- Jobs in the local database, including all-time totals and postings first seen in the last 30 days.
+- Applications tracked and applications moved to the applied stage in the last 30 days.
+- Daily 30-day charts for new postings and applications submitted.
+- Most searched keywords, inferred search categories, the most common job categories, and the roles with the most recorded views/saves/application starts.
+- Rising categories based on the previous 30-day period, plus high-match, less frequently collected job titles as under-the-radar opportunities.
+
+These popularity metrics are private to this local workspace. They are not global Maxer rankings. Job counts describe postings retained in the current database; deleting the workspace clears the related activity.
+
+### Career outlook source
+
+The national outlook panels use the U.S. Bureau of Labor Statistics' 2025–2035 occupational projections, released August 27, 2026. The app separates fastest percentage growth from occupations with the largest projected numeric job gains and shows 2025 median annual wages. The BLS data is national, not a local hiring guarantee or personal suitability assessment. The app's short-term category trends are calculated separately from postings captured by the user's enabled sources. The BLS describes projections as inputs to career decisions, not the sole basis for choosing a career.
+
+Sources: [BLS fastest-growing occupations](https://www.bls.gov/emp/tables/fastest-growing-occupations.htm), [BLS occupations with the most job growth](https://www.bls.gov/emp/tables/occupations-most-job-growth.htm), and [BLS projection methodology and definitions](https://www.bls.gov/emp/documentation/data-overview.htm).
+
+### Categories
+
+Built-in categories are suggested from job titles and descriptions. Users can create, rename, recolor, and delete custom categories, then assign custom labels from the selected job's detail panel. Automatic built-in classifications remain separate and are not overwritten by manual custom labels.
+
+### User plugins
+
+Users can create rule-based plugins or import/export JSON plugin manifests. The current extension API supports:
+- Match terms that must all be present.
+- Exclusion terms that prevent a plugin from matching.
+- A bounded match-score adjustment.
+- A custom result badge.
+- Automatic assignment of existing categories.
+
+Imported plugins are disabled until the user explicitly enables them. Plugin rules are validated JSON, not arbitrary JavaScript. They cannot access the local filesystem, network, credential vault, browser sessions, employer permissions, screening answers, or application submission. This restricted capability model is intentional: executable code plugins would otherwise inherit the privileges of the local Maxer process.
+
+## Downloadable desktop-style releases
+
+The [release workflow](.github/workflows/release.yml) creates self-contained archives for Windows x64, Linux x64, macOS Intel, and Apple Silicon. Each archive includes the matching Node runtime, Playwright Chromium, production build, production dependencies, and database migrations. Linux archives still rely on shared system libraries provided by the host desktop distribution.
+
+To publish a release, create and push a version tag such as `v0.2.0`. GitHub Actions builds the platform archives and attaches them to a GitHub Release. The workflow can also be started manually with a version tag input.
+
+End users download the archive matching their computer, extract it, and launch. The desktop supervisor starts the local web server and scheduled-search worker together, restarts the worker with capped backoff if it stops, and shuts down both processes when the launcher closes:
+- Windows: double-click `Start-Maxer.cmd`.
+- macOS: double-click `Start-Maxer.command`.
+- Linux: run `start-maxer.sh` from the extracted folder.
+
+They do not need to install Node.js or run npm commands. The launcher binds to `127.0.0.1` only and keeps the application local to that computer. The launcher window must remain open while Maxer is in use. User data is stored outside the application bundle in the operating system's normal per-user data directory.
 
 ## Development setup
 
-Development commands will be added when the application scaffold is created. Do not install packages or initialize the application based on this README alone; follow the implementation plan in `spec.md` and the required workflow in `AGENTS.md`.
+Use Node.js 26.13 or later:
 
-Target environment: Node.js 26 LTS and a current Linux distribution. Dependency versions and compatibility must be checked at bootstrap and committed in `package-lock.json`.
+```bash
+nvm install
+nvm use
+npm ci
+cp .env.example .env
+npm run db:migrate
+npm run dev
+```
 
-## Privacy and safety
+The development server binds to 127.0.0.1. Open Maxer consistently using one loopback address. The database defaults to ~/.local/share/maxer/maxer.sqlite; set MAXER_DATA_DIR to use another private local directory. Run npm run worker in a second terminal for the persistent per-board crawl queue. When enabled in Preferences, it crawls one approved/enabled board at a time, spaces requests, refreshes active boards daily, high-relevance boards hourly, and quiet/failed boards weekly or with bounded backoff.
 
-- Local-only by default; no public listener.
-- Profile, application, and future resume data remain in a private local data directory.
-- No employer passwords are stored.
-- No automatic application submission or employer messaging.
-- No CAPTCHA, MFA, bot-detection, or access-control bypass.
-- Optional AI processing must be explicitly configured and must disclose what personal data leaves the device.
+Run the existing quality checks:
 
-See [`SECURITY.md`](SECURITY.md) for the complete policy.
+```bash
+npm run check
+npm run test:twice
+npm run test:backup-restore
+npm run test:worker-restart
+npm run build
+npm audit --audit-level=high
+npx playwright install chromium
+npm run test:e2e
+```
 
-## Project status
+Optional AI document editing requires a server-side provider key and separate explicit consent for each operation. Local document preparation remains available without an AI provider.
 
-Maxer is at the documentation and design stage. No application features should be considered implemented until they exist in source code and pass their documented tests.
+## Privacy and security
+
+- Single local owner and loopback binding by default.
+- Resumes and application documents stay under the private local data directory.
+- Profile extraction and document generation run locally; external AI use is opt-in.
+- The existing SQLite workspace is not application-encrypted; use full-disk encryption.
+- The native vault encrypts optional usernames and passwords with AES-256-GCM, scrypt-derived master-password wrapping, an independent random recovery key, and recovery-key-encrypted backups. It has not yet received an independent cryptographic/security review. Never store plaintext passwords or tokens.
+- External password-manager integrations must use official, user-authorized interfaces. Maxer must not silently capture passwords.
+- Browser profiles and sign-in state are sensitive. Isolate them per destination account, protect them at rest, and provide lock/disconnect/deletion controls.
+- Never log passwords, cookies, tokens, resumes, or screening answers.
+- Never circumvent site security or access restrictions.
+
+See [SECURITY.md](SECURITY.md), [spec.md](spec.md), [AGENTS.md](AGENTS.md), [docs/source-access-review.md](docs/source-access-review.md), and [docs/phase-3-acceptance.md](docs/phase-3-acceptance.md).
+
+## Current feed coverage
+
+The shared adapter registry includes public or documented board/feed integrations for Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Workable, Personio, Breezy, Recruitee, Teamtailor, Jobicy, and Remote OK. Optional API-backed integrations include Adzuna, USAJOBS, CareerOneStop, and Jooble and require the operator's API credentials. Tenant-specific adapters cover BambooHR, JazzHR, Rippling, Paylocity, UKG, Oracle Recruiting, SuccessFactors, iCIMS, and NEOGOV; these require per-tenant source-access review and current permission evidence. A provider adapter being present does not mean every tenant has been live-tested or has permission to be queried.
+
+Workable uses its public careers widget; Personio uses the employer-enabled public XML feed. Users can import a single HTTPS job URL through robots-checked Schema.org JobPosting extraction or register a supported ATS board disabled for review. The employer directory contains roughly 22,000 Greenhouse, Lever, Ashby, Breezy, Recruitee, and Teamtailor identifiers from a dated public snapshot; this is not 22,000 verified active employers or a guarantee of current vacancies. Target, The TJX Companies, CVS Health, Dollar Tree, Michaels, Petco, Kohl's, and Nordstrom use the Workday adapter. Blufox Mobile is a curated Workable retailer board.
+
+Each source displays a 30-day ingestion funnel: records discovered, fetched, parsed, inserted, merged, rejected, and excluded, plus current visible postings. Dedupe checks source requisition IDs and exact posting/apply URLs before using a normalized cross-source fallback key. Public-page collection is limited to approved sources, robots rules, same-host URL scope, request/page/time budgets, and bounded redirects/responses. It does not use private endpoints or bypass access restrictions.
+
+Live provider checks are opt-in and only query explicitly configured, authorized boards. Use `npm run verify:live-sources -- --list` to inspect the adapter catalog and `npm run verify:live-sources` after configuring `MAXER_LIVE_SOURCE_BOARDS`. Only a board that returns and normalizes at least one record is counted as live-verified; an empty response proves reachability but not parsing coverage.
+

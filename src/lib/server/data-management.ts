@@ -1,0 +1,146 @@
+import { getDatabase } from './db/index.js';
+import { lockVault } from './vault.js';
+import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
+
+const EXPORT_TABLES = [
+  'preferences',
+  'search_presets',
+  'search_activity',
+  'notifications',
+  'source_configurations',
+  'source_access_policies',
+  'source_access_capabilities',
+  'custom_boards',
+  'connected_accounts',
+  'credential_provider_links',
+  'browser_profiles',
+  'application_adapters',
+  'application_sessions',
+  'notifications',
+  'search_presets',
+  'search_activity',
+  'application_submission_runs',
+  'application_session_items',
+  'application_answer_drafts',
+  'custom_feeds',
+  'job_postings',
+  'job_source_records',
+  'custom_feed_job_records',
+  'job_matches',
+  'job_dispositions',
+  'applications',
+  'application_status_events',
+  'search_runs',
+  'source_health_events',
+  'audit_events',
+  'scheduled_tasks',
+  'worker_heartbeats',
+  'resume_documents',
+  'resume_profiles',
+  'resume_tailorings',
+  'cover_letters',
+  'resume_tailoring_revisions',
+  'cover_letter_revisions',
+  'ai_consent_events'
+] as const;
+
+const DELETE_TABLES = [
+  'notifications',
+  'search_presets',
+  'search_activity',
+  'application_submission_runs',
+  'application_session_items',
+  'application_sessions',
+  'application_answer_drafts',
+  'application_adapters',
+  'browser_profiles',
+  'source_access_capabilities',
+  'source_access_policies',
+  'credential_provider_links',
+  'vault_credentials',
+  'vault_config',
+  'vault_unlock_attempts',
+  'ai_consent_events',
+  'worker_heartbeats',
+  'scheduled_tasks',
+  'application_status_events',
+  'applications',
+  'source_health_events',
+  'job_dispositions',
+  'job_matches',
+  'job_source_records',
+  'custom_feed_job_records',
+  'custom_feeds',
+  'source_configurations',
+  'connected_accounts',
+  'custom_boards',
+  'cover_letter_revisions',
+  'resume_tailoring_revisions',
+  'cover_letters',
+  'resume_tailorings',
+  'job_postings',
+  'search_runs',
+  'audit_events',
+  'sessions',
+  'resume_profiles',
+  'resume_documents',
+  'preferences',
+  'login_attempts',
+  'owners'
+] as const;
+
+export interface MaxerDataExport {
+  format: 'maxer-data-export';
+  version: 14;
+  generatedAt: string;
+  excludedTables: string[];
+  data: Record<string, unknown[]>;
+  resumeFiles: ReturnType<typeof exportResumeFiles>;
+}
+
+export function exportWorkspaceData(): MaxerDataExport {
+  const { sqlite } = getDatabase();
+  const data: Record<string, unknown[]> = {};
+  for (const table of EXPORT_TABLES) {
+    data[table] = table === 'resume_documents'
+      ? sqlite.prepare('SELECT id, original_filename, media_type, size_bytes, sha256, created_at FROM resume_documents ORDER BY rowid').all()
+      : sqlite.prepare('SELECT * FROM "' + table + '" ORDER BY rowid').all();
+  }
+  return {
+    format: 'maxer-data-export',
+    version: 14,
+    generatedAt: new Date().toISOString(),
+    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
+    data,
+    resumeFiles: exportResumeFiles()
+  };
+}
+
+export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<string, number>; storageCompacted: boolean }> {
+  await lockVault();
+  const { sqlite } = getDatabase();
+  removeAllResumeFiles();
+  sqlite.pragma('secure_delete = ON');
+  const deletedCounts = sqlite.transaction(() => {
+    const counts: Record<string, number> = {};
+    for (const table of DELETE_TABLES) {
+      counts[table] = sqlite.prepare('DELETE FROM "' + table + '"').run().changes;
+    }
+    return counts;
+  }).immediate();
+
+  let storageCompacted = false;
+  try {
+    const checkpoint = sqlite.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+    if (!checkpoint.some((result) => result.busy !== 0)) {
+      sqlite.exec('VACUUM');
+      storageCompacted = true;
+    }
+  } catch {
+    storageCompacted = false;
+  } finally {
+    sqlite.pragma('secure_delete = OFF');
+  }
+
+  return { deletedCounts, storageCompacted };
+}

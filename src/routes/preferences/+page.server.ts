@@ -1,0 +1,21 @@
+import { redirect } from '@sveltejs/kit';
+import { getSearchPreferences } from '#lib/server/jobs.js';
+import { getSearchSchedule } from '#lib/server/scheduler.js';
+import { getNotificationSettings, isEmailDeliveryConfigured } from '#lib/server/notifications.js';
+import { listSearchPresets } from '#lib/server/search-presets.js';
+import { getLocalAiOverview } from '#lib/server/local-ai.js';
+import { getCurrencyRateStatus } from '#lib/server/exchange-rates.js';
+import type { PageServerLoad } from './$types.js';
+
+export const load: PageServerLoad = async ({ locals }) => {
+  if (!locals.ownerId) throw redirect(303, '/');
+  return {
+    preferences: getSearchPreferences(),
+    currencyRateStatus: getCurrencyRateStatus(),
+    schedule: getSearchSchedule(),
+    presets: listSearchPresets(),
+    notificationSettings: getNotificationSettings(),
+    emailDeliveryConfigured: isEmailDeliveryConfigured(),
+    localAi: await getLocalAiOverview()
+  };
+};
