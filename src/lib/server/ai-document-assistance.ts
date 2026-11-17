@@ -319,7 +319,9 @@ export function validateIndependentClaimVerification(
     const claimWords = normalizedWords(claim);
     const quoteWords = normalizedWords(result.evidence);
     const overlap = [...claimWords].filter((word) => quoteWords.has(word)).length;
-    if (claimWords.size >= 3 && overlap < Math.min(3, Math.ceil(claimWords.size * 0.3))) return false;
+    if (!claimWords.size) return false;
+    const requiredOverlap = Math.min(claimWords.size, Math.max(2, Math.ceil(claimWords.size * 0.55)));
+    if (overlap < requiredOverlap) return false;
     if (quantitativeFacts(claim).some((fact) => !quantitativeFacts(result.evidence).includes(fact))) return false;
     return true;
   });
