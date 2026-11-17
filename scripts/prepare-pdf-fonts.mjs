@@ -48,8 +48,25 @@ function gitBlobSha(bytes) {
   return createHash('sha1').update(Buffer.from('blob ' + bytes.length + '\0')).update(bytes).digest('hex');
 }
 
+async function generatedAssetsAreCurrent() {
+  try {
+    const manifest = JSON.parse(await readFile(join(outputDir, 'manifest.json'), 'utf8'));
+    if (manifest.sources?.cjk?.gitBlobSha !== sources[0].gitBlobSha ||
+        manifest.sources?.emoji?.gitBlobSha !== sources[1].gitBlobSha) return false;
+    for (const name of outputs) {
+      const bytes = await readFile(join(outputDir, name));
+      const expected = manifest.outputs?.[name]?.sha256;
+      if (bytes.length <= 100_000 || !expected ||
+          createHash('sha256').update(bytes).digest('hex') !== expected) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
-  if (await Promise.all(outputs.map(name => isUsable(join(outputDir, name)))).then(values => values.every(Boolean))) return;
+  if (await generatedAssetsAreCurrent()) return;
   await mkdir(outputDir, { recursive: true });
   const [cjk, emoji] = await Promise.all(sources.map(download));
   const pythonScript = join(root, 'scripts', 'prepare-pdf-fonts.py');
@@ -66,14 +83,21 @@ async function main() {
     const details = (result.stderr || result.stdout || '').trim();
     throw new Error('PDF font preparation failed. Install fonttools with "python -m pip install fonttools". ' + details);
   }
+  const generated = {};
   for (const name of outputs) {
-    if (!(await isUsable(join(outputDir, name)))) throw new Error('PDF font preparation did not produce ' + name + '.');
+    const bytes = await readFile(join(outputDir, name));
+    if (bytes.length <= 100_000) throw new Error('PDF font preparation did not produce a valid ' + name + '.');
+    generated[name] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
   }
   await writeFile(join(outputDir, 'manifest.json'), JSON.stringify({
     source: 'Noto Fonts; SIL Open Font License 1.1',
-    cjkUnicodeCoverage: 'CJK radicals, punctuation, kana, bopomofo, Hangul, Unified Ideographs and extensions A-H',
-    emojiUnicodeCoverage: 'Mapped emoji, pictographs and symbol codepoints in the Noto Emoji font',
-    outputs
+    sources: {
+      cjk: { commit: '523d033d6cb47f4a80c58a35753646f5c3608a78', gitBlobSha: sources[0].gitBlobSha },
+      emoji: { commit: 'beac00e60be3fc036dcac3f79923dc9445c14547', gitBlobSha: sources[1].gitBlobSha }
+    },
+    cjkUnicodeCoverage: 'Mapped CJK radicals, punctuation, kana, bopomofo, Hangul and Unified Ideographs in the upstream Japanese regional font',
+    emojiUnicodeCoverage: 'Mapped emoji, pictographs and symbol codepoints in the monochrome Noto Emoji font',
+    outputs: generated
   }, null, 2) + '\n');
   process.stdout.write((result.stdout || 'Prepared PDF fallback fonts.') + '\n');
 }
