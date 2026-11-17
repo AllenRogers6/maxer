@@ -143,7 +143,7 @@ describe('job-specific cover letters', () => {
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
     expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
-    expect(pdfBytes.toString('latin1')).toContain('Dear Hiring Manager');
+    expect(pdfBytes.toString('latin1')).toContain('Hello Hiring Team');
     const docx = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export?format=docx'));
     expect(docx.status).toBe(200);
     expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');

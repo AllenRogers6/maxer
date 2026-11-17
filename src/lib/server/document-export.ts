@@ -11,7 +11,7 @@ export type ExportFormat = 'txt' | 'pdf' | 'docx';
 
 function safeFilename(value: string): string {
   return value.normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[łŁ]/g, (character) => character === 'Ł' ? 'L' : 'l')
     .replace(/[øØ]/g, (character) => character === 'Ø' ? 'O' : 'o')
     .replace(/[æÆ]/g, (character) => character === 'Æ' ? 'AE' : 'ae')
@@ -22,8 +22,8 @@ function safeFilename(value: string): string {
 }
 
 function safeUnicodeFilename(value: string): string {
-  return value.normalize('NFC').replace(/[\\u0000-\\u001f\\u007f"\\\\/]/g, '-')
-    .replace(/\\s+/g, ' ').trim().slice(0, 120) || 'document';
+  return value.normalize('NFC').replace(/[\u0000-\u001f\u007f"\\/]/g, '-')
+    .replace(/\s+/g, ' ').trim().slice(0, 120) || 'document';
 }
 
 function encodeFilenameStar(value: string): string {
@@ -37,7 +37,7 @@ export function createDocumentDownload(
   format: string,
   filenameBase: string,
   title: string,
-  textContent: string,
+  _textContent: string,
   blocks: Parameters<typeof renderDocumentPdf>[0],
   template: ResumeTemplate = 'modern'
 ): Response {
