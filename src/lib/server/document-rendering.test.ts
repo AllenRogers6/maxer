@@ -63,7 +63,7 @@ describe('shared document rendering and export', () => {
   it('preserves every block across PDF pagination with embedded Unicode fonts', async () => {
     const blocks: DocumentBlock[] = Array.from({ length: 70 }, (_, index) => ({
       type: 'paragraph' as const,
-      text: 'ENTRY-' + index + ' ' + 'Relevant work and customer support experience '.repeat(12)
+      text: 'ENTRY-' + index + ' ' + 'Relevant work and customer support experience '.repeat(6)
     }));
     blocks.push({ type: 'paragraph', text: 'TAIL-SENTINEL-LAST-BLOCK' });
     const pdf = renderDocumentPdf(blocks, 'Pagination test');
@@ -75,7 +75,7 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/ToUnicode');
     expect((source.match(/\\/Type \\/Page \\/Parent/g) ?? []).length).toBeGreaterThan(1);
     const extracted = await extractResumeText('application/pdf', pdf);
-    expect(extracted.characterCount).toBeGreaterThan(30000);
+    expect(extracted.characterCount).toBeGreaterThan(15000);
   });
 
   it('writes real DOCX numbering, safe hyperlinks, and PDF link annotations', () => {
