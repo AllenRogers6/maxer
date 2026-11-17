@@ -412,7 +412,7 @@ export const applicationDocumentExports = sqliteTable('application_document_expo
   byteLength: integer('byte_length').notNull(),
   exportedAt: text('exported_at').notNull()
 }, (table) => [
-  check('application_document_export_type_check', sql`${table.documentType} in ('resume_tailoring','cover_letter')`),
+  check('application_document_export_type_check', sql`${table.documentType} in ('resume_tailoring','cover_letter','uploaded_resume')`),
   check('application_document_export_format_check', sql`${table.format} in ('txt','pdf','docx')`),
   check('application_document_export_version_check', sql`${table.documentVersion} > 0`),
   check('application_document_export_hash_check', sql`length(${table.fileSha256}) = 64`),
