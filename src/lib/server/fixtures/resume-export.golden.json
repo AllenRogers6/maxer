@@ -1,0 +1,42 @@
+{
+  "title": "Resume export golden fixture",
+  "template": "ats",
+  "requiredSummary": "Customer support professional with retail experience.",
+  "requiredExperience": "Assisted customers and processed transactions.",
+  "blocks": [
+    {
+      "type": "title",
+      "text": "Jordan Taylor"
+    },
+    {
+      "type": "heading",
+      "text": "Professional Summary"
+    },
+    {
+      "type": "paragraph",
+      "text": "Customer support professional with retail experience."
+    },
+    {
+      "type": "heading",
+      "text": "Work Experience"
+    },
+    {
+      "type": "role",
+      "text": "Retail Associate - Northstar Market"
+    },
+    {
+      "type": "date",
+      "text": "2022 - Present"
+    },
+    {
+      "type": "bullet",
+      "text": "Assisted customers and processed transactions."
+    },
+    {
+      "type": "link",
+      "text": "Portfolio",
+      "url": "https://example.com"
+    }
+  ],
+  "expectedText": "Jordan Taylor\n\nPROFESSIONAL SUMMARY\n\nCustomer support professional with retail experience.\n\nWORK EXPERIENCE\n\nRetail Associate - Northstar Market\n\n2022 - Present\n\n•  Assisted customers and processed transactions.\n\nPortfolio (https://example.com)\n"
+}
