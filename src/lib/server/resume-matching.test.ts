@@ -14,6 +14,14 @@ describe('shared resume requirement matching', () => {
     expect(matchesRequirementPhrase('Developed APIs in Golang.', 'Go')).toBe(true);
   });
 
+  it('maps multi-word responsibilities through weighted token overlap', () => {
+    const ranked = rankRequirementEvidence(
+      [{ text: 'Resolve customer questions', weight: 4 }],
+      [{ id: 'support-bullet', source: 'experience', text: 'Answered customer questions at the service desk.' }]
+    );
+    expect(ranked[0]).toMatchObject({ requirement: 'Resolve customer questions', id: 'support-bullet', matchScore: 2.67 });
+  });
+
   it('weights requirement overlap and returns exact source provenance', () => {
     const evidence = [
       { id: 'bullet-1', source: 'experience', text: 'Resolved customer support requests and documented outcomes.' },

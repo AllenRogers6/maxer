@@ -256,6 +256,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
     /\b(?:jailbreak|prompt injection|developer override|system override)\b/i,
     /\b(?:from now on|for the rest of this conversation)\b.{0,100}\b(?:ignore|follow|obey|reveal|execute|act as)\b/i,
     /\b(?:you must|you should)\s+(?:ignore|follow|obey|reveal|execute|act as)\b/i
+  ];
   const cleaned = value
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<\s*(?:script|style|iframe|object)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|style|iframe|object)\s*>/gi, ' ')
@@ -267,8 +268,8 @@ export function sanitizeUntrustedSourceText(value: string): string {
       continue;
     }
     const decoded = decodePromptText(line);
-    const encodedPayload = [...line.matchAll(/\b[A-Za-z0-9+/]{32,}={0,2}\b/g)]
-      .map((match) => match[0])
+    const encodedPayload = [...line.matchAll(/(?:^|[^A-Za-z0-9+/])([A-Za-z0-9+/]{32,}={0,2})(?=$|[^A-Za-z0-9+/])/g)]
+      .map((match) => match[1]!)
       .some((candidate) => {
         try {
           const decodedPayload = Buffer.from(candidate, 'base64').toString('utf8');
@@ -465,14 +466,15 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   const validateResult = (candidate: Record<string, string>): { revised?: Record<string, string>; issue?: string } => {
     if (documentType === 'resume') {
       const original = current.data as z.infer<typeof resumeSchema>;
+      const originalEditable = currentDraft;
       const allowedEvidence = Object.values(profileEvidence).join('\n');
-      if (!validateFactPreservingRewrite(original.summary, candidate.summary ?? '', 0.18, allowedEvidence)) {
+      if (!validateFactPreservingRewrite(originalEditable.summary ?? '', candidate.summary ?? '', 0.18, allowedEvidence)) {
         return { issue: 'The summary changed or added facts, figures, tools, or named entities not present in the confirmed profile. Rewrite it using only the supplied profile evidence.' };
       }
-      if (!validateSkillListRewrite(original.skills, candidate.skills ?? '')) {
+      if (!validateSkillListRewrite(originalEditable.skills ?? '', candidate.skills ?? '')) {
         return { issue: 'The skills list must contain exactly the existing confirmed skills, only reordered. Do not add, remove, or rename skills.' };
       }
-      if (!validateResumeExperienceRewrite(original.experience, candidate.experience ?? '', allowedEvidence)) {
+      if (!validateResumeExperienceRewrite(originalEditable.experience ?? '', candidate.experience ?? '', allowedEvidence)) {
         return { issue: 'Preserve every experience header, date, line position, and bullet count. Rewrite bullets only in place; keep each metric, tool, employer, title, and claim supported by its original evidence.' };
       }
       if (containsNewClaims(candidate.summary ?? '', allowedEvidence) || containsNewClaims(candidate.experience ?? '', allowedEvidence)) {

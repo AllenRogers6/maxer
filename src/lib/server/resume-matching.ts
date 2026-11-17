@@ -70,6 +70,7 @@ export interface RequirementEvidenceSource {
 export interface RankedRequirementEvidence extends RequirementEvidenceSource {
   requirement: string;
   weight: number;
+  matchScore: number;
 }
 
 export function meaningfulMatchingTokens(value: string): string[] {
@@ -122,7 +123,17 @@ export function rankRequirementEvidence(
     ) === index
   );
   return unique.flatMap((requirement) => {
-    const source = evidence.find((item) => matchesRequirementPhrase(item.text, requirement.text));
-    return source ? [{ ...source, requirement: requirement.text, weight: requirement.weight }] : [];
-  }).sort((left, right) => right.weight - left.weight);
+    const rankedEvidence = evidence.map((item) => ({
+      item,
+      score: scoreRequirementEvidence(item.text, [requirement]).score
+    })).filter((candidate) => candidate.score > 0)
+      .sort((left, right) => right.score - left.score);
+    const best = rankedEvidence[0];
+    return best ? [{
+      ...best.item,
+      requirement: requirement.text,
+      weight: requirement.weight,
+      matchScore: Math.round(best.score * 100) / 100
+    }] : [];
+  }).sort((left, right) => right.weight - left.weight || right.matchScore - left.matchScore);
 }

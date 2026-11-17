@@ -4,7 +4,7 @@ import { appendVersionedDocumentRevision, VersionedDocumentError } from './versi
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
-import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, rankRequirementEvidence, splitSkillList } from './resume-matching.js';
+import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, rankRequirementEvidence } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 
 export interface CoverLetterContent {
@@ -131,10 +131,6 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   ])];
   const matchedSkills = matchProfileSkills(profile.skills, posting);
   const missingTerms = findMissingRequirementTerms(parsedRequirements, profileText, profile.skills);
-  const experienceLines = profile.experience.split(/\r?\n/)
-    .map((line) => line.replace(/^\s*[•●▪◦*-]\s+/, '').trim())
-    .filter((line) => line.length > 24 && !/^(?:19|20)\d{2}\s*[-–—]/.test(line) &&
-      !/^(?:present|current)$/i.test(line));
   const weightedRequirements = [
     ...requirements.required.map((text) => ({ text, weight: 5 })),
     ...requirements.experience.map((text) => ({ text, weight: 4 })),
@@ -159,8 +155,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
         ? entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()
         : entry.value;
       return text ? [{ id: entry.id, text, source }] : [];
-    }),
-    ...splitEntriesForCover(profile.summary).map((text) => ({ text, source: 'summary' as const }))
+    })
   ];
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
   const selectedEvidence = mappedEvidence.slice(0, 2);
