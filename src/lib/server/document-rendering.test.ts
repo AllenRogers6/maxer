@@ -57,6 +57,8 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('%PDF-1.4');
     expect(source).toContain(' rg\nBT ');
     expect(source).toContain('TAIL-SENTINEL-LAST-BLOCK');
+    expect(source).toMatch(/\\(Page 1\\) Tj ET/);
+    expect(source).toMatch(/\\(Page [2-9]\\) Tj ET/);
     expect((source.match(/\/Type \/Page \/Parent/g) ?? []).length).toBeGreaterThan(1);
   });
 
