@@ -697,6 +697,9 @@
           <option value="openai">OpenAI API (external processing)</option>
         </select>
       </label>
+      {#if localAiSettings.provider === 'openai'}
+        <p class="fine-print">OpenAI receives only the relevant resume evidence and editable document sections described in the per-request consent prompt. Set <code>MAXER_OPENAI_API_KEY</code> and <code>MAXER_OPENAI_MODEL</code> in your local environment. The model identifier is required; Maxer does not assume a default model.</p>
+      {/if}
       <label>Provider enabled
         <select bind:value={localAiSettings.enabled}>
           <option value={true}>Enabled</option>
