@@ -56,3 +56,68 @@ export function appendVersionedDocumentRevision(
   ).run(randomUUID(), input.documentId, latest.version + 1, input.status, input.contentJson, note, input.timestamp ?? new Date().toISOString());
   return { version: latest.version + 1, changed: true };
 }
+
+export interface VersionedDocumentRevision {
+  id: string;
+  documentId: string;
+  version: number;
+  status: 'draft' | 'confirmed';
+  contentJson: string;
+  changeNote: string | null;
+  createdAt: string;
+}
+
+export function persistVersionedDocumentRevision(
+  sqlite: Database.Database,
+  input: {
+    kind: VersionedDocumentKind;
+    documentId: string;
+    contentJson: string;
+    status: 'draft' | 'confirmed';
+    expectedVersion: number;
+    changeNote?: string | null;
+    timestamp?: string;
+  }
+): { version: number; changed: boolean } {
+  const revision = appendVersionedDocumentRevision(sqlite, input);
+  if (revision.changed) {
+    const tables = DOCUMENT_TABLES[input.kind];
+    sqlite.prepare(
+      'UPDATE ' + tables.table + ' SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
+    ).run(input.contentJson, input.status, input.timestamp ?? new Date().toISOString(), input.documentId);
+  }
+  return revision;
+}
+
+export function getVersionedDocumentRevision(
+  sqlite: Database.Database,
+  kind: VersionedDocumentKind,
+  documentId: string,
+  version: number
+): VersionedDocumentRevision {
+  if (!Number.isInteger(version) || version < 1) {
+    throw new VersionedDocumentError('A valid document version is required.', 409);
+  }
+  const tables = DOCUMENT_TABLES[kind];
+  const row = sqlite.prepare(
+    'SELECT id, ' + tables.foreignKey + ' AS documentId, version, status, content_json AS contentJson, change_note AS changeNote, created_at AS createdAt FROM ' +
+    tables.revisionTable + ' WHERE ' + tables.foreignKey + ' = ? AND version = ?'
+  ).get(documentId, version) as VersionedDocumentRevision | undefined;
+  if (!row) throw new VersionedDocumentError('Document revision not found.', 404);
+  return row;
+}
+
+export function listVersionedDocumentRevisions(
+  sqlite: Database.Database,
+  kind: VersionedDocumentKind,
+  jobId: string,
+  limit = 100
+): VersionedDocumentRevision[] {
+  const boundedLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const tables = DOCUMENT_TABLES[kind];
+  return sqlite.prepare(
+    'SELECT v.id, v.' + tables.foreignKey + ' AS documentId, v.version, v.status, v.content_json AS contentJson, v.change_note AS changeNote, v.created_at AS createdAt FROM ' +
+    tables.revisionTable + ' v JOIN ' + tables.table + ' d ON d.id = v.' + tables.foreignKey +
+    ' WHERE d.job_posting_id = ? ORDER BY v.created_at DESC, v.version DESC LIMIT ?'
+  ).all(jobId, boundedLimit) as VersionedDocumentRevision[];
+}
