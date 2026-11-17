@@ -288,9 +288,24 @@ function buildRequirementCoverage(
       .slice(0, 3).map((item) => item.text);
     const evidence = [...directEvidence, ...skillEvidence, ...bulletEvidence];
     const unknownRequirement = /work authorization|authorized to work|right to work|visa sponsorship|security clearance|citizenship|background check|drug test|eligible to work/i.test(requirement);
-    const status: TailoringRequirementCoverage['status'] = evidence.length
-      ? 'supported'
-      : unknownRequirement ? 'unknown' : 'not_supported';
+    const yearsRequirement = /\\b\\d+\\+?\\s+years?\\b/i.test(requirement);
+    const degreeLevel = (value: string): number => {
+      const normalized = normalizeSearchText(value);
+      if (/doctorate|doctoral|phd|doctor of/.test(normalized)) return 5;
+      if (/masters degree|master degree|mba|m s |m a |m s c/.test(normalized)) return 4;
+      if (/bachelors degree|bachelor degree|b s |b a |b s c/.test(normalized)) return 3;
+      if (/associates degree|associate degree/.test(normalized)) return 2;
+      if (/high school|ged/.test(normalized)) return 1;
+      return 0;
+    };
+    const requiredDegree = degreeLevel(requirement);
+    const candidateDegree = degreeLevel(profile.education);
+    const degreeStatus: TailoringRequirementCoverage['status'] = requiredDegree
+      ? candidateDegree >= requiredDegree ? 'supported' : candidateDegree ? 'not_supported' : 'unknown'
+      : undefined;
+    const status: TailoringRequirementCoverage['status'] = unknownRequirement || yearsRequirement
+      ? 'unknown'
+      : degreeStatus ?? (evidence.length ? 'supported' : 'not_supported');
     result.push({ requirement, category: group.category, supported: status === 'supported', status, evidence });
   }
   return result.slice(0, 120);
