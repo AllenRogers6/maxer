@@ -757,14 +757,13 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const text = block.text.replace(/[\\r\\n\\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
   }).concat(pageLabels, ['•  ', '0123456789']);
-  const regular = createPdfFontEncoder('NotoSans-Regular', renderText.join(''));
-  const bold = createPdfFontEncoder('NotoSans-Bold', renderText.join(''));
-  const fonts = { regular, bold };
+  const fonts = createPdfFontFamily(renderText.join(''));
   const style = getTemplateStyle(template);
   const pageStreams = buildPdfPages(blocks, style, fonts);
-  const objects = pdfFontObjects(regular, bold);
+  const embedded = pdfFontObjects(fonts);
+  const objects = embedded.objects;
   const pagePlans: Array<{ pageId: number; contentId: number; annotationIds: number[] }> = [];
-  let nextObjectId = 15;
+  let nextObjectId = objects.length + 1;
   for (const page of pageStreams) {
     const pageId = nextObjectId++;
     const contentId = nextObjectId++;
@@ -779,7 +778,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     const plan = pagePlans[index]!;
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
     addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT +
-      '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
+      '] /Resources << /Font << ' + embedded.resources + ' >> >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
     const stream = Buffer.from(page.stream, 'ascii');
     addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
     for (let annotationIndex = 0; annotationIndex < page.annotations.length; annotationIndex += 1) {
@@ -793,25 +792,25 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   }
   if (infoId !== objects.length + 1) throw new Error('PDF information object numbering is inconsistent.');
   addObject('<< /Title ' + pdfUnicodeString(title) + ' /Producer (Maxer) >>');
-  const header = Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'binary');
+  const header = Buffer.from('%PDF-1.7\\n%\\xe2\\xe3\\xcf\\xd3\\n', 'binary');
   const chunks: Buffer[] = [header];
   const offsets = [0];
   let offset = header.length;
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(offset);
     const object = Buffer.concat([
-      Buffer.from((index + 1) + ' 0 obj\n', 'ascii'),
+      Buffer.from((index + 1) + ' 0 obj\\n', 'ascii'),
       objects[index]!,
-      Buffer.from('\nendobj\n', 'ascii')
+      Buffer.from('\\nendobj\\n', 'ascii')
     ]);
     chunks.push(object);
     offset += object.length;
   }
   const xrefOffset = offset;
-  let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
-  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \n';
-  const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
-    ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
+  let xref = 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
+  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \\n';
+  const trailer = 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
+    ' 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
   chunks.push(Buffer.from(xref + trailer, 'ascii'));
   return Buffer.concat(chunks);
 }
