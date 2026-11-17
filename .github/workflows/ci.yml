@@ -48,7 +48,7 @@ jobs:
       - name: Install external document-rendering validators
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
+          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils fonts-noto-cjk fonts-noto-color-emoji
 
       - name: Verify PDF and DOCX through LibreOffice and Poppler
         run: npm run test:document-exports
