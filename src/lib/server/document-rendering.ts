@@ -324,9 +324,15 @@ function createPdfFontFamily(text: string): PdfFontFamily {
     .some(isEmojiPdfCodePoint);
   const cjkRegular = hasCjk ? createPdfFontEncoder('NotoSansCJK-Regular', text) : undefined;
   const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', text) : undefined;
-  const family: PdfFontFamily = { regular, bold, resourceNames: new Map() };
-  if (cjkRegular) family.cjkRegular = cjkRegular;
-  if (emoji) family.emoji = emoji;
+  const family: PdfFontFamily = { regular, bold, resourceNames: new Map([[regular, 'F1'], [bold, 'F2']]) };
+  if (cjkRegular) {
+    family.cjkRegular = cjkRegular;
+    family.resourceNames.set(cjkRegular, 'F3');
+  }
+  if (emoji) {
+    family.emoji = emoji;
+    family.resourceNames.set(emoji, 'F4');
+  }
   const codePoints = new Set(Array.from(text, (character) => character.codePointAt(0)!));
   for (const codePoint of codePoints) {
     if (isInvisiblePdfFormat(codePoint)) continue;
