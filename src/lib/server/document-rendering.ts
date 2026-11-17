@@ -203,11 +203,6 @@ function blockFontSize(block: DocumentBlock, style: TemplateStyle): number {
   return block.type === 'title' ? style.titleSize : block.type === 'subtitle' ? style.subtitleSize : block.type === 'heading' ? style.headingSize : style.bodySize;
 }
 
-function blockMaxCharacters(block: DocumentBlock, style: TemplateStyle): number {
-  const indent = block.type === 'bullet' ? 10 : 0;
-  return Math.max(18, Math.floor((LETTER_WIDTH - style.margin * 2 - indent) / (blockFontSize(block, style) * 0.51)));
-}
-
 function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] {
   const pages: string[] = [];
   let commands: string[] = [];
@@ -215,7 +210,13 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] 
   const contentWidth = LETTER_WIDTH - style.margin * 2;
   const lineHeight = (size: number) => size * 1.42;
   const finishPage = () => {
-    if (commands.length) pages.push(commands.join('\n'));
+    if (commands.length) {
+      const pageLabel = 'Page ' + (pages.length + 1);
+      const pageX = LETTER_WIDTH - style.margin - measureHelveticaText(pageLabel, 8, false);
+      commands.push('0.42 0.46 0.50 rg');
+      commands.push('BT /F1 8 Tf 1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm (' + pdfLiteral(pageLabel) + ') Tj ET');
+      pages.push(commands.join('\n'));
+    }
     commands = [];
     y = LETTER_HEIGHT - style.margin;
   };
@@ -233,8 +234,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] 
     const bold = block.type === 'title' || block.type === 'heading';
     const text = block.type === 'heading' ? block.text.toUpperCase() : block.text;
     const bullet = block.type === 'bullet';
-    const maxCharacters = Math.max(18, Math.floor((contentWidth - (bullet ? 18 : 0)) / (size * 0.51)) - (bullet ? 3 : 0));
-    const lines = wrapText(text, maxCharacters);
+    const lines = wrapTextByWidth(text, contentWidth - (bullet ? 18 : 0), size, bold);
     const before = block.type === 'title' ? 2 : block.type === 'heading' ? style.headingBefore : 0;
     const after = block.type === 'title' ? 2
       : block.type === 'subtitle' ? 12
@@ -250,9 +250,10 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] 
     if (block.type === 'heading' && blocks[index + 1]) {
       const following = blocks[index + 1]!;
       const nextSize = blockFontSize(following, style);
-      const nextWidth = Math.max(18, Math.floor((contentWidth - (following.type === 'bullet' ? 18 : 0)) / (nextSize * 0.51)) - (following.type === 'bullet' ? 3 : 0));
+      const nextBold = following.type === 'title' || following.type === 'heading';
+      const nextLines = wrapTextByWidth(following.text, contentWidth - (following.type === 'bullet' ? 18 : 0), nextSize, nextBold);
       const nextLineHeight = lineHeight(nextSize);
-      if (commands.length && y - before - lineHeight(size) - after - nextLineHeight < style.margin) finishPage();
+      if (commands.length && y - blockHeight - Math.min(2, nextLines.length) * nextLineHeight < style.margin) finishPage();
     }
 
     y -= before;
