@@ -1,5 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
+  import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '$lib/application-adapters.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -18,13 +19,31 @@
     return matchesQuery && (sessionStatusFilter === 'all' || session.status === sessionStatusFilter);
   });
   let busy = false;
-  let adapterPlatform = page.url.searchParams.get('platform') === 'lever' ? 'lever' : 'greenhouse';
+  const requestedPlatform = page.url.searchParams.get('platform');
+  let adapterPlatform = APPLICATION_ADAPTER_IDS.includes(requestedPlatform as (typeof APPLICATION_ADAPTER_IDS)[number])
+    ? requestedPlatform as (typeof APPLICATION_ADAPTER_IDS)[number]
+    : 'greenhouse';
+  function defaultAdapterHost(platform: string): string {
+    if (platform === 'greenhouse') return 'job-boards.greenhouse.io';
+    if (platform === 'lever') return 'jobs.lever.co';
+    if (platform === 'ashby') return 'jobs.ashbyhq.com';
+    if (platform === 'smartrecruiters') return 'jobs.smartrecruiters.com';
+    return '';
+  }
+  function adapterHostPlaceholder(platform: string): string {
+    if (platform === 'greenhouse') return 'job-boards.greenhouse.io';
+    if (platform === 'lever') return 'jobs.lever.co';
+    if (platform === 'ashby') return 'jobs.ashbyhq.com';
+    if (platform === 'workday') return 'tenant.wd5.myworkdayjobs.com';
+    if (platform === 'icims') return 'careers-company.icims.com';
+    return 'jobs.smartrecruiters.com';
+  }
   let employerName = page.url.searchParams.get('employer') ?? '';
-  let host = page.url.searchParams.get('host') ?? (adapterPlatform === 'greenhouse' ? 'job-boards.greenhouse.io' : 'jobs.lever.co');
+  let host = page.url.searchParams.get('host') ?? defaultAdapterHost(adapterPlatform);
   let evidenceUrl = '';
   let permissionNotes = '';
   let permissionConfirmed = false;
-  let capabilities = ['open', 'autofill', 'screening'];
+  let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
@@ -55,9 +74,9 @@
     busy = true; notice = ''; errorMessage = '';
     if ([...selected].some((id) => {
       const application = data.applications.find((item) => item.id === id);
-      return Boolean(application && ['greenhouse', 'lever'].includes(application.provider) && !accountByApplication[id]);
+      return Boolean(application?.browserAssistanceSupported && !accountByApplication[id]);
     })) {
-      errorMessage = 'Choose a connected account for every Greenhouse or Lever application.';
+      errorMessage = 'Choose a connected account for every supported ATS application.';
       busy = false;
       return;
     }
@@ -264,21 +283,27 @@
     <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
-        <select bind:value={adapterPlatform} onchange={() => host = adapterPlatform === 'greenhouse' ? 'boards.greenhouse.io' : 'jobs.lever.co'}>
-          <option value="greenhouse">Greenhouse</option><option value="lever">Lever</option>
+        <select bind:value={adapterPlatform} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
+          <option value="greenhouse">Greenhouse</option>
+          <option value="lever">Lever</option>
+          <option value="ashby">Ashby</option>
+          <option value="workday">Workday Recruiting</option>
+          <option value="icims">iCIMS</option>
+          <option value="smartrecruiters">SmartRecruiters</option>
         </select>
       </label>
       <label>Employer name<input bind:value={employerName} maxlength="160" required /></label>
-      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterPlatform === 'greenhouse' ? 'job-boards.greenhouse.io' : adapterPlatform === 'workday' ? 'tenant.wd5.myworkdayjobs.com' : adapterPlatform === 'icims' ? 'careers-company.icims.com' : ''} /></label>
+      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} /></label>
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
       <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
       <fieldset>
         <legend>Allowed capabilities</legend>
-        {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Submit application' }] as capability}
+        {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Allow automatic submission' }] as capability}
           <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
         {/each}
       </fieldset>
+      <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
       <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>Save employer permission</button>
     </form>
