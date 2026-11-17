@@ -617,10 +617,16 @@ export const aiConsentEvents = sqliteTable('ai_consent_events', {
   provider: text('provider').notNull(),
   model: text('model').notNull(),
   dataCategoriesJson: text('data_categories_json').notNull(),
-  consentedAt: text('consented_at').notNull()
+  payloadHash: text('payload_hash').notNull().default(''),
+  outcome: text('outcome').notNull().default('unknown'),
+  failureCategory: text('failure_category'),
+  consentedAt: text('consented_at').notNull(),
+  completedAt: text('completed_at')
 }, (table) => [
   check('ai_consent_document_type_check', sql`${table.documentType} in ('resume','cover_letter')`),
-  index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt)
+  check('ai_consent_outcome_check', sql`${table.outcome} in ('pending','succeeded','failed','unknown')`),
+  index('ai_consent_document_idx').on(table.documentType, table.documentId, table.consentedAt),
+  index('ai_consent_outcome_idx').on(table.outcome, table.consentedAt)
 ]);
 
 
