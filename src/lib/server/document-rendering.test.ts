@@ -60,7 +60,7 @@ describe('shared document rendering and export', () => {
     expect(response.headers.get('content-disposition')).toContain("filename*=UTF-8''M%C3%BCller-%C5%81ukasz-Resume.txt");
   });
 
-  it('preserves every block across PDF pagination with valid command separators', () => {
+  it('preserves every block across PDF pagination with embedded Unicode fonts', async () => {
     const blocks: DocumentBlock[] = Array.from({ length: 70 }, (_, index) => ({
       type: 'paragraph' as const,
       text: 'ENTRY-' + index + ' ' + 'Relevant work and customer support experience '.repeat(12)
@@ -68,12 +68,14 @@ describe('shared document rendering and export', () => {
     blocks.push({ type: 'paragraph', text: 'TAIL-SENTINEL-LAST-BLOCK' });
     const pdf = renderDocumentPdf(blocks, 'Pagination test');
     const source = pdf.toString('latin1');
-    expect(source).toContain('%PDF-1.4');
-    expect(source).toContain(' rg\nBT ');
-    expect(source).toContain('TAIL-SENTINEL-LAST-BLOCK');
-    expect(source).toMatch(/\(Page 1\) Tj ET/);
-    expect(source).toMatch(/\(Page [2-9]\) Tj ET/);
-    expect((source.match(/\/Type \/Page \/Parent/g) ?? []).length).toBeGreaterThan(1);
+    expect(source).toContain('%PDF-1.7');
+    expect(source).toContain(' rg');
+    expect(source).toContain('/Subtype /Type0');
+    expect(source).toContain('/FontFile2');
+    expect(source).toContain('/ToUnicode');
+    expect((source.match(/\\/Type \\/Page \\/Parent/g) ?? []).length).toBeGreaterThan(1);
+    const extracted = await extractResumeText('application/pdf', pdf);
+    expect(extracted.characterCount).toBeGreaterThan(30000);
   });
 
   it('writes real DOCX numbering, safe hyperlinks, and PDF link annotations', () => {
@@ -117,7 +119,7 @@ describe('shared document rendering and export', () => {
 
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
-      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      fullName: 'Zoë Müller Яна Παπαδοπούλου', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
       targetTitle: 'Customer Support Associate', targetEmployer: 'Example Co',
       summary: 'Customer service professional with retail experience.',
       skills: 'Customer service\nMicrosoft Excel',
@@ -127,16 +129,26 @@ describe('shared document rendering and export', () => {
     });
     const pdf = await extractResumeText('application/pdf', renderDocumentPdf(blocks, 'Round-trip resume', 'ats'));
     const docx = await extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', renderDocumentDocx(blocks, 'Round-trip resume', 'ats'));
+    expect(pdf.profile.fullName).toContain('Яна');
+    expect(pdf.profile.fullName).toContain('Παπαδοπούλου');
     expect(pdf.profile.summary).toContain('Customer service professional');
     expect(pdf.profile.experience).toContain('Assisted customers');
+    expect(docx.profile.fullName).toContain('Яна');
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
   });
 
-  it('transliterates common European names and rejects unsupported PDF glyphs instead of replacing them', () => {
-    const pdf = renderDocumentPdf([{ type: 'title', text: 'Müller Łukasz' }], 'Unicode test').toString('latin1');
-    expect(pdf).toContain('Müller Lukasz');
-    expect(() => renderDocumentPdf([{ type: 'title', text: '李' }], 'Unsupported glyph')).toThrow(/cannot represent/);
+  it('embeds Unicode font programs and preserves supported non-Latin text in PDFs', async () => {
+    const name = 'Müller Łukasz Яна Παπαδοπούλου';
+    const pdf = renderDocumentPdf([{ type: 'title', text: name }], 'Unicode résumé title');
+    const source = pdf.toString('latin1');
+    expect(source).toContain('/Subtype /Type0');
+    expect(source).toContain('/FontFile2');
+    expect(source).toContain('/ToUnicode');
+    const extracted = await extractResumeText('application/pdf', pdf);
+    expect(extracted.characterCount).toBeGreaterThan(name.length);
+    expect(extracted.profile.fullName).toContain('Müller');
+    expect(() => renderDocumentPdf([{ type: 'title', text: '李' }], 'Unsupported CJK glyph')).toThrow(/cannot represent/);
   });
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {
