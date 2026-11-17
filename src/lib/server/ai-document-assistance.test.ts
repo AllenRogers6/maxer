@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateResumeExperienceRewrite } from './ai-document-assistance.js';
+import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey } from './ai-document-assistance.js';
 
 describe('AI resume rewrite integrity', () => {
   it('allows job-targeted bullet rewrites and reordering within the same role', () => {
@@ -56,5 +56,32 @@ describe('AI resume rewrite integrity', () => {
     const changedDates = original.replace('2023 - Present', '2022 - Present');
     expect(validateResumeExperienceRewrite(original, moved)).toBe(false);
     expect(validateResumeExperienceRewrite(original, changedDates)).toBe(false);
+  });
+});
+
+describe('AI document factual guardrails', () => {
+  it('rejects suffixed metric changes, new tools, and leadership claims', () => {
+    expect(validateFactPreservingRewrite('Processed 10k customer records per month.', 'Processed 100k customer records per month.')).toBe(false);
+    expect(validateFactPreservingRewrite('Helped customers with account questions.', 'Helped customers with Salesforce account questions.')).toBe(false);
+    expect(validateFactPreservingRewrite('Assisted the store manager with opening tasks.', 'Led the store team and managed opening tasks.')).toBe(false);
+  });
+
+  it('allows skill reordering but not skill invention', () => {
+    expect(validateSkillListRewrite('Excel\nCustomer service\nScheduling', 'Scheduling\nExcel\nCustomer service')).toBe(true);
+    expect(validateSkillListRewrite('Excel\nCustomer service', 'Excel\nSalesforce')).toBe(false);
+  });
+
+  it('rejects unsupported figures and named tools in cover-letter prose', () => {
+    const evidence = 'Handled 40 customer requests per shift using Excel at Northstar Market.';
+    expect(validateCoverLetterRewrite('I handled 40 customer requests and used Excel at Northstar Market.', evidence)).toBe(true);
+    expect(validateCoverLetterRewrite('I handled 400 customer requests and used Excel at Northstar Market.', evidence)).toBe(false);
+    expect(validateCoverLetterRewrite('I handled 40 requests using Salesforce at Northstar Market.', evidence)).toBe(false);
+  });
+
+  it('validates API-key whitespace rather than a literal backslash-s sequence', () => {
+    expect(isValidOpenAiApiKey('sk-valid-key')).toBe(true);
+    expect(isValidOpenAiApiKey('sk-invalid key')).toBe(false);
+    expect(isValidOpenAiApiKey('sk-invalid\\tkey')).toBe(false);
+    expect(isValidOpenAiApiKey(undefined)).toBe(false);
   });
 });

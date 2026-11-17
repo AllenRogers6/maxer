@@ -326,6 +326,29 @@
   let localAiTesting = false;
   let localAiTimer: ReturnType<typeof setInterval> | undefined;
 
+  type AiConsentEvent = {
+    id: string; documentType: 'resume' | 'cover_letter'; documentId: string;
+    provider: string; model: string; dataCategories: string[]; payloadHash: string;
+    outcome: string; failureCategory: string | null; consentedAt: string; completedAt: string | null;
+  };
+  let aiConsentEvents: AiConsentEvent[] = [];
+  let aiConsentLoading = false;
+  let aiConsentError = '';
+  async function loadAiConsentHistory() {
+    aiConsentLoading = true;
+    aiConsentError = '';
+    try {
+      const response = await fetch('/api/ai/consent-events');
+      const result = await response.json() as { events?: AiConsentEvent[]; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'AI history could not be loaded.');
+      aiConsentEvents = result.events;
+    } catch (error) {
+      aiConsentError = error instanceof Error ? error.message : 'AI history could not be loaded.';
+    } finally {
+      aiConsentLoading = false;
+    }
+  }
+
   onDestroy(() => {
     if (localAiTimer) clearInterval(localAiTimer);
   });
@@ -750,6 +773,27 @@
         {/if}
       </div>
     </div>
+    <section class="application-preparation">
+      <h3>AI document-processing history</h3>
+      <p class="fine-print">Each AI request records its provider, model, document, data categories, SHA-256 hash of the submitted payload, and success or failure. The submitted resume content is not displayed here.</p>
+      <button class="secondary" type="button" onclick={loadAiConsentHistory} disabled={aiConsentLoading}>{aiConsentLoading ? 'Loading history…' : 'Load AI processing history'}</button>
+      {#if aiConsentError}<p class="error" role="alert">{aiConsentError}</p>{/if}
+      {#if aiConsentEvents.length}
+        <ul class="preparation-list">
+          {#each aiConsentEvents as event (event.id)}
+            <li>
+              **{event.documentType === 'resume' ? 'Resume' : 'Cover letter'} · {event.provider} · {event.model}**
+              <p class="fine-print">{event.outcome} · {new Date(event.consentedAt).toLocaleString()}</p>
+              <p class="fine-print">Data: {event.dataCategories.join(', ')}</p>
+              <p class="fine-print">Payload SHA-256: <code>{event.payloadHash}</code></p>
+              {#if event.failureCategory}<p class="fine-print">Failure category: {event.failureCategory}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="fine-print">No AI document requests have been recorded in this workspace, or load the history to check.</p>
+      {/if}
+    </section>
     <section class="application-preparation">
       <h3>Optional local search grounding</h3>
       <p class="fine-print">Connect to a SearXNG instance running on this computer. When enabled, Maxer sends only the employer and job-title query to that search service, then gives returned snippets to the model as untrusted background context. Resume contents are not sent to SearXNG, and retrieved claims are never treated as evidence about your experience.</p>

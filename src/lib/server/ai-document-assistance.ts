@@ -46,6 +46,10 @@ export function isAiProviderConfigured(): boolean {
   return getAiProviderInfo().available;
 }
 
+export function isValidOpenAiApiKey(value: string | undefined): boolean {
+  return Boolean(value && value.length <= 512 && !/\\s/.test(value));
+}
+
 const AI_TOOL_TERMS = [
   'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook', 'Microsoft 365', 'Google Workspace',
   'Google Sheets', 'Salesforce', 'Zendesk', 'ServiceNow', 'Jira', 'Slack', 'Microsoft Teams',
@@ -213,7 +217,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     throw new AiAssistanceError('Install and enable a local AI model in Settings before using AI assistance.', 503);
   }
   const apiKey = providerInfo.provider === 'openai' ? process.env.MAXER_OPENAI_API_KEY?.trim() : null;
-  if (providerInfo.provider === 'openai' && (!apiKey || apiKey.length > 512 || /\s/.test(apiKey))) {
+  if (providerInfo.provider === 'openai' && !isValidOpenAiApiKey(apiKey ?? undefined)) {
     throw new AiAssistanceError('The configured AI API key is invalid.', 503);
   }
   const model = providerInfo.provider === 'local' ? settings.modelId : process.env.MAXER_OPENAI_MODEL?.trim();
