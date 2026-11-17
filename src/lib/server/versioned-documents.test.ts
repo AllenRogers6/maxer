@@ -105,4 +105,24 @@ describe('shared versioned-document revisions', () => {
       .toThrow(VersionedDocumentError);
   });
 
+  it('rolls back the appended revision when the current document update fails', () => {
+    const db = setup();
+    db.exec(`
+      CREATE TRIGGER reject_confirmed_cover_letter
+      BEFORE UPDATE ON cover_letters
+      WHEN NEW.status = 'confirmed'
+      BEGIN
+        SELECT RAISE(ABORT, 'forced update failure');
+      END;
+    `);
+    expect(() => persistVersionedDocumentRevision(db, {
+      kind: 'cover_letter', documentId: 'c1', contentJson: '{"opening":"new"}',
+      status: 'confirmed', expectedVersion: 1, timestamp: '2026-01-02T00:00:00.000Z'
+    })).toThrow(/forced update failure/);
+    expect(db.prepare('SELECT content_json, status FROM cover_letters WHERE id = ?').get('c1'))
+      .toMatchObject({ content_json: '{"opening":"old"}', status: 'draft' });
+    expect(db.prepare('SELECT COUNT(*) AS count FROM cover_letter_revisions WHERE cover_letter_id = ?').get('c1'))
+      .toMatchObject({ count: 1 });
+  });
+
 });
