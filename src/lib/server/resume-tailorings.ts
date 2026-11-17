@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
-import { appendVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
+import { getVersionedDocumentRevision, listVersionedDocumentRevisions, persistVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
@@ -564,7 +564,7 @@ export function updateResumeTailoring(
     const contentJson = JSON.stringify(content);
     let revision: { version: number; changed: boolean };
     try {
-      revision = appendVersionedDocumentRevision(client, {
+      revision = persistVersionedDocumentRevision(client, {
         kind: 'resume_tailoring', documentId: id, contentJson, status, expectedVersion,
         changeNote, timestamp
       });
@@ -586,44 +586,47 @@ export function updateResumeTailoring(
     };
     const analysis = buildContent({ ...job, descriptionText: normalizeJobDescription(job.descriptionText) }, analysisProfile, priorAnalysis.intensity ?? 'standard').analysis;
     const analysisJson = JSON.stringify(analysis);
-    client.prepare('UPDATE resume_tailorings SET content_json = ?, analysis_json = ?, status = ?, updated_at = ? WHERE id = ?')
-      .run(contentJson, analysisJson, status, timestamp, id);
+    client.prepare('UPDATE resume_tailorings SET analysis_json = ? WHERE id = ?')
+      .run(analysisJson, id);
     return getResumeTailoring(id);
   })();
 }
 
+function readResumeTailoringRevision(id: string, version: number) {
+  try {
+    return getVersionedDocumentRevision(getDatabase().sqlite, 'resume_tailoring', id, version);
+  } catch (error) {
+    if (error instanceof VersionedDocumentError) {
+      const message = error.status === 404 ? 'Resume revision not found.' : error.message;
+      throw new ResumeTailoringError(message, error.status);
+    }
+    throw error;
+  }
+}
+
 export function listResumeTailoringRevisions(jobId: string): ResumeTailoringRevision[] {
-  const rows = getDatabase().sqlite.prepare(
-    'SELECT v.id, v.resume_tailoring_id AS documentId, v.version, v.status, v.content_json, v.change_note, v.created_at FROM resume_tailoring_revisions v JOIN resume_tailorings r ON r.id = v.resume_tailoring_id WHERE r.job_posting_id = ? ORDER BY v.created_at DESC, v.version DESC LIMIT 100'
-  ).all(jobId) as ResumeTailoringRevisionRow[];
-  return rows.map((row) => ({
+  return listVersionedDocumentRevisions(getDatabase().sqlite, 'resume_tailoring', jobId).map((row) => ({
     id: row.id,
     documentId: row.documentId,
     version: row.version,
     status: row.status,
-    content: JSON.parse(row.content_json) as TailoredResumeContent,
-    changeNote: row.change_note,
-    createdAt: row.created_at
+    content: JSON.parse(row.contentJson) as TailoredResumeContent,
+    changeNote: row.changeNote,
+    createdAt: row.createdAt
   }));
 }
 
 export function getResumeTailoringRevision(id: string, version: number): ResumeTailoring {
   const tailoring = getResumeTailoring(id);
-  const row = getDatabase().sqlite.prepare(
-    'SELECT status, content_json FROM resume_tailoring_revisions WHERE resume_tailoring_id = ? AND version = ?'
-  ).get(id, version) as { status: 'draft' | 'confirmed'; content_json: string } | undefined;
-  if (!row) throw new ResumeTailoringError('Resume revision not found.', 404);
-  return { ...tailoring, status: row.status, version, content: JSON.parse(row.content_json) as TailoredResumeContent };
+  const row = readResumeTailoringRevision(id, version);
+  return { ...tailoring, status: row.status, version, content: JSON.parse(row.contentJson) as TailoredResumeContent };
 }
 
 export function restoreResumeTailoringRevision(id: string, version: number): ResumeTailoring {
-  const row = getDatabase().sqlite.prepare(
-    'SELECT content_json FROM resume_tailoring_revisions WHERE resume_tailoring_id = ? AND version = ?'
-  ).get(id, version) as { content_json: string } | undefined;
-  if (!row) throw new ResumeTailoringError('Resume revision not found.', 404);
+  const row = readResumeTailoringRevision(id, version);
   return updateResumeTailoring(
     id,
-    JSON.parse(row.content_json) as TailoredResumeContent,
+    JSON.parse(row.contentJson) as TailoredResumeContent,
     'draft',
     getResumeTailoring(id).version,
     'Restored from version ' + version + ' as a new draft'
