@@ -112,6 +112,21 @@ function getJob(jobId: string): CoverLetterJob {
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
+export function buildCoverLetterEvidenceParagraphs(
+  evidence: ReadonlyArray<{ requirement: string; evidence: string; source: string }>
+): string[] {
+  return evidence.slice(0, 2).map((item, index) => {
+    const source = item.source === 'education' ? 'education'
+      : item.source === 'certifications' ? 'certifications'
+      : item.source === 'skills' ? 'skills'
+      : 'experience';
+    const proof = item.evidence.trim().replace(/[.!?]+$/, '');
+    return index === 0
+      ? 'The clearest match for ' + item.requirement + ' is reflected in my ' + source + ': ' + proof + '.'
+      : 'I can also address ' + item.requirement + ' through my ' + source + ': ' + proof + '.';
+  });
+}
+
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
@@ -156,11 +171,11 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
   const selectedEvidence = mappedEvidence.slice(0, 2);
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
-  const evidenceParagraphs = selectedEvidence.map((item) =>
-    'For the role’s focus on ' + item.requirement + ', my ' +
-    (item.source === 'education' ? 'education includes ' : item.source === 'certifications' ? 'certifications include ' :
-      item.source === 'skills' ? 'confirmed skills include ' : 'experience includes ') + item.evidence + '.'
-  );
+  const evidenceParagraphs = buildCoverLetterEvidenceParagraphs(selectedEvidence.map((item) => ({
+    requirement: item.requirement,
+    evidence: item.evidence,
+    source: item.source
+  })));
   const summary = profile.summary.trim();
   const summaryIsRedundant = selectedEvidence.some((item) =>
     includesPhrase(item.text, summary) || (includesPhrase(summary, item.text) && item.text.length >= summary.length * 0.7)
@@ -182,8 +197,8 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const recipient = namedRecipient ?? 'Hiring Team';
   const greeting = namedRecipient ? (options.tone === 'formal' ? 'Dear ' : 'Hello ') + namedRecipient + ',' : (options.tone === 'formal' ? 'Dear Hiring Team,' : 'Hello Hiring Team,');
   const closing = options.tone === 'formal'
-    ? 'Thank you for your consideration. I would welcome the opportunity to discuss how my background relates to the position.'
-    : 'Thank you for your time. I would appreciate the opportunity to discuss the role and how my experience may be relevant.';
+    ? 'Thank you for considering my application. I would welcome a conversation about contributing to ' + job.employerName + "'s " + job.title + ' team.'
+    : 'Thank you for reviewing my application. I would be glad to discuss how I could contribute to ' + job.employerName + "'s " + job.title + ' team.';
   const wordCount = [opening, ...bodyParagraphs, closing].join(' ').trim().split(/\s+/).filter(Boolean).length;
 
   return {
