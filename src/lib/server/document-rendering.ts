@@ -567,11 +567,7 @@ function pdfLiteral(value: string): string {
   return toWinAnsi(value).replace(/([\\()])/g, '\\$1').replace(/\n/g, ' ');
 }
 
-function measurePdfText(value: string, fontSize: number, font: PdfFontEncoder): number {
-  return font.measure(value, fontSize);
-}
-
-function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, font: PdfFontEncoder): string[] {
+function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, fonts: PdfFontFamily, bold: boolean): string[] {
   const lines: string[] = [];
   for (const sourceLine of cleanText(value).split(String.fromCharCode(10))) {
     const words = sourceLine.trim().split(/\s+/).filter(Boolean);
@@ -579,13 +575,13 @@ function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, font
     let current = '';
     for (const word of words) {
       const candidate = current ? current + ' ' + word : word;
-      if (measurePdfText(candidate, fontSize, font) <= maxWidth) { current = candidate; continue; }
+      if (measurePdfText(candidate, fontSize, fonts, bold) <= maxWidth) { current = candidate; continue; }
       if (current) { lines.push(current); current = ''; }
-      if (measurePdfText(word, fontSize, font) <= maxWidth) { current = word; continue; }
+      if (measurePdfText(word, fontSize, fonts, bold) <= maxWidth) { current = word; continue; }
       let fragment = '';
       for (const character of Array.from(word)) {
         const expanded = fragment + character;
-        if (fragment && measurePdfText(expanded, fontSize, font) > maxWidth) { lines.push(fragment); fragment = character; }
+        if (fragment && measurePdfText(expanded, fontSize, fonts, bold) > maxWidth) { lines.push(fragment); fragment = character; }
         else fragment = expanded;
       }
       current = fragment;
@@ -614,7 +610,7 @@ interface PdfPage {
   annotations: PdfAnnotation[];
 }
 
-function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { regular: PdfFontEncoder; bold: PdfFontEncoder }): PdfPage[] {
+function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: PdfFontFamily): PdfPage[] {
   const pages: PdfPage[] = [];
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
@@ -625,7 +621,8 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { r
     block.type === 'heading' ? block.text.toUpperCase() : block.text,
     contentWidth - (block.type === 'bullet' ? 18 : 0),
     blockFontSize(block, style),
-    block.type === 'title' || block.type === 'heading' || block.type === 'role' ? fonts.bold : fonts.regular
+    fonts,
+    block.type === 'title' || block.type === 'heading' || block.type === 'role'
   );
   const estimateHeight = (block: DocumentBlock) => {
     const size = blockFontSize(block, style);
@@ -636,9 +633,15 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { r
   const finishPage = () => {
     if (commands.length) {
       const pageLabel = 'Page ' + (pages.length + 1);
-      const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts.regular);
+      const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts, false);
       commands.push('0.42 0.46 0.50 rg');
-      commands.push('BT /F1 8 Tf 1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + fonts.regular.encode(pageLabel) + '> Tj ET');
+      for (const run of pdfFontRuns(pageLabel, fonts, false)) {
+        const resource = fonts.resourceNames.get(run.font);
+        if (!resource) throw new Error('A PDF font resource was not registered.');
+        commands.push('BT /' + resource + ' 8 Tf ' + (run.invisible ? '3 Tr ' : '') +
+          '1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm <' + run.font.encode(run.text) +
+          '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+      }
       pages.push({ stream: commands.join('\n'), annotations });
     }
     commands = [];
@@ -656,12 +659,19 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { r
   ) => {
     if (y < style.margin + lineHeight(size)) finishPage();
     if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
-    const width = measurePdfText(text, size, bold ? fonts.bold : fonts.regular);
+    const width = measurePdfText(text, size, fonts, bold);
     const alignedX = alignment === 'right' ? LETTER_WIDTH - style.margin - width
       : alignment === 'center' ? (LETTER_WIDTH - width) / 2 : x;
     commands.push(color + ' rg');
-    const font = bold ? fonts.bold : fonts.regular;
-    commands.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + alignedX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + font.encode(text) + '> Tj ET');
+    let runX = alignedX;
+    for (const run of pdfFontRuns(text, fonts, bold)) {
+      const resource = fonts.resourceNames.get(run.font);
+      if (!resource) throw new Error('A PDF font resource was not registered.');
+      commands.push('BT /' + resource + ' ' + size + ' Tf ' + (run.invisible ? '3 Tr ' : '') +
+        '1 0 0 1 ' + runX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + run.font.encode(run.text) +
+        '> Tj' + (run.invisible ? ' 0 Tr' : '') + ' ET');
+      runX += run.font.measure(run.text, size);
+    }
     if (url) annotations.push({ url, rect: [alignedX - 1, y - 2, alignedX + width + 1, y + size + 2] });
     y -= lineHeight(size);
   };
