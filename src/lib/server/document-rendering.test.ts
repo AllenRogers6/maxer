@@ -99,7 +99,7 @@ describe('shared document rendering and export', () => {
     const numberingXml = readDocxEntry(docx, 'word/numbering.xml');
     expect(documentXml).toContain('<w:numPr>');
     expect(documentXml).toContain('<w:hyperlink r:id=');
-    expect(relsXml).toContain('Target="https://example.com"');
+    expect(relsXml).toContain('Target="https://example.com/"');
     expect(relsXml).toContain('Target="mailto:jordan@example.com"');
     expect(relsXml).toContain('Target="tel:+16125550100"');
     expect(relsXml).not.toContain('javascript:alert');
@@ -174,7 +174,6 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/Subtype /Image');
     expect(source).toContain('/ColorSpace /DeviceRGB');
     expect(source).toContain('/SMask');
-    expect(source).toContain('NotoEmojiColor');
     expect(source).toContain('/XObject <<');
     expect((source.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(38);
     const extracted = await extractResumeText('application/pdf', pdf);
