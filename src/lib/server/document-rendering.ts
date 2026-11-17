@@ -261,7 +261,8 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>):
 }
 
 function isInvisiblePdfFormat(codePoint: number): boolean {
-  return codePoint === 0x200c || codePoint === 0x200d ||
+  return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    codePoint === 0x200c || codePoint === 0x200d ||
     (codePoint >= 0xe0020 && codePoint <= 0xe007f) ||
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef);
@@ -447,7 +448,8 @@ function createPdfFontFamily(text: string, requestedLocale?: PdfCjkLocale): PdfF
     [...emojiImages.keys()].flatMap((cluster) => Array.from(cluster, (character) => character.codePointAt(0)!))
   );
   const family: PdfFontFamily = {
-    regular, bold, cjk, emoji, emojiImages, locale: preferredRegion, resourceNames
+    regular, bold, cjk, emojiImages, locale: preferredRegion, resourceNames,
+    ...(emoji ? { emoji } : {})
   };
   for (const codePoint of new Set(points)) {
     if (isInvisiblePdfFormat(codePoint)) continue;
@@ -467,7 +469,7 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
     if (!image && previous && !previous.image && previous.font === font && previous.invisible === invisible) {
       previous.text += text;
     } else {
-      runs.push({ text, font, invisible, image });
+      runs.push({ text, font, invisible, ...(image ? { image } : {}) });
     }
   };
   for (const segment of value.split(/(\s+)/)) {
