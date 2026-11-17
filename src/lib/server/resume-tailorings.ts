@@ -416,10 +416,6 @@ function buildRequirementCoverage(
     const unknownRequirement = /\b(?:work authorization|authorized to work|right to work|visa sponsorship|security clearance|citizenship|background check|drug test|eligible to work)\b/i.test(requirement);
     const yearsResult = experienceRequirementStatus(parsed, profile, requirement);
     const educationStatus = educationRequirementStatus(parsed, profile, requirement);
-    const parsedCertification = parsed.extractedSkills.some((skill) =>
-      skill.kind === 'hard' && /certification|license|certified/i.test(requirement) &&
-      normalizeSearchText(skill.name) === normalizeSearchText(requirement)
-    );
     const certificationStatus = group.category === 'certification' || group.category === 'required'
       ? (/certification|license|certified|certificate/i.test(requirement)
         ? (containsPhrase(normalizedCertifications, requirement) || certNames.has(normalizeSearchText(requirement))

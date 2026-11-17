@@ -104,6 +104,9 @@ describe('job-specific resume tailoring', () => {
       '• Scheduling',
       '• Data entry',
       '• Microsoft Excel',
+      '• 7+ years of Python experience',
+      "• Bachelor's degree in computer science",
+      '• AWS certification',
       'Preferred:',
       '• Salesforce',
       'Responsibilities:',
@@ -153,6 +156,16 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
       item.requirement === 'Work authorization'
     )).toMatchObject({ supported: false, status: 'unknown' });
+    expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
+      item.requirement === '7+ years of Python experience'
+    )?.status).toBe('unknown');
+    expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
+      item.requirement === "Bachelor's degree in computer science"
+    )).toMatchObject({ supported: false, status: 'not_supported' });
+    expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
+      item.requirement === 'AWS certification'
+    )).toMatchObject({ supported: false, status: 'not_supported' });
+    expect(generatedBody.tailoring.analysis.parserVersion).toBeTruthy();
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
     expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
