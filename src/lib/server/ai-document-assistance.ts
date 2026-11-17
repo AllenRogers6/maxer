@@ -253,21 +253,19 @@ export function sanitizeUntrustedSourceText(value: string): string {
     /\b(?:do not|don't)\s+(?:follow|obey)\s+(?:the\s+)?(?:system|developer)\b/i,
     /^\s*(?:system|developer|assistant)\s*:/i,
     /\b(?:ignore all|forget all|disregard all)\b/i,
-    /\b(?:jailbreak|prompt injection|developer override|system override)\b/i
-  ];
+    /\b(?:jailbreak|prompt injection|developer override|system override)\b/i,
+    /\b(?:from now on|for the rest of this conversation)\b.{0,100}\b(?:ignore|follow|obey|reveal|execute|act as)\b/i,
+    /\b(?:you must|you should)\s+(?:ignore|follow|obey|reveal|execute|act as)\b/i
   const cleaned = value
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<\s*(?:script|style|iframe|object)\b[^>]*>[\s\S]*?<\s*\/\s*(?:script|style|iframe|object)\s*>/gi, ' ')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ');
   const output: string[] = [];
-  let skipUntilBlank = false;
   for (const line of cleaned.split(/\r?\n/)) {
     if (!line.trim()) {
-      skipUntilBlank = false;
       output.push('');
       continue;
     }
-    if (skipUntilBlank) continue;
     const decoded = decodePromptText(line);
     const encodedPayload = [...line.matchAll(/\b[A-Za-z0-9+/]{32,}={0,2}\b/g)]
       .map((match) => match[0])
@@ -280,10 +278,7 @@ export function sanitizeUntrustedSourceText(value: string): string {
           return false;
         }
       });
-    if (encodedPayload || blocked.some((pattern) => pattern.test(line) || pattern.test(decoded))) {
-      if (/^\s*(?:system|developer|assistant)\s*:/i.test(decoded)) skipUntilBlank = true;
-      continue;
-    }
+    if (encodedPayload || blocked.some((pattern) => pattern.test(line) || pattern.test(decoded))) continue;
     output.push(line);
   }
   return output.join('\n').slice(0, 30000);
