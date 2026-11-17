@@ -79,15 +79,19 @@ describe('shared document rendering and export', () => {
     expect(extracted.characterCount).toBeGreaterThan(15000);
   });
 
-  it('writes real DOCX numbering, safe hyperlinks, and PDF link annotations', () => {
+  it('writes real DOCX numbering and clickable web, email, and phone links', () => {
     const blocks: DocumentBlock[] = [
       { type: 'bullet', text: 'Reviewed customer records.' },
       { type: 'link', text: 'Portfolio: https://example.com', url: 'https://example.com' },
+      { type: 'link', text: 'Email: jordan@example.com', url: 'mailto:jordan@example.com' },
+      { type: 'link', text: 'Phone: +1 612-555-0100', url: 'tel:+1 612-555-0100' },
       { type: 'link', text: 'Unsafe: javascript:alert(1)', url: 'javascript:alert(1)' }
     ];
     const pdf = renderDocumentPdf(blocks, 'Link test').toString('latin1');
     expect(pdf).toContain('/Subtype /Link');
     expect(pdf).toContain('https://example.com');
+    expect(pdf).toContain('mailto:jordan@example.com');
+    expect(pdf).toContain('tel:+16125550100');
     expect(pdf).not.toContain('javascript:alert');
     const docx = renderDocumentDocx(blocks, 'Link test');
     const documentXml = readDocxEntry(docx, 'word/document.xml');
@@ -96,6 +100,8 @@ describe('shared document rendering and export', () => {
     expect(documentXml).toContain('<w:numPr>');
     expect(documentXml).toContain('<w:hyperlink r:id=');
     expect(relsXml).toContain('Target="https://example.com"');
+    expect(relsXml).toContain('Target="mailto:jordan@example.com"');
+    expect(relsXml).toContain('Target="tel:+16125550100"');
     expect(relsXml).not.toContain('javascript:alert');
     expect(numberingXml).toContain('<w:numFmt w:val="bullet"/>');
   });
