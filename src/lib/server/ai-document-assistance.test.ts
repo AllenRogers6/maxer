@@ -122,7 +122,7 @@ describe('AI document factual guardrails', () => {
     })).toEqual(['My experience includes customer support.', 'I processed orders using Excel.']);
   });
 
-  it('requires independent verification to quote exact profile evidence', () => {
+  it('requires independent verification to quote exact profile evidence with substantial claim overlap', () => {
     const claims = ['Processed customer orders using Excel.'];
     expect(validateIndependentClaimVerification(claims, {
       claims: [{ claim: claims[0], supported: true, evidence: 'Processed customer orders using Excel.' }]
@@ -133,6 +133,11 @@ describe('AI document factual guardrails', () => {
     expect(validateIndependentClaimVerification(claims, {
       claims: [{ claim: claims[0], supported: false, evidence: '' }]
     }, 'Processed customer orders using Excel.')).toBe(false);
+
+    const embellished = ['Processed customer orders and resolved complaints while maintaining accurate inventory records.'];
+    expect(validateIndependentClaimVerification(embellished, {
+      claims: [{ claim: embellished[0], supported: true, evidence: 'Processed customer orders using a point of sale system.' }]
+    }, 'Processed customer orders using a point of sale system.')).toBe(false);
   });
 
   it('validates API-key whitespace rather than a literal backslash-s sequence', () => {
