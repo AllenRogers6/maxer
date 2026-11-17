@@ -920,7 +920,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
   const renderText = blocks.flatMap((block) => {
-    const text = block.text.replace(/[\\r\\n\\t]/g, ' ');
+    const text = block.text.replace(/[\r\n\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
   }).concat(pageLabels, ['•  ', '0123456789']);
   const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
