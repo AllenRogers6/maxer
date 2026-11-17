@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { inflateRawSync } from 'node:zlib';
 import { createDocumentDownload } from './document-export.js';
-import { renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
+import { buildResumeDocumentBlocks, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
+import { extractResumeText } from './resume-parsing.js';
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
   let offset = 0;
@@ -60,6 +61,63 @@ describe('shared document rendering and export', () => {
     expect(source).toMatch(/\(Page 1\) Tj ET/);
     expect(source).toMatch(/\(Page [2-9]\) Tj ET/);
     expect((source.match(/\/Type \/Page \/Parent/g) ?? []).length).toBeGreaterThan(1);
+  });
+
+  it('writes real DOCX numbering, safe hyperlinks, and PDF link annotations', () => {
+    const blocks: DocumentBlock[] = [
+      { type: 'bullet', text: 'Reviewed customer records.' },
+      { type: 'link', text: 'Portfolio: https://example.com', url: 'https://example.com' },
+      { type: 'link', text: 'Unsafe: javascript:alert(1)', url: 'javascript:alert(1)' }
+    ];
+    const pdf = renderDocumentPdf(blocks, 'Link test').toString('latin1');
+    expect(pdf).toContain('/Subtype /Link');
+    expect(pdf).toContain('https://example.com');
+    expect(pdf).not.toContain('javascript:alert');
+    const docx = renderDocumentDocx(blocks, 'Link test');
+    const documentXml = readDocxEntry(docx, 'word/document.xml');
+    const relsXml = readDocxEntry(docx, 'word/_rels/document.xml.rels');
+    const numberingXml = readDocxEntry(docx, 'word/numbering.xml');
+    expect(documentXml).toContain('<w:numPr>');
+    expect(documentXml).toContain('<w:hyperlink r:id=');
+    expect(relsXml).toContain('Target="https://example.com"');
+    expect(relsXml).not.toContain('javascript:alert');
+    expect(numberingXml).toContain('<w:numFmt w:val="bullet"/>');
+  });
+
+  it('keeps roles and dates structured and centered in the executive template', () => {
+    const blocks = buildResumeDocumentBlocks({
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: 'Customer Support Associate', targetEmployer: 'Example Co',
+      summary: 'Customer service professional with retail experience.',
+      skills: 'Customer service\nMicrosoft Excel',
+      experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
+      education: 'High School Diploma', certifications: 'CPR and First Aid',
+      projects: '', volunteerExperience: '', awards: '', languages: ''
+    });
+    expect(blocks.some((block) => block.type === 'role' && block.text.includes('Retail Associate'))).toBe(true);
+    expect(blocks.some((block) => block.type === 'date' && block.text === '2022 - Present')).toBe(true);
+    const executive = renderDocumentDocx(blocks, 'Executive resume', 'executive');
+    expect(readDocxEntry(executive, 'word/styles.xml')).toContain('<w:jc w:val="center"/>');
+    const pdf = renderDocumentPdf(blocks, 'Executive resume', 'executive').toString('latin1');
+    expect(pdf).toContain('BT /F2 26 Tf');
+  });
+
+  it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
+    const blocks = buildResumeDocumentBlocks({
+      fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      targetTitle: 'Customer Support Associate', targetEmployer: 'Example Co',
+      summary: 'Customer service professional with retail experience.',
+      skills: 'Customer service\nMicrosoft Excel',
+      experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
+      education: 'High School Diploma - Northstar High School', certifications: 'CPR and First Aid',
+      projects: '', volunteerExperience: '', awards: '', languages: ''
+    });
+    const pdf = await extractResumeText('application/pdf', renderDocumentPdf(blocks, 'Round-trip resume', 'ats'));
+    const docx = await extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', renderDocumentDocx(blocks, 'Round-trip resume', 'ats'));
+    expect(pdf.profile.summary).toContain('Customer service professional');
+    expect(pdf.profile.experience).toContain('Assisted customers');
+    expect(docx.profile.summary).toContain('Customer service professional');
+    expect(docx.profile.experience).toContain('Assisted customers');
   });
 
   it('transliterates common European names and rejects unsupported PDF glyphs instead of replacing them', () => {
