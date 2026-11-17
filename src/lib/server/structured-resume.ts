@@ -163,3 +163,25 @@ export function listStructuredResumeEntries(sqlite: Database.Database): Structur
   ).all();
   return rows as StructuredResumeEntry[];
 }
+
+
+export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile): ExtractedResumeProfile {
+  const entries = buildStructuredResumeEntries(profile);
+  const values = (section: StructuredResumeSection) => entries
+    .filter((entry) => entry.section === section)
+    .sort((left, right) => left.sortOrder - right.sortOrder)
+    .map((entry) => entry.sourceText)
+    .filter(Boolean)
+    .join('\n');
+  return {
+    ...profile,
+    skills: values('skills'),
+    experience: values('experience'),
+    education: values('education'),
+    certifications: values('certifications'),
+    projects: values('projects'),
+    volunteerExperience: values('volunteer'),
+    awards: values('awards'),
+    languages: values('languages')
+  };
+}

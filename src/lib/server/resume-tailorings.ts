@@ -4,7 +4,8 @@ import { appendVersionedDocumentRevision, VersionedDocumentError } from './versi
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
-import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills } from './resume-matching.js';
+import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, meaningfulMatchingTokens, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
+import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 
 export interface TailoringJob {
   id: string;
@@ -34,6 +35,7 @@ export interface TailoredResumeContent {
 
 export interface TailoringExperienceEvidence {
   text: string;
+  sourceEntryId?: string;
   relevanceScore: number;
   matchedRequirements: string[];
   priority: number;
@@ -123,55 +125,23 @@ function getJob(id: string): TailoringJob {
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
-const MATCH_STOP_WORDS = new Set([
-  'about', 'after', 'also', 'and', 'are', 'been', 'being', 'but', 'can', 'could',
-  'did', 'does', 'doing', 'for', 'from', 'had', 'has', 'have', 'into', 'its',
-  'more', 'most', 'not', 'our', 'out', 'over', 'such', 'than', 'that', 'the',
-  'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
-  'under', 'was', 'were', 'with', 'within', 'you', 'your'
-]);
-
 function meaningfulTokens(value: string): string[] {
-  return normalizeSearchText(value).split(' ').filter((token) => token.length > 2 && !MATCH_STOP_WORDS.has(token));
+  return meaningfulMatchingTokens(value);
 }
 
 function matchesSkillPhrase(text: string, phrase: string): boolean {
-  if (normalizeSearchText(phrase) === 'go') return /\bGolang\b/i.test(text) || /\bGo\b.{0,40}(?:programming|language|backend|goroutine|gofmt|go modules)/i.test(text);
-  return containsPhrase(text, phrase);
+  return matchesRequirementPhrase(text, phrase);
 }
 
 function phraseMatchesAny(text: string, phrases: string[]): boolean {
   return phrases.some((phrase) => matchesSkillPhrase(text, phrase));
 }
 
-type RequirementSignal = { text: string; weight: number };
-
 function scoreExperienceLine(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
-  const tokens = new Set(meaningfulTokens(value));
-  const matched: string[] = [];
-  let score = 0;
-  const signalTerms = signals.map((signal) => [...new Set(meaningfulTokens(signal.text))]);
-  const frequencies = new Map<string, number>();
-  for (const terms of signalTerms) for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
-  for (let index = 0; index < signals.length; index += 1) {
-    const signal = signals[index]!;
-    const terms = signalTerms[index]!;
-    if (!terms.length) continue;
-    if (terms.length === 1 && !matchesSkillPhrase(value, signal.text)) continue;
-    const weight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
-    const totalWeight = terms.reduce((sum, term) => sum + weight(term), 0);
-    const matchedWeight = terms.filter((term) => tokens.has(term)).reduce((sum, term) => sum + weight(term), 0);
-    const coverage = matchedWeight / Math.max(1, totalWeight);
-    const exact = matchesSkillPhrase(value, signal.text);
-    if (exact || coverage >= 0.5) {
-      matched.push(signal.text);
-      score += signal.weight * (exact ? 1 : coverage);
-    }
-  }
-  return { score, matched: [...new Set(matched)].slice(0, 8) };
+  return scoreRequirementEvidence(value, signals);
 }
 
-function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements): {
+function tailorExperienceOrder(experience: string, requirements: ParsedJobRequirements, sourceIds = new Map<string, string>()): {
   text: string;
   evidence: TailoringExperienceEvidence[];
 } {
@@ -197,6 +167,7 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
       text: item.text,
       relevanceScore: Math.round(item.score * 100) / 100,
       matchedRequirements: item.matched,
+      sourceEntryId: sourceIds.get(normalizeSearchText(item.text)),
       priority: evidence.length + 1
     });
     bulletRun = [];
@@ -396,6 +367,10 @@ function buildRequirementCoverage(
 }
 
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
+  profile = normalizeStructuredResumeProfile(profile);
+  const structuredEntries = buildStructuredResumeEntries(profile);
+  const sourceIds = new Map(structuredEntries.filter((entry) => entry.entryType === 'experience_bullet')
+    .map((entry) => [normalizeSearchText(entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '')), entry.id]));
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const parsedJob = parseJobContent(job.descriptionText, { title: job.title });
   const requirements: ParsedJobRequirements = parsedJob;
@@ -428,7 +403,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       skillScore(right) - skillScore(left)
     );
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
-  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements);
+  const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds);
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education,
     profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',

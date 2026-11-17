@@ -46,3 +46,83 @@ export function findMissingRequirementTerms(requirements: string[], profileText:
     !skills.some((skill) => skillEquivalentPhrases(skill).some((alias) => containsMatchingPhrase(term, alias)))))]
     .slice(0, 30);
 }
+
+
+const MATCH_STOP_WORDS = new Set([
+  'about', 'after', 'also', 'and', 'are', 'been', 'being', 'but', 'can', 'could',
+  'did', 'does', 'doing', 'for', 'from', 'had', 'has', 'have', 'into', 'its',
+  'more', 'most', 'not', 'our', 'out', 'over', 'such', 'than', 'that', 'the',
+  'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
+  'under', 'was', 'were', 'with', 'within', 'you', 'your'
+]);
+
+export interface RequirementSignal {
+  text: string;
+  weight: number;
+}
+
+export interface RequirementEvidenceSource {
+  id?: string;
+  text: string;
+  source: string;
+}
+
+export interface RankedRequirementEvidence extends RequirementEvidenceSource {
+  requirement: string;
+  weight: number;
+}
+
+export function meaningfulMatchingTokens(value: string): string[] {
+  return normalizeMatchingText(value).split(' ')
+    .filter((token) => token.length > 2 && !MATCH_STOP_WORDS.has(token));
+}
+
+export function matchesRequirementPhrase(text: string, phrase: string): boolean {
+  if (normalizeMatchingText(phrase) === 'go') {
+    return /\bGolang\b/i.test(text) ||
+      /\bGo\b.{0,40}(?:programming|language|backend|goroutine|gofmt|go modules)/i.test(text);
+  }
+  return skillEquivalentPhrases(phrase).some((candidate) => containsMatchingPhrase(text, candidate));
+}
+
+export function scoreRequirementEvidence(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
+  const tokens = new Set(meaningfulMatchingTokens(value));
+  const matched: string[] = [];
+  let score = 0;
+  const signalTerms = signals.map((signal) => [...new Set(meaningfulMatchingTokens(signal.text))]);
+  const frequencies = new Map<string, number>();
+  for (const terms of signalTerms) {
+    for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
+  }
+  for (let index = 0; index < signals.length; index += 1) {
+    const signal = signals[index]!;
+    const terms = signalTerms[index]!;
+    if (!terms.length || (terms.length === 1 && !matchesRequirementPhrase(value, signal.text))) continue;
+    const termWeight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
+    const totalWeight = terms.reduce((sum, term) => sum + termWeight(term), 0);
+    const matchedWeight = terms.filter((term) => tokens.has(term)).reduce((sum, term) => sum + termWeight(term), 0);
+    const coverage = matchedWeight / Math.max(1, totalWeight);
+    const exact = matchesRequirementPhrase(value, signal.text);
+    if (exact || coverage >= 0.5) {
+      matched.push(signal.text);
+      score += signal.weight * (exact ? 1 : coverage);
+    }
+  }
+  return { score, matched: [...new Set(matched)].slice(0, 8) };
+}
+
+export function rankRequirementEvidence(
+  requirements: RequirementSignal[],
+  evidence: RequirementEvidenceSource[]
+): RankedRequirementEvidence[] {
+  const unique = requirements.filter((item, index, all) =>
+    all.findIndex((candidate) =>
+      containsMatchingPhrase(candidate.text, item.text) &&
+      containsMatchingPhrase(item.text, candidate.text)
+    ) === index
+  );
+  return unique.flatMap((requirement) => {
+    const source = evidence.find((item) => matchesRequirementPhrase(item.text, requirement.text));
+    return source ? [{ ...source, requirement: requirement.text, weight: requirement.weight }] : [];
+  }).sort((left, right) => right.weight - left.weight);
+}

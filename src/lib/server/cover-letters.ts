@@ -4,7 +4,8 @@ import { appendVersionedDocumentRevision, VersionedDocumentError } from './versi
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
-import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, skillEquivalentPhrases, splitSkillList } from './resume-matching.js';
+import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, rankRequirementEvidence, splitSkillList } from './resume-matching.js';
+import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 
 export interface CoverLetterContent {
   fullName: string;
@@ -31,6 +32,7 @@ export interface CoverLetterAnalysis {
   belowTarget?: boolean;
   priorityRequirements?: string[];
   evidenceParagraphs?: string[];
+  evidenceMap?: Array<{ requirement: string; evidence: string; source: string; sourceEntryId?: string }>;
 }
 
 export interface CoverLetterOptions {
@@ -115,6 +117,8 @@ function splitEntriesForCover(value: string): string[] {
 }
 
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
+  profile = normalizeStructuredResumeProfile(profile);
+  const structuredEntries = buildStructuredResumeEntries(profile);
   const posting = [job.title, job.descriptionText ?? ''].join('\n');
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education, profile.certifications,
@@ -142,20 +146,23 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
     includesPhrase(item.text, candidate.text)) === index);
   const evidenceSources = [
-    ...experienceLines.map((text) => ({ text, source: 'experience' as const })),
-    ...splitSkillList(profile.skills).map((text) => ({ text, source: 'skills' as const })),
-    ...splitEntriesForCover(profile.summary).map((text) => ({ text, source: 'summary' as const })),
-    ...splitEntriesForCover(profile.education).map((text) => ({ text, source: 'education' as const })),
-    ...splitEntriesForCover(profile.certifications).map((text) => ({ text, source: 'certifications' as const })),
-    ...splitEntriesForCover(profile.projects ?? '').map((text) => ({ text, source: 'projects' as const })),
-    ...splitEntriesForCover(profile.volunteerExperience ?? '').map((text) => ({ text, source: 'volunteer' as const }))
+    ...structuredEntries.flatMap((entry) => {
+      const source = entry.entryType === 'experience_bullet' ? 'experience'
+        : entry.section === 'skills' ? 'skills'
+        : entry.section === 'education' ? 'education'
+        : entry.section === 'certifications' ? 'certifications'
+        : entry.section === 'projects' ? 'projects'
+        : entry.section === 'volunteer' ? 'volunteer'
+        : null;
+      if (!source || entry.entryType === 'experience') return [];
+      const text = entry.entryType === 'experience_bullet'
+        ? entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '').trim()
+        : entry.value;
+      return text ? [{ id: entry.id, text, source }] : [];
+    }),
+    ...splitEntriesForCover(profile.summary).map((text) => ({ text, source: 'summary' as const }))
   ];
-  const mappedEvidence = weightedRequirements.map((requirement) => {
-    const phrases = skillEquivalentPhrases(requirement.text);
-    const evidence = evidenceSources.find((item) => phrases.some((phrase) => includesPhrase(item.text, phrase)));
-    return evidence ? { requirement: requirement.text, evidence: evidence.text, source: evidence.source, weight: requirement.weight } : null;
-  }).filter((item): item is NonNullable<typeof item> => item !== null)
-    .sort((left, right) => right.weight - left.weight);
+  const mappedEvidence = rankRequirementEvidence(weightedRequirements, evidenceSources);
   const selectedEvidence = mappedEvidence.slice(0, 2);
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
   const evidenceParagraphs = selectedEvidence.map((item) =>
@@ -208,7 +215,8 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       wordCount,
       belowTarget: wordCount < options.targetWords,
       priorityRequirements,
-      evidenceParagraphs
+      evidenceParagraphs,
+      evidenceMap: selectedEvidence.map((item) => ({ requirement: item.requirement, evidence: item.text, source: item.source, sourceEntryId: item.id }))
     }
   };
 }
