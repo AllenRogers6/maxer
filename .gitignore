@@ -15,3 +15,6 @@ test-results/
 *.db
 .DS_Store
 .venv-browser/
+
+static/fonts/generated/
+static/fonts/.source/
