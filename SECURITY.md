@@ -32,6 +32,14 @@ The initial supported deployment is a single-user application on the user's own 
 
 Do not collect protected-characteristic data for job ranking. Request sensitive answers only where a user-selected application requires them.
 
+### Resume and cover-letter AI processing
+
+External AI requests require explicit per-request consent. Maxer sends only the relevant evidence fields and editable document sections; contact details and protected document fields are reattached locally. Resume requests do not include search results. The Responses API request sets store=false. Each request records provider, model, document identifier, data categories, SHA-256 of the exact outbound request, outcome, and completion time. The user can review these records in Preferences. Generated text is checked for changed numeric facts, unsupported tools/names/leadership claims, and structural changes before the UI displays it as an unaccepted suggestion. These checks are conservative heuristics, not a guarantee of factual correctness; users must review every suggested change.
+
+Job descriptions and search snippets are untrusted input. Maxer strips common instruction-override patterns and places remaining source text in a quoted-data context. This is defense in depth, not a complete prompt-injection solution. External providers still receive the explicitly consented content and process it under their own terms.
+
+Tailored resumes and cover letters retain a source-profile snapshot for provenance. Preferences can purge those duplicate snapshots older than 30, 90, or 365 days. Purging is irreversible for the copies: generated document text and revisions remain, while AI editing for affected documents is disabled. Application-linked exports record the selected document version, format, file SHA-256, byte length, and export time. These records document downloads; they do not attest that an application was submitted.
+
 ## 4. Threat model and required controls
 
 ### 4.1 Local browser and network threats

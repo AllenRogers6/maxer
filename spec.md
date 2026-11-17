@@ -270,6 +270,8 @@ If the destination presents CAPTCHA, MFA, bot detection, access denial, a rate-l
 - External AI is disabled until configured and separately consented to for each relevant data category.
 - Disclose data sent to an external API or password manager and why it is needed.
 - Keep source data only for the period and uses allowed by the provider.
+- Provide a 30/90/365-day purge control for duplicated source-profile snapshots stored with tailored documents; preserve document text/revisions and disable AI editing for purged snapshots.
+- Record application-selected document exports with the exact document version, file format, SHA-256 hash, byte length, and export timestamp.
 - Exports exclude authentication hashes, sessions, access tokens, and secrets unless the user explicitly requests a separate encrypted vault export.
 - Backups containing credentials or browser data must be encrypted and opt-in.
 - Permanent deletion removes application-owned records, stored documents, credential records, and browser profiles under Maxer's control, while explaining limits such as filesystem snapshots and external providers.

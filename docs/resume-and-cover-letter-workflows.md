@@ -1,0 +1,43 @@
+# Resume and cover-letter workflows
+
+## Resume tailoring
+
+Tailoring uses the structured job-description parser and its parser version. Coverage results use three states:
+
+- **Supported:** the confirmed profile contains evidence for the requirement.
+- **Not supported:** the available profile does not contain the required skill, degree level, or named certification.
+- **Needs confirmation:** the requirement cannot be reliably verified from profile text, such as work authorization, clearance, background checks, or an experience duration that cannot be established from dated role entries.
+
+Experience duration is estimated conservatively from date ranges in the profile. Overlapping intervals are not double-counted. When the requirement's subject cannot be tied to dated roles, or the profile lacks usable dates, the result remains unknown. A degree level below the requested level is marked not supported; a named field that cannot be matched remains unknown.
+
+Coverage is recalculated whenever a tailored resume is saved or restored. Each tailoring is compared with the current confirmed profile and current posting. The editor warns when either source changed, and identifies when its duplicated profile snapshot was purged.
+
+"Standard" and "Aggressive keyword emphasis" reorder confirmed skills; neither adds skills. Experience bullets retain their original position and role association. The summary is preserved rather than appending a fixed keyword sentence.
+
+## Cover letters
+
+The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
+
+## AI assistance
+
+OpenAI requires MAXER_OPENAI_API_KEY and an explicit MAXER_OPENAI_MODEL value. There is no assumed model identifier. Provider settings do not themselves authorize a request: the user must consent for the individual action.
+
+Resume assistance sends summary, skills, experience, education, certifications, projects, volunteer experience, awards, and languages as evidence, and asks the model to edit only summary, skills ordering, and experience wording. Contact details, links, and other protected document fields stay local. Cover-letter assistance asks it to edit only opening, body, and closing. Search context is never sent for resume assistance; optional local SearXNG results can be supplied for cover letters, marked as untrusted context.
+
+The server validates the provider response and retries once with specific feedback when output is incomplete, malformed, or fails a factual/structural check. Resume experience checks preserve role headers, dates, bullet positions, bullet markers, and counts. The UI shows proposed summary/bullet changes individually for acceptance. Cover-letter opening, body, and closing are accepted separately. Nothing is auto-confirmed or exported until the user reviews and confirms the document.
+
+Preferences records provider, model, document, data categories, a SHA-256 hash of the exact outbound request, outcome, and completion time. The history view displays this metadata and not the document payload.
+
+## Retention and application records
+
+Each tailored resume and cover letter stores a source-profile snapshot so that the original evidence can be examined later. Preferences offers a 30-, 90-, or 365-day purge cutoff. This irreversibly removes only duplicated profile snapshots older than the selected cutoff. Current profile data, generated document text, and revisions remain. Affected documents are marked stale, and AI assistance is disabled for them.
+
+When a resume tailoring or cover letter is selected in Application Preparation, each successful export is associated with that application. The export record includes document type and ID, document version, format, SHA-256, byte length, and timestamp. This is a download record, not proof of application submission.
+
+## Export formats and current limitations
+
+TXT, PDF, and DOCX are generated from the same document blocks. Download names include an ASCII fallback and UTF-8 filename*; responses include Content-Length and private/no-store headers. PDF wrapping uses Helvetica glyph advance widths, headings are kept with following content where space allows, wrapped bullets use hanging alignment, and pages have page numbers. DOCX uses Arial and declares English document language.
+
+The hand-built PDF uses standard Helvetica/WinAnsi rather than an embedded Unicode font. Common Latin characters are transliterated where possible; unsupported glyphs cause PDF export to fail clearly, and TXT/DOCX retain Unicode. PDF/DOCX hyperlinks, embedded CJK-capable fonts, a full role/date visual layout, and independent LibreOffice/PDF text round-trip verification remain incomplete. Templates vary typography, spacing, margins, and accent, but are not yet fully distinct layout systems.
+
+Resume roles, education entries, and bullets are still stored primarily as free-text fields, not as a normalized structured resume model. Revision logic is still implemented separately for resume tailorings and cover letters. Application export provenance is recorded for selected documents, but it does not mark applications as submitted.
