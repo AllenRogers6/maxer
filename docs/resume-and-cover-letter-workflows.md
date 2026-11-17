@@ -16,7 +16,7 @@ Coverage is recalculated whenever a tailored resume is saved or restored. Each t
 
 ## Cover letters
 
-The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
+The generator normalizes the posting before parsing it, derives missing terms from parsed requirements, and uses confirmed skills and relevant existing experience bullets. It ranks posting requirements against structured profile evidence and builds up to two distinct body paragraphs from the highest-priority requirements with direct evidence; each evidence-map entry retains the stable source-entry ID and source section. The opening names the employer and role and, when evidence exists, the requirements that drew the candidate to the role. The closing also refers to the employer and role. It uses a named recipient only when the posting explicitly identifies one; otherwise it addresses the Hiring Team. Tone can be formal or conversational. The 250/300/350-word choice is a target: when the profile contains insufficient relevant evidence, the letter remains shorter and the UI explains why rather than inventing material.
 
 ## AI assistance
 
