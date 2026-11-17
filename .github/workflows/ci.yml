@@ -39,6 +39,11 @@ jobs:
       - name: Install the reproducible font subsetter
         run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
+      - name: Validate PDF font preparation scripts
+        run: |
+          node --check scripts/prepare-pdf-fonts.mjs
+          python -m py_compile scripts/prepare-pdf-fonts.py
+
       - name: Run browser worker protocol and IPC tests
         run: npm run test:browser-worker
 
@@ -79,6 +84,8 @@ jobs:
         run: |
           test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
           test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+          test -s build/client/fonts/OFL-NotoCJK.txt
+          test -s build/client/fonts/OFL-NotoEmoji.txt
 
       - name: Verify production server rejects non-loopback binding
         run: |
