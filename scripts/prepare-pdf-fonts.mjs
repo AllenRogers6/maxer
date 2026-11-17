@@ -15,7 +15,7 @@ const sources = [
   },
   {
     name: 'NotoEmoji-VF.ttf',
-    url: 'https://raw.githubusercontent.com/google/fonts/main/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf',
+    url: 'https://raw.githubusercontent.com/google/fonts/beac00e60be3fc036dcac3f79923dc9445c14547/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf',
     gitBlobSha: 'c2c26ab612a88a8610ff9cfbb89299bf2aea6c7a'
   }
 ];
