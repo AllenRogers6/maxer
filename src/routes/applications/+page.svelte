@@ -790,8 +790,8 @@
       <li><strong>Choose your documents.</strong> Select either one original resume or one confirmed tailored resume. The selected version replaces the other; Maxer will not submit both. Add a cover letter and any required supporting attachments.</li>
       <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
       <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
-      <li><strong>Review before submission.</strong> Maxer can open the approved browser and fill supported blank contact fields. You complete screening, eligibility, legal questions, and attachments yourself.</li>
-      <li><strong>Approve submission separately.</strong> In <a class="text-link" href="/application-sessions">Application Sessions</a>, review the live form and its eligibility report. Maxer may click Submit only after the separate approval for that specific application and only when the exact employer host has documented submit permission.</li>
+      <li><strong>Review before submission.</strong> Maxer can fill permitted blank contact fields and attach only the documents you selected when the exact employer record allows it. You complete screening, eligibility, and legal questions yourself.</li>
+      <li><strong>Approve submission separately.</strong> Automatic submission is off by default. In <a class="text-link" href="/application-sessions">Application Sessions</a>, enable it only for an exact employer host with documented submit permission. Maxer still requires a fresh review and your separate confirmation for each application; otherwise submit manually.</li>
     </ol>
   </section>
 </DisclosureSection>

@@ -23,7 +23,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
   const reasons: string[] = [];
   let adapter = null as typeof item.adapter;
   try { adapter = requireApplicationCapability(item.applicationId, 'submit'); }
-  catch { reasons.push('This exact employer host has no approved submit permission and public evidence. Use manual submission.'); }
+  catch { reasons.push('Automatic submission is not enabled for this exact employer host with approved permission evidence. Enable its submit capability to allow per-application approval, or use manual submission.'); }
   if (item.status !== 'awaiting_approval') reasons.push('Move the queue item to review-ready before requesting submission approval.');
   if (application.status !== 'ready' || !application.finalReviewedAt) reasons.push("Complete the application's final review first.");
   if (preparation.missing.length) reasons.push(...preparation.missing);
