@@ -41,6 +41,7 @@ export interface TailoringRequirementCoverage {
   requirement: string;
   category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
   supported: boolean;
+  status?: 'supported' | 'not_supported' | 'unknown';
   evidence: string[];
 }
 
@@ -168,8 +169,27 @@ function getJob(id: string): TailoringJob {
 
 function skillPhrases(skill: string): string[] {
   const normalized = normalizeSearchText(skill);
-  const aliases = SKILL_EQUIVALENTS[normalized] ?? [];
-  return [skill, ...aliases];
+  const groups = Object.entries(SKILL_EQUIVALENTS).filter(([canonical, aliases]) =>
+    canonical === normalized || aliases.some((alias) => normalizeSearchText(alias) === normalized)
+  );
+  return [...new Set([skill, ...groups.flatMap(([canonical, aliases]) => [canonical, ...aliases])])];
+}
+
+const MATCH_STOP_WORDS = new Set([
+  'about', 'after', 'also', 'and', 'are', 'been', 'being', 'but', 'can', 'could',
+  'did', 'does', 'doing', 'for', 'from', 'had', 'has', 'have', 'into', 'its',
+  'more', 'most', 'not', 'our', 'out', 'over', 'such', 'than', 'that', 'the',
+  'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'through',
+  'under', 'was', 'were', 'with', 'within', 'you', 'your'
+]);
+
+function meaningfulTokens(value: string): string[] {
+  return normalizeSearchText(value).split(' ').filter((token) => token.length > 2 && !MATCH_STOP_WORDS.has(token));
+}
+
+function matchesSkillPhrase(text: string, phrase: string): boolean {
+  if (normalizeSearchText(phrase) === 'go') return /\\bGo\\b/.test(text) || /\\bGolang\\b/i.test(text);
+  return containsPhrase(text, phrase);
 }
 
 function phraseMatchesAny(text: string, phrases: string[]): boolean {
@@ -179,17 +199,25 @@ function phraseMatchesAny(text: string, phrases: string[]): boolean {
 type RequirementSignal = { text: string; weight: number };
 
 function scoreExperienceLine(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
-  const tokens = new Set(normalizeSearchText(value).split(' ').filter((token) => token.length > 2));
+  const tokens = new Set(meaningfulTokens(value));
   const matched: string[] = [];
   let score = 0;
-  for (const signal of signals) {
-    const phraseTokens = normalizeSearchText(signal.text).split(' ').filter((token) => token.length > 2);
-    if (!phraseTokens.length) continue;
-    const overlap = phraseTokens.filter((token) => tokens.has(token)).length / phraseTokens.length;
-    const exact = containsPhrase(value, signal.text);
-    if (exact || overlap >= 0.6) {
+  const signalTerms = signals.map((signal) => [...new Set(meaningfulTokens(signal.text))]);
+  const frequencies = new Map<string, number>();
+  for (const terms of signalTerms) for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
+  for (let index = 0; index < signals.length; index += 1) {
+    const signal = signals[index]!;
+    const terms = signalTerms[index]!;
+    if (!terms.length) continue;
+    if (terms.length === 1 && !matchesSkillPhrase(value, signal.text)) continue;
+    const weight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
+    const totalWeight = terms.reduce((sum, term) => sum + weight(term), 0);
+    const matchedWeight = terms.filter((term) => tokens.has(term)).reduce((sum, term) => sum + weight(term), 0);
+    const coverage = matchedWeight / Math.max(1, totalWeight);
+    const exact = matchesSkillPhrase(value, signal.text);
+    if (exact || coverage >= 0.5) {
       matched.push(signal.text);
-      score += signal.weight * (exact ? 1 : overlap);
+      score += signal.weight * (exact ? 1 : coverage);
     }
   }
   return { score, matched: [...new Set(matched)].slice(0, 8) };
@@ -274,7 +302,11 @@ function buildRequirementCoverage(
     const bulletEvidence = experienceEvidence.filter((item) => item.matchedRequirements.includes(requirement))
       .slice(0, 3).map((item) => item.text);
     const evidence = [...directEvidence, ...skillEvidence, ...bulletEvidence];
-    result.push({ requirement, category: group.category, supported: evidence.length > 0, evidence });
+    const unknownRequirement = /work authorization|authorized to work|right to work|visa sponsorship|security clearance|citizenship|background check|drug test|eligible to work/i.test(requirement);
+    const status: TailoringRequirementCoverage['status'] = evidence.length
+      ? 'supported'
+      : unknownRequirement ? 'unknown' : 'not_supported';
+    result.push({ requirement, category: group.category, supported: status === 'supported', status, evidence });
   }
   return result.slice(0, 120);
 }
@@ -314,8 +346,9 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
     profile.certifications, profile.projects ?? '', profile.volunteerExperience ?? '',
     profile.awards ?? '', profile.languages ?? ''
   ].join('\n');
-  const jobTermsNotFoundInProfile = JOB_TERM_CATALOGUE
-    .filter((term) => containsPhrase(jobText, term) && !containsPhrase(profileText, term))
+  const parsedTerms = [...requirements.required, ...requirements.responsibilities, ...requirements.experience, ...requirements.education, ...requirements.certifications, ...requirements.skills, ...requirements.preferred];
+  const jobTermsNotFoundInProfile = [...new Set(parsedTerms)]
+    .filter((term) => !containsPhrase(profileText, term) && !skills.some((skill) => skillPhrases(skill).some((phrase) => containsPhrase(term, phrase))))
     .slice(0, 20);
   const summary = profile.summary.trim();
   const tailoredSummary = summary && matchedSkills.length
@@ -429,18 +462,29 @@ export function updateResumeTailoring(
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   return client.transaction(() => {
-    const current = client.prepare('SELECT content_json, status FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
+    const current = client.prepare('SELECT content_json, status, source_profile_json, job_snapshot_json, analysis_json FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string; source_profile_json: string; job_snapshot_json: string; analysis_json: string } | undefined;
     if (!current) throw new ResumeTailoringError('Tailored resume not found.', 404);
     const contentJson = JSON.stringify(content);
     if (current.content_json === contentJson && current.status === status) return getResumeTailoring(id);
     const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get(id) as { version: number };
     const version = versionRow.version + 1;
+    const profile = JSON.parse(current.source_profile_json) as ExtractedResumeProfile;
+    const job = JSON.parse(current.job_snapshot_json) as TailoringJob;
+    const priorAnalysis = JSON.parse(current.analysis_json) as Partial<TailoringAnalysis>;
+    const analysisProfile: ExtractedResumeProfile = {
+      ...profile, fullName: content.fullName, email: content.email, phone: content.phone, location: content.location,
+      summary: content.summary, skills: content.skills, experience: content.experience, education: content.education,
+      certifications: content.certifications, projects: content.projects ?? '',
+      volunteerExperience: content.volunteerExperience ?? '', awards: content.awards ?? '', languages: content.languages ?? ''
+    };
+    const analysis = buildContent({ ...job, descriptionText: normalizeJobDescription(job.descriptionText) }, analysisProfile, priorAnalysis.intensity ?? 'standard').analysis;
+    const analysisJson = JSON.stringify(analysis);
     const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
     client.prepare(
       'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run(randomUUID(), id, version, status, contentJson, note, timestamp);
-    client.prepare('UPDATE resume_tailorings SET content_json = ?, status = ?, updated_at = ? WHERE id = ?')
-      .run(contentJson, status, timestamp, id);
+    client.prepare('UPDATE resume_tailorings SET content_json = ?, analysis_json = ?, status = ?, updated_at = ? WHERE id = ?')
+      .run(contentJson, analysisJson, status, timestamp, id);
     return getResumeTailoring(id);
   })();
 }
@@ -483,40 +527,25 @@ export function restoreResumeTailoringRevision(id: string, version: number): Res
 }
 
 export function renderTailoredResumeText(tailoring: ResumeTailoring): string {
-  if (tailoring.status !== 'confirmed') {
-    throw new ResumeTailoringError('Confirm this tailored resume before downloading it.', 409);
-  }
+  if (tailoring.status !== 'confirmed') throw new ResumeTailoringError('Confirm this tailored resume before downloading it.', 409);
   const content = tailoring.content;
   const sections = [
     content.fullName,
     [content.email, content.phone, content.location].filter(Boolean).join(' | '),
-    '',
-    content.targetTitle + ' | ' + content.targetEmployer,
-    '',
-    'PROFESSIONAL SUMMARY',
-    content.summary,
-    '',
-    'SKILLS',
-    content.skills,
-    '',
-    'WORK EXPERIENCE',
-    content.experience,
-    '',
-    'EDUCATION',
-    content.education,
-    '',
-    'CERTIFICATIONS AND LICENSES',
-    content.certifications,
-    'PROJECTS AND SELECTED WORK',
-    content.projects ?? '',
-    'VOLUNTEER EXPERIENCE',
-    content.volunteerExperience ?? '',
-    'AWARDS AND HONORS',
-    content.awards ?? '',
-    'LANGUAGES',
-    content.languages ?? '',
-    'PROFESSIONAL LINKS',
-    [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n')
-  ];
+    [content.targetTitle, content.targetEmployer].filter(Boolean).join(' | ')
+  ].filter(Boolean);
+  const addSection = (heading: string, value: string) => {
+    if (value.trim()) sections.push('', heading, value.trim());
+  };
+  addSection('PROFESSIONAL SUMMARY', content.summary);
+  addSection('SKILLS', content.skills);
+  addSection('WORK EXPERIENCE', content.experience);
+  addSection('EDUCATION', content.education);
+  addSection('CERTIFICATIONS AND LICENSES', content.certifications);
+  addSection('PROJECTS AND SELECTED WORK', content.projects ?? '');
+  addSection('VOLUNTEER EXPERIENCE', content.volunteerExperience ?? '');
+  addSection('AWARDS AND HONORS', content.awards ?? '');
+  addSection('LANGUAGES', content.languages ?? '');
+  addSection('PROFESSIONAL LINKS', [content.linkedinUrl, content.portfolioUrl, content.githubUrl, content.otherLinks].filter(Boolean).join('\n'));
   return sections.join('\n').trim() + '\n';
 }
