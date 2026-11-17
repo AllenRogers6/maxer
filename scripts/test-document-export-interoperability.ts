@@ -18,7 +18,7 @@ const profile = join(root, 'libreoffice-profile');
 mkdirSync(output, { recursive: true });
 const env = { ...process.env, HOME: root, SAL_USE_VCLPLUGIN: 'gen' };
 const resume = {
-  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽',
+  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍',
   email: 'zoe@example.com',
   phone: '+1 612-555-0100',
   location: 'Minneapolis, MN',
