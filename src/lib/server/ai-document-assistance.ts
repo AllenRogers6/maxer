@@ -106,8 +106,7 @@ function containsNewClaims(candidate: string, allowedEvidence: string): boolean 
   const evidenceNumbers = quantitativeFacts(allowedEvidence);
   if (candidateNumbers.some((item) => !evidenceNumbers.includes(item))) return true;
 
-  const normalizedCandidate = normalizeAiText(candidate);
-  const normalizedEvidence = normalizeAiText(allowedEvidence);
+    const normalizedEvidence = normalizeAiText(allowedEvidence);
   for (const term of AI_TOOL_TERMS) {
     if (includesAiPhrase(candidate, term) && !includesAiPhrase(allowedEvidence, term)) return true;
   }
@@ -115,7 +114,7 @@ function containsNewClaims(candidate: string, allowedEvidence: string): boolean 
     if (new RegExp('\\b' + claim + '\\b', 'i').test(candidate) && !new RegExp('\\b' + claim + '\\b', 'i').test(allowedEvidence)) return true;
   }
 
-  const genericCapitalized = new Set(['I', 'The', 'A', 'An', 'My', 'Our', 'This', 'That', 'When', 'While', 'By', 'From', 'For', 'With', 'At', 'As', 'In', 'On', 'We', 'It', 'One']);
+  const genericCapitalized = new Set(['I', 'The', 'A', 'An', 'My', 'Our', 'This', 'That', 'When', 'While', 'By', 'From', 'For', 'With', 'At', 'As', 'In', 'On', 'We', 'It', 'One', 'Thank', 'Hello', 'Dear', 'Sincerely', 'Regards', 'Best', 'There', 'These']);
   const names = candidate.match(/\b[A-Z][A-Za-z0-9+#.-]{2,}\b/g) ?? [];
   for (const name of names) {
     if (genericCapitalized.has(name)) continue;
