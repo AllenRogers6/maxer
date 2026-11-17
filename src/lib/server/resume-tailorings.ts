@@ -111,22 +111,6 @@ export class ResumeTailoringError extends Error {
   }
 }
 
-const JOB_TERM_CATALOGUE = [
-  'customer service', 'customer support', 'client support', 'communication', 'written communication',
-  'verbal communication', 'problem solving', 'troubleshooting', 'time management', 'attention to detail',
-  'data entry', 'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook', 'Microsoft 365',
-  'Google Workspace', 'Google Sheets', 'scheduling', 'calendar management', 'cash handling',
-  'point of sale', 'POS', 'inventory management', 'order processing', 'order fulfillment',
-  'record keeping', 'documentation', 'teamwork', 'leadership', 'conflict resolution',
-  'CRM', 'Salesforce', 'Zendesk', 'ServiceNow', 'Jira', 'Slack', 'Microsoft Teams',
-  'bookkeeping', 'billing', 'payroll', 'warehouse operations', 'forklift operation',
-  'SQL', 'Python', 'JavaScript', 'TypeScript', 'React', 'Java', 'C++', 'Go',
-  'Linux', 'Git', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'Google Cloud',
-  'REST API', 'CI/CD', 'networking', 'cybersecurity', 'incident response',
-  'SIEM', 'identity and access management', 'project management', 'quality assurance',
-  'HIPAA', 'OSHA', 'CPR', 'First Aid', 'CDL'
-] as const;
-
 const SKILL_EQUIVALENTS: Record<string, string[]> = {
   'customer service': ['customer support', 'client service', 'client support', 'guest services'],
   'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
@@ -320,19 +304,22 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   ].join('\n');
   const preferredText = requirements.preferred.join('\n');
   const skills = splitSkills(profile.skills);
-  const jobTokens = new Set(normalizeSearchText(jobText).split(' ').filter((token) => token.length > 2));
+  const jobTokens = new Set(meaningfulTokens(jobText));
   const skillScore = (skill: string): number => {
     const phrases = skillPhrases(skill);
     if (phraseMatchesAny(jobText, phrases)) return 1;
     const overlap = phrases.map((phrase) => {
-      const tokens = normalizeSearchText(phrase).split(' ').filter((token) => token.length > 2);
-      return tokens.length ? tokens.filter((token) => jobTokens.has(token)).length / tokens.length : 0;
+      const tokens = [...new Set(meaningfulTokens(phrase))];
+      if (!tokens.length) return 0;
+      const matched = tokens.filter((token) => jobTokens.has(token));
+      if (tokens.length > 1 && matched.length < 2) return 0;
+      return matched.length / tokens.length;
     });
     return Math.max(0, ...overlap);
   };
   const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
   const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
-  const matchThreshold = intensity === 'extreme' ? 0.35 : 0.65;
+  const matchThreshold = intensity === 'extreme' ? 0.45 : 0.72;
   const matchedSkills = skills.filter((skill) => skillScore(skill) >= matchThreshold)
     .sort((left, right) =>
       Number(requiredMatch(right)) - Number(requiredMatch(left)) ||

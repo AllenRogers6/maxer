@@ -117,7 +117,7 @@
   </form>
   <section class="panel section">
     <h2>Tailor to a specific job</h2>
-    <p class="muted">Open a saved job and choose Standard or Extreme tailoring. Both modes use only facts from your confirmed profile.</p>
+    <p class="muted">Open a saved job and choose Standard or Aggressive keyword emphasis. Both modes use only facts from your confirmed profile.</p>
     <a class="secondary" href="/">Find jobs to tailor for</a>
   </section>
 </main>

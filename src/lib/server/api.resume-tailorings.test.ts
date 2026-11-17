@@ -106,7 +106,8 @@ describe('job-specific resume tailoring', () => {
       'Preferred:',
       '• Salesforce',
       'Responsibilities:',
-      '• Resolve customer questions'
+      '• Resolve customer questions',
+      '• Work authorization'
     ].join('\n'), now, now);
     getDatabase().sqlite.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
@@ -148,6 +149,9 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
       item.requirement === 'Resolve customer questions'
     )?.supported).toBe(true);
+    expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
+      item.requirement === 'Work authorization'
+    )).toMatchObject({ supported: false, status: 'unknown' });
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
     expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
@@ -206,7 +210,9 @@ describe('job-specific resume tailoring', () => {
     const savedDraft = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'draft', changeNote: 'Added a verified customer-service example' })
     }));
-    expect((await savedDraft.json() as { tailoring: { version: number } }).tailoring.version).toBe(3);
+    const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean}> } } };
+    expect(savedDraftBody.tailoring.version).toBe(3);
+    expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry')?.supported).toBe(true);
 
     const reconfirmed = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true })

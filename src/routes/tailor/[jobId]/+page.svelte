@@ -148,10 +148,10 @@ async function confirmVersion() {
       <label>Tailoring intensity
         <select bind:value={intensity} disabled={busy}>
           <option value="standard">Standard · prioritize clear, direct matches</option>
-          <option value="extreme">Extreme · maximize keyword alignment using confirmed facts</option>
+          <option value="extreme">Aggressive keyword emphasis · prioritize related confirmed facts</option>
         </select>
       </label>
-      <p class="fine-print">Extreme tailoring more aggressively prioritizes related skills already in your profile. It does not add skills, experience, qualifications, dates, or achievements you have not confirmed.</p>
+      <p class="fine-print">Aggressive keyword emphasis prioritizes related skills already in your profile. It does not add skills, experience, qualifications, dates, or achievements you have not confirmed.</p>
       {#if data.job.descriptionText}<p class="muted">Saved job description available for relevance matching.</p>{:else}<p class="muted">No job description is saved. Matching will use the job title only.</p>{/if}
     </section>
 </DisclosureSection>
