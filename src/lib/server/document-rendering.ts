@@ -155,6 +155,16 @@ const HELVETICA_WIDTH_GROUPS: Array<[string, number]> = [
   ['#$', 556], ['/', 278], ['?', 556], ['_', 556], ['|', 260], ['\\', 278]
 ];
 
+const HELVETICA_REGULAR_OVERRIDES: Record<string, number> = {
+  A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
+  I: 278, J: 500, K: 667, L: 556, M: 833, N: 722, O: 778, P: 667,
+  Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667,
+  Y: 667, Z: 611, a: 556, b: 556, c: 500, d: 556, e: 556, f: 278,
+  g: 556, h: 556, i: 222, j: 222, k: 500, l: 222, m: 833, n: 556,
+  o: 556, p: 556, q: 556, r: 333, s: 500, t: 278, u: 556, v: 500,
+  w: 722, x: 500, y: 500, z: 500
+};
+
 const HELVETICA_BOLD_OVERRIDES: Record<string, number> = {
   A: 722, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
   I: 278, J: 556, K: 722, L: 611, M: 833, N: 722, O: 778, P: 667,
@@ -171,7 +181,7 @@ function measureHelveticaText(value: string, fontSize: number, bold: boolean): n
     for (const character of characters) widths[character] = width;
   }
   const units = Array.from(toWinAnsi(value)).reduce((sum, character) =>
-    sum + (bold ? HELVETICA_BOLD_OVERRIDES[character] ?? widths[character] ?? 556 : widths[character] ?? 556), 0);
+    sum + (bold ? HELVETICA_BOLD_OVERRIDES[character] ?? HELVETICA_REGULAR_OVERRIDES[character] ?? widths[character] ?? 556 : HELVETICA_REGULAR_OVERRIDES[character] ?? widths[character] ?? 556), 0);
   return units * fontSize / 1000;
 }
 
