@@ -338,9 +338,8 @@ export function updateCoverLetter(
       if (!profile) throw new CoverLetterError('A confirmed resume profile is required to update this letter after purging its source snapshot.', 409);
     }
     const contentJson = JSON.stringify(content);
-    let revision: { version: number; changed: boolean };
     try {
-      revision = persistVersionedDocumentRevision(client, {
+      persistVersionedDocumentRevision(client, {
         kind: 'cover_letter', documentId: id, contentJson, status, expectedVersion,
         changeNote, timestamp
       });
@@ -348,7 +347,6 @@ export function updateCoverLetter(
       if (error instanceof VersionedDocumentError) throw new CoverLetterError(error.message, error.status);
       throw error;
     }
-    if (!revision.changed) return getCoverLetter(id);
     return getCoverLetter(id);
   })();
 }
