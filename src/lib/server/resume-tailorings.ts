@@ -67,7 +67,7 @@ export interface ResumeTailoring {
   analysis: TailoringAnalysis;
   createdAt: string;
   updatedAt: string;
-  stale: { profileChanged: boolean; jobChanged: boolean; isStale: boolean };
+  stale: { profileChanged: boolean; jobChanged: boolean; sourceSnapshotPurged: boolean; isStale: boolean };
 }
 
 interface TailoringRow {
@@ -528,7 +528,7 @@ function parseRow(row: TailoringRow): ResumeTailoring {
     } as TailoringAnalysis,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    stale: { profileChanged: false, jobChanged: false, isStale: false }
+    stale: { profileChanged: false, jobChanged: false, sourceSnapshotPurged: false, isStale: false }
   };
 }
 
@@ -578,10 +578,11 @@ function profileSnapshotFingerprint(profile: ExtractedResumeProfile): string {
 }
 
 function attachStaleness(record: ResumeTailoring, row: TailoringRow): ResumeTailoring {
-  const originalProfile = JSON.parse(row.source_profile_json) as ExtractedResumeProfile;
+  const originalProfile = JSON.parse(row.source_profile_json) as Partial<ExtractedResumeProfile>;
+  const sourceSnapshotPurged = !originalProfile.fullName;
   const currentProfile = getConfirmedResumeProfile();
-  const profileChanged = !currentProfile ||
-    profileSnapshotFingerprint(originalProfile) !== profileSnapshotFingerprint(currentProfile);
+  const profileChanged = sourceSnapshotPurged || !currentProfile ||
+    profileSnapshotFingerprint(originalProfile as ExtractedResumeProfile) !== profileSnapshotFingerprint(currentProfile);
   let jobChanged = false;
   try {
     const originalJob = JSON.parse(row.job_snapshot_json) as TailoringJob;
@@ -594,7 +595,7 @@ function attachStaleness(record: ResumeTailoring, row: TailoringRow): ResumeTail
   } catch {
     jobChanged = true;
   }
-  return { ...record, stale: { profileChanged, jobChanged, isStale: profileChanged || jobChanged } };
+  return { ...record, stale: { profileChanged, jobChanged, sourceSnapshotPurged, isStale: profileChanged || jobChanged } };
 }
 
 export function listResumeTailorings(jobId: string): ResumeTailoring[] {
@@ -627,7 +628,9 @@ export function updateResumeTailoring(
     const contentJson = JSON.stringify(content);
     if (current.content_json === contentJson && current.status === status) return getResumeTailoring(id);
     const version = versionRow.version + 1;
-    const profile = JSON.parse(current.source_profile_json) as ExtractedResumeProfile;
+    const storedProfile = JSON.parse(current.source_profile_json) as Partial<ExtractedResumeProfile>;
+    const profile = storedProfile.fullName ? storedProfile as ExtractedResumeProfile : getConfirmedResumeProfile();
+    if (!profile) throw new ResumeTailoringError('A confirmed resume profile is required to recalculate coverage after purging the stored snapshot.', 409);
     const job = JSON.parse(current.job_snapshot_json) as TailoringJob;
     const priorAnalysis = JSON.parse(current.analysis_json) as Partial<TailoringAnalysis>;
     const analysisProfile: ExtractedResumeProfile = {

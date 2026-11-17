@@ -14,7 +14,7 @@ type Analysis = {
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
 };
-type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;isStale:boolean} };
+type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: RecordItem | null = data.tailorings[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
@@ -217,7 +217,7 @@ async function confirmVersion() {
         {#if current.stale.isStale}
           <section class="application-preparation" role="status">
             <strong>This tailoring may be out of date.</strong>
-            <p class="fine-print">{#if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
+            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {/if}{:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
           </section>
         {/if}
         {#if current.stale.isStale}

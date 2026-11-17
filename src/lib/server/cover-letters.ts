@@ -45,7 +45,7 @@ export interface CoverLetterRecord {
   analysis: CoverLetterAnalysis;
   createdAt: string;
   updatedAt: string;
-  stale: { profileChanged: boolean; jobChanged: boolean; isStale: boolean };
+  stale: { profileChanged: boolean; jobChanged: boolean; sourceSnapshotPurged: boolean; isStale: boolean };
 }
 
 interface CoverLetterRow {
@@ -232,7 +232,7 @@ function parseRow(row: CoverLetterRow): CoverLetterRecord {
     analysis: JSON.parse(row.analysis_json) as CoverLetterAnalysis,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    stale: { profileChanged: false, jobChanged: false, isStale: false }
+    stale: { profileChanged: false, jobChanged: false, sourceSnapshotPurged: false, isStale: false }
   };
 }
 
@@ -274,10 +274,11 @@ function coverProfileFingerprint(profile: ExtractedResumeProfile): string {
 }
 
 function attachCoverLetterStaleness(letter: CoverLetterRecord, row: CoverLetterRow): CoverLetterRecord {
-  const originalProfile = JSON.parse(row.source_profile_json) as ExtractedResumeProfile;
+  const originalProfile = JSON.parse(row.source_profile_json) as Partial<ExtractedResumeProfile>;
+  const sourceSnapshotPurged = !originalProfile.fullName;
   const currentProfile = getConfirmedResumeProfile();
-  const profileChanged = !currentProfile ||
-    coverProfileFingerprint(originalProfile) !== coverProfileFingerprint(currentProfile);
+  const profileChanged = sourceSnapshotPurged || !currentProfile ||
+    coverProfileFingerprint(originalProfile as ExtractedResumeProfile) !== coverProfileFingerprint(currentProfile);
   const snapshot = JSON.parse(row.job_snapshot_json) as {
     title: string; employerName: string; locationText?: string | null; descriptionText?: string | null;
   };
@@ -291,7 +292,7 @@ function attachCoverLetterStaleness(letter: CoverLetterRecord, row: CoverLetterR
   } catch {
     jobChanged = true;
   }
-  return { ...letter, stale: { profileChanged, jobChanged, isStale: profileChanged || jobChanged } };
+  return { ...letter, stale: { profileChanged, jobChanged, sourceSnapshotPurged, isStale: profileChanged || jobChanged } };
 }
 
 export function listCoverLetters(jobId: string): CoverLetterRecord[] {
@@ -319,6 +320,11 @@ export function updateCoverLetter(
   return client.transaction(() => {
     const current = client.prepare('SELECT content_json, status FROM cover_letters WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
     if (!current) throw new CoverLetterError('Cover letter not found.', 404);
+    const sourceProfile = client.prepare('SELECT source_profile_json FROM cover_letters WHERE id = ?').get(id) as { source_profile_json: string };
+    if (sourceProfile.source_profile_json === '{}') {
+      const profile = getConfirmedResumeProfile();
+      if (!profile) throw new CoverLetterError('A confirmed resume profile is required to update this letter after purging its source snapshot.', 409);
+    }
     const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM cover_letter_revisions WHERE cover_letter_id = ?').get(id) as { version: number };
     if (versionRow.version !== expectedVersion) throw new CoverLetterError('This cover letter changed in another tab. Reload the latest version before saving.', 409);
     const contentJson = JSON.stringify(content);
