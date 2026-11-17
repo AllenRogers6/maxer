@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateRawSync } from 'node:zlib';
 import { createDocumentDownload } from './document-export.js';
@@ -23,6 +24,18 @@ function readDocxEntry(archive: Buffer, wanted: string): string {
   }
   throw new Error('DOCX entry not found: ' + wanted);
 }
+
+const exportGolden = JSON.parse(readFileSync(
+  new URL('./fixtures/resume-export.golden.json', import.meta.url),
+  'utf8'
+)) as {
+  title: string;
+  template: 'ats';
+  requiredSummary: string;
+  requiredExperience: string;
+  expectedText: string;
+  blocks: DocumentBlock[];
+};
 
 describe('shared document rendering and export', () => {
   it('renders TXT from document blocks and omits empty sections', async () => {
@@ -134,4 +147,28 @@ describe('shared document rendering and export', () => {
     expect(stylesXml).toContain('w:ascii="Arial"');
     expect(stylesXml).toContain('w:lang w:val="en-US"');
   });
+  it('matches the checked-in resume export golden file across PDF and DOCX', async () => {
+    expect(renderDocumentText(exportGolden.blocks)).toBe(exportGolden.expectedText);
+
+    const pdfBytes = renderDocumentPdf(exportGolden.blocks, exportGolden.title, exportGolden.template);
+    const docxBytes = renderDocumentDocx(exportGolden.blocks, exportGolden.title, exportGolden.template);
+    const [pdf, docx] = await Promise.all([
+      extractResumeText('application/pdf', pdfBytes),
+      extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', docxBytes)
+    ]);
+
+    for (const [format, parsed] of [['PDF', pdf], ['DOCX', docx]] as const) {
+      expect(parsed.profile.summary, format + ' summary').toContain(exportGolden.requiredSummary);
+      expect(parsed.profile.experience, format + ' experience').toContain(exportGolden.requiredExperience);
+    }
+
+    const pdfSource = pdfBytes.toString('latin1');
+    expect(pdfSource).toContain('/Subtype /Link');
+    expect(pdfSource).toContain('https://example.com');
+    const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
+    expect(documentXml).toContain('<w:numPr>');
+    expect(documentXml).toContain('<w:hyperlink r:id=');
+    expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com"');
+  });
+
 });
