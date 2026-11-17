@@ -401,6 +401,25 @@ export const applicationStatusEvents = sqliteTable('application_status_events', 
   note: text('note')
 }, (table) => [index('application_events_app_idx').on(table.applicationId, table.occurredAt)]);
 
+export const applicationDocumentExports = sqliteTable('application_document_exports', {
+  id: text('id').primaryKey(),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  documentType: text('document_type').notNull(),
+  documentId: text('document_id').notNull(),
+  documentVersion: integer('document_version').notNull(),
+  format: text('format').notNull(),
+  fileSha256: text('file_sha256').notNull(),
+  byteLength: integer('byte_length').notNull(),
+  exportedAt: text('exported_at').notNull()
+}, (table) => [
+  check('application_document_export_type_check', sql`${table.documentType} in ('resume_tailoring','cover_letter')`),
+  check('application_document_export_format_check', sql`${table.format} in ('txt','pdf','docx')`),
+  check('application_document_export_version_check', sql`${table.documentVersion} > 0`),
+  check('application_document_export_hash_check', sql`length(${table.fileSha256}) = 64`),
+  index('application_document_export_application_idx').on(table.applicationId, table.exportedAt),
+  index('application_document_export_document_idx').on(table.documentType, table.documentId, table.documentVersion)
+]);
+
 export const searchRuns = sqliteTable('search_runs', {
   id: text('id').primaryKey(),
   status: text('status').notNull(),
