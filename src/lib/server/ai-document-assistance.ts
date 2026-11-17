@@ -262,6 +262,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     ' d JOIN job_postings j ON j.id = d.job_posting_id WHERE d.id = ? AND d.status = \'draft\''
   ).get(documentId) as { content_json: string; source_profile_json: string; job_snapshot_json: string; description_text: string | null } | undefined;
   if (!row) throw new AiAssistanceError('Only an existing draft can be improved with AI.', 404);
+  if (row.source_profile_json === '{}') throw new AiAssistanceError('This document’s duplicated source profile was purged by your retention settings. Generate a new tailored document from the current confirmed profile before using AI.', 409);
 
   const schema = documentType === 'resume' ? resumeSchema : letterSchema;
   const current = schema.safeParse(JSON.parse(row.content_json));
