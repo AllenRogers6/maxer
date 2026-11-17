@@ -11,6 +11,7 @@ import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getResumeTailoring } from './resume-tailorings.js';
+import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -127,7 +128,7 @@ describe('job-specific resume tailoring', () => {
         analysis: {
           matchedSkills: string[];
           jobTermsNotFoundInProfile: string[];
-          experienceEvidence: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
+          experienceEvidence: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number; sourceEntryId?:string}>;
           requirementCoverage: Array<{requirement:string;category:string;supported:boolean;evidence:string[]}>;
           requirements: { required: string[]; preferred: string[]; responsibilities: string[] };
         };
@@ -150,6 +151,10 @@ describe('job-specific resume tailoring', () => {
       text: 'Answered customer questions at the service desk.',
       priority: 1
     });
+    const evidenceEntry = buildStructuredResumeEntries(profile).find((entry) =>
+      entry.entryType === 'experience_bullet' && entry.sourceText.includes('Answered customer questions')
+    );
+    expect(evidenceEntry?.id).toBe(generatedBody.tailoring.analysis.experienceEvidence[0]?.sourceEntryId);
     expect(generatedBody.tailoring.analysis.requirementCoverage.find((item) =>
       item.requirement === 'Resolve customer questions'
     )?.supported).toBe(true);

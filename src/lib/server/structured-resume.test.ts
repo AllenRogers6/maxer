@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStructuredResumeEntries } from './structured-resume.js';
+import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 
 describe('structured resume evidence', () => {
   const profile = {
@@ -23,6 +23,14 @@ describe('structured resume evidence', () => {
     expect(first.some((entry) => entry.section === 'education')).toBe(true);
     expect(first.some((entry) => entry.section === 'certifications')).toBe(true);
     expect(first.every((entry) => entry.sourceResumeId === 'resume-id' && entry.evidenceHash.length === 64)).toBe(true);
+  });
+
+  it('rebuilds editor fields from normalized entries without duplicating role bullets', () => {
+    const normalized = normalizeStructuredResumeProfile(profile);
+    expect(normalized.experience).toBe(profile.experience);
+    expect(normalized.skills).toBe('Customer service\nMicrosoft Excel\nScheduling');
+    expect(normalized.education).toBe(profile.education);
+    expect(normalized.certifications).toBe(profile.certifications);
   });
 
   it('keeps identical evidence identifiers stable when unrelated sections change', () => {

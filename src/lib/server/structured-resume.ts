@@ -168,7 +168,7 @@ export function listStructuredResumeEntries(sqlite: Database.Database): Structur
 export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile): ExtractedResumeProfile {
   const entries = buildStructuredResumeEntries(profile);
   const values = (section: StructuredResumeSection) => entries
-    .filter((entry) => entry.section === section)
+    .filter((entry) => entry.section === section && (section !== 'experience' || entry.entryType === 'experience'))
     .sort((left, right) => left.sortOrder - right.sortOrder)
     .map((entry) => entry.sourceText)
     .filter(Boolean)

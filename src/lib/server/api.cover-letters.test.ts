@@ -11,6 +11,7 @@ import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revis
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getCoverLetter } from './cover-letters.js';
+import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -103,7 +104,7 @@ describe('job-specific cover letters', () => {
         id: string;
         status: string;
         content: { fullName: string; subject: string; opening: string; body: string };
-        analysis: { matchedSkills: string[]; jobTermsNotFoundInProfile: string[] };
+        analysis: { matchedSkills: string[]; jobTermsNotFoundInProfile: string[]; evidenceMap: Array<{requirement:string;evidence:string;source:string;sourceEntryId?:string}> };
       };
     };
     expect(generatedBody.coverLetter.status).toBe('draft');
@@ -115,6 +116,9 @@ describe('job-specific cover letters', () => {
     expect(generatedBody.coverLetter.content.body).not.toContain('confirmed profile');
     expect(generatedBody.coverLetter.analysis.matchedSkills).toContain('Customer service');
     expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    const structuredEvidenceIds = new Set(buildStructuredResumeEntries(profile).map((entry) => entry.id));
+    expect(generatedBody.coverLetter.analysis.evidenceMap.length).toBeGreaterThan(0);
+    expect(generatedBody.coverLetter.analysis.evidenceMap.every((item) => item.sourceEntryId && structuredEvidenceIds.has(item.sourceEntryId))).toBe(true);
 
     const blockedExport = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export'));
     expect(blockedExport.status).toBe(409);
