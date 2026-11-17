@@ -41,7 +41,7 @@ When a node has not heartbeated for 75 seconds, it is marked stale. The next coo
 
 Workers heartbeat membership every 15 seconds. Source leases last 90 seconds and workers renew them during a crawl. A lease is bound to the source, node, worker, random token, and assignment generation. Heartbeat and release calls must present the current token and generation. Lease claims are serialized in the coordinator database, so independent local SQLite files cannot independently claim the same source.
 
-Cluster API requests use an HMAC-SHA256 signature over the timestamp, unique nonce, and exact request body. Timestamps outside a five-minute window and replayed nonces are rejected. The shared secret makes cluster membership a trusted-node boundary; only deploy nodes you control with the same secret.
+Cluster API requests use an HMAC-SHA256 signature bound to the timestamp, unique nonce, HTTP method, request host/path, and exact request body. Timestamps outside a five-minute window and replayed nonces are rejected. Internal calls use bounded request timeouts and request/response size limits. The shared secret makes cluster membership a trusted-node boundary; only deploy nodes you control with the same secret.
 
 ## Federated jobs
 
@@ -57,3 +57,12 @@ Imported records are locally re-scored against that node's preferences, deduplic
 - Make sure each eligible source is configured and approved on at least two nodes when failover is required.
 - Keep clocks synchronized across nodes; request signatures have a five-minute clock-skew tolerance.
 - If the coordinator is unavailable, workers fail closed and stop claiming new distributed source leases. Already-running requests may finish, but a worker cannot renew its lease.
+
+## Limits and failure behavior
+
+- The coordinator is a single point of coordination. The current implementation has no coordinator election or consensus protocol; deploy it with persistent storage, backups, monitoring, and an availability plan.
+- If the coordinator is unavailable, workers fail closed for new distributed claims and cannot renew a current lease. The local queue and SQLite data remain on each node.
+- Failover only works for sources advertised by another healthy node with the same normalized source kind and identifier and its own valid source permission policy. Source credentials, source access approvals, and employer-specific permission evidence are never copied between nodes.
+- The peer exporter returns only locally source-backed public postings. Imported mirrors and manual jobs are not re-exported. Personal application data, resume files, vault credentials, saved/hidden states, and recommendation feedback remain local to each node.
+- Federated peer requests are bounded and run in small batches. Results are fetched with the active text/location/employment filters, imported as local mirrors, and re-scored against each node's preferences. This is replicated search, not a shared database or strongly consistent global ranking service.
+- Keep node clocks synchronized. Revoke the shared cluster secret and rotate it on every node if a node is compromised or removed from the cluster.

@@ -55,7 +55,19 @@ Discovery alone is not permission. Review each source's evidence before using th
 
 ## Live adapter verification
 
-The workflow `.github/workflows/live-source-smoke.yml` remains an explicit opt-in test. Supply only employer boards that you are authorized to test. Tenant-specific providers require an HTTPS evidence URL and explicit authorization confirmation. A successful CI fixture test is not a substitute for a live tenant smoke test.
+Fixture tests exercise adapter parsing without external network access. The explicit live verifier performs a bounded, read-only request only to boards listed by the operator:
+
+```bash
+npm run verify:live-sources -- --list
+```
+
+Configure `MAXER_LIVE_SOURCE_TESTS=1` and `MAXER_LIVE_SOURCE_BOARDS=kind=identifier;kind=identifier` in `.env`, then run:
+
+```bash
+npm run verify:live-sources
+```
+
+The run is capped at 50 boards and reports `ok`, `empty`, `parse-warning`, `failed`, missing credentials, and missing authorization separately. `ok` requires at least one normalized posting; an empty response is reachability only. Tenant-specific ATS adapters need current source policy approval or explicit one-hour test authorization backed by HTTPS evidence. New test sources remain disabled. The JSON report can be stored with `MAXER_LIVE_SOURCE_REPORT_PATH`. See [live-source-verification.md](live-source-verification.md).
 
 ## JavaScript-rendered job pages and imports
 
@@ -72,3 +84,7 @@ Supported process environment variables:
 - POP3S password mode: `MAXER_EMAIL_POP3_HOST`, `MAXER_EMAIL_POP3_USER`, `MAXER_EMAIL_POP3_PASSWORD`; optional `MAXER_EMAIL_POP3_PORT` (default 995). OAuth mode: `MAXER_EMAIL_POP3_ACCESS_TOKEN`, or a refresh token and client ID; client secret is optional for native/public PKCE clients.
 - Both transports share `MAXER_EMAIL_IMPORT_ALLOWED_SENDERS`. Messages from other senders are recorded as rejected and are not imported.
 
+
+## Independent-database sharding
+
+The cluster coordinator manages source assignments and distributed leases for nodes with separate SQLite databases. It does not copy tenant credentials or source permission evidence. Every replica must have the same approved source configured locally. See [distributed-sharding.md](distributed-sharding.md) for node configuration, health/rebalance behavior, federation, and coordinator availability limits.

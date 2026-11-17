@@ -1,44 +1,64 @@
-# Database and private-data backup and restore
+# Database, resume, vault, and cluster backup/restore
 
-The current Maxer backup command snapshots the SQLite database. The workspace also stores resume files in a sibling resumes/ directory under MAXER_DATA_DIR. The current JSON export includes resume files as Base64 but excludes the owner password verifier, sessions, login-attempt state, and migration metadata.
+Maxer stores the local workspace in `MAXER_DATA_DIR` (default `~/.local/share/maxer`). The SQLite database contains application data and encrypted vault/profile ciphertext. Resume document binaries are stored separately under the same data directory. Treat every backup as sensitive.
 
-**Important:** The planned credential vault and persistent browser profiles are not yet implemented. When added, they must have a separate encrypted backup/export flow. Do not copy plaintext credentials, browser cookies, or unlocked browser profiles into ordinary backups. A database-only backup must never be described as a complete backup of future vault/profile data.
+## Database backup
 
-## Create a current database backup
-
-Choose a private directory outside the live Maxer data directory. SQLite's online backup API captures a consistent snapshot, including committed WAL data, while the app is running.
+Stop Maxer and its worker for the simplest consistent offline backup. The command also uses SQLite's online backup API, so it can snapshot a running database.
 
 ```bash
 mkdir -m 700 -p "$HOME/Backups/maxer"
 npm run db:backup -- "$HOME/Backups/maxer/maxer-$(date +%F-%H%M%S).sqlite"
 ```
 
-The command validates the source and snapshot with SQLite quick_check, refuses to overwrite an existing backup, and creates a mode-0600 file. Keep backups on encrypted storage. A database backup contains private application notes and the local owner password verifier; protect it like the live database.
+The script validates the source and snapshot with SQLite `quick_check`, refuses to overwrite an existing file, creates a mode-0600 backup, and stores it outside the live data directory. The database contains the local owner password verifier, sessions, application notes, vault metadata, encrypted vault credentials, and encrypted browser-profile records. Vault secrets and browser profiles are stored as ciphertext, not plaintext.
 
-## Restore to an empty data directory
+The database backup does **not** include resume files stored under `$MAXER_DATA_DIR/resumes/`. Copy that directory into the backup location separately and preserve its relative path, or include it in an encrypted filesystem-level backup.
 
-Stop the Maxer web process and worker first. Restore refuses to replace an existing database or SQLite sidecar file. Use a new target directory and verify the restored app before switching your normal data directory.
+## Database restore
+
+Restore only into a new, empty data directory. The restore command refuses to overwrite a database or SQLite sidecar file that already exists.
 
 ```bash
 mkdir -m 700 -p "$HOME/.local/share/maxer-restore"
 MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" npm run db:restore -- "$HOME/Backups/maxer/maxer-YYYY-MM-DD-HHMMSS.sqlite"
+```
+
+Copy the matching `resumes/` directory into the restored data directory before starting Maxer. Then start the app with the same data directory:
+
+```bash
 MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" npm start
 ```
 
-After confirming the restored workspace contains expected jobs, application statuses, follow-up dates, and notes, stop the test instance. Do not point two running Maxer instances at the same database.
+Verify jobs, applications, notes, resumes, credentials, and linked account metadata. Do not point two running Maxer instances at the same database.
 
-## Future vault and browser-profile backup requirements
+## Encrypted credential-vault backup
 
-When the encrypted vault is implemented:
-- Vault backup must be a separate, explicit user action.
-- Export only authenticated ciphertext and required version/KDF metadata; never export plaintext secrets by default.
-- Require recent authentication and clearly explain the recovery-key/master-password dependency.
-- Verify encrypted restore into a new location before replacing an existing vault.
-- Treat persistent browser profiles as highly sensitive. Do not include them automatically; provide a separate opt-in encrypted backup only after profile-lock and restore behavior is security-reviewed.
-- Explain that deleting a live file cannot guarantee removal from filesystem snapshots, SSD remapping, or existing external backups.
+The Credential Vault page supports a separate encrypted JSON backup. The export includes the vault configuration, encrypted credential records, related account metadata, and encrypted browser-profile snapshots. It does not export plaintext passwords, recovery keys, cookies, or unencrypted browser state.
 
-## Verify the existing implementation
+1. Unlock the vault and reauthenticate when prompted.
+2. Use the vault's backup/export workflow and supply the recovery key.
+3. Store the resulting `maxer-encrypted-vault-backup-*.json` file separately from the device and keep the recovery key separately.
+4. Protect the backup as sensitive ciphertext; anyone with the backup and its recovery key can restore the vault.
 
-Run npm run test:backup-restore. It creates an isolated owner, job, application, source, and schedule; takes an online backup; changes a note after the snapshot; restores into a clean directory; and verifies integrity, persisted records, snapshot consistency, file permissions, and overwrite protection. CI runs the same rehearsal.
+To restore a vault backup, use a fresh workspace whose vault has not already been initialized, open the Credential Vault page, select the encrypted JSON file, and provide its recovery key. Restore requires an authenticated owner session and validates the encrypted payload and account/platform references before committing it. It will not overwrite an existing vault.
 
-This does not replace periodically restoring an actual workspace backup. The current database-only backup does not contain resume binaries. For a complete backup of the current implementation, copy the resumes/ directory from the same data directory into the private backup location and restore it beside the database in the target data directory.
+A database backup already contains the encrypted vault rows and can be restored as a whole. The separate encrypted vault export is useful when transferring the vault into a different, otherwise-empty workspace.
+
+## Independent-database clusters
+
+Each sharded node has its own SQLite database and data directory. Back up every node independently, including the coordinator. The coordinator database contains cluster membership, assignments, and leases; worker databases contain local source state, postings, and their federated mirrors. Public job records are synchronized, but applications, resumes, credentials, saved/hidden dispositions, and recommendation feedback are not federated.
+
+Keep each node's encrypted vault backup and resume directory with that node's private backup set. A cluster restore requires restoring node databases and their associated files independently, preserving node IDs and cluster configuration, then verifying membership through the authenticated cluster status endpoint. See [distributed sharding](distributed-sharding.md).
+
+## Verify
+
+Run:
+
+```bash
+npm run test:backup-restore
+```
+
+The rehearsal creates an isolated workspace, takes an online database backup, changes data after the snapshot, restores to a clean directory, and verifies integrity, snapshot consistency, record persistence, file permissions, and overwrite protection. Periodically perform a real restore of an encrypted backup; a successful backup command alone does not prove recoverability.
+
+Deleting a live file does not guarantee removal from filesystem snapshots, SSD remapping, or existing external backups. Use encrypted storage and a retention policy for all backup copies.

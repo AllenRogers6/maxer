@@ -1,13 +1,48 @@
-undefined
+# Source access and provider review
 
-### UKG Pro Recruiting public board search
+## Core rule
 
-UKG Pro Recruiting boards can expose their public search results through a POST to `{tenant}/JobBoard/{boardId}/JobBoardView/LoadSearchResults` using bounded `Top`/`Skip` paging. Maxer caps each run at 10 pages of 50 and records the public OpportunityDetail URL for subsequent availability checks. This is an observed public board endpoint, not a vendor-supported general API; it remains behind per-employer source approval and robots.txt review. The request shape and pagination are described in the current public-board technical reference: https://cleanjobdata.com/articles/how-to-scrape-ukg-job-listings.
+Adapter support, board discovery, and public reachability do not themselves grant permission. Maxer keeps source access separate from application-destination automation. A read-only job-feed approval must never be interpreted as permission to log in, fill an application, upload documents, or submit an application.
 
+Before a source is enabled, confirm that the intended collection, storage, attribution, retention, and display are allowed by the source's documentation, terms, license, and/or direct authorization. Store HTTPS evidence and grant only the supported capabilities that were actually reviewed.
 
-External browser and inbound-email bearer secrets shorter than 32 characters are rejected at runtime. Use separate random values for each endpoint (for example, `openssl rand -hex 32`). The authenticated WDC discovery import endpoint also enforces a 2 MiB request-body cap.
+## Public and documented feeds
 
+The following adapters use public employer boards or documented feed/API surfaces. Their access still depends on the specific endpoint and its terms:
 
-### Paylocity Recruiting Job Feed V2
+- Greenhouse, Lever, Ashby, SmartRecruiters, Workday
+- Workable, Personio, Breezy, Recruitee, Teamtailor
+- Jobicy, Remote OK
+- Optional documented aggregator/government APIs: Adzuna, USAJOBS, CareerOneStop, and Jooble
 
-Paylocity's documented Job Feed V2 returns JSON for published jobs at `/recruiting/v2/api/feed/jobs/{guid}`. Maxer detects the GUID from a public Recruiting board URL, maps the documented title, job ID, display/apply URLs, location, description, publication date, and job types, and limits one feed response to 5,000 records. The request remains subject to source approval and robots/request-budget checks. Official documentation: https://recruiting.paylocity.com/Recruiting/v2/api/feed/documentation.
+Some API-backed providers require operator-supplied credentials. Credentials belong in protected environment configuration, not source identifiers or committed files. An API key is not proof that an account has permission for every product/API scope.
+
+## Tenant-specific ATS integrations
+
+The following employer-level adapters require the tenant's public-board capability and any applicable source-access policy review:
+
+- BambooHR
+- JazzHR
+- Rippling
+- Paylocity Recruiting Job Feed V2
+- UKG Pro Recruiting
+- Oracle Recruiting
+- SAP SuccessFactors
+- iCIMS
+- NEOGOV
+
+For these providers, identify the exact employer/tenant and board. Confirm that the employer has published the feed for public use or that the operator has documented authorization. Approval records must cover only job discovery, detail fetch, storage, and display as applicable. Expired evidence blocks collection. The generic provider hostname is not a substitute for a tenant-specific board identifier.
+
+Paylocity documents its Recruiting Job Feed V2 at [the official feed documentation](https://recruiting.paylocity.com/Recruiting/v2/api/feed/documentation). The UKG Pro Recruiting public search request shape currently used by the adapter is observed on public boards but is not represented as a vendor-supported general API; it remains subject to per-employer review and robots checks.
+
+## Public career-page collection
+
+Generic public-page collection is intentionally narrower than an ATS API. Maxer validates HTTPS URLs, resolves public DNS, restricts requests to the approved same-host scope, honors robots.txt and configured budgets, bounds page count/response size/time, refuses unsafe redirects, and detects access challenges. The collector extracts public Schema.org JobPosting JSON-LD and Microdata. Discovery candidates remain disabled until reviewed. No private endpoints, authentication bypass, CAPTCHA/MFA bypass, proxy disguise, or bot-detection evasion is allowed.
+
+## Live verification
+
+The live-source verifier tests only explicitly configured boards and classifies provider results separately from permission checks. An `ok` result means the listed board returned at least one normalized posting for the test query; an empty result proves reachability only. A successful smoke test does not broaden or permanently approve a source policy. Each provider needs its own board identifier, and tenant-specific sources need the appropriate permission evidence. See [live-source-verification.md](live-source-verification.md).
+
+## Application automation boundary
+
+Application access is a separate capability. Public job-feed APIs and employer board listings do not authorize browser sign-in, application form filling, file upload, screening-answer automation, or submission. Those actions require exact-host and action-specific review. Where permission is absent or uncertain, Maxer stops and hands control to the user. It does not bypass CAPTCHA, MFA, bot detection, rate limits, access controls, or provider restrictions.
