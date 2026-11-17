@@ -330,10 +330,9 @@ export function updateCoverLetter(
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   return client.transaction(() => {
-    const current = client.prepare('SELECT content_json, status FROM cover_letters WHERE id = ?').get(id) as { content_json: string; status: string } | undefined;
+    const current = client.prepare('SELECT source_profile_json FROM cover_letters WHERE id = ?').get(id) as { source_profile_json: string } | undefined;
     if (!current) throw new CoverLetterError('Cover letter not found.', 404);
-    const sourceProfile = client.prepare('SELECT source_profile_json FROM cover_letters WHERE id = ?').get(id) as { source_profile_json: string };
-    if (sourceProfile.source_profile_json === '{}') {
+    if (current.source_profile_json === '{}') {
       const profile = getConfirmedResumeProfile();
       if (!profile) throw new CoverLetterError('A confirmed resume profile is required to update this letter after purging its source snapshot.', 409);
     }
