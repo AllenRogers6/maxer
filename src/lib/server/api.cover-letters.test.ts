@@ -132,7 +132,7 @@ describe('job-specific cover letters', () => {
     expect(exported.status).toBe(200);
     expect(exported.headers.get('content-disposition')).toContain('Customer-Support-Associate-cover-letter.txt');
     const text = await exported.text();
-    expect(text).toContain('Hello Hiring Team,');
+    expect(text).toContain('Dear Hiring Team,');
     expect(text).toContain(profile.summary);
     expect(text).toContain('Sincerely');
 
@@ -143,14 +143,14 @@ describe('job-specific cover letters', () => {
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
     expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
-    expect(pdfBytes.toString('latin1')).toContain('Hello Hiring Team');
+    expect(pdfBytes.toString('latin1')).toContain('Dear Hiring Team');
     const docx = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export?format=docx'));
     expect(docx.status).toBe(200);
     expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     const docxBytes = Buffer.from(await docx.arrayBuffer());
     expect(docxBytes.readUInt32LE(0)).toBe(0x04034b50);
     const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
-    expect(documentXml).toContain('Dear Hiring Manager');
+    expect(documentXml).toContain('Dear Hiring Team');
     expect(documentXml).toContain(profile.summary);
 
     const changedContent = { ...generatedBody.coverLetter.content, body: generatedBody.coverLetter.content.body + '\n\nA verified example from my customer-facing work.' };
@@ -181,4 +181,34 @@ describe('job-specific cover letters', () => {
     ).get(generatedBody.coverLetter.id) as { count: number };
     expect(revisionCount.count).toBe(5);
   });
+  it('supports conversational tone, target length, HTML cleanup, and named recipients', async () => {
+    const jobId = randomUUID();
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      "INSERT INTO job_postings (id, canonical_key, title, employer_name, description_text, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)"
+    ).run(jobId, 'cover-options-' + jobId, 'Customer Support Associate', 'Example Co',
+      '<h2>Requirements</h2><ul><li>Customer service</li><li>Scheduling</li></ul><p>Hiring Manager: Jane Smith</p>', now, now);
+    getDatabase().sqlite.prepare(
+      'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
+    ).run(JSON.stringify(profile), now);
+
+    const generated = await generateLetter(event('POST', '/api/jobs/' + jobId + '/cover-letter', {
+      body: JSON.stringify({ tone: 'conversational', targetWords: 250 })
+    }));
+    expect(generated.status).toBe(201);
+    const result = await generated.json() as { coverLetter: {
+      content: { greeting: string; opening: string; body: string; recipient: string };
+      analysis: { tone: string; targetWords: number; wordCount: number; belowTarget: boolean; matchedSkills: string[] };
+    } };
+    expect(result.coverLetter.content.recipient).toBe('Jane Smith');
+    expect(result.coverLetter.content.greeting).toBe('Hello Jane Smith,');
+    expect(result.coverLetter.content.opening).not.toContain('I am writing to apply');
+    expect(result.coverLetter.content.body).not.toContain('<li>');
+    expect(result.coverLetter.analysis).toMatchObject({
+      tone: 'conversational', targetWords: 250, belowTarget: true
+    });
+    expect(result.coverLetter.analysis.wordCount).toBeLessThan(250);
+    expect(result.coverLetter.analysis.matchedSkills).toContain('Customer service');
+  });
+
 });
