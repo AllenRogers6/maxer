@@ -53,6 +53,7 @@ export interface TailoringAnalysis {
   requirementCoverage: TailoringRequirementCoverage[];
   hasJobDescription: boolean;
   requirements: ParsedJobRequirements;
+  parserVersion?: string;
   intensity?: 'standard' | 'extreme';
 }
 
