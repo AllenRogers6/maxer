@@ -85,9 +85,10 @@ export function persistVersionedDocumentRevision(
     const revision = appendVersionedDocumentRevision(sqlite, revisionInput);
     if (revision.changed) {
       const tables = DOCUMENT_TABLES[input.kind];
-      sqlite.prepare(
+      const updated = sqlite.prepare(
         'UPDATE ' + tables.table + ' SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
       ).run(input.contentJson, input.status, timestamp, input.documentId);
+      if (updated.changes !== 1) throw new VersionedDocumentError('The document no longer exists.', 404);
     }
     return revision;
   })();
@@ -117,7 +118,8 @@ export function listVersionedDocumentRevisions(
   jobId: string,
   limit = 100
 ): VersionedDocumentRevision[] {
-  const boundedLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const requestedLimit = Number.isFinite(limit) ? Math.trunc(limit) : 100;
+  const boundedLimit = Math.max(1, Math.min(200, requestedLimit));
   const tables = DOCUMENT_TABLES[kind];
   return sqlite.prepare(
     'SELECT v.id, v.' + tables.foreignKey + ' AS documentId, v.version, v.status, v.content_json AS contentJson, v.change_note AS changeNote, v.created_at AS createdAt FROM ' +
