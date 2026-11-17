@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { appendVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
@@ -585,11 +586,18 @@ export function updateResumeTailoring(
   return client.transaction(() => {
     const current = client.prepare('SELECT content_json, status, source_profile_json, job_snapshot_json, analysis_json FROM resume_tailorings WHERE id = ?').get(id) as { content_json: string; status: string; source_profile_json: string; job_snapshot_json: string; analysis_json: string } | undefined;
     if (!current) throw new ResumeTailoringError('Tailored resume not found.', 404);
-    const versionRow = client.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM resume_tailoring_revisions WHERE resume_tailoring_id = ?').get(id) as { version: number };
-    if (versionRow.version !== expectedVersion) throw new ResumeTailoringError('This tailored resume changed in another tab. Reload the latest version before saving.', 409);
     const contentJson = JSON.stringify(content);
-    if (current.content_json === contentJson && current.status === status) return getResumeTailoring(id);
-    const version = versionRow.version + 1;
+    let revision: { version: number; changed: boolean };
+    try {
+      revision = appendVersionedDocumentRevision(client, {
+        kind: 'resume_tailoring', documentId: id, contentJson, status, expectedVersion,
+        changeNote, timestamp
+      });
+    } catch (error) {
+      if (error instanceof VersionedDocumentError) throw new ResumeTailoringError(error.message, error.status);
+      throw error;
+    }
+    if (!revision.changed) return getResumeTailoring(id);
     const storedProfile = JSON.parse(current.source_profile_json) as Partial<ExtractedResumeProfile>;
     const profile = storedProfile.fullName ? storedProfile as ExtractedResumeProfile : getConfirmedResumeProfile();
     if (!profile) throw new ResumeTailoringError('A confirmed resume profile is required to recalculate coverage after purging the stored snapshot.', 409);
@@ -603,10 +611,6 @@ export function updateResumeTailoring(
     };
     const analysis = buildContent({ ...job, descriptionText: normalizeJobDescription(job.descriptionText) }, analysisProfile, priorAnalysis.intensity ?? 'standard').analysis;
     const analysisJson = JSON.stringify(analysis);
-    const note = changeNote?.trim().slice(0, 200) || (status === 'confirmed' ? 'Confirmed after review' : 'Saved draft changes');
-    client.prepare(
-      'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(randomUUID(), id, version, status, contentJson, note, timestamp);
     client.prepare('UPDATE resume_tailorings SET content_json = ?, analysis_json = ?, status = ?, updated_at = ? WHERE id = ?')
       .run(contentJson, analysisJson, status, timestamp, id);
     return getResumeTailoring(id);
