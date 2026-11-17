@@ -68,7 +68,10 @@ export function buildResumeDocumentBlocks(content: TailoredResumeContent): Docum
     for (const line of lines) blocks.push({ type: bullets ? 'bullet' : 'paragraph', text: line });
   };
   addSection('Professional Summary', content.summary);
-  addSection('Skills', content.skills, true);
+  const skillLines = splitLines(content.skills);
+  const groupedSkills: string[] = [];
+  for (let offset = 0; offset < skillLines.length; offset += 4) groupedSkills.push(skillLines.slice(offset, offset + 4).join('  ·  '));
+  addSection('Skills', groupedSkills.join('\n'));
   const experienceLines = splitLines(content.experience);
   if (experienceLines.length) {
     blocks.push({ type: 'heading', text: 'Work Experience' });
@@ -117,12 +120,23 @@ export function buildCoverLetterDocumentBlocks(content: CoverLetterContent): Doc
   return blocks;
 }
 
+const PDF_TRANSLITERATIONS: Record<string, string> = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', ß: 'ss', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', đ: 'd', Đ: 'D', ð: 'd', Ð: 'D', þ: 'th', Þ: 'TH' };
+
+function isPdfCharacterRepresentable(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0x3f;
+  if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || CP1252[code] !== undefined) return true;
+  if (PDF_TRANSLITERATIONS[character]) return true;
+  const normalized = character.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  return normalized.length === 1 && normalized.charCodeAt(0) <= 0x7e;
+}
+
 function toWinAnsi(value: string): string {
   return Array.from(cleanText(value), (character) => {
     const code = character.codePointAt(0) ?? 0x3f;
     if (code >= 0x20 && code <= 0x7e) return String.fromCharCode(code);
     if (code >= 0xa0 && code <= 0xff) return String.fromCharCode(code);
     if (CP1252[code] !== undefined) return String.fromCharCode(CP1252[code]!);
+    if (PDF_TRANSLITERATIONS[character]) return PDF_TRANSLITERATIONS[character]!;
     const normalized = character.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
     return normalized.length === 1 && normalized.charCodeAt(0) <= 0x7e ? normalized : '?';
   }).join('');
@@ -176,79 +190,86 @@ function blockMaxCharacters(block: DocumentBlock, style: TemplateStyle): number 
   return Math.max(18, Math.floor((LETTER_WIDTH - style.margin * 2 - indent) / (blockFontSize(block, style) * 0.51)));
 }
 
-function buildPdfPage(blocks: DocumentBlock[], style: TemplateStyle): string {
-  const commands: string[] = [];
+function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] {
+  const pages: string[] = [];
+  let commands: string[] = [];
   let y = LETTER_HEIGHT - style.margin;
   const contentWidth = LETTER_WIDTH - style.margin * 2;
-  const addText = (text: string, size: number, bold: boolean, color: string, x = style.margin) => {
-    const maxCharacters = Math.max(18, Math.floor((contentWidth - (x - style.margin)) / (size * 0.51)));
-    const lines = wrapText(text, maxCharacters);
-    const lineHeight = size * 1.42;
-    for (const line of lines) {
-      if (y < style.margin + lineHeight) return false;
-      commands.push(color + ' rg');
-      commands.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfLiteral(line) + ') Tj ET');
-      y -= lineHeight;
-    }
-    return true;
+  const lineHeight = (size: number) => size * 1.42;
+  const finishPage = () => {
+    if (commands.length) pages.push(commands.join('\n'));
+    commands = [];
+    y = LETTER_HEIGHT - style.margin;
   };
-  for (const block of blocks) {
-    if (block.type === 'title') {
-      y -= 2;
-      if (!addText(block.text, style.titleSize, true, style.titleColor)) break;
-      y -= 2;
-    } else if (block.type === 'subtitle') {
-      if (!addText(block.text, style.subtitleSize, false, '0.32 0.37 0.40')) break;
+  const drawLine = (text: string, size: number, bold: boolean, color: string, x: number) => {
+    if (y < style.margin + lineHeight(size)) finishPage();
+    if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
+    commands.push(color + ' rg');
+    commands.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfLiteral(text) + ') Tj ET');
+    y -= lineHeight(size);
+  };
+
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index]!;
+    const size = blockFontSize(block, style);
+    const bold = block.type === 'title' || block.type === 'heading';
+    const text = block.type === 'heading' ? block.text.toUpperCase() : block.text;
+    const bullet = block.type === 'bullet';
+    const maxCharacters = Math.max(18, Math.floor((contentWidth - (bullet ? 18 : 0)) / (size * 0.51)) - (bullet ? 3 : 0));
+    const lines = wrapText(text, maxCharacters);
+    const before = block.type === 'title' ? 2 : block.type === 'heading' ? style.headingBefore : 0;
+    const after = block.type === 'title' ? 2
+      : block.type === 'subtitle' ? 12
+      : block.type === 'heading' ? 2
+      : block.type === 'bullet' ? style.bulletAfter
+      : style.paragraphAfter;
+    const extraRule = block.type === 'subtitle' ? 12 : 0;
+    const blockHeight = before + lines.length * lineHeight(size) + after + extraRule;
+    const pageCapacity = LETTER_HEIGHT - style.margin * 2;
+
+    if (commands.length && blockHeight <= pageCapacity && y - blockHeight < style.margin) finishPage();
+
+    if (block.type === 'heading' && blocks[index + 1]) {
+      const following = blocks[index + 1]!;
+      const nextSize = blockFontSize(following, style);
+      const nextWidth = Math.max(18, Math.floor((contentWidth - (following.type === 'bullet' ? 18 : 0)) / (nextSize * 0.51)) - (following.type === 'bullet' ? 3 : 0));
+      const nextLineHeight = lineHeight(nextSize);
+      if (commands.length && y - before - lineHeight(size) - after - nextLineHeight < style.margin) finishPage();
+    }
+
+    y -= before;
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+      const line = lines[lineIndex]!;
+      if (bullet) {
+        const first = lineIndex === 0;
+        drawLine(first ? '•  ' + line : line, size, false, style.bodyColor, style.margin + (first ? 9 : 18));
+      } else {
+        const color = block.type === 'title' ? style.titleColor
+          : block.type === 'heading' ? style.accentColor
+          : block.type === 'subtitle' ? '0.32 0.37 0.40'
+          : style.bodyColor;
+        drawLine(line, size, bold, color, style.margin);
+      }
+    }
+
+    if (block.type === 'subtitle') {
       y -= 4;
       commands.push(style.accentColor + ' RG 0.9 w ' + style.margin + ' ' + y.toFixed(2) + ' m ' + (LETTER_WIDTH - style.margin) + ' ' + y.toFixed(2) + ' l S');
       y -= 8;
-    } else if (block.type === 'heading') {
-      y -= style.headingBefore;
-      if (y < style.margin + 20) break;
-      if (!addText(block.text.toUpperCase(), style.headingSize, true, style.accentColor)) break;
-      y -= 2;
-    } else if (block.type === 'bullet') {
-      if (!addText('•  ' + block.text, style.bodySize, false, style.bodyColor, style.margin + 9)) break;
-      y -= style.bulletAfter;
     } else {
-      if (!addText(block.text, style.bodySize, false, style.bodyColor)) break;
-      y -= style.paragraphAfter;
+      y -= after;
     }
   }
-  return commands.join('\\n');
-}
 
-function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): string[] {
-  const fragments: DocumentBlock[] = [];
-  for (const block of blocks) {
-    const lines = wrapText(block.text, blockMaxCharacters(block, style));
-    for (let offset = 0; offset < lines.length; offset += 12) {
-      fragments.push({ ...block, text: lines.slice(offset, offset + 12).join('\\n') });
-    }
-  }
-  const pages: DocumentBlock[][] = [];
-  let current: DocumentBlock[] = [];
-  let currentHeight = 0;
-  for (const block of fragments) {
-    const size = blockFontSize(block, style);
-    const lineCount = wrapText(block.text, blockMaxCharacters(block, style)).length;
-    const spacing = block.type === 'heading' ? style.headingBefore + 5 : block.type === 'title' ? 4 : block.type === 'subtitle' ? 12 : block.type === 'paragraph' ? style.paragraphAfter : style.bulletAfter;
-    const estimatedHeight = lineCount * size * 1.42 + spacing;
-    if (current.length && currentHeight + estimatedHeight > LETTER_HEIGHT - style.margin * 2) {
-      pages.push(current);
-      current = [];
-      currentHeight = 0;
-    }
-    current.push(block);
-    currentHeight += estimatedHeight;
-  }
-  if (current.length || !pages.length) pages.push(current);
-  return pages.map((page) => buildPdfPage(page, style));
+  if (commands.length || !pages.length) finishPage();
+  return pages;
 }
 
 export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern'): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
+  const unsupported = [...new Set(blocks.flatMap((block) => Array.from(block.text)).filter((character) => !isPdfCharacterRepresentable(character)))];
+  if (unsupported.length) throw new Error('This PDF font cannot represent: ' + unsupported.slice(0, 8).join(' ') + '. Export as DOCX or TXT to preserve these characters.');
   const style = getTemplateStyle(template);
   const pageStreams = buildPdfPages(blocks, style);
   const objects: Buffer[] = [];
@@ -389,7 +410,7 @@ export function renderDocumentDocx(blocks: DocumentBlock[], title: string, templ
   const stylesXml = [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">',
-    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="280"/></w:pPr></w:pPrDefault></w:docDefaults>',
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:lang w:val="en-US"/><w:sz w:val="' + Math.round(style.bodySize * 2) + '"/><w:szCs w:val="' + Math.round(style.bodySize * 2) + '"/><w:color w:val="' + style.bodyHex + '"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="' + Math.round(style.paragraphAfter * 20) + '" w:line="280"/></w:pPr></w:pPrDefault></w:docDefaults>',
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>',
     '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="100"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(style.titleSize * 2) + '"/><w:color w:val="' + style.titleHex + '"/></w:rPr></w:style>',
     '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="180"/></w:pPr><w:rPr><w:sz w:val="' + Math.round(style.subtitleSize * 2) + '"/><w:color w:val="52616B"/></w:rPr></w:style>',
