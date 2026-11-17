@@ -60,6 +60,11 @@ jobs:
       - name: Install font subsetter
         run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
+      - name: Validate PDF font preparation scripts
+        run: |
+          node --check scripts/prepare-pdf-fonts.mjs
+          python -m py_compile scripts/prepare-pdf-fonts.py
+
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
@@ -72,6 +77,8 @@ jobs:
           set -euo pipefail
           test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
           test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+          test -s build/client/fonts/OFL-NotoCJK.txt
+          test -s build/client/fonts/OFL-NotoEmoji.txt
 
       - name: Bundle the production scheduler worker
         run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs
