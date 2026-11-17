@@ -110,6 +110,13 @@ def build_color_emoji(source, emoji_test, output_dir):
     if missing:
         raise RuntimeError("The pinned Unicode emoji data is missing regression sequences: " + repr(missing))
 
+    shaped_sequences = ["👩‍💻", "👨‍👩‍👧‍👦", "1️⃣", "🇺🇸", "👍🏽"]
+    for sequence in shaped_sequences:
+        advance = font.getlength(sequence, direction="ltr")
+        if advance > EMOJI_FONT_SIZE * 1.25:
+            raise RuntimeError("HarfBuzz did not shape the complete emoji sequence as one glyph cluster: " +
+                               sequence + " (advance " + str(advance) + ")")
+
     output = Path(output_dir)
     atlas_path = output / "NotoEmojiColor.rgba.zlib"
     manifest = {"version": 2, "unicodeVersion": "18.0", "width": EMOJI_SIZE, "height": EMOJI_SIZE, "colorSpace": "DeviceRGB", "alpha": "DeviceGray", "sequences": {}}
