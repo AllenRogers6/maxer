@@ -348,7 +348,9 @@ function createPdfFontFamily(text: string): PdfFontFamily {
 
 function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFontRun[] {
   const runs: PdfFontRun[] = [];
-  for (const character of Array.from(value)) {
+  const characters = Array.from(value);
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index]!;
     const codePoint = character.codePointAt(0)!;
     let font: PdfFontEncoder;
     let invisible = false;
@@ -357,7 +359,10 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
       invisible = true;
     } else {
       const primary = bold ? fonts.bold : fonts.regular;
-      if (primary.has(codePoint)) font = primary;
+      const emojiPresentation = isEmojiPdfCodePoint(codePoint) ||
+        characters[index + 1]?.codePointAt(0) === 0xfe0f;
+      if (emojiPresentation && fonts.emoji?.has(codePoint)) font = fonts.emoji;
+      else if (primary.has(codePoint)) font = primary;
       else if (fonts.emoji?.has(codePoint)) font = fonts.emoji;
       else if (fonts.cjkRegular?.has(codePoint)) font = fonts.cjkRegular;
       else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
