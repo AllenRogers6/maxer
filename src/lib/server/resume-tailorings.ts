@@ -67,6 +67,7 @@ export interface ResumeTailoring {
   analysis: TailoringAnalysis;
   createdAt: string;
   updatedAt: string;
+  stale: { profileChanged: boolean; jobChanged: boolean; isStale: boolean };
 }
 
 interface TailoringRow {
@@ -387,7 +388,8 @@ function parseRow(row: TailoringRow): ResumeTailoring {
       requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText)
     } as TailoringAnalysis,
     createdAt: row.created_at,
-    updatedAt: row.updated_at
+    updatedAt: row.updated_at,
+    stale: { profileChanged: false, jobChanged: false, isStale: false }
   };
 }
 
@@ -424,17 +426,49 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
   return getResumeTailoring(id);
 }
 
+const PROFILE_STALENESS_FIELDS = [
+  'fullName', 'email', 'phone', 'location', 'summary', 'skills', 'experience',
+  'education', 'certifications', 'city', 'state', 'postalCode', 'country',
+  'linkedinUrl', 'portfolioUrl', 'githubUrl', 'otherLinks', 'projects',
+  'volunteerExperience', 'awards', 'languages'
+] as const;
+
+function profileSnapshotFingerprint(profile: ExtractedResumeProfile): string {
+  const value = profile as unknown as Record<string, unknown>;
+  return JSON.stringify(PROFILE_STALENESS_FIELDS.map((field) => [field, String(value[field] ?? '')]));
+}
+
+function attachStaleness(record: ResumeTailoring, row: TailoringRow): ResumeTailoring {
+  const originalProfile = JSON.parse(row.source_profile_json) as ExtractedResumeProfile;
+  const currentProfile = getConfirmedResumeProfile();
+  const profileChanged = !currentProfile ||
+    profileSnapshotFingerprint(originalProfile) !== profileSnapshotFingerprint(currentProfile);
+  let jobChanged = false;
+  try {
+    const originalJob = JSON.parse(row.job_snapshot_json) as TailoringJob;
+    const currentJob = getJob(row.job_posting_id);
+    jobChanged = originalJob.title !== currentJob.title ||
+      originalJob.employerName !== currentJob.employerName ||
+      normalizeJobDescription(originalJob.descriptionText) !== normalizeJobDescription(currentJob.descriptionText) ||
+      (originalJob.locationText ?? '') !== (currentJob.locationText ?? '') ||
+      (originalJob.manualUrl ?? '') !== (currentJob.manualUrl ?? '');
+  } catch {
+    jobChanged = true;
+  }
+  return { ...record, stale: { profileChanged, jobChanged, isStale: profileChanged || jobChanged } };
+}
+
 export function listResumeTailorings(jobId: string): ResumeTailoring[] {
   const rows = getDatabase().sqlite.prepare(
     TAILORING_SELECT + ' WHERE r.job_posting_id = ? ORDER BY r.created_at DESC LIMIT 20'
   ).all(jobId) as TailoringRow[];
-  return rows.map(parseRow);
+  return rows.map((row) => attachStaleness(parseRow(row), row));
 }
 
 export function getResumeTailoring(id: string): ResumeTailoring {
   const row = getDatabase().sqlite.prepare(TAILORING_SELECT + ' WHERE r.id = ?').get(id) as TailoringRow | undefined;
   if (!row) throw new ResumeTailoringError('Tailored resume not found.', 404);
-  return parseRow(row);
+  return attachStaleness(parseRow(row), row);
 }
 
 export function updateResumeTailoring(
