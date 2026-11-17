@@ -101,7 +101,7 @@ function normalizedWords(value: string): Set<string> {
     .filter((word) => !STOP_WORDS.has(word)));
 }
 
-function containsNewClaims(candidate: string, allowedEvidence: string): boolean {
+function containsNewClaims(candidate: string, allowedEvidence: string, contextEvidence = ''): boolean {
   const candidateNumbers = quantitativeFacts(candidate);
   const evidenceNumbers = quantitativeFacts(allowedEvidence);
   if (candidateNumbers.some((item) => !evidenceNumbers.includes(item))) return true;
@@ -118,7 +118,7 @@ function containsNewClaims(candidate: string, allowedEvidence: string): boolean 
   const names = candidate.match(/\b[A-Z][A-Za-z0-9+#.-]{2,}\b/g) ?? [];
   for (const name of names) {
     if (genericCapitalized.has(name)) continue;
-    if (!normalizedEvidence.includes(normalizeAiText(name))) return true;
+    if (!(normalizedEvidence + ' ' + normalizeAiText(contextEvidence)).includes(normalizeAiText(name))) return true;
   }
   return false;
 }
@@ -202,10 +202,10 @@ export function validateResumeExperienceRewrite(original: string, revised: strin
   return true;
 }
 
-export function validateCoverLetterRewrite(revised: string, evidence: string): boolean {
+export function validateCoverLetterRewrite(revised: string, profileEvidence: string, contextEvidence = ''): boolean {
   if (!revised.trim() || revised.length > 16000) return false;
-  if (quantitativeFacts(revised).some((item) => !quantitativeFacts(evidence).includes(item))) return false;
-  return !containsNewClaims(revised, evidence);
+  if (quantitativeFacts(revised).some((item) => !quantitativeFacts(profileEvidence).includes(item))) return false;
+  return !containsNewClaims(revised, profileEvidence, contextEvidence);
 }
 
 export async function improveDocument(documentType: 'resume' | 'cover_letter', documentId: string): Promise<Record<string, string>> {
@@ -355,12 +355,13 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     } else {
       const original = current.data as z.infer<typeof letterSchema>;
       const candidate = result.data as { opening: string; body: string; closing: string };
-      const allowedEvidence = Object.values(profileEvidence).concat(
-        [targetJob.title, targetJob.employerName, description],
-        searchContext.map((item) => item.title + '\n' + item.content)
-      ).join('\n');
+      const candidateEvidence = Object.values(profileEvidence).join('\n');
+      const contextEvidence = [
+        targetJob.title, targetJob.employerName, description,
+        ...searchContext.map((item) => item.title + '\n' + item.content)
+      ].join('\n');
       const candidateProse = [candidate.opening, candidate.body, candidate.closing].join('\n\n');
-      if (!validateCoverLetterRewrite(candidateProse, allowedEvidence)) {
+      if (!validateCoverLetterRewrite(candidateProse, candidateEvidence, contextEvidence)) {
         throw new AiAssistanceError('The AI provider introduced claims that could not be traced to the supplied profile or job context. Your local draft has not been changed.', 502);
       }
       revised = { ...original, ...candidate };

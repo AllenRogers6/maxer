@@ -77,6 +77,8 @@ describe('AI document factual guardrails', () => {
     expect(validateCoverLetterRewrite('I handled 400 customer requests and used Excel at Northstar Market.', evidence)).toBe(false);
     expect(validateCoverLetterRewrite('I handled 40 requests using Salesforce at Northstar Market.', evidence)).toBe(false);
     expect(validateCoverLetterRewrite('Thank you for considering my application. I would welcome the opportunity to discuss how my background relates to the role.', evidence)).toBe(true);
+    expect(validateCoverLetterRewrite('I have Salesforce experience.', 'Retail associate with customer service experience.', 'The job posting requires Salesforce.')).toBe(false);
+    expect(validateCoverLetterRewrite('I am interested in the role at Example Co.', 'Retail associate at Northstar Market.', 'Employer: Example Co')).toBe(true);
   });
 
   it('validates API-key whitespace rather than a literal backslash-s sequence', () => {
