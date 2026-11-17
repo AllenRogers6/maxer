@@ -334,6 +334,32 @@
   let aiConsentEvents: AiConsentEvent[] = [];
   let aiConsentLoading = false;
   let aiConsentError = '';
+  let snapshotRetentionDays: 30 | 90 | 365 = 90;
+  let snapshotRetentionBusy = false;
+  let snapshotRetentionNotice = '';
+  let snapshotRetentionError = '';
+
+  async function purgeOldProfileSnapshots() {
+    if (!window.confirm('Purge duplicated source-profile snapshots older than ' + snapshotRetentionDays + ' days? This cannot be undone. Saved document text and revisions will remain, but AI assistance will be disabled for documents whose snapshots are purged.')) return;
+    snapshotRetentionBusy = true;
+    snapshotRetentionNotice = '';
+    snapshotRetentionError = '';
+    try {
+      const response = await fetch('/api/document-privacy/purge-source-snapshots', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ retentionDays: snapshotRetentionDays })
+      });
+      const result = await response.json() as { result?: { resumeSnapshotsPurged: number; coverLetterSnapshotsPurged: number }; error?: string };
+      if (!response.ok || !result.result) throw new Error(result.error ?? 'Profile snapshots could not be purged.');
+      snapshotRetentionNotice = result.result.resumeSnapshotsPurged + ' resume snapshot(s) and ' + result.result.coverLetterSnapshotsPurged + ' cover-letter snapshot(s) purged.';
+    } catch (error) {
+      snapshotRetentionError = error instanceof Error ? error.message : 'Profile snapshots could not be purged.';
+    } finally {
+      snapshotRetentionBusy = false;
+    }
+  }
+
   async function loadAiConsentHistory() {
     aiConsentLoading = true;
     aiConsentError = '';
@@ -777,6 +803,18 @@
       </div>
     </div>
     <section class="application-preparation">
+      <h3>Duplicated source-profile retention</h3>
+      <p class="fine-print">Each tailored resume and cover letter stores a source-profile snapshot so its original facts can be checked later. Purging removes only those duplicate snapshots. The current confirmed profile, saved document text, and revision history remain. AI editing is disabled for a document after its source snapshot is purged; generate a new document to use AI again.</p>
+      <label>Keep duplicated profile snapshots for
+        <select bind:value={snapshotRetentionDays} disabled={snapshotRetentionBusy}>
+          <option value={30}>30 days</option>
+          <option value={90}>90 days</option>
+          <option value={365}>365 days</option>
+        </select>
+      </label>
+      <button class="secondary" type="button" onclick={purgeOldProfileSnapshots} disabled={snapshotRetentionBusy}>{snapshotRetentionBusy ? 'Purging…' : 'Purge older profile snapshots'}</button>
+      {#if snapshotRetentionNotice}<p class="notice" role="status">{snapshotRetentionNotice}</p>{/if}
+      {#if snapshotRetentionError}<p class="error" role="alert">{snapshotRetentionError}</p>{/if}
       <h3>AI document-processing history</h3>
       <p class="fine-print">Each AI request records its provider, model, document, data categories, SHA-256 hash of the submitted payload, and success or failure. The submitted resume content is not displayed here.</p>
       <button class="secondary" type="button" onclick={loadAiConsentHistory} disabled={aiConsentLoading}>{aiConsentLoading ? 'Loading history…' : 'Load AI processing history'}</button>
