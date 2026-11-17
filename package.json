@@ -37,7 +37,8 @@
     "smoke:browser-assistance": "tsx scripts/smoke-browser-assistance.ts",
     "test:browser-worker": "python -m unittest discover -s python/tests -v",
     "verify:live-sources": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs scripts/verify-live-source-adapters.ts",
-    "test:cluster": "svelte-kit sync && vitest run src/lib/server/cluster.test.ts src/lib/server/cluster-federation.test.ts"
+    "test:cluster": "svelte-kit sync && vitest run src/lib/server/cluster.test.ts src/lib/server/cluster-federation.test.ts",
+    "test:document-exports": "tsx scripts/test-document-export-interoperability.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",

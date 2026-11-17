@@ -42,6 +42,14 @@ jobs:
       - name: Install locked dependencies and generate SvelteKit config
         run: npm ci --no-audit --no-fund
 
+      - name: Install external document-rendering validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
+
+      - name: Verify PDF and DOCX through LibreOffice and Poppler
+        run: npm run test:document-exports
+
       - name: Audit locked dependencies
         run: npm audit --audit-level=high
 
