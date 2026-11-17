@@ -16,6 +16,12 @@ type Analysis = {
 };
 type RecordItem = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
+type PagePlan = { targetPages: 1 | 2; currentPages: number; projectedPages: number; reachedTarget: boolean; suggestions: Array<{id:string;lineIndex:number;text:string;relevanceScore:number;reason:string}> };
+let pageTarget: '1' | '2' = '2';
+let pagePlan: PagePlan | null = null;
+let pagePlanBusy = false;
+let pagePlanSnapshot = '';
+let selectedPageRemovals: number[] = [];
 let current: RecordItem | null = data.tailorings[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
 let analysis: Analysis | null = current?.analysis ?? null;
@@ -86,6 +92,42 @@ async function applyAiSuggestions() {
   aiSuggestion = null;
   aiBulletAccepted = [];
   if (await persist('draft')) notice = 'Accepted AI changes were saved as a new draft version.';
+}
+async function generatePagePlan() {
+  if (!draft || !current) return;
+  if (!(await persist('draft'))) return;
+  pagePlanBusy = true; errorMessage = '';
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id + '/page-plan', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ targetPages: Number(pageTarget), template })
+    });
+    const result = await response.json() as { plan?: PagePlan; error?: string };
+    if (!response.ok || !result.plan) throw new Error(result.error ?? 'Page recommendations could not be generated.');
+    pagePlan = result.plan;
+    pagePlanSnapshot = draft.experience;
+    selectedPageRemovals = [];
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'Page recommendations could not be generated.';
+  } finally {
+    pagePlanBusy = false;
+  }
+}
+async function applyPagePruning() {
+  if (!draft || !pagePlan || !selectedPageRemovals.length) return;
+  if (draft.experience !== pagePlanSnapshot) {
+    errorMessage = 'Work history changed after the recommendations were generated. Run page optimization again before applying them.';
+    return;
+  }
+  const remove = new Set(selectedPageRemovals);
+  const lines = draft.experience.replace(/\r\n?/g, '\n').split('\n');
+  draft = { ...draft, experience: lines.filter((_, index) => !remove.has(index)).join('\n') };
+  const removedCount = remove.size;
+  pagePlan = null;
+  pagePlanSnapshot = '';
+  selectedPageRemovals = [];
+  if (await persist('draft')) notice = 'Removed ' + removedCount + ' selected experience bullet' + (removedCount === 1 ? '' : 's') + ' and saved a new draft version.';
 }
 async function persist(status:'draft'|'confirmed', reviewed = false): Promise<boolean> {
   if (!draft || !current) return false;
@@ -298,6 +340,37 @@ async function confirmVersion() {
           <button class="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue to final review'}</button>
           <button class="secondary" type="button" onclick={() => persist('draft')} disabled={busy}>Save draft changes</button>
         </form>
+        <section class="application-preparation">
+          <h3>Page-length optimization</h3>
+          <p class="fine-print">Choose a one-page or two-page target. Maxer renders the current resume, ranks lower-relevance or overlapping bullets against the posting, and proposes removals without changing your draft.</p>
+          <label for="resume-page-target">Target length</label>
+          <select id="resume-page-target" bind:value={pageTarget}>
+            <option value="1">One page</option>
+            <option value="2">Two pages</option>
+          </select>
+          <button class="secondary" type="button" onclick={generatePagePlan} disabled={busy || pagePlanBusy}>
+            {pagePlanBusy ? 'Analyzing…' : 'Generate page recommendations'}
+          </button>
+          {#if pagePlan}
+            <p class="fine-print">Current rendered length: {pagePlan.currentPages} page(s). Removing every suggested bullet would produce {pagePlan.projectedPages} page(s).</p>
+            {#if pagePlan.suggestions.length}
+              <p class="fine-print">Select the bullets you approve removing. Recommendations are not applied until you confirm below.</p>
+              {#each pagePlan.suggestions as item}
+                <label class="check-option">
+                  <input type="checkbox" bind:group={selectedPageRemovals} value={item.lineIndex} />
+                  Remove “{item.text}” ({item.relevanceScore}/100 relevance)
+                  <span class="fine-print">{item.reason}</span>
+                </label>
+              {/each}
+              <button class="secondary" type="button" onclick={applyPagePruning} disabled={busy || !selectedPageRemovals.length}>Apply selected removals</button>
+            {:else}
+              <p class="fine-print">{pagePlan.reachedTarget ? 'The resume already meets this page target. No bullets need removal.' : 'No additional bullets can be recommended safely. Each role retains at least one experience bullet.'}</p>
+            {/if}
+            {#if !pagePlan.reachedTarget && pagePlan.suggestions.length}
+              <p class="fine-print">The available recommendations cannot safely reach the selected page target without removing the remaining evidence for at least one role.</p>
+            {/if}
+          {/if}
+        </section>
         {#if data.aiProviderAvailable}
           <div class="section">
             <p class="eyebrow">{data.aiProviderLabel === 'Local AI' ? 'ON-DEVICE AI' : 'OPTIONAL EXTERNAL AI'}</p>
