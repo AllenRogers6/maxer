@@ -58,7 +58,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install font subsetter
-        run: python -m pip install --disable-pip-version-check fonttools==4.63.0
+        run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
