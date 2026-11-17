@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { RequestHandler } from './$types.js';
+import { recordApplicationDocumentExport } from '#lib/server/application-document-exports.js';
 import {
   getResumeTailoring,
   getResumeTailoringRevision,
@@ -8,7 +10,7 @@ import {
 import { createDocumentDownload, resumeExportBlocks } from '#lib/server/document-export.js';
 import type { ResumeTemplate } from '#lib/server/document-rendering.js';
 
-export const GET: RequestHandler = ({ locals, params, url }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
   try {
     const versionValue = url.searchParams.get('version');
@@ -22,14 +24,27 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
     const title = tailoring.content.targetTitle || tailoring.jobTitle;
     const templateValue = url.searchParams.get('template') ?? 'modern';
     if (!['ats', 'modern', 'compact', 'executive'].includes(templateValue)) return new Response('Choose a supported resume template.', { status: 400 });
-    return createDocumentDownload(
-      url.searchParams.get('format') ?? 'txt',
+    const format = url.searchParams.get('format') ?? 'txt';
+    const response = createDocumentDownload(
+      format,
       title + '-resume',
       title + ' resume',
       renderTailoredResumeText(tailoring),
       resumeExportBlocks(tailoring.content),
       templateValue as ResumeTemplate
     );
+    if (response.ok && ['txt', 'pdf', 'docx'].includes(format)) {
+      const bytes = Buffer.from(await response.clone().arrayBuffer());
+      recordApplicationDocumentExport({
+        documentType: 'resume_tailoring',
+        documentId: tailoring.id,
+        documentVersion: tailoring.version,
+        format: format as 'txt' | 'pdf' | 'docx',
+        fileSha256: createHash('sha256').update(bytes).digest('hex'),
+        byteLength: bytes.length
+      });
+    }
+    return response;
   } catch (error) {
     const status = error instanceof ResumeTailoringError ? error.status : 500;
     return new Response(error instanceof Error ? error.message : 'Export failed.', { status });

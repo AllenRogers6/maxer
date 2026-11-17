@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { RequestHandler } from './$types.js';
+import { recordApplicationDocumentExport } from '#lib/server/application-document-exports.js';
 import {
   CoverLetterError,
   getCoverLetter,
@@ -7,7 +9,7 @@ import {
 } from '#lib/server/cover-letters.js';
 import { createDocumentDownload, coverLetterExportBlocks } from '#lib/server/document-export.js';
 
-export const GET: RequestHandler = ({ locals, params, url }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
   try {
     const versionValue = url.searchParams.get('version');
@@ -18,13 +20,26 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
       ? getCoverLetter(params.id)
       : getCoverLetterRevision(params.id, Number(versionValue));
     if (letter.status !== 'confirmed') return new Response('Only confirmed cover-letter versions can be exported.', { status: 409 });
-    return createDocumentDownload(
-      url.searchParams.get('format') ?? 'txt',
+    const format = url.searchParams.get('format') ?? 'txt';
+    const response = createDocumentDownload(
+      format,
       letter.jobTitle + '-cover-letter',
       letter.content.subject,
       renderCoverLetterText(letter),
       coverLetterExportBlocks(letter.content)
     );
+    if (response.ok && ['txt', 'pdf', 'docx'].includes(format)) {
+      const bytes = Buffer.from(await response.clone().arrayBuffer());
+      recordApplicationDocumentExport({
+        documentType: 'cover_letter',
+        documentId: letter.id,
+        documentVersion: letter.version,
+        format: format as 'txt' | 'pdf' | 'docx',
+        fileSha256: createHash('sha256').update(bytes).digest('hex'),
+        byteLength: bytes.length
+      });
+    }
+    return response;
   } catch (error) {
     const status = error instanceof CoverLetterError ? error.status : 500;
     return new Response(error instanceof Error ? error.message : 'Export failed.', { status });
