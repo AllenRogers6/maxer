@@ -74,7 +74,7 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/Subtype /Type0');
     expect(source).toContain('/FontFile2');
     expect(source).toContain('/ToUnicode');
-    expect((source.match(/\\/Type \\/Page \\/Parent/g) ?? []).length).toBeGreaterThan(1);
+    expect((source.match(/\/Type \/Page \/Parent/g) ?? []).length).toBeGreaterThan(1);
     const extracted = await extractResumeText('application/pdf', pdf);
     expect(extracted.characterCount).toBeGreaterThan(15000);
   });
