@@ -45,6 +45,8 @@ export function getApplicationPreparationReview(applicationId: string) {
   if (!selectedResume && !selectedTailoring) missing.push('Select one original or tailored resume.');
   if (selectedTailoring && selectedTailoring.status !== 'confirmed') missing.push('Confirm the selected tailored resume.');
   if (row.coverLetterId && (!selectedCoverLetter || selectedCoverLetter.status !== 'confirmed')) missing.push('Confirm the selected cover letter.');
+  if (selectedTailoring?.stale.isStale) missing.push('Review or regenerate the selected tailored resume because its source profile or job posting changed.');
+  if (selectedCoverLetter?.stale.isStale) missing.push('Review or regenerate the selected cover letter because its source profile or job posting changed.');
   const checklist = parseApplicationPreparationChecklist(row.checklistJson);
   const checklistComplete = APPLICATION_PREPARATION_KEYS.every((key) => checklist[key]);
   if (answerCounts.total > (answerCounts.reviewed ?? 0)) missing.push('Review or remove every unfinished screening-answer draft.');
