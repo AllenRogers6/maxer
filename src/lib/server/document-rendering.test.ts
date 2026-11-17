@@ -126,7 +126,7 @@ describe('shared document rendering and export', () => {
 
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
-      fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻 1️⃣ 🇺🇸 👍🏽', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
       targetTitle: 'Customer Support Associate', targetEmployer: 'Example Co',
       summary: 'Customer service professional with retail experience.',
       skills: 'Customer service\nMicrosoft Excel',
@@ -143,6 +143,9 @@ describe('shared document rendering and export', () => {
     expect(pdf.profile.fullName).toContain('김민수');
     expect(pdf.profile.fullName).toContain('😀');
     expect(pdf.profile.fullName).toContain('👩‍💻');
+    expect(pdf.profile.fullName).toContain('1️⃣');
+    expect(pdf.profile.fullName).toContain('🇺🇸');
+    expect(pdf.profile.fullName).toContain('👍🏽');
     expect(pdf.profile.summary).toContain('Customer service professional');
     expect(pdf.profile.experience).toContain('Assisted customers');
     expect(docx.profile.fullName).toContain('Яна');
@@ -151,12 +154,15 @@ describe('shared document rendering and export', () => {
     expect(docx.profile.fullName).toContain('김민수');
     expect(docx.profile.fullName).toContain('😀');
     expect(docx.profile.fullName).toContain('👩‍💻');
+    expect(docx.profile.fullName).toContain('1️⃣');
+    expect(docx.profile.fullName).toContain('🇺🇸');
+    expect(docx.profile.fullName).toContain('👍🏽');
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
   });
 
   it('embeds CJK and monochrome emoji fonts and round-trips their Unicode text', async () => {
-    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻';
+    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 1️⃣ 🇺🇸 👍🏽';
     const pdf = renderDocumentPdf([{ type: 'title', text: name }], 'Unicode résumé title');
     const source = pdf.toString('latin1');
     expect(source).toContain('/Subtype /Type0');
@@ -165,7 +171,7 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('NotoSansCJK-Regular');
     expect(source).toContain('NotoEmoji-Regular');
     const extracted = await extractResumeText('application/pdf', pdf);
-    for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻']) {
+    for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '1️⃣', '🇺🇸', '👍🏽']) {
       expect(extracted.profile.fullName).toContain(marker);
     }
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
