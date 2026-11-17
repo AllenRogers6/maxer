@@ -73,7 +73,6 @@ type PdfFontFamily = {
   regular: PdfFontEncoder;
   bold: PdfFontEncoder;
   cjkRegular?: PdfFontEncoder;
-  cjkBold?: PdfFontEncoder;
   emoji?: PdfFontEncoder;
   resourceNames: Map<PdfFontEncoder, string>;
 };
@@ -324,17 +323,15 @@ function createPdfFontFamily(text: string): PdfFontFamily {
   const hasEmoji = Array.from(text, (character) => character.codePointAt(0)!)
     .some(isEmojiPdfCodePoint);
   const cjkRegular = hasCjk ? createPdfFontEncoder('NotoSansCJK-Regular', text) : undefined;
-  const cjkBold = hasCjk ? createPdfFontEncoder('NotoSansCJK-Bold', text) : undefined;
   const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', text) : undefined;
   const family: PdfFontFamily = { regular, bold, resourceNames: new Map() };
   if (cjkRegular) family.cjkRegular = cjkRegular;
-  if (cjkBold) family.cjkBold = cjkBold;
   if (emoji) family.emoji = emoji;
   const codePoints = new Set(Array.from(text, (character) => character.codePointAt(0)!));
   for (const codePoint of codePoints) {
     if (isInvisiblePdfFormat(codePoint)) continue;
     if (regular.has(codePoint) || bold.has(codePoint) || cjkRegular?.has(codePoint) ||
-      cjkBold?.has(codePoint) || emoji?.has(codePoint)) continue;
+      emoji?.has(codePoint)) continue;
     throw new Error('The embedded PDF fonts cannot represent: ' + String.fromCodePoint(codePoint) +
       '. Export as DOCX or TXT to preserve this character.');
   }
@@ -352,10 +349,8 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
       invisible = true;
     } else {
       const primary = bold ? fonts.bold : fonts.regular;
-      const cjk = bold ? fonts.cjkBold : fonts.cjkRegular;
       if (primary.has(codePoint)) font = primary;
       else if (fonts.emoji?.has(codePoint)) font = fonts.emoji;
-      else if (cjk?.has(codePoint)) font = cjk;
       else if (fonts.cjkRegular?.has(codePoint)) font = fonts.cjkRegular;
       else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
     }
@@ -394,8 +389,7 @@ function pdfFontObjects(fonts: PdfFontFamily): { objects: Buffer[]; resources: s
     { resource: 'F2', name: 'NotoSans-Bold', font: fonts.bold }
   ];
   if (fonts.cjkRegular) entries.push({ resource: 'F3', name: 'NotoSansCJK-Regular', font: fonts.cjkRegular });
-  if (fonts.cjkBold) entries.push({ resource: 'F4', name: 'NotoSansCJK-Bold', font: fonts.cjkBold });
-  if (fonts.emoji) entries.push({ resource: 'F5', name: 'NotoEmoji-Regular', font: fonts.emoji });
+  if (fonts.emoji) entries.push({ resource: 'F4', name: 'NotoEmoji-Regular', font: fonts.emoji });
   const resourceReferences: string[] = [];
   for (const entry of entries) {
     const type0Id = objects.length + 1;
