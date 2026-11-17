@@ -256,11 +256,11 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
 
 function degreeLevel(value: string): number {
   const normalized = normalizeSearchText(value);
-  if (/\b(?:doctorate|doctoral|phd|doctor of)\b/.test(normalized)) return 5;
-  if (/\b(?:masters degree|master degree|mba|m s|m a|m s c)\b/.test(normalized)) return 4;
-  if (/\b(?:bachelors degree|bachelor degree|b s|b a|b s c)\b/.test(normalized)) return 3;
-  if (/\b(?:associates degree|associate degree)\b/.test(normalized)) return 2;
-  if (/\b(?:high school|ged)\b/.test(normalized)) return 1;
+  if (/\\b(?:doctorate|doctoral|phd|doctor of)\\b/.test(normalized)) return 5;
+  if (/\\b(?:masters degree|master degree|master of|mba|m s|m a|m s c)\\b/.test(normalized)) return 4;
+  if (/\\b(?:bachelors degree|bachelor degree|bachelor of|b s|b a|b s c)\\b/.test(normalized)) return 3;
+  if (/\\b(?:associates degree|associate degree|associate of|a a|a s)\\b/.test(normalized)) return 2;
+  if (/\\b(?:high school|ged)\\b/.test(normalized)) return 1;
   return 0;
 }
 
