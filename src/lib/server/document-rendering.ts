@@ -84,6 +84,7 @@ type PdfFontRun = {
 };
 
 const TRUE_TYPE_FONTS = new Map<string, TrueTypeFont>();
+const GRAPHEME_SEGMENTER = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 function fontAsset(name: string): Buffer {
   const directories = [
@@ -580,7 +581,7 @@ function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, font
       if (current) { lines.push(current); current = ''; }
       if (measurePdfText(word, fontSize, fonts, bold) <= maxWidth) { current = word; continue; }
       let fragment = '';
-      for (const character of Array.from(word)) {
+      for (const character of Array.from(GRAPHEME_SEGMENTER.segment(word), (item) => item.segment)) {
         const expanded = fragment + character;
         if (fragment && measurePdfText(expanded, fontSize, fonts, bold) > maxWidth) { lines.push(fragment); fragment = character; }
         else fragment = expanded;
