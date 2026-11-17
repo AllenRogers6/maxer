@@ -9,7 +9,7 @@ type Analysis = {
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
   experienceEvidence?: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
-  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; evidence:string[]}>;
+  requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]}>;
   hasJobDescription:boolean;
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
@@ -202,7 +202,7 @@ async function confirmVersion() {
         <p class="fine-print">Only confirmed profile evidence counts as supported. Unsupported requirements remain gaps rather than being turned into resume claims.</p>
         <ul>
           {#each analysis.requirementCoverage as item}
-            <li><strong>{item.supported ? 'Supported' : 'Not found'}:</strong> {item.requirement}
+            <li><strong>{item.status === 'unknown' ? 'Needs confirmation' : item.supported ? 'Supported' : 'Not supported'}:</strong> {item.requirement}
               {#if item.evidence.length}<p class="fine-print">{item.evidence.join(' · ')}</p>{/if}
             </li>
           {/each}

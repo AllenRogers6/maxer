@@ -782,7 +782,7 @@
         <ul class="preparation-list">
           {#each aiConsentEvents as event (event.id)}
             <li>
-              **{event.documentType === 'resume' ? 'Resume' : 'Cover letter'} · {event.provider} · {event.model}**
+              <strong>{event.documentType === 'resume' ? 'Resume' : 'Cover letter'} · {event.provider} · {event.model}</strong>
               <p class="fine-print">{event.outcome} · {new Date(event.consentedAt).toLocaleString()}</p>
               <p class="fine-print">Data: {event.dataCategories.join(', ')}</p>
               <p class="fine-print">Payload SHA-256: <code>{event.payloadHash}</code></p>

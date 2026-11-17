@@ -193,7 +193,7 @@ function matchesSkillPhrase(text: string, phrase: string): boolean {
 }
 
 function phraseMatchesAny(text: string, phrases: string[]): boolean {
-  return phrases.some((phrase) => containsPhrase(text, phrase));
+  return phrases.some((phrase) => matchesSkillPhrase(text, phrase));
 }
 
 type RequirementSignal = { text: string; weight: number };
@@ -350,10 +350,7 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const jobTermsNotFoundInProfile = [...new Set(parsedTerms)]
     .filter((term) => !containsPhrase(profileText, term) && !skills.some((skill) => skillPhrases(skill).some((phrase) => containsPhrase(term, phrase))))
     .slice(0, 20);
-  const summary = profile.summary.trim();
-  const tailoredSummary = summary && matchedSkills.length
-    ? summary + '\n\nRelevant confirmed skills for this role: ' + matchedSkills.slice(0, intensity === 'extreme' ? 10 : 6).join(', ') + '.'
-    : summary;
+  const tailoredSummary = profile.summary.trim();
 
   return {
     content: {
