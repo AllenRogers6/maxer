@@ -189,7 +189,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const closing = options.tone === 'formal'
     ? 'Thank you for your consideration. I would welcome the opportunity to discuss how my background relates to the position.'
     : 'Thank you for your time. I would appreciate the opportunity to discuss the role and how my experience may be relevant.';
-  const wordCount = [opening, ...bodyParagraphs, closing].join(' ').trim().split(/\\s+/).filter(Boolean).length;
+  const wordCount = [opening, ...bodyParagraphs, closing].join(' ').trim().split(/\s+/).filter(Boolean).length;
 
   return {
     content: {

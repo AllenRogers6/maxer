@@ -4,7 +4,7 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
-type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean };
+type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean };
 type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
@@ -18,12 +18,14 @@ let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
 let aiConsent = false;
+let tone: 'formal'|'conversational' = 'formal';
+let targetWords: 250|300|350 = 300;
 $: revisions = data.revisions;
 
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
-    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST'});
+    const response = await fetch('/api/jobs/' + data.job.id + '/cover-letter', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({tone,targetWords})});
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
@@ -127,6 +129,23 @@ function openVersion(letter:Letter) {
       {#if data.job.descriptionText}<p class="muted">A saved job description is available for skill matching.</p>{:else}<p class="muted">No description is saved. The letter will use the job title and employer only.</p>{/if}
     </section>
 </DisclosureSection>
+    <section class="panel section">
+      <h2>Writing preferences</h2>
+      <div class="compact-form">
+        <label for="cover-letter-tone">Tone</label>
+        <select id="cover-letter-tone" bind:value={tone} disabled={busy}>
+          <option value="formal">Formal and professional</option>
+          <option value="conversational">Conversational and direct</option>
+        </select>
+        <label for="cover-letter-length">Target length</label>
+        <select id="cover-letter-length" bind:value={targetWords} disabled={busy}>
+          <option value={250}>250 words</option>
+          <option value={300}>300 words</option>
+          <option value={350}>350 words</option>
+        </select>
+      </div>
+      <p class="fine-print">The selected length is a target, not a reason to add unsupported claims. If the confirmed profile contains limited relevant evidence, the letter stays shorter and identifies that it is below target.</p>
+    </section>
     <div class="job-actions">
       <button class="primary" type="button" onclick={generate} disabled={busy}>{busy ? 'Generating…' : 'Generate cover letter'}</button>
     </div>
@@ -135,6 +154,9 @@ function openVersion(letter:Letter) {
 
 <section class="panel section">
         <p class="eyebrow">PROFILE MATCH</p><h2>Relevant confirmed details</h2>
+        {#if analysis.wordCount !== undefined && analysis.targetWords}
+          <p class="fine-print">Generated length: {analysis.wordCount} words · Target: {analysis.targetWords}{#if analysis.belowTarget} · Below target because the profile did not contain enough supported material to extend it safely.{/if}</p>
+        {/if}
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
         <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
