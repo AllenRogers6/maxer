@@ -489,7 +489,7 @@ function measurePdfText(value: string, fontSize: number, font: PdfFontEncoder): 
 function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, font: PdfFontEncoder): string[] {
   const lines: string[] = [];
   for (const sourceLine of cleanText(value).split(String.fromCharCode(10))) {
-    const words = sourceLine.trim().split(/\\s+/).filter(Boolean);
+    const words = sourceLine.trim().split(/\s+/).filter(Boolean);
     if (!words.length) { lines.push(''); continue; }
     let current = '';
     for (const word of words) {
