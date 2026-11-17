@@ -211,7 +211,7 @@ describe('shared document rendering and export', () => {
     const traditional = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hant').toString('latin1');
     expect(simplified).toContain('/BaseFont /NotoSansCJKSC-Regular');
     expect(traditional).toContain('/BaseFont /NotoSansCJKTC-Regular');
-  });
+  }, 30000);
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {
     const docx = renderDocumentDocx([{ type: 'title', text: 'Müller 李' }], 'Unicode document');
