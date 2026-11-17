@@ -66,6 +66,13 @@ jobs:
       - name: Build production application
         run: npm run build
 
+      - name: Verify generated PDF fallback fonts are in portable assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
+          test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+
       - name: Bundle the production scheduler worker
         run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs
 
