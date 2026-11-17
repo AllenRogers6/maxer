@@ -27,6 +27,13 @@ let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
 let aiConsent = false;
+let aiSuggestion: Content | null = null;
+let aiSummaryAccepted = false;
+let aiBulletAccepted: boolean[] = [];
+$: aiBulletChanges = draft && aiSuggestion
+  ? draft.experience.split(/\\r?\\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\\r?\\n/)[lineIndex] ?? original }))
+    .filter((item) => /^\\s*[•●▪◦*-]\\s+/.test(item.original) && item.original !== item.proposed)
+  : [];
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
 $: revisions = data.revisions;
@@ -55,12 +62,29 @@ async function improveWithAI() {
     });
     const result = await response.json() as {content?:Content; error?:string};
     if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
-    draft = result.content;
+    aiSuggestion = result.content;
+    aiSummaryAccepted = false;
+    aiBulletAccepted = [];
     aiConsent = false;
-    busy = false;
-    if (await persist('draft')) notice = 'AI suggestions saved as a new draft version. Review every change before confirming.';
+    notice = 'AI suggestions are ready. Accept only the summary and bullets you want to keep.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
   finally { busy = false; }
+}
+async function applyAiSuggestions() {
+  if (!draft || !aiSuggestion) return;
+  const lines = draft.experience.split(/\\r?\\n/);
+  const proposed = aiSuggestion.experience.split(/\\r?\\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    if (aiBulletAccepted[index]) lines[index] = proposed[index] ?? lines[index]!;
+  }
+  draft = {
+    ...draft,
+    summary: aiSummaryAccepted ? aiSuggestion.summary : draft.summary,
+    experience: lines.join('\\n')
+  };
+  aiSuggestion = null;
+  aiBulletAccepted = [];
+  if (await persist('draft')) notice = 'Accepted AI changes were saved as a new draft version.';
 }
 async function persist(status:'draft'|'confirmed', reviewed = false): Promise<boolean> {
   if (!draft || !current) return false;
@@ -285,6 +309,30 @@ async function confirmVersion() {
               <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
             {/if}
           </div>
+        {/if}
+        {#if aiSuggestion}
+          <section class="application-preparation" aria-live="polite">
+            <h3>Review AI suggestions</h3>
+            {#if aiSuggestion.summary !== draft.summary}
+              <label class="check-option"><input type="checkbox" bind:checked={aiSummaryAccepted} /> Accept the suggested professional summary</label>
+              <p class="fine-print"><strong>Current</strong></p><pre>{draft.summary}</pre>
+              <p class="fine-print"><strong>Suggested</strong></p><pre>{aiSuggestion.summary}</pre>
+            {/if}
+            {#each aiBulletChanges as item, index}
+              <div class="application-preparation">
+                <label class="check-option"><input type="checkbox" bind:checked={aiBulletAccepted[item.lineIndex]} /> Accept this experience bullet</label>
+                <p class="fine-print"><strong>Current</strong></p><p>{item.original}</p>
+                <p class="fine-print"><strong>Suggested</strong></p><p>{item.proposed}</p>
+              </div>
+            {/each}
+            {#if aiSuggestion.summary === draft.summary && aiBulletChanges.length === 0}
+              <p class="fine-print">The AI did not produce any changes to the summary or experience bullets.</p>
+            {/if}
+            <div class="job-actions">
+              <button class="primary" type="button" onclick={applyAiSuggestions} disabled={busy}>Save accepted suggestions</button>
+              <button class="secondary" type="button" onclick={() => aiSuggestion = null} disabled={busy}>Discard suggestions</button>
+            </div>
+          </section>
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}

@@ -46,12 +46,23 @@ async function improveWithAI() {
     });
     const result = await response.json() as {content?:Content; error?:string};
     if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
-    draft = result.content;
+    aiSuggestion = result.content;
+    aiSectionAccepted = { opening: false, body: false, closing: false };
     aiConsent = false;
-    busy = false;
-    if (await persist('draft')) notice = 'AI suggestions saved as a new draft version. Review every change before confirming.';
+    notice = 'AI suggestions are ready. Review and accept each section separately.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
   finally { busy = false; }
+}
+async function applyAiSuggestions() {
+  if (!draft || !aiSuggestion) return;
+  draft = {
+    ...draft,
+    opening: aiSectionAccepted.opening ? aiSuggestion.opening : draft.opening,
+    body: aiSectionAccepted.body ? aiSuggestion.body : draft.body,
+    closing: aiSectionAccepted.closing ? aiSuggestion.closing : draft.closing
+  };
+  aiSuggestion = null;
+  if (await persist('draft')) notice = 'Accepted AI sections were saved as a new draft version.';
 }
 async function persist(status:'draft'|'confirmed', reviewed = false):Promise<boolean> {
   if (!draft || !current) return false;
@@ -211,6 +222,24 @@ function openVersion(letter:Letter) {
               <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
             {/if}
           </div>
+        {/if}
+        {#if aiSuggestion}
+          <section class="application-preparation" aria-live="polite">
+            <h3>Review AI suggestions by section</h3>
+            <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.opening} /> Accept opening</label>
+            <p class="fine-print"><strong>Current</strong></p><p>{draft.opening}</p>
+            <p class="fine-print"><strong>Suggested</strong></p><p>{aiSuggestion.opening}</p>
+            <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.body} /> Accept body</label>
+            <p class="fine-print"><strong>Current</strong></p><pre>{draft.body}</pre>
+            <p class="fine-print"><strong>Suggested</strong></p><pre>{aiSuggestion.body}</pre>
+            <label class="check-option"><input type="checkbox" bind:checked={aiSectionAccepted.closing} /> Accept closing</label>
+            <p class="fine-print"><strong>Current</strong></p><p>{draft.closing}</p>
+            <p class="fine-print"><strong>Suggested</strong></p><p>{aiSuggestion.closing}</p>
+            <div class="job-actions">
+              <button class="primary" type="button" onclick={applyAiSuggestions} disabled={busy}>Save accepted sections</button>
+              <button class="secondary" type="button" onclick={() => aiSuggestion = null} disabled={busy}>Discard suggestions</button>
+            </div>
+          </section>
         {/if}
       </section>
     {:else if draft && current && stage === 'review'}

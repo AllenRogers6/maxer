@@ -148,56 +148,21 @@ export function validateSkillListRewrite(original: string, revised: string): boo
 
 export function validateResumeExperienceRewrite(original: string, revised: string): boolean {
   const lines = (value: string) => value.replace(/\r\n?/g, '\n').split('\n');
-  const isBullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
   const before = lines(original);
   const after = lines(revised);
-  const headers = (items: string[]) => items.filter((line) => line.trim() && !isBullet(line));
-  if (JSON.stringify(headers(before)) !== JSON.stringify(headers(after))) return false;
-
-  const groupBullets = (items: string[]) => {
-    const groups: string[][] = [];
-    let current: string[] = [];
-    let hasBullets = false;
-    for (const line of items) {
-      if (isBullet(line)) {
-        current.push(line);
-        hasBullets = true;
-      } else if (line.trim() && hasBullets) {
-        groups.push(current);
-        current = [];
-        hasBullets = false;
-      }
-    }
-    if (hasBullets) groups.push(current);
-    return groups;
-  };
-  const sourceGroups = groupBullets(before);
-  const outputGroups = groupBullets(after);
-  if (sourceGroups.length !== outputGroups.length) return false;
-
+  if (before.length !== after.length) return false;
+  const bullet = (line: string) => /^\s*[•●▪◦*-]\s+/.test(line);
   const marker = (line: string) => /^\s*[•●▪◦*-]\s+/.exec(line)?.[0] ?? '';
-  for (let groupIndex = 0; groupIndex < sourceGroups.length; groupIndex += 1) {
-    const source = sourceGroups[groupIndex]!;
-    const output = outputGroups[groupIndex]!;
-    if (source.length !== output.length) return false;
-    const unmatched = source.map((line) => ({ text: line, marker: marker(line) }));
-    for (const candidateLine of output) {
-      let bestIndex = -1;
-      let bestScore = 0;
-      for (let index = 0; index < unmatched.length; index += 1) {
-        const originalLine = unmatched[index]!;
-        if (originalLine.marker !== marker(candidateLine)) continue;
-        if (!validateFactPreservingRewrite(originalLine.text, candidateLine, 0.32)) continue;
-        const sourceTokens = normalizedWords(originalLine.text);
-        const candidateTokens = normalizedWords(candidateLine);
-        const score = [...candidateTokens].filter((token) => sourceTokens.has(token)).length /
-          Math.max(1, Math.min(sourceTokens.size, candidateTokens.size));
-        if (score > bestScore) { bestScore = score; bestIndex = index; }
-      }
-      if (bestIndex < 0) return false;
-      unmatched.splice(bestIndex, 1);
+  for (let index = 0; index < before.length; index += 1) {
+    const source = before[index]!;
+    const candidate = after[index]!;
+    if (bullet(source) !== bullet(candidate)) return false;
+    if (!bullet(source)) {
+      if (source !== candidate) return false;
+      continue;
     }
-    if (unmatched.length) return false;
+    if (marker(source) !== marker(candidate) ||
+      !validateFactPreservingRewrite(source, candidate, 0.32)) return false;
   }
   return true;
 }
