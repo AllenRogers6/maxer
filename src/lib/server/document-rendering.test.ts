@@ -66,6 +66,7 @@ describe('shared document rendering and export', () => {
       text: 'ENTRY-' + index + ' ' + 'Relevant work and customer support experience '.repeat(6)
     }));
     blocks.push({ type: 'paragraph', text: 'TAIL-SENTINEL-LAST-BLOCK' });
+    blocks.push({ type: 'paragraph', text: 'Unicode extraction also keeps both lines.\nThis is the second line.' });
     const pdf = renderDocumentPdf(blocks, 'Pagination test');
     const source = pdf.toString('latin1');
     expect(source).toContain('%PDF-1.7');
