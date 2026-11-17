@@ -61,8 +61,9 @@ Do not add dependencies or runtimes without verifying maintenance, licensing, No
 
 - Use per-platform/per-employer adapters that declare capabilities and permission evidence.
 - Browser automation is not restricted to APIs, but may only perform actions permitted by the actual destination.
-- Never programmatically activate an employer's final Submit control. The user selects attachments and completes final submission directly on the employer website.
-- Support prepare/review/approval mode as a first-class workflow. When automated submission is not permitted, leave the final submit action to the user.
+- Keep the `submit` capability disabled in the default employer-permission form. Automatic submission is available only when the user explicitly enables it for the exact employer/host and records evidence that the destination permits that operation.
+- Require a fresh live-form review, user attestation, and separate per-application confirmation immediately before any automated submission. Never submit queued applications unattended or infer consent from queue creation, preparation approval, or a prior application.
+- When the user leaves submission disabled, destination permission is missing, or a form is ambiguous/restricted, preserve manual submission as the default fallback.
 - User approval does not override provider restrictions.
 - Never bypass CAPTCHA, MFA, bot detection, rate limits, access controls, or explicit restrictions.
 - Do not use stealth, fingerprint concealment, proxy-based identity disguise, locale/timezone spoofing, TLS impersonation, cookie replay, or cross-client cookie transfer.
