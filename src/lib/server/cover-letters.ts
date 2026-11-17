@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
-import { appendVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
+import { getVersionedDocumentRevision, listVersionedDocumentRevisions, persistVersionedDocumentRevision, VersionedDocumentError } from './versioned-documents.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
@@ -340,7 +340,7 @@ export function updateCoverLetter(
     const contentJson = JSON.stringify(content);
     let revision: { version: number; changed: boolean };
     try {
-      revision = appendVersionedDocumentRevision(client, {
+      revision = persistVersionedDocumentRevision(client, {
         kind: 'cover_letter', documentId: id, contentJson, status, expectedVersion,
         changeNote, timestamp
       });
@@ -349,44 +349,45 @@ export function updateCoverLetter(
       throw error;
     }
     if (!revision.changed) return getCoverLetter(id);
-    client.prepare('UPDATE cover_letters SET content_json = ?, status = ?, updated_at = ? WHERE id = ?')
-      .run(contentJson, status, timestamp, id);
     return getCoverLetter(id);
   })();
 }
 
+function readCoverLetterRevision(id: string, version: number) {
+  try {
+    return getVersionedDocumentRevision(getDatabase().sqlite, 'cover_letter', id, version);
+  } catch (error) {
+    if (error instanceof VersionedDocumentError) {
+      const message = error.status === 404 ? 'Cover-letter revision not found.' : error.message;
+      throw new CoverLetterError(message, error.status);
+    }
+    throw error;
+  }
+}
+
 export function listCoverLetterRevisions(jobId: string): CoverLetterRevision[] {
-  const rows = getDatabase().sqlite.prepare(
-    'SELECT v.id, v.cover_letter_id AS documentId, v.version, v.status, v.content_json, v.change_note, v.created_at FROM cover_letter_revisions v JOIN cover_letters c ON c.id = v.cover_letter_id WHERE c.job_posting_id = ? ORDER BY v.created_at DESC, v.version DESC LIMIT 100'
-  ).all(jobId) as CoverLetterRevisionRow[];
-  return rows.map((row) => ({
+  return listVersionedDocumentRevisions(getDatabase().sqlite, 'cover_letter', jobId).map((row) => ({
     id: row.id,
     documentId: row.documentId,
     version: row.version,
     status: row.status,
-    content: JSON.parse(row.content_json) as CoverLetterContent,
-    changeNote: row.change_note,
-    createdAt: row.created_at
+    content: JSON.parse(row.contentJson) as CoverLetterContent,
+    changeNote: row.changeNote,
+    createdAt: row.createdAt
   }));
 }
 
 export function getCoverLetterRevision(id: string, version: number): CoverLetterRecord {
   const letter = getCoverLetter(id);
-  const row = getDatabase().sqlite.prepare(
-    'SELECT status, content_json FROM cover_letter_revisions WHERE cover_letter_id = ? AND version = ?'
-  ).get(id, version) as { status: 'draft' | 'confirmed'; content_json: string } | undefined;
-  if (!row) throw new CoverLetterError('Cover-letter revision not found.', 404);
-  return { ...letter, status: row.status, version, content: JSON.parse(row.content_json) as CoverLetterContent };
+  const row = readCoverLetterRevision(id, version);
+  return { ...letter, status: row.status, version, content: JSON.parse(row.contentJson) as CoverLetterContent };
 }
 
 export function restoreCoverLetterRevision(id: string, version: number): CoverLetterRecord {
-  const row = getDatabase().sqlite.prepare(
-    'SELECT content_json FROM cover_letter_revisions WHERE cover_letter_id = ? AND version = ?'
-  ).get(id, version) as { content_json: string } | undefined;
-  if (!row) throw new CoverLetterError('Cover-letter revision not found.', 404);
+  const row = readCoverLetterRevision(id, version);
   return updateCoverLetter(
     id,
-    JSON.parse(row.content_json) as CoverLetterContent,
+    JSON.parse(row.contentJson) as CoverLetterContent,
     'draft',
     getCoverLetter(id).version,
     'Restored from version ' + version + ' as a new draft'
