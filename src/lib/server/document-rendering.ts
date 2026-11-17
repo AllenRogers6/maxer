@@ -384,39 +384,50 @@ function pdfStream(dictionary: string, stream: Buffer): Buffer {
   return Buffer.concat([Buffer.from(dictionary + '\nstream\n', 'ascii'), stream, Buffer.from('\nendstream', 'ascii')]);
 }
 
-function pdfFontObjects(regular: PdfFontEncoder, bold: PdfFontEncoder): Buffer[] {
+function pdfFontObjects(fonts: PdfFontFamily): { objects: Buffer[]; resources: string } {
   const objects: Buffer[] = [];
   const add = (value: string | Buffer) => objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'latin1'));
-  const regularName = 'NotoSans-Regular';
-  const boldName = 'NotoSans-Bold';
-  const descriptor = (font: TrueTypeFont, name: string, fileId: number) => {
-    const box = font.bbox.map((value) => Math.round(value * 1000 / font.unitsPerEm)).join(' ');
-    return '<< /Type /FontDescriptor /FontName /' + name + ' /Flags 32 /FontBBox [' + box +
-      '] /ItalicAngle 0 /Ascent ' + Math.round(font.ascent * 1000 / font.unitsPerEm) +
-      ' /Descent ' + Math.round(font.descent * 1000 / font.unitsPerEm) +
-      ' /CapHeight ' + Math.round(font.capHeight * 1000 / font.unitsPerEm) +
-      ' /StemV 80 /FontFile2 ' + fileId + ' 0 R >>';
-  };
-  const cidFont = (font: TrueTypeFont, name: string, descriptorId: number, mapId: number, widths: string) =>
-    '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /' + name +
-    ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>' +
-    ' /FontDescriptor ' + descriptorId + ' 0 R /DW 1000 /W [' + widths +
-    '] /CIDToGIDMap ' + mapId + ' 0 R >>';
   add('<< /Type /Catalog /Pages 2 0 R >>');
   add('<< /Type /Pages /Kids [] /Count 0 >>');
-  add('<< /Type /Font /Subtype /Type0 /BaseFont /' + regularName + ' /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 11 0 R >>');
-  add('<< /Type /Font /Subtype /Type0 /BaseFont /' + boldName + ' /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 12 0 R >>');
-  add(cidFont(regular.font, regularName, 7, 13, regular.widths));
-  add(cidFont(bold.font, boldName, 8, 14, bold.widths));
-  add(descriptor(regular.font, regularName, 9));
-  add(descriptor(bold.font, boldName, 10));
-  add(pdfStream('<< /Length ' + regular.font.bytes.length + ' /Length1 ' + regular.font.bytes.length + ' >>', regular.font.bytes));
-  add(pdfStream('<< /Length ' + bold.font.bytes.length + ' /Length1 ' + bold.font.bytes.length + ' >>', bold.font.bytes));
-  add(pdfStream('<< /Length ' + regular.toUnicode.length + ' >>', regular.toUnicode));
-  add(pdfStream('<< /Length ' + bold.toUnicode.length + ' >>', bold.toUnicode));
-  add(pdfStream('<< /Length ' + regular.cidToGid.length + ' >>', regular.cidToGid));
-  add(pdfStream('<< /Length ' + bold.cidToGid.length + ' >>', bold.cidToGid));
-  return objects;
+  const entries: Array<{ resource: string; name: string; font: PdfFontEncoder }> = [
+    { resource: 'F1', name: 'NotoSans-Regular', font: fonts.regular },
+    { resource: 'F2', name: 'NotoSans-Bold', font: fonts.bold }
+  ];
+  if (fonts.cjkRegular) entries.push({ resource: 'F3', name: 'NotoSansCJK-Regular', font: fonts.cjkRegular });
+  if (fonts.cjkBold) entries.push({ resource: 'F4', name: 'NotoSansCJK-Bold', font: fonts.cjkBold });
+  if (fonts.emoji) entries.push({ resource: 'F5', name: 'NotoEmoji-Regular', font: fonts.emoji });
+  const resourceReferences: string[] = [];
+  for (const entry of entries) {
+    const type0Id = objects.length + 1;
+    const cidFontId = type0Id + 1;
+    const descriptorId = type0Id + 2;
+    const fontFileId = type0Id + 3;
+    const unicodeId = type0Id + 4;
+    const cidMapId = type0Id + 5;
+    const font = entry.font.font;
+    const box = font.bbox.map((value) => Math.round(value * 1000 / font.unitsPerEm)).join(' ');
+    const descriptor = '<< /Type /FontDescriptor /FontName /' + entry.name +
+      ' /Flags 32 /FontBBox [' + box + '] /ItalicAngle 0 /Ascent ' + Math.round(font.ascent * 1000 / font.unitsPerEm) +
+      ' /Descent ' + Math.round(font.descent * 1000 / font.unitsPerEm) +
+      ' /CapHeight ' + Math.round(font.capHeight * 1000 / font.unitsPerEm) +
+      ' /StemV 80 /FontFile2 ' + fontFileId + ' 0 R >>';
+    const cidFont = '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /' + entry.name +
+      ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>' +
+      ' /FontDescriptor ' + descriptorId + ' 0 R /DW 1000 /W [' + entry.font.widths +
+      '] /CIDToGIDMap ' + cidMapId + ' 0 R >>';
+    const compressedFont = deflateSync(font.bytes, { level: 9 });
+    const compressedMap = deflateSync(entry.font.cidToGid, { level: 9 });
+    add('<< /Type /Font /Subtype /Type0 /BaseFont /' + entry.name +
+      ' /Encoding /Identity-H /DescendantFonts [' + cidFontId + ' 0 R] /ToUnicode ' + unicodeId + ' 0 R >>');
+    add(cidFont);
+    add(descriptor);
+    add(pdfStream('<< /Length ' + compressedFont.length + ' /Length1 ' + font.bytes.length + ' /Filter /FlateDecode >>', compressedFont));
+    add(pdfStream('<< /Length ' + entry.font.toUnicode.length + ' >>', entry.font.toUnicode));
+    add(pdfStream('<< /Length ' + compressedMap.length + ' /Filter /FlateDecode >>', compressedMap));
+    fonts.resourceNames.set(entry.font, entry.resource);
+    resourceReferences.push('/' + entry.resource + ' ' + type0Id + ' 0 R');
+  }
+  return { objects, resources: resourceReferences.join(' ') };
 }
 
 const CP1252: Record<number, number> = {
