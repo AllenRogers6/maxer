@@ -1,4 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { TailoredResumeContent } from './resume-tailorings.js';
 import type { CoverLetterContent } from './cover-letters.js';
 
@@ -42,6 +44,270 @@ const TEMPLATE_STYLES: Record<ResumeTemplate, TemplateStyle> = {
 function getTemplateStyle(template: ResumeTemplate = 'modern'): TemplateStyle {
   return TEMPLATE_STYLES[template] ?? TEMPLATE_STYLES.modern;
 }
+type TrueTypeFont = {
+  bytes: Buffer;
+  unitsPerEm: number;
+  ascent: number;
+  descent: number;
+  capHeight: number;
+  bbox: [number, number, number, number];
+  numGlyphs: number;
+  numberOfHMetrics: number;
+  cmap4: number | null;
+  cmap12: number | null;
+  glyphFor: (codePoint: number) => number;
+  advanceWidth: (glyphId: number) => number;
+};
+
+type PdfFontEncoder = {
+  font: TrueTypeFont;
+  encode: (value: string) => string;
+  measure: (value: string, size: number) => number;
+  widths: string;
+  toUnicode: Buffer;
+  cidToGid: Buffer;
+};
+
+const TRUE_TYPE_FONTS = new Map<string, TrueTypeFont>();
+
+function fontAsset(name: string): Buffer {
+  const directories = [
+    join(process.cwd(), 'static', 'fonts'),
+    join(process.cwd(), 'build', 'client', 'fonts'),
+    join(process.cwd(), 'build', 'client', 'static', 'fonts')
+  ];
+  const path = directories.map((directory) => join(directory, name + '.ttf.base64')).find(existsSync);
+  if (!path) throw new Error('The bundled PDF font asset is missing: ' + name + '.');
+  return Buffer.from(readFileSync(path, 'utf8').trim(), 'base64');
+}
+
+function parseTrueTypeFont(name: string): TrueTypeFont {
+  const cached = TRUE_TYPE_FONTS.get(name);
+  if (cached) return cached;
+  const bytes = fontAsset(name);
+  if (bytes.length < 12) throw new Error('The bundled PDF font is invalid: ' + name + '.');
+  const tableCount = bytes.readUInt16BE(4);
+  const tables = new Map<string, { offset: number; length: number }>();
+  for (let index = 0; index < tableCount; index += 1) {
+    const offset = 12 + index * 16;
+    const tag = bytes.toString('ascii', offset, offset + 4);
+    const tableOffset = bytes.readUInt32BE(offset + 8);
+    const length = bytes.readUInt32BE(offset + 12);
+    if (tableOffset + length > bytes.length) throw new Error('The bundled PDF font has an invalid ' + tag + ' table.');
+    tables.set(tag, { offset: tableOffset, length });
+  }
+  const table = (tag: string) => {
+    const value = tables.get(tag);
+    if (!value) throw new Error('The bundled PDF font is missing its ' + tag + ' table.');
+    return value;
+  };
+  const head = table('head');
+  const hhea = table('hhea');
+  const maxp = table('maxp');
+  const hmtx = table('hmtx');
+  const cmap = table('cmap');
+  const unitsPerEm = bytes.readUInt16BE(head.offset + 18);
+  const ascent = bytes.readInt16BE(hhea.offset + 4);
+  const descent = bytes.readInt16BE(hhea.offset + 6);
+  const numberOfHMetrics = bytes.readUInt16BE(hhea.offset + 34);
+  const numGlyphs = bytes.readUInt16BE(maxp.offset + 4);
+  if (!unitsPerEm || !numberOfHMetrics || !numGlyphs || hmtx.length < numberOfHMetrics * 4) {
+    throw new Error('The bundled PDF font has invalid horizontal metrics.');
+  }
+  const bbox: [number, number, number, number] = [
+    bytes.readInt16BE(head.offset + 36), bytes.readInt16BE(head.offset + 38),
+    bytes.readInt16BE(head.offset + 40), bytes.readInt16BE(head.offset + 42)
+  ];
+  const os2 = tables.get('OS/2');
+  const capHeight = os2 && os2.length >= 90 && bytes.readUInt16BE(os2.offset) >= 2
+    ? bytes.readInt16BE(os2.offset + 88)
+    : ascent;
+  let cmap4: number | null = null;
+  let cmap12: number | null = null;
+  const encodingCount = bytes.readUInt16BE(cmap.offset + 2);
+  let best4 = -1;
+  let best12 = -1;
+  for (let index = 0; index < encodingCount; index += 1) {
+    const record = cmap.offset + 4 + index * 8;
+    const platform = bytes.readUInt16BE(record);
+    const encoding = bytes.readUInt16BE(record + 2);
+    const subtable = cmap.offset + bytes.readUInt32BE(record + 4);
+    const format = bytes.readUInt16BE(subtable);
+    const score = platform === 3 && encoding === 10 ? 8 : platform === 0 ? 6 : platform === 3 && encoding === 1 ? 4 : 0;
+    if (format === 12 && score > best12) { best12 = score; cmap12 = subtable; }
+    if (format === 4 && score > best4) { best4 = score; cmap4 = subtable; }
+  }
+  if (cmap4 === null && cmap12 === null) throw new Error('The bundled PDF font has no supported Unicode character map.');
+
+  const glyphFromFormat12 = (codePoint: number): number => {
+    if (cmap12 === null) return 0;
+    const groups = bytes.readUInt32BE(cmap12 + 12);
+    let low = 0;
+    let high = groups - 1;
+    while (low <= high) {
+      const middle = (low + high) >>> 1;
+      const group = cmap12 + 16 + middle * 12;
+      const start = bytes.readUInt32BE(group);
+      const end = bytes.readUInt32BE(group + 4);
+      if (codePoint < start) high = middle - 1;
+      else if (codePoint > end) low = middle + 1;
+      else return bytes.readUInt32BE(group + 8) + codePoint - start;
+    }
+    return 0;
+  };
+  const glyphFromFormat4 = (codePoint: number): number => {
+    if (cmap4 === null || codePoint > 0xffff) return 0;
+    const segmentCount = bytes.readUInt16BE(cmap4 + 6) / 2;
+    const endCodes = cmap4 + 14;
+    const startCodes = endCodes + segmentCount * 2 + 2;
+    const deltas = startCodes + segmentCount * 2;
+    const rangeOffsets = deltas + segmentCount * 2;
+    for (let index = 0; index < segmentCount; index += 1) {
+      const end = bytes.readUInt16BE(endCodes + index * 2);
+      if (codePoint > end) continue;
+      const start = bytes.readUInt16BE(startCodes + index * 2);
+      if (codePoint < start) return 0;
+      const delta = bytes.readInt16BE(deltas + index * 2);
+      const rangeAddress = rangeOffsets + index * 2;
+      const range = bytes.readUInt16BE(rangeAddress);
+      if (range === 0) return (codePoint + delta) & 0xffff;
+      const glyphAddress = rangeAddress + range + (codePoint - start) * 2;
+      if (glyphAddress + 2 > bytes.length) return 0;
+      const glyph = bytes.readUInt16BE(glyphAddress);
+      return glyph ? (glyph + delta) & 0xffff : 0;
+    }
+    return 0;
+  };
+  const font: TrueTypeFont = {
+    bytes, unitsPerEm, ascent, descent, capHeight, bbox, numGlyphs,
+    numberOfHMetrics, cmap4, cmap12,
+    glyphFor: (codePoint) => {
+      const glyph = glyphFromFormat12(codePoint) || glyphFromFormat4(codePoint);
+      return glyph < numGlyphs ? glyph : 0;
+    },
+    advanceWidth: (glyphId) => bytes.readUInt16BE(hmtx.offset + Math.min(glyphId, numberOfHMetrics - 1) * 4)
+  };
+  TRUE_TYPE_FONTS.set(name, font);
+  return font;
+}
+
+function utf16Hex(codePoint: number): string {
+  if (codePoint <= 0xffff) return codePoint.toString(16).padStart(4, '0').toUpperCase();
+  const value = codePoint - 0x10000;
+  return (0xd800 + (value >>> 10)).toString(16).padStart(4, '0').toUpperCase() +
+    (0xdc00 + (value & 0x3ff)).toString(16).padStart(4, '0').toUpperCase();
+}
+
+function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>): Buffer {
+  const groups: string[] = [];
+  for (let offset = 0; offset < entries.length; offset += 100) {
+    const chunk = entries.slice(offset, offset + 100);
+    groups.push(chunk.length + ' beginbfchar\n' +
+      chunk.map((entry) =>
+        '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' + utf16Hex(entry.codePoint) + '>'
+      ).join('\n') + '\nendbfchar');
+  }
+  return Buffer.from([
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /Maxer-NotoSans-UCS def',
+    '/CMapType 2 def',
+    '1 begincodespacerange',
+    '<0000> <FFFF>',
+    'endcodespacerange',
+    ...groups,
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end'
+  ].join('\n'), 'ascii');
+}
+
+function createPdfFontEncoder(fontName: string, text: string): PdfFontEncoder {
+  const font = parseTrueTypeFont(fontName);
+  const codePoints = [...new Set(Array.from(text, (character) => character.codePointAt(0)!))].sort((a, b) => a - b);
+  if (codePoints.length > 65535) throw new Error('The document contains too many distinct characters for PDF font encoding.');
+  const cids = new Map<number, number>();
+  const entries: Array<{ cid: number; codePoint: number; glyphId: number; width: number }> = [];
+  let cid = 1;
+  for (const codePoint of codePoints) {
+    const glyphId = font.glyphFor(codePoint);
+    if (!glyphId) throw new Error('The bundled PDF font cannot represent: ' + String.fromCodePoint(codePoint) + '. Export as DOCX or TXT to preserve this character.');
+    const width = Math.round(font.advanceWidth(glyphId) * 1000 / font.unitsPerEm);
+    cids.set(codePoint, cid);
+    entries.push({ cid, codePoint, glyphId, width });
+    cid += 1;
+  }
+  const cidToGid = Buffer.alloc((entries.length + 1) * 2);
+  for (const entry of entries) cidToGid.writeUInt16BE(entry.glyphId, entry.cid * 2);
+  return {
+    font,
+    encode: (value) => Array.from(value, (character) => {
+      const value = cids.get(character.codePointAt(0)!);
+      if (!value) throw new Error('The PDF font does not contain a character required by the document.');
+      return value.toString(16).padStart(4, '0').toUpperCase();
+    }).join(''),
+    measure: (value, size) => Array.from(value).reduce((sum, character) => {
+      const entry = entries[cids.get(character.codePointAt(0)! )! - 1];
+      return sum + (entry?.width ?? 0) * size / 1000;
+    }, 0),
+    widths: entries.map((entry) => entry.cid + ' [' + entry.width + ']').join(' '),
+    toUnicode: buildToUnicodeCMap(entries),
+    cidToGid
+  };
+}
+
+function pdfUnicodeString(value: string): string {
+  const encoded = Buffer.from('\uFEFF' + value, 'utf16le');
+  for (let index = 0; index < encoded.length; index += 2) {
+    const first = encoded[index]!;
+    encoded[index] = encoded[index + 1]!;
+    encoded[index + 1] = first;
+  }
+  return '<' + encoded.toString('hex').toUpperCase() + '>';
+}
+
+function pdfStream(dictionary: string, stream: Buffer): Buffer {
+  return Buffer.concat([Buffer.from(dictionary + '\nstream\n', 'ascii'), stream, Buffer.from('\nendstream', 'ascii')]);
+}
+
+function pdfFontObjects(regular: PdfFontEncoder, bold: PdfFontEncoder): Buffer[] {
+  const objects: Buffer[] = [];
+  const add = (value: string | Buffer) => objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'latin1'));
+  const regularName = 'NotoSans-Regular';
+  const boldName = 'NotoSans-Bold';
+  const descriptor = (font: TrueTypeFont, name: string, fileId: number) => {
+    const box = font.bbox.map((value) => Math.round(value * 1000 / font.unitsPerEm)).join(' ');
+    return '<< /Type /FontDescriptor /FontName /' + name + ' /Flags 32 /FontBBox [' + box +
+      '] /ItalicAngle 0 /Ascent ' + Math.round(font.ascent * 1000 / font.unitsPerEm) +
+      ' /Descent ' + Math.round(font.descent * 1000 / font.unitsPerEm) +
+      ' /CapHeight ' + Math.round(font.capHeight * 1000 / font.unitsPerEm) +
+      ' /StemV 80 /FontFile2 ' + fileId + ' 0 R >>';
+  };
+  const cidFont = (font: TrueTypeFont, name: string, descriptorId: number, mapId: number, widths: string) =>
+    '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /' + name +
+    ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>' +
+    ' /FontDescriptor ' + descriptorId + ' 0 R /DW 1000 /W [' + widths +
+    '] /CIDToGIDMap ' + mapId + ' 0 R >>';
+  add('<< /Type /Catalog /Pages 2 0 R >>');
+  add('<< /Type /Pages /Kids [] /Count 0 >>');
+  add('<< /Type /Font /Subtype /Type0 /BaseFont /' + regularName + ' /Encoding /Identity-H /DescendantFonts [5 0 R] /ToUnicode 11 0 R >>');
+  add('<< /Type /Font /Subtype /Type0 /BaseFont /' + boldName + ' /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 12 0 R >>');
+  add(cidFont(regular.font, regularName, 7, 13, regular.widths));
+  add(cidFont(bold.font, boldName, 8, 14, bold.widths));
+  add(descriptor(regular.font, regularName, 9));
+  add(descriptor(bold.font, boldName, 10));
+  add(pdfStream('<< /Length ' + regular.font.bytes.length + ' /Length1 ' + regular.font.bytes.length + ' >>', regular.font.bytes));
+  add(pdfStream('<< /Length ' + bold.font.bytes.length + ' /Length1 ' + bold.font.bytes.length + ' >>', bold.font.bytes));
+  add(pdfStream('<< /Length ' + regular.toUnicode.length + ' >>', regular.toUnicode));
+  add(pdfStream('<< /Length ' + bold.toUnicode.length + ' >>', bold.toUnicode));
+  add(pdfStream('<< /Length ' + regular.cidToGid.length + ' >>', regular.cidToGid));
+  add(pdfStream('<< /Length ' + bold.cidToGid.length + ' >>', bold.cidToGid));
+  return objects;
+}
+
 const CP1252: Record<number, number> = {
   0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85,
   0x2020: 0x86, 0x2021: 0x87, 0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a,
@@ -216,17 +482,11 @@ const HELVETICA_BOLD_OVERRIDES: Record<string, number> = {
   w: 778, x: 556, y: 556, z: 500
 };
 
-function measureHelveticaText(value: string, fontSize: number, bold: boolean): number {
-  const widths: Record<string, number> = {};
-  for (const [characters, width] of HELVETICA_WIDTH_GROUPS) {
-    for (const character of characters) widths[character] = width;
-  }
-  const units = Array.from(toWinAnsi(value)).reduce((sum, character) =>
-    sum + (bold ? HELVETICA_BOLD_OVERRIDES[character] ?? HELVETICA_REGULAR_OVERRIDES[character] ?? widths[character] ?? 556 : HELVETICA_REGULAR_OVERRIDES[character] ?? widths[character] ?? 556), 0);
-  return units * fontSize / 1000;
+function measurePdfText(value: string, fontSize: number, font: PdfFontEncoder): number {
+  return font.measure(value, fontSize);
 }
 
-function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, bold: boolean): string[] {
+function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, font: PdfFontEncoder): string[] {
   const lines: string[] = [];
   for (const sourceLine of cleanText(value).split(String.fromCharCode(10))) {
     const words = sourceLine.trim().split(/\\s+/).filter(Boolean);
@@ -234,13 +494,13 @@ function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, bold
     let current = '';
     for (const word of words) {
       const candidate = current ? current + ' ' + word : word;
-      if (measureHelveticaText(candidate, fontSize, bold) <= maxWidth) { current = candidate; continue; }
+      if (measurePdfText(candidate, fontSize, font) <= maxWidth) { current = candidate; continue; }
       if (current) { lines.push(current); current = ''; }
-      if (measureHelveticaText(word, fontSize, bold) <= maxWidth) { current = word; continue; }
+      if (measurePdfText(word, fontSize, font) <= maxWidth) { current = word; continue; }
       let fragment = '';
       for (const character of Array.from(word)) {
         const expanded = fragment + character;
-        if (fragment && measureHelveticaText(expanded, fontSize, bold) > maxWidth) { lines.push(fragment); fragment = character; }
+        if (fragment && measurePdfText(expanded, fontSize, font) > maxWidth) { lines.push(fragment); fragment = character; }
         else fragment = expanded;
       }
       current = fragment;
@@ -269,7 +529,7 @@ interface PdfPage {
   annotations: PdfAnnotation[];
 }
 
-function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): PdfPage[] {
+function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle, fonts: { regular: PdfFontEncoder; bold: PdfFontEncoder }): PdfPage[] {
   const pages: PdfPage[] = [];
   let commands: string[] = [];
   let annotations: PdfAnnotation[] = [];
@@ -280,7 +540,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): PdfPage[]
     block.type === 'heading' ? block.text.toUpperCase() : block.text,
     contentWidth - (block.type === 'bullet' ? 18 : 0),
     blockFontSize(block, style),
-    block.type === 'title' || block.type === 'heading' || block.type === 'role'
+    block.type === 'title' || block.type === 'heading' || block.type === 'role' ? fonts.bold : fonts.regular
   );
   const estimateHeight = (block: DocumentBlock) => {
     const size = blockFontSize(block, style);
@@ -291,7 +551,7 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): PdfPage[]
   const finishPage = () => {
     if (commands.length) {
       const pageLabel = 'Page ' + (pages.length + 1);
-      const pageX = LETTER_WIDTH - style.margin - measureHelveticaText(pageLabel, 8, false);
+      const pageX = LETTER_WIDTH - style.margin - measurePdfText(pageLabel, 8, fonts.regular);
       commands.push('0.42 0.46 0.50 rg');
       commands.push('BT /F1 8 Tf 1 0 0 1 ' + pageX.toFixed(2) + ' 22 Tm (' + pdfLiteral(pageLabel) + ') Tj ET');
       pages.push({ stream: commands.join('\n'), annotations });
@@ -311,11 +571,12 @@ function buildPdfPages(blocks: DocumentBlock[], style: TemplateStyle): PdfPage[]
   ) => {
     if (y < style.margin + lineHeight(size)) finishPage();
     if (y < style.margin + lineHeight(size)) throw new Error('PDF layout could not place a document line without clipping.');
-    const width = measureHelveticaText(text, size, bold);
+    const width = measurePdfText(text, size, bold ? fonts.bold : fonts.regular);
     const alignedX = alignment === 'right' ? LETTER_WIDTH - style.margin - width
       : alignment === 'center' ? (LETTER_WIDTH - width) / 2 : x;
     commands.push(color + ' rg');
-    commands.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + alignedX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm (' + pdfLiteral(text) + ') Tj ET');
+    const font = bold ? fonts.bold : fonts.regular;
+    commands.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + alignedX.toFixed(2) + ' ' + y.toFixed(2) + ' Tm <' + font.encode(text) + '> Tj ET');
     if (url) annotations.push({ url, rect: [alignedX - 1, y - 2, alignedX + width + 1, y + size + 2] });
     y -= lineHeight(size);
   };
@@ -396,12 +657,18 @@ export function renderDocumentText(blocks: DocumentBlock[]): string {
 export function renderDocumentPdf(blocks: DocumentBlock[], title: string, template: ResumeTemplate = 'modern'): Buffer {
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
-  const unsupported = [...new Set(blocks.flatMap((block) => Array.from(block.text)).filter((character) => !isPdfCharacterRepresentable(character)))];
-  if (unsupported.length) throw new Error('This PDF font cannot represent: ' + unsupported.slice(0, 8).join(' ') + '. Export as DOCX or TXT to preserve these characters.');
+  const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
+  const renderText = blocks.flatMap((block) => block.type === 'heading'
+    ? [block.text, block.text.toUpperCase()]
+    : [block.text]).concat(pageLabels, ['•  ', '0123456789']);
+  const regular = createPdfFontEncoder('NotoSans-Regular', renderText.join(''));
+  const bold = createPdfFontEncoder('NotoSans-Bold', renderText.join(''));
+  const fonts = { regular, bold };
   const style = getTemplateStyle(template);
-  const pageStreams = buildPdfPages(blocks, style);
+  const pageStreams = buildPdfPages(blocks, style, fonts);
+  const objects = pdfFontObjects(regular, bold);
   const pagePlans: Array<{ pageId: number; contentId: number; annotationIds: number[] }> = [];
-  let nextObjectId = 5;
+  let nextObjectId = 15;
   for (const page of pageStreams) {
     const pageId = nextObjectId++;
     const contentId = nextObjectId++;
@@ -409,34 +676,28 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
     pagePlans.push({ pageId, contentId, annotationIds });
   }
   const infoId = nextObjectId++;
-  const objects: Buffer[] = [];
   const addObject = (value: string | Buffer) => objects.push(Buffer.isBuffer(value) ? value : Buffer.from(value, 'latin1'));
-  addObject('<< /Type /Catalog /Pages 2 0 R >>');
-  addObject('<< /Type /Pages /Kids [' + pagePlans.map((plan) => plan.pageId + ' 0 R').join(' ') + '] /Count ' + pagePlans.length + ' >>');
-  addObject('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  addObject('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  objects[1] = Buffer.from('<< /Type /Pages /Kids [' + pagePlans.map((plan) => plan.pageId + ' 0 R').join(' ') + '] /Count ' + pagePlans.length + ' >>', 'ascii');
   for (let index = 0; index < pageStreams.length; index += 1) {
     const page = pageStreams[index]!;
     const plan = pagePlans[index]!;
     const annots = plan.annotationIds.length ? ' /Annots [' + plan.annotationIds.map((id) => id + ' 0 R').join(' ') + ']' : '';
-    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
-    const stream = Buffer.from(page.stream, 'latin1');
-    addObject(Buffer.concat([
-      Buffer.from('<< /Length ' + stream.length + ' >>\nstream\n', 'ascii'),
-      stream,
-      Buffer.from('\nendstream', 'ascii')
-    ]));
+    addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + LETTER_WIDTH + ' ' + LETTER_HEIGHT +
+      '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + plan.contentId + ' 0 R' + annots + ' >>');
+    const stream = Buffer.from(page.stream, 'ascii');
+    addObject(pdfStream('<< /Length ' + stream.length + ' >>', stream));
     for (let annotationIndex = 0; annotationIndex < page.annotations.length; annotationIndex += 1) {
       const annotation = page.annotations[annotationIndex]!;
       const id = plan.annotationIds[annotationIndex]!;
       if (id !== objects.length + 1) throw new Error('PDF annotation object numbering is inconsistent.');
       const rect = annotation.rect.map((value) => value.toFixed(2)).join(' ');
-      addObject('<< /Type /Annot /Subtype /Link /Rect [' + rect + '] /Border [0 0 0] /A << /Type /Action /S /URI /URI (' + pdfLiteral(annotation.url) + ') >> >>');
+      addObject('<< /Type /Annot /Subtype /Link /Rect [' + rect +
+        '] /Border [0 0 0] /A << /Type /Action /S /URI /URI (' + pdfLiteral(annotation.url) + ') >> >>');
     }
   }
   if (infoId !== objects.length + 1) throw new Error('PDF information object numbering is inconsistent.');
-  addObject('<< /Title (' + pdfLiteral(title) + ') /Producer (Maxer) >>');
-  const header = Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'binary');
+  addObject('<< /Title ' + pdfUnicodeString(title) + ' /Producer (Maxer) >>');
+  const header = Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'binary');
   const chunks: Buffer[] = [header];
   const offsets = [0];
   let offset = header.length;
@@ -453,7 +714,8 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   const xrefOffset = offset;
   let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
   for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \n';
-  const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId + ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
+  const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
+    ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
   chunks.push(Buffer.from(xref + trailer, 'ascii'));
   return Buffer.concat(chunks);
 }
