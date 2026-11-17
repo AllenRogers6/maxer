@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText } from './ai-document-assistance.js';
 
 describe('AI resume rewrite integrity', () => {
-  it('allows job-targeted bullet rewrites and reordering within the same role', () => {
+  it('allows job-targeted bullet rewrites while preserving each bullet position', () => {
     const original = [
       'Retail Associate - Northstar Market',
       '2023 - Present',
@@ -12,10 +12,26 @@ describe('AI resume rewrite integrity', () => {
     const revised = [
       'Retail Associate - Northstar Market',
       '2023 - Present',
-      '• Restocked merchandise and updated inventory records.',
-      '• Processed customer transactions while assisting shoppers.'
+      '• Processed customer transactions while assisting shoppers.',
+      '• Restocked merchandise and updated inventory records.'
     ].join('\n');
     expect(validateResumeExperienceRewrite(original, revised)).toBe(true);
+  });
+
+  it('rejects reordering experience bullets when generating per-bullet suggestions', () => {
+    const original = [
+      'Retail Associate - Northstar Market',
+      '2023 - Present',
+      '• Assisted customers and processed transactions.',
+      '• Updated inventory and restocked merchandise.'
+    ].join('\n');
+    const reordered = [
+      'Retail Associate - Northstar Market',
+      '2023 - Present',
+      '• Updated inventory and restocked merchandise.',
+      '• Assisted customers and processed transactions.'
+    ].join('\n');
+    expect(validateResumeExperienceRewrite(original, reordered)).toBe(false);
   });
 
   it('rejects changed metrics and unsupported replacement claims', () => {

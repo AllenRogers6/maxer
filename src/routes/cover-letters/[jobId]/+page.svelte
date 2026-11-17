@@ -31,7 +31,7 @@ async function generate() {
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Cover letter could not be generated.');
     current = result.coverLetter; draft = {...result.coverLetter.content}; analysis = result.coverLetter.analysis;
-    stage = 'edit'; acknowledged = false;
+    aiSuggestion = null; stage = 'edit'; acknowledged = false;
     await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Add a real example and review every statement.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Cover letter could not be generated.'; }
@@ -100,6 +100,7 @@ async function restoreRevision(revision:Revision) {
     const result = await response.json() as {coverLetter?:Letter; error?:string};
     if (!response.ok || !result.coverLetter) throw new Error(result.error ?? 'Revision could not be restored.');
     current = result.coverLetter;
+    aiSuggestion = null;
     draft = {...result.coverLetter.content};
     analysis = result.coverLetter.analysis;
     stage = 'edit';
@@ -118,7 +119,7 @@ async function confirmLetter() {
   if (await persist('confirmed', true)) { draft = null; stage = 'edit'; acknowledged = false; notice = 'Confirmed cover letter is ready to download.'; }
 }
 function openVersion(letter:Letter) {
-  current = letter; analysis = letter.analysis;
+  current = letter; analysis = letter.analysis; aiSuggestion = null;
   draft = letter.status === 'draft' ? {...letter.content} : null;
   stage = 'edit'; acknowledged = false; errorMessage = '';
 }

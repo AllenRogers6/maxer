@@ -30,6 +30,7 @@ let aiConsent = false;
 let aiSuggestion: Content | null = null;
 let aiSummaryAccepted = false;
 let aiBulletAccepted: boolean[] = [];
+let aiBulletChanges: Array<{ lineIndex: number; original: string; proposed: string }> = [];
 $: aiBulletChanges = draft && aiSuggestion
   ? draft.experience.split(/\r?\n/).map((original, lineIndex) => ({ lineIndex, original, proposed: aiSuggestion!.experience.split(/\r?\n/)[lineIndex] ?? original }))
     .filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed)
@@ -38,14 +39,14 @@ let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
 $: revisions = data.revisions;
 
-function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; stage = 'edit'; } }
+function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; aiSuggestion = null; stage = 'edit'; } }
 async function generate() {
   busy = true; errorMessage = ''; notice = '';
   try {
     const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity})});
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
-    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; stage = 'edit';
+    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; aiSuggestion = null; aiBulletAccepted = []; stage = 'edit';
     await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
