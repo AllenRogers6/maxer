@@ -79,14 +79,16 @@ export function persistVersionedDocumentRevision(
     timestamp?: string;
   }
 ): { version: number; changed: boolean } {
-  const revision = appendVersionedDocumentRevision(sqlite, input);
-  if (revision.changed) {
-    const tables = DOCUMENT_TABLES[input.kind];
-    sqlite.prepare(
-      'UPDATE ' + tables.table + ' SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
-    ).run(input.contentJson, input.status, input.timestamp ?? new Date().toISOString(), input.documentId);
-  }
-  return revision;
+  return sqlite.transaction(() => {
+    const revision = appendVersionedDocumentRevision(sqlite, input);
+    if (revision.changed) {
+      const tables = DOCUMENT_TABLES[input.kind];
+      sqlite.prepare(
+        'UPDATE ' + tables.table + ' SET content_json = ?, status = ?, updated_at = ? WHERE id = ?'
+      ).run(input.contentJson, input.status, input.timestamp ?? new Date().toISOString(), input.documentId);
+    }
+    return revision;
+  })();
 }
 
 export function getVersionedDocumentRevision(
