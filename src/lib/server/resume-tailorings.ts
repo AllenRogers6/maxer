@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
-import { normalizeJobDescription, parseJobRequirements, type ParsedJobRequirements } from '#lib/job-content.js';
+import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
 
 export interface TailoringJob {
   id: string;
@@ -253,12 +253,136 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
   return { text: output.join('\n'), evidence: evidence.slice(0, 80) };
 }
 
+function degreeLevel(value: string): number {
+  const normalized = normalizeSearchText(value);
+  if (/\b(?:doctorate|doctoral|phd|doctor of)\b/.test(normalized)) return 5;
+  if (/\b(?:masters degree|master degree|mba|m s|m a|m s c)\b/.test(normalized)) return 4;
+  if (/\b(?:bachelors degree|bachelor degree|b s|b a|b s c)\b/.test(normalized)) return 3;
+  if (/\b(?:associates degree|associate degree)\b/.test(normalized)) return 2;
+  if (/\b(?:high school|ged)\b/.test(normalized)) return 1;
+  return 0;
+}
+
+type EmploymentInterval = { start: number; end: number; evidence: string };
+
+function parseDatePoint(value: string, isEnd: boolean): number | null {
+  const normalized = value.trim().toLowerCase();
+  if (/^(?:present|current|now)$/.test(normalized)) {
+    const now = new Date();
+    return now.getUTCFullYear() * 12 + now.getUTCMonth();
+  }
+  const monthNames: Record<string, number> = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+    may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10,
+    dec: 11, december: 11
+  };
+  const monthYear = normalized.match(/^([a-z]+)\s+(\d{4})$/);
+  if (monthYear && monthNames[monthYear[1]!] !== undefined) return Number(monthYear[2]) * 12 + monthNames[monthYear[1]!]!;
+  const numericMonthYear = normalized.match(/^(\d{1,2})[/-](\d{4})$/);
+  if (numericMonthYear) {
+    const month = Number(numericMonthYear[1]);
+    return month >= 1 && month <= 12 ? Number(numericMonthYear[2]) * 12 + month - 1 : null;
+  }
+  const year = normalized.match(/^(19|20)\d{2}$/);
+  if (year) return Number(normalized) * 12;
+  return null;
+}
+
+function extractEmploymentIntervals(experience: string): EmploymentInterval[] {
+  const lines = experience.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const datePoint = '(?:[A-Za-z]{3,9}\\s+\\d{4}|\\d{1,2}[/-]\\d{4}|(?:19|20)\\d{2}|present|current|now)';
+  const dateRange = new RegExp('^(' + datePoint + ')\\s*(?:-|–|—|to)\\s*(' + datePoint + ')$', 'i');
+  const matches = lines.map((line, index) => ({ line, index, match: dateRange.exec(line) })).filter((item) => item.match);
+  return matches.map((item, index) => {
+    const previous = lines[item.index - 1] ?? '';
+    const nextStart = matches[index + 1]?.index ?? lines.length;
+    const details = lines.slice(item.index + 1, nextStart).join(' ');
+    const start = parseDatePoint(item.match![1]!, false);
+    const end = parseDatePoint(item.match![2]!, true);
+    return start !== null && end !== null && end >= start
+      ? { start, end, evidence: [previous, details].filter(Boolean).join(' ') }
+      : null;
+  }).filter((item): item is EmploymentInterval => item !== null);
+}
+
+function totalEmploymentMonths(intervals: EmploymentInterval[]): number {
+  const ordered = [...intervals].sort((a, b) => a.start - b.start || a.end - b.end);
+  let total = 0;
+  let start: number | null = null;
+  let end: number | null = null;
+  for (const interval of ordered) {
+    if (start === null || end === null) {
+      start = interval.start; end = interval.end;
+    } else if (interval.start <= end + 1) {
+      end = Math.max(end, interval.end);
+    } else {
+      total += end - start + 1;
+      start = interval.start; end = interval.end;
+    }
+  }
+  if (start !== null && end !== null) total += end - start + 1;
+  return total;
+}
+
+function experienceRequirementStatus(
+  parsed: ParsedJobContent,
+  profile: ExtractedResumeProfile,
+  requirement: string
+): { status: TailoringRequirementCoverage['status']; evidence: string[] } | null {
+  const source = parsed.experienceRequirements.find((item) =>
+    normalizeSearchText(item.raw) === normalizeSearchText(requirement) ||
+    normalizeSearchText(requirement).includes(normalizeSearchText(item.raw))
+  );
+  if (!source) return null;
+  const intervals = extractEmploymentIntervals(profile.experience);
+  if (!intervals.length) return { status: 'unknown', evidence: [] };
+  const subject = source.subject?.trim();
+  const subjectIntervals = subject
+    ? intervals.filter((interval) => skillPhrases(subject).some((phrase) => containsPhrase(interval.evidence, phrase)))
+    : intervals;
+  if (subject && !subjectIntervals.length) return { status: 'unknown', evidence: [] };
+  const months = totalEmploymentMonths(subjectIntervals);
+  const requiredMonths = source.unit === 'years' ? source.min * 12 : source.min;
+  if (months >= requiredMonths) {
+    return {
+      status: 'supported',
+      evidence: ['At least ' + (months / 12).toFixed(1) + ' years based on dated experience entries.']
+    };
+  }
+  return {
+    status: 'unknown',
+    evidence: ['Dated entries show approximately ' + (months / 12).toFixed(1) + ' years; undated or unclassified experience may change this total.']
+  };
+}
+
+function educationRequirementStatus(
+  parsed: ParsedJobContent,
+  profile: ExtractedResumeProfile,
+  requirement: string
+): TailoringRequirementCoverage['status'] | null {
+  const source = parsed.educationRequirements.find((item) =>
+    normalizeSearchText(item.raw) === normalizeSearchText(requirement) ||
+    normalizeSearchText(requirement).includes(normalizeSearchText(item.raw))
+  );
+  if (!source) return null;
+  if (source.level === 'professional' || source.level === 'unspecified') return 'unknown';
+  const levelMap = { 'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5 } as const;
+  const requiredLevel = levelMap[source.level];
+  const candidateLevel = degreeLevel(profile.education);
+  if (!candidateLevel) return 'unknown';
+  if (candidateLevel < requiredLevel) return 'not_supported';
+  if (source.field && !containsPhrase(profile.education, source.field)) return 'unknown';
+  return 'supported';
+}
+
 function buildRequirementCoverage(
-  requirements: ParsedJobRequirements,
+  parsed: ParsedJobContent,
   profile: ExtractedResumeProfile,
   matchedSkills: string[],
   experienceEvidence: TailoringExperienceEvidence[]
 ): TailoringRequirementCoverage[] {
+  const requirements: ParsedJobRequirements = parsed;
   const sections = [
     { value: profile.summary, label: 'Summary' },
     { value: profile.experience, label: 'Experience' },
@@ -277,6 +401,8 @@ function buildRequirementCoverage(
     { values: requirements.preferred, category: 'preferred' }
   ];
   const result: TailoringRequirementCoverage[] = [];
+  const normalizedCertifications = normalizeSearchText(profile.certifications);
+  const certNames = new Set(parsed.extractedSkills.map((skill) => normalizeSearchText(skill.name)));
   for (const group of groups) for (const requirement of group.values) {
     const directEvidence = sections.filter((section) =>
       normalizeSearchText(requirement).length >= 3 && containsPhrase(section.value, requirement)
@@ -287,33 +413,33 @@ function buildRequirementCoverage(
     const bulletEvidence = experienceEvidence.filter((item) => item.matchedRequirements.includes(requirement))
       .slice(0, 3).map((item) => item.text);
     const evidence = [...directEvidence, ...skillEvidence, ...bulletEvidence];
-    const unknownRequirement = /work authorization|authorized to work|right to work|visa sponsorship|security clearance|citizenship|background check|drug test|eligible to work/i.test(requirement);
-    const yearsRequirement = /\\b\\d+\\+?\\s+years?\\b/i.test(requirement);
-    const degreeLevel = (value: string): number => {
-      const normalized = normalizeSearchText(value);
-      if (/doctorate|doctoral|phd|doctor of/.test(normalized)) return 5;
-      if (/masters degree|master degree|mba|m s |m a |m s c/.test(normalized)) return 4;
-      if (/bachelors degree|bachelor degree|b s |b a |b s c/.test(normalized)) return 3;
-      if (/associates degree|associate degree/.test(normalized)) return 2;
-      if (/high school|ged/.test(normalized)) return 1;
-      return 0;
-    };
-    const requiredDegree = degreeLevel(requirement);
-    const candidateDegree = degreeLevel(profile.education);
-    const degreeStatus: TailoringRequirementCoverage['status'] = requiredDegree
-      ? candidateDegree >= requiredDegree ? 'supported' : candidateDegree ? 'not_supported' : 'unknown'
+    const unknownRequirement = /\b(?:work authorization|authorized to work|right to work|visa sponsorship|security clearance|citizenship|background check|drug test|eligible to work)\b/i.test(requirement);
+    const yearsResult = experienceRequirementStatus(parsed, profile, requirement);
+    const educationStatus = educationRequirementStatus(parsed, profile, requirement);
+    const parsedCertification = parsed.extractedSkills.some((skill) =>
+      skill.kind === 'hard' && /certification|license|certified/i.test(requirement) &&
+      normalizeSearchText(skill.name) === normalizeSearchText(requirement)
+    );
+    const certificationStatus = group.category === 'certification' || group.category === 'required'
+      ? (/certification|license|certified|certificate/i.test(requirement)
+        ? (containsPhrase(normalizedCertifications, requirement) || certNames.has(normalizeSearchText(requirement))
+          ? 'supported' : 'not_supported')
+        : undefined)
       : undefined;
-    const status: TailoringRequirementCoverage['status'] = unknownRequirement || yearsRequirement
+    const degreeStatus = educationStatus ?? undefined;
+    const status: TailoringRequirementCoverage['status'] = unknownRequirement
       ? 'unknown'
-      : degreeStatus ?? (evidence.length ? 'supported' : 'not_supported');
-    result.push({ requirement, category: group.category, supported: status === 'supported', status, evidence });
+      : yearsResult?.status ?? degreeStatus ?? certificationStatus ?? (evidence.length ? 'supported' : 'not_supported');
+    const statusEvidence = yearsResult?.evidence ?? [];
+    result.push({ requirement, category: group.category, supported: status === 'supported', status, evidence: [...evidence, ...statusEvidence] });
   }
   return result.slice(0, 120);
 }
 
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
-  const requirements = parseJobRequirements(job.descriptionText);
+  const parsedJob = parseJobContent(job.descriptionText, { title: job.title });
+  const requirements: ParsedJobRequirements = parsedJob;
   const requiredText = [
     ...requirements.required, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills
@@ -377,7 +503,8 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       otherProfileSkills,
       jobTermsNotFoundInProfile,
       experienceEvidence: tailoredExperience.evidence,
-      requirementCoverage: buildRequirementCoverage(requirements, profile, matchedSkills, tailoredExperience.evidence),
+      requirementCoverage: buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence),
+      parserVersion: parsedJob.parserVersion,
       hasJobDescription: Boolean(job.descriptionText?.trim()),
       requirements,
       intensity
@@ -400,7 +527,8 @@ function parseRow(row: TailoringRow): ResumeTailoring {
       ...storedAnalysis,
       experienceEvidence: storedAnalysis.experienceEvidence ?? [],
       requirementCoverage: storedAnalysis.requirementCoverage ?? [],
-      requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText)
+      requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText),
+      parserVersion: storedAnalysis.parserVersion ?? parseJobContent(snapshot.descriptionText, { title: snapshot.title }).parserVersion
     } as TailoringAnalysis,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
