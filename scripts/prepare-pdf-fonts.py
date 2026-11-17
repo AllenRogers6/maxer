@@ -40,12 +40,20 @@ def build_cjk(source, destination):
         (0x2CEB0, 0x2EBEF), (0x2EBF0, 0x2EE5F), (0x30000, 0x3134F),
         (0x31350, 0x323AF),
     ]
-    mappings = sum(1 for codepoint in cmap if in_ranges(codepoint, ranges))
-    if mappings < 30000:
-        raise RuntimeError("The downloaded CJK font has unexpectedly limited character coverage: " + str(mappings))
+    unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, ranges)}
+    if len(unicodes) < 30000:
+        raise RuntimeError("The downloaded CJK font has unexpectedly limited character coverage: " + str(len(unicodes)))
+    options = Options()
+    options.recommended_glyphs = True
+    options.name_IDs = [0, 1, 2, 3, 4, 5, 6]
+    options.name_legacy = True
+    options.name_languages = [0x0409]
+    subsetter = Subsetter(options=options)
+    subsetter.populate(unicodes=unicodes)
+    subsetter.subset(font)
     font.flavor = None
     font.save(destination, reorderTables=True)
-    print("Noto Sans CJK regular: " + str(mappings) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
+    print("Noto Sans CJK regular: " + str(len(unicodes)) + " Unicode mappings, " + str(Path(destination).stat().st_size) + " bytes")
 
 def build_emoji(source, destination):
     font = instantiate(source, 400)
