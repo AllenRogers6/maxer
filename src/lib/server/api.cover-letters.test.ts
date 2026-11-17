@@ -111,6 +111,7 @@ describe('job-specific cover letters', () => {
     expect(generatedBody.coverLetter.content.body).toContain(profile.summary);
     expect(generatedBody.coverLetter.content.body).toContain('Customer service');
     expect(generatedBody.coverLetter.content.body).not.toContain('data entry');
+    expect(generatedBody.coverLetter.content.body).not.toContain('confirmed profile');
     expect(generatedBody.coverLetter.analysis.matchedSkills).toContain('Customer service');
     expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('data entry');
 
@@ -131,7 +132,7 @@ describe('job-specific cover letters', () => {
     expect(exported.status).toBe(200);
     expect(exported.headers.get('content-disposition')).toContain('Customer-Support-Associate-cover-letter.txt');
     const text = await exported.text();
-    expect(text).toContain('Dear Hiring Manager,');
+    expect(text).toContain('Hello Hiring Team,');
     expect(text).toContain(profile.summary);
     expect(text).toContain('Sincerely');
 

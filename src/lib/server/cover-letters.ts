@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getConfirmedResumeProfile } from './resumes.js';
+import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
 
 export interface CoverLetterContent {
   fullName: string;
@@ -87,16 +88,6 @@ export class CoverLetterError extends Error {
   }
 }
 
-const JOB_TERMS = [
-  'customer service', 'customer support', 'communication', 'written communication',
-  'verbal communication', 'problem solving', 'time management', 'attention to detail',
-  'data entry', 'Microsoft Excel', 'Microsoft Word', 'Microsoft Outlook',
-  'Google Workspace', 'scheduling', 'calendar management', 'cash handling',
-  'point of sale', 'inventory management', 'order processing', 'record keeping',
-  'documentation', 'teamwork', 'leadership', 'conflict resolution',
-  'CRM', 'Salesforce', 'SQL', 'Python', 'JavaScript', 'project management'
-] as const;
-
 function normalize(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9+#.]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -117,20 +108,73 @@ function getJob(jobId: string): CoverLetterJob {
     'SELECT id, title, employer_name AS employerName, location_text AS locationText, description_text AS descriptionText FROM job_postings WHERE id = ?'
   ).get(jobId) as CoverLetterJob | undefined;
   if (!row) throw new CoverLetterError('Job not found.', 404);
-  return row;
+  return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   const posting = [job.title, job.descriptionText ?? ''].join('\n');
-  const profileText = [profile.summary, profile.skills, profile.experience, profile.education, profile.certifications].join('\n');
-  const matchedSkills = splitSkills(profile.skills).filter((skill) => includesPhrase(posting, skill));
-  const missingTerms = JOB_TERMS.filter((term) => includesPhrase(posting, term) && !includesPhrase(profileText, term)).slice(0, 20);
-  const paragraphs = [
-    profile.summary.trim(),
-    matchedSkills.length
-      ? 'The skills in my confirmed profile that most closely align with this position include ' + matchedSkills.join(', ') + '.'
-      : ''
-  ].filter(Boolean);
+  const profileText = [
+    profile.summary, profile.skills, profile.experience, profile.education, profile.certifications,
+    profile.projects ?? '', profile.volunteerExperience ?? '', profile.awards ?? '', profile.languages ?? ''
+  ].join('\n');
+  const requirements = parseJobRequirements(job.descriptionText);
+  const parsedRequirements = [...new Set([
+    ...requirements.required, ...requirements.responsibilities, ...requirements.experience,
+    ...requirements.education, ...requirements.certifications, ...requirements.skills, ...requirements.preferred
+  ])];
+  const equivalents: Record<string, string[]> = {
+    'customer service': ['customer support', 'client service', 'client support', 'guest services'],
+    'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
+    'scheduling': ['appointment scheduling', 'calendar management', 'staff scheduling'],
+    'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
+    'data entry': ['data processing', 'record entry', 'database updates'],
+    'troubleshooting': ['issue resolution', 'technical support', 'problem solving'],
+    'inventory management': ['stock control', 'inventory control', 'stock management'],
+    'order processing': ['order fulfillment', 'order management'],
+    'communication': ['written communication', 'verbal communication', 'customer communication'],
+    'project management': ['project coordination', 'project planning']
+  };
+  const skillAliases = (skill: string) => {
+    const key = normalize(skill);
+    const reverse = Object.entries(equivalents).filter(([canonical, aliases]) =>
+      canonical === key || aliases.some((alias) => normalize(alias) === key)
+    );
+    return [...new Set([skill, ...reverse.flatMap(([canonical, aliases]) => [canonical, ...aliases])])];
+  };
+  const skills = splitSkills(profile.skills);
+  const matchedSkills = skills.filter((skill) =>
+    skillAliases(skill).some((alias) => includesPhrase(posting, alias))
+  );
+  const missingTerms = parsedRequirements
+    .filter((term) => !includesPhrase(profileText, term) &&
+      !skills.some((skill) => skillAliases(skill).some((alias) => includesPhrase(term, alias))))
+    .slice(0, 30);
+  const requirementPhrases = parsedRequirements.filter((requirement) => includesPhrase(profileText, requirement));
+  const experienceLines = profile.experience.split(/\r?\n/)
+    .map((line) => line.replace(/^\s*[•●▪◦*-]\s+/, '').trim())
+    .filter((line) => line.length > 24 && !/^(?:19|20)\d{2}\s*[-–—]/.test(line) &&
+      !/^(?:present|current)$/i.test(line));
+  const evidenceLines = experienceLines.map((line) => ({
+    text: line,
+    score: [...requirementPhrases, ...matchedSkills].filter((phrase) => includesPhrase(line, phrase)).length
+  })).filter((item) => item.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 2)
+    .map((item) => item.text);
+  const summary = profile.summary.trim();
+  const skillsParagraph = matchedSkills.length
+    ? 'Relevant strengths I would bring to this role include ' + matchedSkills.slice(0, 4).join(', ') + '.'
+    : '';
+  const bodyParagraphs = [summary, ...evidenceLines, skillsParagraph].filter(Boolean);
+  const topRequirements = parsedRequirements.slice(0, 2);
+  const opening = matchedSkills.length
+    ? 'The ' + job.title + ' opportunity at ' + job.employerName + ' aligns with my background in ' + matchedSkills.slice(0, 2).join(' and ') + '.'
+    : topRequirements.length
+      ? 'The ' + job.title + ' opportunity at ' + job.employerName + ' caught my attention because of its focus on ' + topRequirements.join(' and ') + '.'
+      : 'The ' + job.title + ' opportunity at ' + job.employerName + ' is of interest to me, and I would welcome consideration.';
+  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
+  const recipient = namedRecipient ?? 'Hiring Team';
+  const greeting = namedRecipient ? 'Hello ' + namedRecipient + ',' : 'Hello Hiring Team,';
 
   return {
     content: {
@@ -138,12 +182,12 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile): 
       email: profile.email,
       phone: profile.phone,
       location: profile.location,
-      recipient: 'Hiring Manager',
+      recipient,
       subject: 'Application for ' + job.title,
-      greeting: 'Dear Hiring Manager,',
-      opening: 'I am writing to apply for the ' + job.title + ' position at ' + job.employerName + '.',
-      body: paragraphs.join('\n\n'),
-      closing: 'Thank you for your time and consideration. I would welcome the opportunity to discuss my background and fit for this position.',
+      greeting,
+      opening,
+      body: bodyParagraphs.join('\n\n'),
+      closing: 'Thank you for considering my application. I would welcome the opportunity to discuss how my background relates to the role.',
       signOff: 'Sincerely,\n' + profile.fullName
     },
     analysis: {
