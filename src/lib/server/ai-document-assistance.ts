@@ -465,7 +465,6 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
 
   const validateResult = (candidate: Record<string, string>): { revised?: Record<string, string>; issue?: string } => {
     if (documentType === 'resume') {
-      const original = current.data as z.infer<typeof resumeSchema>;
       const originalEditable = currentDraft;
       const allowedEvidence = Object.values(profileEvidence).join('\n');
       if (!validateFactPreservingRewrite(originalEditable.summary ?? '', candidate.summary ?? '', 0.18, allowedEvidence)) {

@@ -112,10 +112,6 @@ function getJob(jobId: string): CoverLetterJob {
   return { ...row, descriptionText: normalizeJobDescription(row.descriptionText) };
 }
 
-function splitEntriesForCover(value: string): string[] {
-  return value.split(/\r?\n|[,;|]/).map((line) => line.replace(/^\s*[•●▪◦*-]\s+/, '').trim()).filter(Boolean);
-}
-
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);

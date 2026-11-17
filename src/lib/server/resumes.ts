@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { extractResumeText, type ExtractedResumeProfile, type ResumeTextExtraction } from './resume-parsing.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
-import { syncStructuredResumeProfile } from './structured-resume.js';
+import { listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 export const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
@@ -281,11 +281,35 @@ export function exportResumeFiles(): ResumeExportFile[] {
 
 
 export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
-  const row = getDatabase().sqlite.prepare('SELECT profile_json FROM resume_profiles WHERE id = 1').get() as { profile_json: string } | undefined;
+  const client = getDatabase().sqlite;
+  const row = client.prepare('SELECT profile_json, source_resume_id FROM resume_profiles WHERE id = 1')
+    .get() as { profile_json: string; source_resume_id: string | null } | undefined;
   if (!row) return null;
   try {
-    const profile = JSON.parse(row.profile_json) as Partial<ExtractedResumeProfile>;
-    return { ...profile, certifications: profile.certifications ?? '', city: profile.city ?? '', state: profile.state ?? '', postalCode: profile.postalCode ?? '', country: profile.country ?? '', linkedinUrl: profile.linkedinUrl ?? '', portfolioUrl: profile.portfolioUrl ?? '', githubUrl: profile.githubUrl ?? '', otherLinks: profile.otherLinks ?? '', projects: profile.projects ?? '', volunteerExperience: profile.volunteerExperience ?? '', awards: profile.awards ?? '', languages: profile.languages ?? '', applicationSource: profile.applicationSource ?? '' } as ExtractedResumeProfile;
+    const parsed = JSON.parse(row.profile_json) as Partial<ExtractedResumeProfile>;
+    const profile = {
+      ...parsed,
+      certifications: parsed.certifications ?? '',
+      city: parsed.city ?? '',
+      state: parsed.state ?? '',
+      postalCode: parsed.postalCode ?? '',
+      country: parsed.country ?? '',
+      linkedinUrl: parsed.linkedinUrl ?? '',
+      portfolioUrl: parsed.portfolioUrl ?? '',
+      githubUrl: parsed.githubUrl ?? '',
+      otherLinks: parsed.otherLinks ?? '',
+      projects: parsed.projects ?? '',
+      volunteerExperience: parsed.volunteerExperience ?? '',
+      awards: parsed.awards ?? '',
+      languages: parsed.languages ?? '',
+      applicationSource: parsed.applicationSource ?? ''
+    } as ExtractedResumeProfile;
+    let entries = listStructuredResumeEntries(client);
+    if (!entries.length) {
+      client.transaction(() => syncStructuredResumeProfile(client, profile, row.source_resume_id))();
+      entries = listStructuredResumeEntries(client);
+    }
+    return restoreStructuredResumeProfile(profile, entries);
   } catch {
     throw new Error('The confirmed resume profile could not be read.');
   }

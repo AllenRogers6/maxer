@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
+import { buildStructuredResumeEntries, normalizeStructuredResumeProfile, restoreStructuredResumeProfile } from './structured-resume.js';
 
 describe('structured resume evidence', () => {
   const profile = {
@@ -31,6 +31,21 @@ describe('structured resume evidence', () => {
     expect(normalized.skills).toBe('Customer service\nMicrosoft Excel\nScheduling');
     expect(normalized.education).toBe(profile.education);
     expect(normalized.certifications).toBe(profile.certifications);
+  });
+
+  it('restores structured rows as the profile source instead of stale free-text fields', () => {
+    const entries = buildStructuredResumeEntries(profile);
+    const stale = {
+      ...profile,
+      skills: 'outdated skill',
+      experience: 'outdated role',
+      education: 'outdated education'
+    };
+    const restored = restoreStructuredResumeProfile(stale, entries);
+    expect(restored.skills).toBe(profile.skills.replace('Microsoft Excel, Scheduling', 'Microsoft Excel\\nScheduling'));
+    expect(restored.experience).toBe(profile.experience);
+    expect(restored.education).toBe(profile.education);
+    expect(restored.certifications).toBe(profile.certifications);
   });
 
   it('keeps identical evidence identifiers stable when unrelated sections change', () => {

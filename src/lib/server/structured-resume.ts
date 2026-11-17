@@ -185,3 +185,28 @@ export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile
     languages: values('languages')
   };
 }
+
+
+export function restoreStructuredResumeProfile(
+  profile: ExtractedResumeProfile,
+  entries: StructuredResumeEntry[]
+): ExtractedResumeProfile {
+  if (!entries.length) return profile;
+  const values = (section: StructuredResumeSection, entryType?: StructuredResumeEntryType) => {
+    const selected = entries.filter((entry) =>
+      entry.section === section && (!entryType || entry.entryType === entryType)
+    ).sort((left, right) => left.sortOrder - right.sortOrder);
+    return selected.length ? selected.map((entry) => entry.sourceText).join('\n') : null;
+  };
+  return {
+    ...profile,
+    skills: values('skills', 'skill') ?? profile.skills,
+    experience: values('experience', 'experience') ?? profile.experience,
+    education: values('education', 'education') ?? profile.education,
+    certifications: values('certifications', 'certification') ?? profile.certifications,
+    projects: values('projects', 'project') ?? profile.projects ?? '',
+    volunteerExperience: values('volunteer', 'volunteer') ?? profile.volunteerExperience ?? '',
+    awards: values('awards', 'award') ?? profile.awards ?? '',
+    languages: values('languages', 'language') ?? profile.languages ?? ''
+  };
+}
