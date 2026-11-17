@@ -49,8 +49,8 @@ The discovery interface also includes a curated employer switchboard for common 
 - Integrate with established password managers through their official interfaces.
 - Run persistent, visible browser sessions for supported platform adapters.
 - Process user-selected application queues with pause, resume, retry, and per-platform limits.
-- Never activate an employer's final Submit control without exact-host documented permission, a current review snapshot, and explicit per-application approval. Never submit autonomously or retry an uncertain outcome.
-- Support a full review-and-approval workflow, with manual submission when automation is not permitted.
+- Keep automatic submission disabled by default. Permit it only when the user enables the `submit` capability for an exact employer/host with reviewed permission evidence, and separately approves a fresh review for each application. Never submit unattended or retry an uncertain outcome.
+- Support a full review-and-approval workflow, with manual submission whenever the user has not opted in or destination permission/form checks fail.
 - Keep an accurate, privacy-conscious application and session history.
 
 ## 4. Boundaries and prohibited behavior
@@ -189,7 +189,7 @@ A session queue supports pause, resume, stop, safe transient retries, per-platfo
 
 Maxer may activate a final Submit control only after all of the following checks pass: the exact employer host and platform adapter match; the employer permission record is approved with HTTPS evidence and includes the distinct `submit` capability; the application preparation checklist and final review are complete; selected documents are confirmed and required attachments are already selected in the employer page; a live review snapshot matches the current page and identifies exactly one visible, enabled Submit Application control; no standard required profile fields are empty, and all required manual fields have been personally completed and reviewed by the user; the platform and session rate/concurrency limits allow the operation; and the user explicitly approves that exact review snapshot for that application.
 
-The user must personally review and answer all screening, work-eligibility, demographic, and legal declaration fields. Maxer does not read, generate, autofill, or change those answers. Required file selection remains manual in the employer's file chooser. If the destination has no documented submit permission, the live form is ambiguous, a required field needs manual review, or an attachment is missing, the workflow hands control to the user for manual submission.
+The user must personally review and answer all screening, work-eligibility, demographic, and legal declaration fields. Maxer does not infer or fabricate those answers. The user selects the resume, cover letter, and supporting documents in Maxer's preparation review; Maxer may attach those selected files only when the exact employer/host has an approved `attach_documents` capability. If the destination lacks documented submit permission, the user has not enabled submission, the live form is ambiguous, a required field needs manual review, or an attachment is missing, the workflow hands control to the user for manual submission.
 
 After an explicitly approved click, Maxer records a success only when the employer page displays a supported confirmation signal. If the browser crashes, times out, or no reliable confirmation appears, the attempt becomes `uncertain`, the queue pauses, and the user must verify the result directly with the employer. Uncertain outcomes are never retried automatically. The user can record a manually verified result in the durable application history.
 
@@ -202,9 +202,10 @@ The final review shows:
 - Screening, eligibility, demographic, and legal answers that the user authored or explicitly confirmed.
 - Attachment fields and any files the employer page currently reports as selected.
 - Missing required fields, validation warnings, and unresolved questions.
-- A clear reminder that the user controls the final employer Submit action.
+- Whether automatic submission is disabled or enabled for the exact employer/host, and why a manual handoff is required when it is unavailable.
+- The user attestation and confirmation required before any permitted automated submission.
 
-The user can edit the employer form, select documents, submit or cancel. Maxer may record that the user reports submitting only after an explicit confirmation in Maxer.
+The user can edit the employer form and choose documents. If automatic submission is disabled or not permitted, the user submits directly on the employer website. If enabled, Maxer can activate the verified Submit control only after a separate approval for that application. Maxer records confirmed or uncertain outcomes and never retries uncertain submissions automatically.
 
 ### 8.5 Screening questions and legal declarations
 
@@ -318,8 +319,8 @@ If the destination presents CAPTCHA, MFA, bot detection, access denial, a rate-l
 - **FR-052:** Support pause, resume, stop, failure recovery, per-platform concurrency limits, quotas, and duplicate protection.
 - **FR-053:** Prepare job-specific documents and autofill confirmed profile facts where permitted.
 - **FR-054:** Keep screening and legal answers user-authored or explicitly user-selected and reviewed.
-- **FR-055:** Never programmatically activate an employer's final Submit control or submit an application on the user's behalf.
-- **FR-056:** Provide preparation/review queues and keep attachment selection and final submission under direct user control.
+- **FR-055:** Keep automatic submission disabled by default; allow it only after explicit user opt-in for the exact employer/host, reviewed destination permission evidence, a fresh live-form review, and separate per-application confirmation.
+- **FR-056:** Provide preparation/review queues, let users select documents, attach them only where the exact employer capability allows, and keep submission manual whenever automatic submission is not explicitly enabled and approved.
 - **FR-057:** Show a complete final review, including missing fields, answers, and attachment status.
 - **FR-058:** Record the user's explicit post-submission confirmation as user-reported status without claiming independent verification.
 
