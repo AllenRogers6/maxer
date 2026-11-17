@@ -34,5 +34,5 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
-Source: Unicode Emoji 17.0 emoji-test.txt
+Source: Unicode Emoji 18.0 emoji-test.txt
 https://github.com/unicode-org/unicodetools
