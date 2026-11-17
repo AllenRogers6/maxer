@@ -121,14 +121,10 @@ def build_color_emoji(source, emoji_test, output_dir):
             try:
                 draw.text((EMOJI_SIZE / 2, EMOJI_SIZE / 2), sequence, font=font, embedded_color=True, anchor="mm", direction="ltr")
             except Exception as error:
-                if sequence in EMOJI_REQUIRED:
-                    raise RuntimeError("Could not shape/render required emoji sequence " + sequence + ": " + str(error)) from error
-                continue
+                raise RuntimeError("Could not shape/render Unicode Emoji 18 sequence " + sequence + ": " + str(error)) from error
             alpha = tile.getchannel("A")
             if alpha.getbbox() is None:
-                if sequence in EMOJI_REQUIRED:
-                    raise RuntimeError("Noto Color Emoji did not render required sequence " + sequence)
-                continue
+                raise RuntimeError("Noto Color Emoji did not render Unicode Emoji 18 sequence " + sequence)
             rgb = tile.convert("RGB").tobytes()
             alpha_bytes = alpha.tobytes()
             colors = {rgb[offset:offset + 3] for offset in range(0, len(rgb), 3)
@@ -147,14 +143,17 @@ def build_color_emoji(source, emoji_test, output_dir):
                 "index": index
             }
 
-    if len(manifest["sequences"]) < 3500:
-        raise RuntimeError("Noto Color Emoji rendered too few Unicode 18 sequences: " + str(len(manifest["sequences"])))
+    if len(manifest["sequences"]) != len(sequences):
+        missing_sequences = [sequence for sequence in sequences if sequence not in manifest["sequences"]]
+        raise RuntimeError("Noto Color Emoji did not render the complete Unicode 18 RGI set (" +
+                           str(len(manifest["sequences"])) + "/" + str(len(sequences)) +
+                           "). Missing sequences: " + repr(missing_sequences[:12]))
 
     Path(output / "NotoEmojiColor.json").write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8"
     )
-    print("Noto Color Emoji: " + str(len(sequences)) + " shaped Unicode 17 sequences, " + str(atlas_path.stat().st_size) + " compressed bytes")
+    print("Noto Color Emoji: " + str(len(sequences)) + " shaped Unicode 18.0 fully-qualified RGI sequences, " + str(atlas_path.stat().st_size) + " compressed bytes")
 
 def main():
     if len(sys.argv) != 9:
