@@ -128,6 +128,10 @@ describe('job-specific cover letters', () => {
     }));
     expect(reviewed.status).toBe(200);
     expect((await reviewed.json() as { coverLetter: { status: string } }).coverLetter.status).toBe('confirmed');
+    const staleTabSave = await saveLetter(event('PUT', '/api/cover-letters/' + generatedBody.coverLetter.id, {
+      body: JSON.stringify({ content: generatedBody.coverLetter.content, status: 'draft', expectedVersion: 1 })
+    }));
+    expect(staleTabSave.status).toBe(409);
 
     const exported = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export'));
     expect(exported.status).toBe(200);

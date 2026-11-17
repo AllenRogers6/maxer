@@ -181,6 +181,10 @@ describe('job-specific resume tailoring', () => {
     expect(confirmed.status).toBe(200);
     const confirmedBody = await confirmed.json() as { tailoring: { status: string } };
     expect(confirmedBody.tailoring.status).toBe('confirmed');
+    const staleTabSave = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
+      body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'draft', expectedVersion: 1 })
+    }));
+    expect(staleTabSave.status).toBe(409);
 
     const exported = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export'));
     expect(exported.status).toBe(200);
