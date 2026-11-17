@@ -488,8 +488,10 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
           continue;
         }
         const primary = bold ? fonts.bold : fonts.regular;
+        const latinFallback = bold ? fonts.regular : fonts.bold;
         const cjkFont = fonts.cjk.get(locale) ?? [...fonts.cjk.values()].find((font) => font.has(codePoint));
         if (primary.has(codePoint)) append(character, primary, false);
+        else if (latinFallback.has(codePoint)) append(character, latinFallback, false);
         else if (fonts.emoji?.hasGlyph(codePoint)) append(character, fonts.emoji, false);
         else if (cjkFont?.has(codePoint)) append(character, cjkFont, false);
         else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
