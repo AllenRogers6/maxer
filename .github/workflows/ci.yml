@@ -75,6 +75,11 @@ jobs:
       - name: Build production application
         run: npm run build
 
+      - name: Verify generated PDF fallback fonts are in client assets
+        run: |
+          test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
+          test -s build/client/fonts/generated/NotoEmoji-Regular.ttf
+
       - name: Verify production server rejects non-loopback binding
         run: |
           if HOST=0.0.0.0 node --env-file-if-exists=.env scripts/start.mjs; then
