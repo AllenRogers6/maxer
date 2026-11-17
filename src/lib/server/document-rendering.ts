@@ -146,35 +146,53 @@ function pdfLiteral(value: string): string {
   return toWinAnsi(value).replace(/([\\()])/g, '\\$1').replace(/\n/g, ' ');
 }
 
-function wrapText(value: string, maxCharacters: number): string[] {
+const HELVETICA_WIDTH_GROUPS: Array<[string, number]> = [
+  [' il.,:;!', 222], [String.fromCharCode(39) + String.fromCharCode(96), 191],
+  ['ft', 278], ['r', 333], ['s', 500], ['abcdeghknopquvxyz', 556], ['mw', 778],
+  ['j', 222], ['M', 833], ['W', 944], ['@', 1015], ['%&', 889],
+  ['ABCDEFGHKNOPQRSTUVWXYZ', 667], ['IJL', 556], ['T', 611],
+  ['0123456789', 556], ['+-=<>^~', 584], ['()[]{}', 333],
+  ['#$', 556], ['/?', 556], ['_', 556], ['|', 260], ['\\', 278]
+];
+
+const HELVETICA_BOLD_OVERRIDES: Record<string, number> = {
+  A: 722, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722,
+  I: 278, J: 556, K: 722, L: 611, M: 833, N: 722, O: 778, P: 667,
+  Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667,
+  Y: 667, Z: 611, a: 556, b: 611, c: 556, d: 611, e: 556, f: 333,
+  g: 611, h: 611, i: 278, j: 278, k: 556, l: 278, m: 889, n: 611,
+  o: 611, p: 611, q: 611, r: 389, s: 556, t: 333, u: 611, v: 556,
+  w: 778, x: 556, y: 556, z: 500
+};
+
+function measureHelveticaText(value: string, fontSize: number, bold: boolean): number {
+  const widths: Record<string, number> = {};
+  for (const [characters, width] of HELVETICA_WIDTH_GROUPS) {
+    for (const character of characters) widths[character] = width;
+  }
+  const units = Array.from(toWinAnsi(value)).reduce((sum, character) =>
+    sum + (bold ? HELVETICA_BOLD_OVERRIDES[character] ?? widths[character] ?? 556 : widths[character] ?? 556), 0);
+  return units * fontSize / 1000;
+}
+
+function wrapTextByWidth(value: string, maxWidth: number, fontSize: number, bold: boolean): string[] {
   const lines: string[] = [];
-  for (const sourceLine of cleanText(value).split('\n')) {
-    const words = sourceLine.trim().split(/\s+/).filter(Boolean);
-    if (!words.length) {
-      lines.push('');
-      continue;
-    }
+  for (const sourceLine of cleanText(value).split(String.fromCharCode(10))) {
+    const words = sourceLine.trim().split(/\\s+/).filter(Boolean);
+    if (!words.length) { lines.push(''); continue; }
     let current = '';
     for (const word of words) {
-      if (word.length > maxCharacters) {
-        if (current) {
-          lines.push(current);
-          current = '';
-        }
-        for (let offset = 0; offset < word.length; offset += maxCharacters) {
-          const part = word.slice(offset, offset + maxCharacters);
-          if (part.length === maxCharacters) lines.push(part);
-          else current = part;
-        }
-        continue;
-      }
       const candidate = current ? current + ' ' + word : word;
-      if (candidate.length > maxCharacters && current) {
-        lines.push(current);
-        current = word;
-      } else {
-        current = candidate;
+      if (measureHelveticaText(candidate, fontSize, bold) <= maxWidth) { current = candidate; continue; }
+      if (current) { lines.push(current); current = ''; }
+      if (measureHelveticaText(word, fontSize, bold) <= maxWidth) { current = word; continue; }
+      let fragment = '';
+      for (const character of Array.from(word)) {
+        const expanded = fragment + character;
+        if (fragment && measureHelveticaText(expanded, fontSize, bold) > maxWidth) { lines.push(fragment); fragment = character; }
+        else fragment = expanded;
       }
+      current = fragment;
     }
     if (current) lines.push(current);
   }
