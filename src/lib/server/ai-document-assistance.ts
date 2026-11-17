@@ -91,9 +91,8 @@ function includesAiPhrase(value: string, phrase: string): boolean {
 
 function quantitativeFacts(value: string): string[] {
   const numeric = value.match(/(?:[$€£]\s*)?\d+(?:[.,]\d+)*(?:\s?(?:%|[kKmMbBxX]))?(?:\/\d+)?/g) ?? [];
-  const written = value.toLowerCase().match(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|dozens|hundred|hundreds|thousand|thousands|million|millions|half|quarter)\b/g) ?? [];
-  const expandedNumberWords = value.toLowerCase().match(/\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|dozens|hundred|hundreds|thousand|thousands|million|millions|half|quarter)\\b/g) ?? [];
-  return [...numeric.map((item) => item.replace(/\\s+/g, '').toLowerCase()), ...expandedNumberWords].sort();
+  const expandedNumberWords = value.toLowerCase().match(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|dozen|dozens|hundred|hundreds|thousand|thousands|million|millions|half|quarter)\b/g) ?? [];
+  return [...numeric.map((item) => item.replace(/\s+/g, '').toLowerCase()), ...expandedNumberWords].sort();
 }
 
 function normalizedWords(value: string): Set<string> {
