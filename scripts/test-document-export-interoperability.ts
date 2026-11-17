@@ -18,7 +18,7 @@ const profile = join(root, 'libreoffice-profile');
 mkdirSync(output, { recursive: true });
 const env = { ...process.env, HOME: root, SAL_USE_VCLPLUGIN: 'gen' };
 const resume = {
-  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉',
+  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 1️⃣ 🇺🇸 👍🏽',
   email: 'zoe@example.com',
   phone: '+1 612-555-0100',
   location: 'Minneapolis, MN',
@@ -59,7 +59,7 @@ try {
   const directText = run('pdftotext', ['-layout', pdfPath, '-'], env);
   const docxText = run('pdftotext', ['-layout', convertedPdf, '-'], env);
   for (const [format, text] of [['PDF', directText], ['DOCX via LibreOffice', docxText]] as const) {
-    for (const marker of ['Zoë Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '😀', '🚀', '🎉', 'Customer Support Specialist', 'QZ-2036', 'Resolved support request 42']) {
+    for (const marker of ['Zoë Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '😀', '🚀', '🎉', '1️⃣', '🇺🇸', '👍🏽', 'Customer Support Specialist', 'QZ-2036', 'Resolved support request 42']) {
       if (!text.includes(marker)) throw new Error(format + ' text extraction missed required content: ' + marker);
     }
   }
