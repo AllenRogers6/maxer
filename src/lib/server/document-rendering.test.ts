@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateRawSync } from 'node:zlib';
 import { createDocumentDownload } from './document-export.js';
-import { buildResumeDocumentBlocks, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
+import { buildResumeDocumentBlocks, isPdfCjkLocale, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
 import { extractResumeText } from './resume-parsing.js';
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -176,11 +176,21 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/SMask');
     expect(source).toContain('NotoEmojiColor');
     expect(source).toContain('/XObject <<');
+    expect((source.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(20);
     const extracted = await extractResumeText('application/pdf', pdf);
     for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '👨‍👩‍👧‍👦', '1️⃣', '🫫', '🫹', '🫺', '🫌', '🫝', '🛙', '🪋', '🪌', '🪍', '🇺🇸', '👍🏽']) {
       expect(extracted.profile.fullName).toContain(marker);
     }
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
+  });
+
+  it('accepts only supported explicit CJK locale overrides', () => {
+    for (const locale of ['ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+      expect(isPdfCjkLocale(locale)).toBe(true);
+    }
+    for (const locale of ['auto', 'zh', 'jp', 'en', '']) {
+      expect(isPdfCjkLocale(locale)).toBe(false);
+    }
   });
 
   it('selects Japanese, Simplified Chinese, Traditional Chinese, and Korean CJK forms', () => {
@@ -196,6 +206,11 @@ describe('shared document rendering and export', () => {
       expect(explicit).toContain('/BaseFont /' + item.face);
       expect(inferred).toContain('/BaseFont /' + item.face);
     }
+    const ambiguousHan = '中文简历';
+    const simplified = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hans').toString('latin1');
+    const traditional = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hant').toString('latin1');
+    expect(simplified).toContain('/BaseFont /NotoSansCJKSC-Regular');
+    expect(traditional).toContain('/BaseFont /NotoSansCJKTC-Regular');
   });
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {
