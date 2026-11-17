@@ -176,7 +176,7 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/SMask');
     expect(source).toContain('NotoEmojiColor');
     expect(source).toContain('/XObject <<');
-    expect((source.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(20);
+    expect((source.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(38);
     const extracted = await extractResumeText('application/pdf', pdf);
     for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '👨‍👩‍👧‍👦', '1️⃣', '🫫', '🫹', '🫺', '🫌', '🫝', '🛙', '🪋', '🪌', '🪍', '🇺🇸', '👍🏽']) {
       expect(extracted.profile.fullName).toContain(marker);
