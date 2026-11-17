@@ -658,9 +658,10 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   const totalText = blocks.reduce((sum, block) => sum + block.text.length, 0);
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
-  const renderText = blocks.flatMap((block) => block.type === 'heading'
-    ? [block.text, block.text.toUpperCase()]
-    : [block.text]).concat(pageLabels, ['•  ', '0123456789']);
+  const renderText = blocks.flatMap((block) => {
+    const text = block.text.replace(/[\\r\\n\\t]/g, ' ');
+    return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
+  }).concat(pageLabels, ['•  ', '0123456789']);
   const regular = createPdfFontEncoder('NotoSans-Regular', renderText.join(''));
   const bold = createPdfFontEncoder('NotoSans-Bold', renderText.join(''));
   const fonts = { regular, bold };
