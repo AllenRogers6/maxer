@@ -80,6 +80,8 @@ function seedWorkspace(): void {
     .run('export-cover-letter', job.id, '{}', JSON.stringify({ title: 'Export Test Associate', employerName: 'Export Test Employer' }), '{}', '{}', 'confirmed', now, now);
   client.prepare('INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
     .run('export-cover-letter-v1', 'export-cover-letter', 'confirmed', '{}', 'Initial export version', now);
+  client.prepare('INSERT INTO application_document_exports (id, application_id, document_type, document_id, document_version, format, file_sha256, byte_length, exported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('export-application-document', application.id, 'resume_tailoring', 'export-resume-tailoring', 1, 'pdf', 'b'.repeat(64), 2048, now);
   client.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)')
     .run('private-session-hash', now, new Date(Date.now() + 3600000).toISOString(), now);
   client.prepare('INSERT INTO search_runs (id, status, started_at, completed_at, source_count, result_count, error_count) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -120,6 +122,8 @@ describe('workspace data management', () => {
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);
+    expect(result.data.application_document_exports).toHaveLength(1);
+    expect(result.data.application_document_exports[0]).toMatchObject({ document_type: 'resume_tailoring', document_id: 'export-resume-tailoring', document_version: 1, format: 'pdf', file_sha256: 'b'.repeat(64), byte_length: 2048 });
     expect(result.data.application_submission_runs).toHaveLength(1);
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
