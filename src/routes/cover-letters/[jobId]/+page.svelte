@@ -4,7 +4,7 @@ import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types.js';
 export let data: PageData;
 type Content = { fullName:string; email:string; phone:string; location:string; recipient:string; subject:string; greeting:string; opening:string; body:string; closing:string; signOff:string };
-type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean };
+type Analysis = { matchedSkills:string[]; jobTermsNotFoundInProfile:string[]; hasJobDescription:boolean; hasProfileSummary:boolean; tone?:'formal'|'conversational'; targetWords?:250|300|350; wordCount?:number; belowTarget?:boolean; priorityRequirements?:string[]; evidenceParagraphs?:string[] };
 type Letter = { id:string; status:'draft'|'confirmed'; version:number; content:Content; analysis:Analysis; updatedAt:string; stale:{profileChanged:boolean;jobChanged:boolean;sourceSnapshotPurged:boolean;isStale:boolean} };
 type Revision = { id:string; documentId:string; version:number; status:'draft'|'confirmed'; content:Content; changeNote:string|null; createdAt:string };
 let current: Letter | null = data.coverLetters[0] ?? null;
@@ -171,6 +171,14 @@ function openVersion(letter:Letter) {
         {#if analysis.wordCount !== undefined && analysis.targetWords}
           <p class="fine-print">Generated length: {analysis.wordCount} words · Target: {analysis.targetWords}{#if analysis.belowTarget} · Below target because the profile did not contain enough supported material to extend it safely.{/if}</p>
         {/if}
+        {#if analysis.priorityRequirements?.length}
+          <h3>Highest-priority requirements supported by your profile</h3>
+          <ul>{#each analysis.priorityRequirements as requirement}<li>{requirement}</li>{/each}</ul>
+        {/if}
+        {#if analysis.evidenceParagraphs?.length}
+          <h3>Evidence used in the letter</h3>
+          {#each analysis.evidenceParagraphs as paragraph}<p>{paragraph}</p>{/each}
+        {/if}
         <h3>Profile skills also found in the posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact skill phrases matched.'}</p>
         <h3>Posting terms not found in your profile</h3><p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked terms were missing.'}</p>
         <p class="fine-print">Missing terms are not inserted into the letter. Add them only when you can support them with your actual experience.</p>
@@ -197,7 +205,7 @@ function openVersion(letter:Letter) {
     {#if draft && current && stage === 'edit'}
       <section class="panel section">
         <p class="eyebrow">STEP 1 OF 2 · EDIT DRAFT</p><h2>Customize your letter</h2>
-        <p class="muted">The body begins with your confirmed summary and posting-matched skills. Add a specific example from your own experience where appropriate.</p>
+        <p class="muted">The opening names the role and employer. The body prioritizes the highest-weight posting requirements that have direct evidence in your confirmed profile. Review every example before using the letter.</p>
         <form class="compact-form" onsubmit={preview}>
           <label for="letter-name">Your name</label><input id="letter-name" bind:value={draft.fullName} maxlength="90" required />
           <label for="letter-email">Email</label><input id="letter-email" type="email" bind:value={draft.email} maxlength="254" />
