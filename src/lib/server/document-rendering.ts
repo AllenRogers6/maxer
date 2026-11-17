@@ -249,6 +249,7 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>):
 
 function isInvisiblePdfFormat(codePoint: number): boolean {
   return codePoint === 0x200c || codePoint === 0x200d ||
+    (codePoint >= 0xe0020 && codePoint <= 0xe007f) ||
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef);
 }
@@ -273,7 +274,7 @@ function isCjkPdfCodePoint(codePoint: number): boolean {
 }
 
 function isEmojiPdfCodePoint(codePoint: number): boolean {
-  return (codePoint >= 0x2300 && codePoint <= 0x23ff) ||
+  return codePoint === 0x20e3 || (codePoint >= 0x2300 && codePoint <= 0x23ff) ||
     (codePoint >= 0x2600 && codePoint <= 0x27ff) ||
     (codePoint >= 0x2b00 && codePoint <= 0x2bff) ||
     (codePoint >= 0x1f000 && codePoint <= 0x1faff) ||
