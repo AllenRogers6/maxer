@@ -1,6 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
-  import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '$lib/application-adapters.js';
+  import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '#lib/application-adapters.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
