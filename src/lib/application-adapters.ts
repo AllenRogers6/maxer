@@ -1,4 +1,5 @@
 export const APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'attach_documents', 'screening', 'submit'] as const;
+export const DEFAULT_APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
 export type ApplicationAdapterCapability = typeof APPLICATION_ADAPTER_CAPABILITIES[number];
 
 export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters'] as const;

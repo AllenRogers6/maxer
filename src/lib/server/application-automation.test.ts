@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
-import { APPLICATION_ADAPTER_IDS } from '../application-adapters.js';
+import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -37,6 +37,7 @@ describe('employer application permission registry', () => {
     });
     expect(adapter.permissionStatus).toBe('declared');
     expect(adapter.allowedCapabilities).toEqual(['open', 'autofill']);
+    expect(adapter.allowedCapabilities).not.toContain('submit');
     expect(listApplicationAdapters()).toHaveLength(1);
   });
 
@@ -81,6 +82,11 @@ describe('employer application permission registry', () => {
     expect(adapter.permissionStatus).toBe('approved');
     expect(adapter.host).toBe('boards.greenhouse.io');
     expect(adapter.allowedCapabilities).toContain('submit');
+  });
+
+  it('keeps automatic submission disabled in the default capability set', () => {
+    expect(DEFAULT_APPLICATION_ADAPTER_CAPABILITIES).toEqual(['open', 'autofill', 'screening']);
+    expect(DEFAULT_APPLICATION_ADAPTER_CAPABILITIES).not.toContain('submit');
   });
 
   it('exposes submission only as a separately permissioned capability', () => {
