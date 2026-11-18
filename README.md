@@ -155,6 +155,32 @@ Every code plugin starts disabled. The user reviews its source and grants indivi
 
 See [Plugin development and security](docs/plugins.md) for the manifest format, SDK, hooks, permissions, example code, and runtime limits. Enable only code you wrote or carefully reviewed and trust. Browser sandboxing is defense in depth, not a complete network-egress boundary or a guarantee against browser vulnerabilities and resource exhaustion.
 
+## Electron desktop application
+
+Maxer includes an Electron desktop shell while retaining the existing SvelteKit/Node server and SQLite data layer. The desktop window connects to a loopback-only server; it does not expose the application on the LAN. The production desktop package carries a Node.js 26.13+ runtime because Electron's embedded Node version is not the runtime used by the Maxer backend.
+
+Start the desktop development app with:
+
+```bash
+nvm use
+npm ci
+npm run desktop:dev
+```
+
+Build a local installer for the current operating system and architecture with:
+
+```bash
+npm run desktop:dist
+```
+
+The build copies the currently active Node.js 26.13+ executable into a generated runtime directory before packaging. Build each target on its native operating system; cross-platform installers require a matching Node runtime for each target. Installers are written to `release-desktop/`.
+
+The Electron renderer has context isolation, Node integration disabled, Chromium sandboxing, and web security enabled. It cannot access Electron or Node APIs directly. Navigation stays inside the Maxer origin; HTTPS links and HTTP loopback links (`localhost`, `127.0.0.1`, and `::1`) open in the operating system browser. Insecure non-loopback HTTP and non-web protocols are rejected. This preserves opening local tools such as Ollama and other localhost-hosted applications without granting them access to Maxer's desktop process.
+
+The desktop shell uses the same per-user data directory as the operating system's application-data location. Back up the workspace before testing the desktop build against an existing profile. The previous browser launcher remains available during the Electron migration.
+
+Run the desktop URL-policy tests with `npm run test:desktop`.
+
 ## Downloadable desktop-style releases
 
 The [release workflow](.github/workflows/release.yml) creates self-contained archives for Windows x64, Linux x64, macOS Intel, and Apple Silicon. Each archive includes the matching Node runtime, Playwright Chromium, production build, production dependencies, and database migrations. Linux archives still rely on shared system libraries provided by the host desktop distribution.
