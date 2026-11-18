@@ -841,6 +841,7 @@
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
+        {@const applicationDecoration = appDecorations[application.id]}
         <article id={'application-' + application.id} class="job-card application-card">
           <div class="job-main">
             <div class="application-card-heading">
@@ -850,7 +851,6 @@
               </div>
               <span class={'application-stage status-badge status-' + application.status}>{application.status.replace(/_/g, ' ')}</span>
             </div>
-            {@const applicationDecoration = appDecorations[application.id]}
             {#if applicationDecoration?.badges.length}
               <div class="plugin-result-badges" aria-label="Plugin application labels">
                 {#each applicationDecoration.badges as label}<span>{label}</span>{/each}

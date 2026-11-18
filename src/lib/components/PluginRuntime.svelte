@@ -187,7 +187,7 @@
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ key: args.key })
         });
-        const result = await response.json() as { error?: string };
+        const result = await response.json() as { error?: string; removed?: boolean };
         if (!response.ok) throw new Error(result.error ?? 'Plugin storage could not be removed.');
         return Boolean(result.removed);
       }
@@ -354,7 +354,6 @@
       title={'Maxer plugin: ' + plugin.name}
       class:active={activePluginId === plugin.id}
       aria-hidden={activePluginId !== plugin.id}
-      tabindex={activePluginId === plugin.id ? 0 : -1}
       referrerpolicy="no-referrer"
       onload={() => handleFrameLoad(plugin)}
     ></iframe>

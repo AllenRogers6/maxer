@@ -1,0 +1,58 @@
+appId: com.maxer.desktop
+productName: Maxer
+electronVersion: 45.3.4
+asar: false
+npmRebuild: false
+directories:
+  output: release-desktop
+files:
+  - build/**/*
+  - data/**/*
+  - scripts/start.mjs
+  - scripts/desktop.mjs
+  - worker.mjs
+  - desktop/main.mjs
+  - desktop/url-policy.mjs
+  - package.json
+extraResources:
+  - from: desktop-runtime
+    to: runtime
+    filter:
+      - node
+      - node.exe
+      - browsers/**/*
+linux:
+  category: Office
+  maintainer: Maxer Project
+  target:
+    - AppImage
+    - pacman
+  desktop:
+    entry:
+      Name: Maxer
+      Comment: Local-first job search and application workspace
+      Categories: Office;Utility;
+      Terminal: false
+      Type: Application
+  syncDesktopName: true
+pacman:
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libxss
+    - libxtst
+    - xdg-utils
+    - at-spi2-core
+    - libsecret
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
