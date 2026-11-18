@@ -3,6 +3,7 @@ export const PLUGIN_PERMISSION_IDS = [
   'ui.navigation',
   'ui.notifications',
   'jobs.read',
+  'jobs.modify',
   'jobs.decorate',
   'applications.read',
   'storage'

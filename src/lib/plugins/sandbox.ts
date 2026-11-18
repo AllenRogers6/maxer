@@ -97,6 +97,10 @@ const BOOTSTRAP = String.raw`(() => {
       jobs: () => request('data.jobs'),
       applications: () => request('data.applications')
     }),
+    actions: Object.freeze({
+      saveJob: (jobId) => request('jobs.save', { jobId }),
+      hideJob: (jobId) => request('jobs.hide', { jobId })
+    }),
     storage: Object.freeze({
       get: (key) => request('storage.get', { key }),
       set: (key, value) => request('storage.set', { key, value }),

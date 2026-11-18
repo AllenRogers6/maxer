@@ -50,7 +50,7 @@
   let activePluginId = '';
   let activePluginPageId = '';
 
-  $: activePluginId = page.url.pathname.match(/^\\/plugins\\/([0-9a-f-]{36})$/i)?.[1] ?? '';
+  $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = page.url.searchParams.get('page') ?? '';
   $: pageData = page.data as unknown as Record<string, unknown>;
   $: dashboardApplications = Array.isArray(pageData.applications) ? pageData.applications as ApplicationRecord[] : [];

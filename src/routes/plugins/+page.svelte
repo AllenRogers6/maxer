@@ -24,6 +24,7 @@
     {id:'ui.navigation',label:'Navigation links',description:'Show registered plugin pages in Maxer navigation.'},
     {id:'ui.notifications',label:'Notifications',description:'Show in-app toast notifications.'},
     {id:'jobs.read',label:'Read job data',description:'Read limited job fields and receive job events.'},
+    {id:'jobs.modify',label:'Modify saved jobs',description:'Save or hide jobs through Maxer’s existing job controls.'},
     {id:'jobs.decorate',label:'Extend job cards',description:'Add badges or display-only score adjustments.'},
     {id:'applications.read',label:'Read application data',description:'Read limited application status and employer details.'},
     {id:'storage',label:'Plugin storage',description:'Store small JSON settings in a plugin-specific namespace.'}

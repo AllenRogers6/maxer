@@ -19,6 +19,9 @@
   let frames: Record<string, HTMLIFrameElement> = {};
   const readyPlugins = new Set<string>();
   const pendingHooks = new Map<string, PendingHook>();
+  const pendingEvents = new Map<string, Array<{ name: string; payload: unknown }>>();
+  const readinessWaiters = new Map<string, Array<(ready: boolean) => void>>();
+  const rpcWindows = new Map<string, { startedAt: number; count: number }>();
   let requestSequence = 0;
   let lastRouteKey = '';
 
@@ -35,12 +38,48 @@
   }
 
   function handleFrameLoad(plugin: RuntimePlugin): void {
-    readyPlugins.add(plugin.id);
     post(plugin.id, {
       type: 'init',
       info: { id: plugin.id, name: plugin.name, version: plugin.version, description: plugin.description },
       pageId: activePluginId === plugin.id ? currentPageId || null : null
     });
+    readyPlugins.add(plugin.id);
+    for (const resolve of readinessWaiters.get(plugin.id) ?? []) resolve(true);
+    readinessWaiters.delete(plugin.id);
+    for (const event of pendingEvents.get(plugin.id) ?? []) {
+      post(plugin.id, { type: 'event', name: event.name, payload: event.payload });
+    }
+    pendingEvents.delete(plugin.id);
+  }
+
+  function waitUntilReady(pluginId: string): Promise<boolean> {
+    if (readyPlugins.has(pluginId)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const waiters = readinessWaiters.get(pluginId) ?? [];
+      readinessWaiters.set(pluginId, waiters);
+      let settled = false;
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        readinessWaiters.set(pluginId, (readinessWaiters.get(pluginId) ?? []).filter((item) => item !== finish));
+        resolve(ready);
+      };
+      waiters.push(finish);
+      const timer = setTimeout(() => finish(false), 2000);
+    });
+  }
+
+  function allowRpc(pluginId: string): boolean {
+    const now = Date.now();
+    const current = rpcWindows.get(pluginId);
+    if (!current || now - current.startedAt >= 60000) {
+      rpcWindows.set(pluginId, { startedAt: now, count: 1 });
+      return true;
+    }
+    if (current.count >= 60) return false;
+    current.count += 1;
+    return true;
   }
 
   function registerPage(plugin: RuntimePlugin, value: unknown): void {
@@ -99,6 +138,20 @@
     const args = message.args && typeof message.args === 'object' && !Array.isArray(message.args)
       ? message.args as Record<string, unknown> : {};
     switch (message.method) {
+      case 'jobs.save':
+      case 'jobs.hide': {
+        if (!hasPermission(plugin, 'jobs.modify')) throw new Error('Grant the jobs.modify permission to change job dispositions.');
+        const jobId = typeof args.jobId === 'string' && /^[0-9a-f-]{36}$/i.test(args.jobId) ? args.jobId : '';
+        if (!jobId) throw new Error('A valid job ID is required.');
+        const response = await fetch('/api/jobs/' + encodeURIComponent(jobId) + '/disposition', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ state: message.method === 'jobs.save' ? 'saved' : 'hidden' })
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'The job could not be updated.');
+        return true;
+      }
       case 'data.jobs': {
         if (!hasPermission(plugin, 'jobs.read')) throw new Error('Grant the jobs.read permission to read job data.');
         const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
@@ -197,7 +250,9 @@
   async function runHook(name: string, payload: unknown): Promise<PluginJobDecoration> {
     if (name !== 'jobs.decorate') return { badges: [], scoreAdjustment: 0 };
     const eligible = plugins.filter((plugin) => hasPermission(plugin, 'jobs.decorate') && plugin.sourceCode.trim());
-    const results = await Promise.all(eligible.map((plugin) => invokeHook(plugin, name, payload)));
+    const ready = await Promise.all(eligible.map((plugin) => waitUntilReady(plugin.id)));
+    const active = eligible.filter((_plugin, index) => ready[index]);
+    const results = await Promise.all(active.map((plugin) => invokeHook(plugin, name, payload)));
     return validateJobDecoration(results.flatMap((value) => Array.isArray(value) ? value : [value]));
   }
 
@@ -211,7 +266,14 @@
     const required = permission[name];
     if (!required) return;
     for (const plugin of plugins) {
-      if (hasPermission(plugin, required) && readyPlugins.has(plugin.id)) post(plugin.id, { type: 'event', name, payload });
+      if (!hasPermission(plugin, required)) continue;
+      if (readyPlugins.has(plugin.id)) post(plugin.id, { type: 'event', name, payload });
+      else {
+        const queue = pendingEvents.get(plugin.id) ?? [];
+        if (queue.length >= 20) queue.shift();
+        queue.push({ name, payload });
+        pendingEvents.set(plugin.id, queue);
+      }
     }
   }
 
@@ -231,6 +293,10 @@
       return;
     }
     if (message.type === 'rpc' && typeof message.requestId === 'string' && typeof message.method === 'string') {
+      if (!allowRpc(plugin.id)) {
+        post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin API rate limit exceeded. Try again in a minute.' });
+        return;
+      }
       void handleRpc(plugin, message).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
       }).catch((error) => {
