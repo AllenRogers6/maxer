@@ -507,7 +507,7 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
       'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
     ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
   })();
-  recordProgressEvent('resume_tailored', 'resume-tailored:' + id);
+  recordProgressEvent('resume_tailored', 'resume-tailored-job:' + jobId);
   return getResumeTailoring(id);
 }
 
