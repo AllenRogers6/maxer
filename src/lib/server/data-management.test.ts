@@ -117,12 +117,16 @@ describe('workspace data management', () => {
     saveVaultCredential(account.id, 'Do-not-export-this-password');
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 16 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 17 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.search_presets).toHaveLength(0);
     expect(result.data.search_activity).toHaveLength(0);
     expect(result.data.notifications).toHaveLength(2);
+    expect(result.data.progress_events).toHaveLength(4);
+    expect(result.data.progress_achievements).toHaveLength(2);
+    expect(result.data.progress_goals).toHaveLength(9);
+    expect(result.data.progress_goal_completions).toHaveLength(0);
     expect((result.data.notifications as Array<{ title: string }>).map(item => item.title)).toEqual(expect.arrayContaining([
       'Achievement unlocked: First Find',
       'Achievement unlocked: Getting Serious'
@@ -168,7 +172,10 @@ describe('workspace data management', () => {
     await createVault('data deletion test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
-    const migrationsBefore = getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
+    const client = getDatabase().sqlite;
+    const expectedNotificationCount = (client.prepare('SELECT COUNT(*) AS count FROM notifications').get() as { count: number }).count;
+    const expectedProgressEventCount = (client.prepare('SELECT COUNT(*) AS count FROM progress_events').get() as { count: number }).count;
+    const migrationsBefore = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     const result = await deleteWorkspaceData();
 
     expect(result.deletedCounts.owners).toBe(1);
@@ -185,7 +192,13 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
     expect(result.deletedCounts.application_submission_runs).toBe(1);
-    expect(result.deletedCounts.notifications).toBe(2);
+    expect(result.deletedCounts.notifications).toBe(expectedNotificationCount);
+    expect(expectedNotificationCount).toBe(2);
+    expect(result.deletedCounts.progress_events).toBe(expectedProgressEventCount);
+    expect(result.deletedCounts.progress_events).toBeGreaterThan(0);
+    expect(result.deletedCounts.progress_achievements).toBe(2);
+    expect(result.deletedCounts.progress_goals).toBe(9);
+    expect(result.deletedCounts.progress_goal_completions).toBe(0);
     expect(result.deletedCounts.search_presets).toBe(0);
     expect(result.deletedCounts.search_activity).toBe(0);
     expect(result.deletedCounts.applications).toBe(1);
@@ -194,7 +207,7 @@ describe('workspace data management', () => {
 
     const client = getDatabase().sqlite;
     for (const table of [
-      'owners', 'sessions', 'preferences', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_runs', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
