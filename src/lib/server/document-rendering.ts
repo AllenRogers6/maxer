@@ -469,7 +469,8 @@ function createPdfFontFamily(text: string, requestedLocale?: PdfCjkLocale): PdfF
     [...emojiImages.keys()].flatMap((cluster) => Array.from(cluster, (character) => character.codePointAt(0)!))
   );
   const family: PdfFontFamily = {
-    regular, bold, cjk, emojiImages, locale: preferredRegion, resourceNames,
+    regular, bold, cjk, emojiImages, resourceNames,
+    ...(preferredRegion ? { locale: preferredRegion } : {}),
     ...(emoji ? { emoji } : {})
   };
   for (const codePoint of new Set(points)) {
