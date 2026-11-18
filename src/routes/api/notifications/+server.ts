@@ -7,5 +7,7 @@ export const GET: RequestHandler = ({ locals, url }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   const after = url.searchParams.get('after') ?? undefined;
   const unreadOnly = url.searchParams.get('unread') === '1';
-  return json({ notifications: listUserNotifications({ ...(after ? { after } : {}), unreadOnly, limit: 30 }) });
+  const kindParam = url.searchParams.get('kind');
+  const kind = kindParam === 'new_jobs' || kindParam === 'action_required' || kindParam === 'system' ? kindParam : undefined;
+  return json({ notifications: listUserNotifications({ ...(after ? { after } : {}), ...(kind ? { kind } : {}), unreadOnly, limit: 30 }) });
 };
