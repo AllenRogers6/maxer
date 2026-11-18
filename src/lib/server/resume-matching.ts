@@ -1,6 +1,6 @@
 export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'customer service': ['customer support', 'client service', 'client support', 'guest services'],
-  'microsoft excel': ['excel', 'spreadsheets', 'spreadsheet software'],
+  'microsoft excel': ['excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
   'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
   'data entry': ['data processing', 'record entry', 'database updates'],
@@ -81,7 +81,8 @@ export function meaningfulMatchingTokens(value: string): string[] {
 export function matchesRequirementPhrase(text: string, phrase: string): boolean {
   if (normalizeMatchingText(phrase) === 'go') {
     return /\bGolang\b/i.test(text) ||
-      /\bGo\b.{0,40}(?:programming|language|backend|goroutine|gofmt|go modules)/i.test(text);
+      /\bGo\b.{0,40}\b(?:programming|language|modules|goroutines|gofmt)\b/i.test(text) ||
+      /\b(?:backend|server|API|microservice)\b.{0,40}\bGo\b/i.test(text);
   }
   return skillEquivalentPhrases(phrase).some((candidate) => containsMatchingPhrase(text, candidate));
 }
@@ -116,11 +117,14 @@ export function rankRequirementEvidence(
   requirements: RequirementSignal[],
   evidence: RequirementEvidenceSource[]
 ): RankedRequirementEvidence[] {
+  const canonicalRequirement = (value: string) => {
+    const normalized = normalizeMatchingText(value);
+    return Object.entries(SKILL_EQUIVALENTS).find(([canonical, aliases]) =>
+      canonical === normalized || aliases.some((alias) => normalizeMatchingText(alias) === normalized)
+    )?.[0] ?? normalized;
+  };
   const unique = requirements.filter((item, index, all) =>
-    all.findIndex((candidate) =>
-      containsMatchingPhrase(candidate.text, item.text) &&
-      containsMatchingPhrase(item.text, candidate.text)
-    ) === index
+    all.findIndex((candidate) => canonicalRequirement(candidate.text) === canonicalRequirement(item.text)) === index
   );
   return unique.flatMap((requirement) => {
     const rankedEvidence = evidence.map((item) => ({

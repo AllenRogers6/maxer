@@ -510,13 +510,13 @@ export function acceptClusterLeaseRequest(value: unknown, nowMs = Date.now()): {
     const changed = client.prepare(
       'UPDATE cluster_source_leases SET expires_at = ?, updated_at = ? WHERE source_key = ? AND node_id = ? AND worker_id = ? AND lease_token = ? AND generation = ? AND expires_at > ? AND EXISTS (SELECT 1 FROM cluster_source_assignments assignment WHERE assignment.source_key = cluster_source_leases.source_key AND assignment.owner_node_id = cluster_source_leases.node_id AND assignment.generation = cluster_source_leases.generation)'
     ).run(expiresAt, now, input.sourceKey, input.nodeId, input.workerId, input.token, input.generation, now);
-    return { acquired: changed.changes === 1, reason: changed.changes === 1 ? undefined : 'lease_lost' };
+    return { acquired: changed.changes === 1, ...(changed.changes === 1 ? {} : { reason: 'lease_lost' }) };
   }
 
   const changed = client.prepare(
     'DELETE FROM cluster_source_leases WHERE source_key = ? AND node_id = ? AND worker_id = ? AND lease_token = ? AND generation = ?'
   ).run(input.sourceKey, input.nodeId, input.workerId, input.token, input.generation);
-  return { acquired: changed.changes === 1, reason: changed.changes === 1 ? undefined : 'lease_lost' };
+  return { acquired: changed.changes === 1, ...(changed.changes === 1 ? {} : { reason: 'lease_lost' }) };
 }
 
 async function sendLeaseRequest(payload: ClusterLeaseRequest): Promise<{ acquired: boolean; lease?: DistributedSourceLease }> {

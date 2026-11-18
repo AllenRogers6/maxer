@@ -1409,7 +1409,8 @@ export function saveFederatedJobMirror(input: FederatedJobPayload, originNodeId:
   const firstSeenAt = input.firstSeenAt && Number.isFinite(Date.parse(input.firstSeenAt)) ? input.firstSeenAt : timestamp;
   const lastSeenAt = input.lastSeenAt && Number.isFinite(Date.parse(input.lastSeenAt)) ? input.lastSeenAt : timestamp;
   const postedAt = input.postedAt && Number.isFinite(Date.parse(input.postedAt)) ? input.postedAt : null;
-  const descriptionText = input.descriptionText ? normalizeJobDescription(input.descriptionText).slice(0, 30000) : null;
+  const normalizedDescription = input.descriptionText ? normalizeJobDescription(input.descriptionText) : null;
+  const descriptionText = normalizedDescription ? normalizedDescription.slice(0, 30000) : null;
   const descriptionHash = descriptionText ? createHash('sha256').update(descriptionText).digest('hex') : null;
   const status = ['active', 'stale', 'closed', 'unknown'].includes(input.status) ? input.status : 'unknown';
   const isGovernment = input.isGovernment || isGovernmentEmployer(input.employerName) || isGovernmentUrl(sourceUrl);

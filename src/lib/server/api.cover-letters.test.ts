@@ -11,6 +11,7 @@ import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revis
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getCoverLetter } from './cover-letters.js';
+import { extractPdfText } from './resume-parsing.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
@@ -92,7 +93,7 @@ describe('job-specific cover letters', () => {
     const now = new Date().toISOString();
     getDatabase().sqlite.prepare(
       "INSERT INTO job_postings (id, canonical_key, title, employer_name, description_text, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)"
-    ).run(jobId, 'cover-main-' + jobId, 'Customer Support Associate', 'Example Co', 'Customer service, scheduling, data entry, and Microsoft Excel are required.', now, now);
+    ).run(jobId, 'cover-main-' + jobId, 'Customer Support Associate', 'Example Co', 'Required: Customer service, scheduling, Data entry, and Microsoft Excel.', now, now);
     getDatabase().sqlite.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
     ).run(JSON.stringify(profile), now);
@@ -112,10 +113,10 @@ describe('job-specific cover letters', () => {
     expect(generatedBody.coverLetter.content.opening).toContain('Customer Support Associate');
     expect(generatedBody.coverLetter.content.body).toContain(profile.summary);
     expect(generatedBody.coverLetter.content.body).toContain('Customer service');
-    expect(generatedBody.coverLetter.content.body).not.toContain('data entry');
+    expect(generatedBody.coverLetter.content.body).not.toContain('Data entry');
     expect(generatedBody.coverLetter.content.body).not.toContain('confirmed profile');
     expect(generatedBody.coverLetter.analysis.matchedSkills).toContain('Customer service');
-    expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
     const structuredEvidenceIds = new Set(buildStructuredResumeEntries(profile).map((entry) => entry.id));
     expect(generatedBody.coverLetter.analysis.evidenceMap.length).toBeGreaterThan(0);
     expect(generatedBody.coverLetter.analysis.evidenceMap.every((item) => item.sourceEntryId && structuredEvidenceIds.has(item.sourceEntryId))).toBe(true);
@@ -151,8 +152,10 @@ describe('job-specific cover letters', () => {
     expect(pdf.status).toBe(200);
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
-    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
-    expect(pdfBytes.toString('latin1')).toContain('Dear Hiring Team');
+    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+    const extractedPdfText = (await extractPdfText(pdfBytes)).text;
+    expect(extractedPdfText).toContain('Dear Hiring Team');
+    expect(extractedPdfText).toContain(profile.summary);
     const docx = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export?format=docx'));
     expect(docx.status).toBe(200);
     expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');

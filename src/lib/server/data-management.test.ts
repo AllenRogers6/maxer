@@ -60,8 +60,8 @@ function seedWorkspace(): void {
   const confirmedProfile = {
     fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
     summary: 'Customer support professional.',
-    skills: 'Customer service\\nMicrosoft Excel',
-    experience: 'Retail Associate - Northstar Market\\n2023 - Present\\n• Assisted customers and processed transactions.',
+    skills: 'Customer service\nMicrosoft Excel',
+    experience: 'Retail Associate - Northstar Market\n2023 - Present\n• Assisted customers and processed transactions.',
     education: 'High School Diploma - Northstar High School',
     certifications: 'CPR and First Aid',
     projects: '', volunteerExperience: '', awards: '', languages: ''
@@ -135,14 +135,16 @@ describe('workspace data management', () => {
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);
-    expect(result.data.application_document_exports).toHaveLength(1);
-    expect(result.data.application_document_exports[0]).toMatchObject({ document_type: 'resume_tailoring', document_id: 'export-resume-tailoring', document_version: 1, format: 'pdf', file_sha256: 'b'.repeat(64), byte_length: 2048 });
+    const documentExports = result.data.application_document_exports ?? [];
+    expect(documentExports).toHaveLength(1);
+    expect(documentExports[0]).toMatchObject({ document_type: 'resume_tailoring', document_id: 'export-resume-tailoring', document_version: 1, format: 'pdf', file_sha256: 'b'.repeat(64), byte_length: 2048 });
     expect(result.data.application_submission_runs).toHaveLength(1);
     expect(result.data.job_source_records).toHaveLength(1);
     expect(result.data.source_health_events).toHaveLength(1);
     expect(result.data.resume_documents).toHaveLength(1);
-    expect(result.data.resume_profile_entries.length).toBeGreaterThan(0);
-    expect(result.data.resume_profile_entries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
+    const resumeProfileEntries = result.data.resume_profile_entries ?? [];
+    expect(resumeProfileEntries.length).toBeGreaterThan(0);
+    expect(resumeProfileEntries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
     expect(result.data.cover_letters).toHaveLength(1);
     expect(result.data.resume_tailorings).toHaveLength(1);
     expect(result.data.resume_tailoring_revisions).toHaveLength(1);

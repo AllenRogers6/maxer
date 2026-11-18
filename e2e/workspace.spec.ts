@@ -80,10 +80,21 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByText('Notes, follow-up and status history').click();
   await page.getByLabel('Private notes').fill(note);
   await page.getByLabel('Follow-up date and time').fill('2026-11-20T10:30');
-  await page.getByRole('button', { name: 'Save details' }).click();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Save details' }).click()
+  ]);
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
-  await page.getByLabel('Status').selectOption('applied');
-  await page.waitForLoadState('networkidle');
+  const statusSelect = page.getByLabel('Status');
+  const statusResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'PATCH' && /^\/api\/applications\/[^/]+$/.test(new URL(response.url()).pathname)
+  );
+  await statusSelect.selectOption('applied');
+  const statusResponse = await statusResponsePromise;
+  const statusResponseBody = await statusResponse.text();
+  expect(statusResponse.status(), statusResponseBody).toBe(200);
+  await expect(statusSelect).toHaveValue('applied');
+  await page.reload();
   await expect(page.getByLabel('Status')).toHaveValue('applied');
 
   await page.getByRole('link', { name: '← Dashboard' }).click();
@@ -135,7 +146,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(resumePdfDownload.suggestedFilename()).toMatch(/resume\.pdf$/);
   const resumePdfPath = await resumePdfDownload.path();
   expect(resumePdfPath).not.toBeNull();
-  expect((await readFile(resumePdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+  expect((await readFile(resumePdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
   const resumeDocxDownloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download DOCX' }).click();
   const resumeDocxDownload = await resumeDocxDownloadPromise;
@@ -176,7 +187,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(coverPdfDownload.suggestedFilename()).toMatch(/cover-letter\.pdf$/);
   const coverPdfPath = await coverPdfDownload.path();
   expect(coverPdfPath).not.toBeNull();
-  expect((await readFile(coverPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+  expect((await readFile(coverPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
   const coverDocxDownloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download DOCX' }).click();
   const coverDocxDownload = await coverDocxDownloadPromise;
@@ -236,11 +247,31 @@ test('owner setup, job capture, application tracking, export, and permanent dele
 
   await page.getByLabel('Current password').fill(password);
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
+  let resolveDeletionResult!: (result: { status: number; storageCompacted: boolean }) => void;
+  const deletionResultPromise = new Promise<{ status: number; storageCompacted: boolean }>((resolve) => {
+    resolveDeletionResult = resolve;
+  });
+  await page.route('**/api/data/delete', async (route) => {
+    const response = await route.fetch();
+    const result = await response.json() as { storageCompacted: boolean };
+    resolveDeletionResult({ status: response.status(), storageCompacted: result.storageCompacted });
+    await route.fulfill({ response });
+  });
   await page.getByRole('button', { name: 'Permanently delete all data' }).click();
+  const deletionResult = await deletionResultPromise;
+  expect(deletionResult.status, 'permanent deletion API status').toBe(200);
   const setupHeading = page.getByRole('heading', { name: 'Set up Maxer' });
   const compactionNotice = page.getByText(/Workspace records and sessions were deleted, but SQLite could not compact the database file/);
-  await expect.poll(async () => (await setupHeading.isVisible()) || (await compactionNotice.isVisible())).toBe(true);
-  if (await compactionNotice.isVisible()) await page.getByRole('link', { name: 'Return to setup' }).click();
+  if (deletionResult.storageCompacted) {
+    await expect(setupHeading).toBeVisible();
+  } else {
+    const disclosureOpen = await workspaceSecuritySummary.evaluate((element) =>
+      element.parentElement?.hasAttribute('open') ?? false
+    );
+    if (!disclosureOpen) await workspaceSecuritySummary.click();
+    await expect(compactionNotice).toBeVisible();
+    await page.getByRole('link', { name: 'Return to setup' }).click();
+  }
   await expect(setupHeading).toBeVisible();
   await expect(page.getByLabel('Create a password')).toBeVisible();
 });

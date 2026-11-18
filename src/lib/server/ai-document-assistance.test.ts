@@ -113,7 +113,7 @@ describe('AI document factual guardrails', () => {
   it('isolates factual claims while excluding generic application language', () => {
     expect(verifiableDocumentClaims('resume', {
       summary: 'Customer support professional with retail experience.',
-      experience: 'Retail Associate - Example Co\\n• Processed 20 orders per shift.'
+      experience: 'Retail Associate - Example Co\n• Processed 20 orders per shift.'
     })).toEqual(['Customer support professional with retail experience.', 'Processed 20 orders per shift.']);
     expect(verifiableDocumentClaims('cover_letter', {
       opening: 'I am interested in the role. My experience includes customer support.',

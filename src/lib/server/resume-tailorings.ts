@@ -43,7 +43,7 @@ export interface TailoringExperienceEvidence {
 
 export interface TailoringRequirementCoverage {
   requirement: string;
-  category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
+  category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred' | 'eligibility';
   supported: boolean;
   status?: 'supported' | 'not_supported' | 'unknown';
   evidence: string[];
@@ -167,7 +167,7 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
       text: item.text,
       relevanceScore: Math.round(item.score * 100) / 100,
       matchedRequirements: item.matched,
-      sourceEntryId: sourceIds.get(normalizeSearchText(item.text)),
+      ...(sourceIds.has(normalizeSearchText(item.text)) ? { sourceEntryId: sourceIds.get(normalizeSearchText(item.text))! } : {}),
       priority: evidence.length + 1
     });
     bulletRun = [];
@@ -189,11 +189,11 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
 
 function degreeLevel(value: string): number {
   const normalized = normalizeSearchText(value);
-  if (/\\b(?:doctorate|doctoral|phd|doctor of)\\b/.test(normalized)) return 5;
-  if (/\\b(?:masters degree|master degree|master of|mba|m s|m a|m s c)\\b/.test(normalized)) return 4;
-  if (/\\b(?:bachelors degree|bachelor degree|bachelor of|b s|b a|b s c)\\b/.test(normalized)) return 3;
-  if (/\\b(?:associates degree|associate degree|associate of|a a|a s)\\b/.test(normalized)) return 2;
-  if (/\\b(?:high school|ged)\\b/.test(normalized)) return 1;
+  if (/\b(?:doctorate|doctoral|phd|doctor of)\b/.test(normalized)) return 5;
+  if (/\b(?:masters degree|master degree|master of|mba|m s|m a|m s c)\b/.test(normalized)) return 4;
+  if (/\b(?:bachelors degree|bachelor degree|bachelor of|b s|b a|b s c)\b/.test(normalized)) return 3;
+  if (/\b(?:associates degree|associate degree|associate of|a a|a s)\b/.test(normalized)) return 2;
+  if (/\b(?:high school|ged)\b/.test(normalized)) return 1;
   return 0;
 }
 
@@ -332,7 +332,13 @@ function buildRequirementCoverage(
     { values: requirements.education, category: 'education' },
     { values: requirements.certifications, category: 'certification' },
     { values: requirements.skills, category: 'skill' },
-    { values: requirements.preferred, category: 'preferred' }
+    { values: requirements.preferred, category: 'preferred' },
+    {
+      values: [...new Set(parsed.items
+        .filter((item) => item.category === 'visaSponsorship' || item.category === 'clearance')
+        .map((item) => item.text))],
+      category: 'eligibility'
+    }
   ];
   const result: TailoringRequirementCoverage[] = [];
   const normalizedCertifications = normalizeSearchText(profile.certifications);
@@ -566,7 +572,7 @@ export function updateResumeTailoring(
     try {
       revision = persistVersionedDocumentRevision(client, {
         kind: 'resume_tailoring', documentId: id, contentJson, status, expectedVersion,
-        changeNote, timestamp
+        ...(changeNote === undefined ? {} : { changeNote }), timestamp
       });
     } catch (error) {
       if (error instanceof VersionedDocumentError) throw new ResumeTailoringError(error.message, error.status);

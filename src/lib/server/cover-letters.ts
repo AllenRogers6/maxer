@@ -127,6 +127,14 @@ export function buildCoverLetterEvidenceParagraphs(
   });
 }
 
+function expandEnumeratedRequirement(value: string): string[] {
+  const parts = value.split(/,\s*/);
+  const last = parts[parts.length - 1] ?? '';
+  if (parts.length < 3 || !/^(?:and|or)\s+/i.test(last)) return [value];
+  parts[parts.length - 1] = last.replace(/^(?:and|or)\s+/i, '');
+  return parts.map((part) => part.replace(/[.!?;]+$/, '').trim()).filter(Boolean);
+}
+
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
@@ -139,17 +147,17 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const parsedRequirements = [...new Set([
     ...requirements.required, ...requirements.responsibilities, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills, ...requirements.preferred
-  ])];
+  ].flatMap(expandEnumeratedRequirement))];
   const matchedSkills = matchProfileSkills(profile.skills, posting);
   const missingTerms = findMissingRequirementTerms(parsedRequirements, profileText, profile.skills);
   const weightedRequirements = [
-    ...requirements.required.map((text) => ({ text, weight: 5 })),
-    ...requirements.experience.map((text) => ({ text, weight: 4 })),
-    ...requirements.responsibilities.map((text) => ({ text, weight: 4 })),
-    ...requirements.skills.map((text) => ({ text, weight: 3 })),
-    ...requirements.education.map((text) => ({ text, weight: 2 })),
-    ...requirements.certifications.map((text) => ({ text, weight: 2 })),
-    ...requirements.preferred.map((text) => ({ text, weight: 1 }))
+    ...requirements.required.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 5 }))),
+    ...requirements.experience.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 4 }))),
+    ...requirements.responsibilities.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 4 }))),
+    ...requirements.skills.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 3 }))),
+    ...requirements.education.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 2 }))),
+    ...requirements.certifications.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 2 }))),
+    ...requirements.preferred.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 1 })))
   ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
     includesPhrase(item.text, candidate.text)) === index);
   const evidenceSources = [
@@ -173,7 +181,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
   const evidenceParagraphs = buildCoverLetterEvidenceParagraphs(selectedEvidence.map((item) => ({
     requirement: item.requirement,
-    evidence: item.evidence,
+    evidence: item.text,
     source: item.source
   })));
   const summary = profile.summary.trim();
@@ -193,7 +201,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
         ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. My background includes ' + matchedSkills.slice(0, 2).join(' and ') + ', which are relevant to this role.'
         : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. I would bring experience with ' + matchedSkills.slice(0, 2).join(' and ') + '.')
       : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
-  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
+  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/iu)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
   const greeting = namedRecipient ? (options.tone === 'formal' ? 'Dear ' : 'Hello ') + namedRecipient + ',' : (options.tone === 'formal' ? 'Dear Hiring Team,' : 'Hello Hiring Team,');
   const closing = options.tone === 'formal'
@@ -226,7 +234,12 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       belowTarget: wordCount < options.targetWords,
       priorityRequirements,
       evidenceParagraphs,
-      evidenceMap: selectedEvidence.map((item) => ({ requirement: item.requirement, evidence: item.text, source: item.source, sourceEntryId: item.id }))
+      evidenceMap: selectedEvidence.map((item) => ({
+        requirement: item.requirement,
+        evidence: item.text,
+        source: item.source,
+        ...(item.id ? { sourceEntryId: item.id } : {})
+      }))
     }
   };
 }
@@ -340,7 +353,7 @@ export function updateCoverLetter(
     try {
       persistVersionedDocumentRevision(client, {
         kind: 'cover_letter', documentId: id, contentJson, status, expectedVersion,
-        changeNote, timestamp
+        ...(changeNote === undefined ? {} : { changeNote }), timestamp
       });
     } catch (error) {
       if (error instanceof VersionedDocumentError) throw new CoverLetterError(error.message, error.status);

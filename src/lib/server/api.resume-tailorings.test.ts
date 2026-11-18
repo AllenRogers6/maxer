@@ -11,6 +11,7 @@ import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getResumeTailoring } from './resume-tailorings.js';
+import { extractPdfText } from './resume-parsing.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
@@ -129,14 +130,15 @@ describe('job-specific resume tailoring', () => {
           matchedSkills: string[];
           jobTermsNotFoundInProfile: string[];
           experienceEvidence: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number; sourceEntryId?:string}>;
-          requirementCoverage: Array<{requirement:string;category:string;supported:boolean;evidence:string[]}>;
+          requirementCoverage: Array<{requirement:string;category:string;supported:boolean;status?: 'supported' | 'not_supported' | 'unknown';evidence:string[]}>;
           requirements: { required: string[]; preferred: string[]; responsibilities: string[] };
+          parserVersion?: string;
         };
       };
     };
     expect(generatedBody.tailoring.status).toBe('draft');
     expect(generatedBody.tailoring.analysis.matchedSkills).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Microsoft Excel']));
-    expect(generatedBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    expect(generatedBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
     expect(generatedBody.tailoring.analysis.requirements.required).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Data entry', 'Microsoft Excel']));
     expect(generatedBody.tailoring.analysis.requirements.preferred).toEqual(['Salesforce']);
     expect(generatedBody.tailoring.analysis.requirements.responsibilities).toEqual(['Resolve customer questions']);
@@ -173,7 +175,7 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.parserVersion).toBeTruthy();
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
-    expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
+    expect(generatedBody.tailoring.content.skills).not.toContain('Data entry');
 
     const confirmedWithoutReview = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed', expectedVersion: 1 })
@@ -207,8 +209,8 @@ describe('job-specific resume tailoring', () => {
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     expect(pdf.headers.get('content-disposition')).toContain('.pdf"');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
-    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
-    expect(pdfBytes.toString('latin1')).toContain('Jordan Taylor');
+    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+    expect((await extractPdfText(pdfBytes)).text).toContain('Jordan Taylor');
     const atsPdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=ats'));
     const executivePdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=executive'));
     expect(atsPdf.status).toBe(200);
@@ -233,9 +235,11 @@ describe('job-specific resume tailoring', () => {
     const savedDraft = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'draft', expectedVersion: 2, changeNote: 'Added a verified customer-service example' })
     }));
-    const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean}> } } };
+    const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean; status?: 'supported' | 'not_supported' | 'unknown'}>; jobTermsNotFoundInProfile: string[] } } };
     expect(savedDraftBody.tailoring.version).toBe(3);
-    expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry')?.supported).toBe(true);
+    expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry'))
+      .toMatchObject({ supported: false, status: 'not_supported' });
+    expect(savedDraftBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
 
     const reconfirmed = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true, expectedVersion: 3 })

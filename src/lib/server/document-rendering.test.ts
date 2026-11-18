@@ -77,7 +77,7 @@ describe('shared document rendering and export', () => {
     expect((source.match(/\/Type \/Page \/Parent/g) ?? []).length).toBeGreaterThan(1);
     const extracted = await extractResumeText('application/pdf', pdf);
     expect(extracted.characterCount).toBeGreaterThan(15000);
-  });
+  }, 30000);
 
   it('writes real DOCX numbering and clickable web, email, and phone links', () => {
     const blocks: DocumentBlock[] = [

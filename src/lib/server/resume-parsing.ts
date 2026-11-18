@@ -135,7 +135,7 @@ function extractDocxText(bytes: Buffer): string {
   return normalizeText(paragraphs.join('\n'));
 }
 
-async function extractPdfText(bytes: Buffer): Promise<{ text: string; pageCount: number }> {
+export async function extractPdfText(bytes: Buffer): Promise<{ text: string; pageCount: number }> {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const data = new Uint8Array(bytes.length);
   data.set(bytes);

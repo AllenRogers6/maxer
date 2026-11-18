@@ -1,6 +1,6 @@
 import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
 import { classifyStoredJobs } from './categories.js';
-import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobSearchFilters } from './jobs.js';
+import { listJobs, listLocalJobsForFederation, saveFederatedJobMirror, type FederatedJobPayload, type JobListItem, type JobSearchFilters } from './jobs.js';
 
 const PEER_JOB_LIMIT = 100;
 const RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
