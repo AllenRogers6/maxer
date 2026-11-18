@@ -80,7 +80,10 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByText('Notes, follow-up and status history').click();
   await page.getByLabel('Private notes').fill(note);
   await page.getByLabel('Follow-up date and time').fill('2026-11-20T10:30');
-  await page.getByRole('button', { name: 'Save details' }).click();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Save details' }).click()
+  ]);
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
   const statusSelect = page.getByLabel('Status');
   const statusResponsePromise = page.waitForResponse((response) =>
