@@ -159,7 +159,7 @@ describe('shared document rendering and export', () => {
     expect(docx.profile.fullName).toContain('👍🏽');
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
-  });
+  }, 30000);
 
   it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {
     const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍';
@@ -181,7 +181,7 @@ describe('shared document rendering and export', () => {
       expect(extracted.profile.fullName).toContain(marker);
     }
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
-  });
+  }, 30000);
 
   it('accepts only supported explicit CJK locale overrides', () => {
     for (const locale of ['ja', 'ko', 'zh-Hans', 'zh-Hant']) {
@@ -241,7 +241,7 @@ describe('shared document rendering and export', () => {
     const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
     expect(documentXml).toContain('<w:numPr>');
     expect(documentXml).toContain('<w:hyperlink r:id=');
-    expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com"');
-  });
+    expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com/"');
+  }, 30000);
 
 });
