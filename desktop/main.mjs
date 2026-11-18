@@ -1,6 +1,7 @@
 import { app, BrowserWindow, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isAllowedExternalUrl } from './url-policy.mjs';
@@ -11,6 +12,13 @@ let serverProcess;
 let mainWindow;
 let appOrigin;
 let quitting = false;
+
+function getDataDirectory() {
+  if (process.env.MAXER_DATA_DIR?.trim()) return resolve(process.env.MAXER_DATA_DIR);
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Maxer');
+  if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Maxer');
+  return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
+}
 
 function reservePort(preferred = 4173) {
   return new Promise((resolvePort, reject) => {
@@ -61,7 +69,7 @@ async function startServer() {
     HOST: '127.0.0.1',
     PORT: String(port),
     ORIGIN: origin,
-    MAXER_DATA_DIR: app.getPath('userData'),
+    MAXER_DATA_DIR: getDataDirectory(),
     BODY_SIZE_LIMIT: '110M',
     NODE_ENV: 'production'
   };
