@@ -1015,6 +1015,8 @@ export const userPlugins = sqliteTable('user_plugins', {
   description: text('description').notNull().default(''),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
   rulesJson: text('rules_json').notNull().default('{}'),
+  sourceCode: text('source_code').notNull().default(''),
+  permissionsJson: text('permissions_json').notNull().default('[]'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [

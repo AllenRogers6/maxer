@@ -1,0 +1,33 @@
+export const PLUGIN_PERMISSION_IDS = [
+  'ui.pages',
+  'ui.navigation',
+  'ui.notifications',
+  'jobs.read',
+  'jobs.decorate',
+  'applications.read',
+  'storage'
+] as const;
+
+export type PluginPermission = (typeof PLUGIN_PERMISSION_IDS)[number];
+
+export interface RuntimePlugin {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  sourceCode: string;
+  permissions: PluginPermission[];
+}
+
+export interface PluginPageContribution {
+  pluginId: string;
+  pluginName: string;
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface PluginJobDecoration {
+  badges: string[];
+  scoreAdjustment: number;
+}

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { applyPluginCategories } from './categories.js';
+import { PLUGIN_PERMISSION_IDS, type PluginPermission } from '#lib/plugins/types.js';
 
 const now=()=>new Date().toISOString();
 export interface PluginRules {
@@ -11,7 +12,8 @@ export interface PluginRules {
   categorySlugs:string[];
 }
 export interface UserPlugin {
-  id:string;name:string;version:string;description:string;enabled:boolean;rules:PluginRules;createdAt:string;updatedAt:string;
+  id:string;name:string;version:string;description:string;enabled:boolean;rules:PluginRules;
+  sourceCode:string;permissions:PluginPermission[];createdAt:string;updatedAt:string;
 }
 export interface PluginEffect { scoreAdjustment:number;badges:string[];matchedPlugins:string[];categorySlugs:string[]; }
 const EMPTY_RULES:PluginRules={matchTerms:[],excludeTerms:[],scoreAdjustment:0,badge:'',categorySlugs:[]};
@@ -48,44 +50,72 @@ function parseRules(value:string):PluginRules {
     };
   } catch { return {...EMPTY_RULES}; }
 }
+function parsePermissions(value:string):PluginPermission[] {
+  try {
+    const parsed:unknown=JSON.parse(value);
+    if(!Array.isArray(parsed))return [];
+    return [...new Set(parsed.filter((entry):entry is PluginPermission=>typeof entry==='string'&&(PLUGIN_PERMISSION_IDS as readonly string[]).includes(entry)))];
+  } catch { return []; }
+}
+function cleanPermissions(value:unknown):PluginPermission[] {
+  if(!Array.isArray(value))return [];
+  return [...new Set(value.filter((entry):entry is PluginPermission=>typeof entry==='string'&&(PLUGIN_PERMISSION_IDS as readonly string[]).includes(entry)))];
+}
 function mapPlugin(row:Record<string,unknown>):UserPlugin {
   return {
     id:String(row.id),name:String(row.name),version:String(row.version),description:String(row.description??''),
     enabled:Boolean(row.enabled),rules:parseRules(String(row.rulesJson??'{}')),
+    sourceCode:String(row.sourceCode??''),permissions:parsePermissions(String(row.permissionsJson??'[]')),
     createdAt:String(row.createdAt),updatedAt:String(row.updatedAt)
   };
 }
 
-export function getUserPluginManifest(id:string):{name:string;version:string;description:string;rules:PluginRules}|null {
+export function getUserPluginManifest(id:string):{manifestVersion:1;name:string;version:string;description:string;rules:PluginRules;sourceCode:string;permissions:PluginPermission[]}|null {
   const plugin=listUserPlugins().find(item=>item.id===id);
-  return plugin?{name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules}:null;
+  return plugin?{
+    manifestVersion:1,name:plugin.name,version:plugin.version,description:plugin.description,
+    rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions
+  }:null;
 }
 
 export function listUserPlugins():UserPlugin[] {
-  const rows=getDatabase().sqlite.prepare(`SELECT id,name,version,description,enabled,rules_json AS rulesJson,created_at AS createdAt,updated_at AS updatedAt
+  const rows=getDatabase().sqlite.prepare(`SELECT id,name,version,description,enabled,rules_json AS rulesJson,source_code AS sourceCode,permissions_json AS permissionsJson,created_at AS createdAt,updated_at AS updatedAt
     FROM user_plugins ORDER BY created_at DESC`).all() as Array<Record<string,unknown>>;
   return rows.map(mapPlugin);
 }
-export function createUserPlugin(input:{name:string;version:string;description:string;rules:PluginRules}):{id:string} {
+export function listEnabledCodePlugins():UserPlugin[] {
+  return listUserPlugins().filter(plugin=>plugin.enabled&&plugin.sourceCode.trim().length>0);
+}
+
+export function createUserPlugin(input:{name:string;version:string;description:string;rules:PluginRules;sourceCode?:string;permissions?:PluginPermission[]}):{id:string} {
   const name=input.name.trim(),version=input.version.trim(),description=input.description.trim();
   if(name.length<1||name.length>80)throw new Error('Plugin name must be 1–80 characters.');
   if(!/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/.test(version))throw new Error('Use a simple version such as 1.0.0.');
   if(description.length>500)throw new Error('Plugin description is too long.');
+  const sourceCode=input.sourceCode??'';
+  if(Buffer.byteLength(sourceCode,'utf8')>32768)throw new Error('Plugin code must be 32 KB or smaller.');
   const rules=parseRules(JSON.stringify(input.rules));
+  const permissions=sourceCode.trim()?cleanPermissions(input.permissions):[];
   const id=randomUUID(),time=now();
-  getDatabase().sqlite.prepare('INSERT INTO user_plugins(id,name,version,description,enabled,rules_json,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)')
-    .run(id,name,version,description,JSON.stringify(rules),time,time);
+  getDatabase().sqlite.prepare('INSERT INTO user_plugins(id,name,version,description,enabled,rules_json,source_code,permissions_json,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?,?,?)')
+    .run(id,name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),time,time);
   invalidatePluginCache();
   return {id};
 }
-export function updateUserPlugin(id:string,input:{name:string;version:string;description:string;rules:PluginRules;enabled?:boolean}):boolean {
+export function updateUserPlugin(id:string,input:{name:string;version:string;description:string;rules:PluginRules;enabled?:boolean;sourceCode?:string;permissions?:PluginPermission[]}):boolean {
   const name=input.name.trim(),version=input.version.trim(),description=input.description.trim();
   if(name.length<1||name.length>80)throw new Error('Plugin name must be 1–80 characters.');
   if(!/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/.test(version))throw new Error('Use a simple version such as 1.0.0.');
   if(description.length>500)throw new Error('Plugin description is too long.');
+  const client=getDatabase().sqlite;
+  const current=client.prepare('SELECT source_code AS sourceCode,permissions_json AS permissionsJson FROM user_plugins WHERE id=?').get(id) as {sourceCode:string;permissionsJson:string}|undefined;
+  if(!current)return false;
+  const sourceCode=input.sourceCode??current.sourceCode;
+  if(Buffer.byteLength(sourceCode,'utf8')>32768)throw new Error('Plugin code must be 32 KB or smaller.');
+  const permissions=sourceCode.trim()?cleanPermissions(input.permissions??parsePermissions(current.permissionsJson)):[];
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
-  const result=getDatabase().sqlite.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
-    .run(name,version,description,JSON.stringify(rules),input.enabled===undefined?null:input.enabled?1:0,time,id);
+  const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
+    .run(name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),input.enabled===undefined?null:input.enabled?1:0,time,id);
   if(result.changes>0)invalidatePluginCache();
   return result.changes>0;
 }
