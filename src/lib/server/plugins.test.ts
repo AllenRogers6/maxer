@@ -134,7 +134,7 @@ describe('user-authored plugins', () => {
     for (let index = 0; index < 4; index += 1) {
       setUserPluginStorage(id, 'item-' + index, 'x'.repeat(16000));
     }
-    expect(() => setUserPluginStorage(id, 'overflow', 'x'.repeat(1000))).toThrow('64 KB');
+    expect(() => setUserPluginStorage(id, 'overflow', 'x'.repeat(2000))).toThrow('64 KB');
   });
 
   it('rejects plugin code above the 32 KB limit', () => {
