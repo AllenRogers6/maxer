@@ -87,7 +87,7 @@ describe('user-authored plugins', () => {
       permissions: ['jobs.read', 'jobs.decorate']
     });
     expect(exportWorkspaceData().data.user_plugins).toHaveLength(1);
-    expect(exportWorkspaceData().data.user_plugins[0]).toMatchObject({
+    expect(exportWorkspaceData().data.user_plugins?.[0]).toMatchObject({
       id,
       source_code: sourceCode,
       permissions_json: JSON.stringify(['jobs.read', 'jobs.decorate'])
