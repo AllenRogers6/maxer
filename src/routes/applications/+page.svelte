@@ -6,7 +6,7 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { showToast } from '#lib/ui/toasts.js';
-  import { emitPluginEvent } from '#lib/ui/plugin-runtime.js';
+  import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
 
   let errorMessage = '';
@@ -15,7 +15,9 @@
   let applicationSearch = '';
   let applicationStatusFilter = 'all';
   let applicationSort = 'recent_activity';
+  let appDecorations: Record<string, { badges: string[]; scoreAdjustment: number }> = {};
   let pluginApplicationSnapshot = '';
+  let pluginDecorationRequest = 0;
   $: if (typeof window !== 'undefined') {
     const safeApplications = data.applications.map((application) => ({
       id: application.id, jobPostingId: application.jobPostingId, title: application.title,
@@ -26,8 +28,17 @@
     const snapshot = JSON.stringify(safeApplications);
     if (snapshot !== pluginApplicationSnapshot) {
       pluginApplicationSnapshot = snapshot;
-      emitPluginEvent('applications.loaded', safeApplications);
+      emitPluginEvent('applications.loaded', safeApplications.slice(0, 50));
+      void refreshApplicationDecorations(safeApplications.slice(0, 50));
     }
+  }
+  async function refreshApplicationDecorations(applications: Array<Record<string, unknown>>): Promise<void> {
+    const request = ++pluginDecorationRequest;
+    const decorated = await Promise.all(applications.map(async (application) => {
+      const result = await runPluginHook('applications.decorate', application);
+      return [String(application.id ?? ''), result] as const;
+    }));
+    if (request === pluginDecorationRequest) appDecorations = Object.fromEntries(decorated);
   }
   function emitApplicationStatus(id: string, status: string): void {
     const application = data.applications.find((item) => item.id === id);
@@ -839,6 +850,11 @@
               </div>
               <span class={'application-stage status-badge status-' + application.status}>{application.status.replace(/_/g, ' ')}</span>
             </div>
+            {#if appDecorations[application.id]?.badges.length}
+              <div class="plugin-result-badges" aria-label="Plugin application labels">
+                {#each appDecorations[application.id].badges as label}<span>{label}</span>{/each}
+              </div>
+            {/if}
             <div class="application-activity">
               <span><strong>Last activity</strong> <time datetime={latestActivityAt(application)}>{new Date(latestActivityAt(application)).toLocaleString()}</time></span>
               <span>{latestActivityLabel(application)}</span>

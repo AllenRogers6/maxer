@@ -77,7 +77,7 @@
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
     const jobs = data.jobs.map(pluginSafeJob);
-    emitPluginEvent('jobs.loaded', jobs);
+    emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
   }

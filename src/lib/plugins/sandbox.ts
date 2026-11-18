@@ -4,7 +4,9 @@ const BOOTSTRAP = String.raw`(() => {
     'job.selected',
     'applications.loaded',
     'application.status.changed',
+    'jobs.disposition.changed',
     'jobs.decorate',
+    'applications.decorate',
     'page:change'
   ]);
   const handlers = new Map();
@@ -77,7 +79,7 @@ const BOOTSTRAP = String.raw`(() => {
     if (typeof definition.render !== 'function') throw new Error('A page render function is required.');
     pages.set(id, { render: definition.render });
     send({ type: 'register-page', page: { id, title, description } });
-    if (!currentPageId) void renderPage(id);
+    if (!currentPageId || currentPageId === id) void renderPage(id);
     return id;
   }
 

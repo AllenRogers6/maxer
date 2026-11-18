@@ -120,20 +120,6 @@
     };
   }
 
-  function readPluginStorage(pluginId: string): Record<string, unknown> {
-    try {
-      const parsed: unknown = JSON.parse(window.localStorage.getItem('maxer-plugin-storage-v1:' + pluginId) ?? '{}');
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
-    } catch {
-      return {};
-    }
-  }
-
-  function storageKey(value: unknown): string {
-    if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(value)) throw new Error('Storage keys must use letters, numbers, dots, underscores, or hyphens.');
-    return value;
-  }
-
   async function handleRpc(plugin: RuntimePlugin, message: Record<string, unknown>): Promise<unknown> {
     const args = message.args && typeof message.args === 'object' && !Array.isArray(message.args)
       ? message.args as Record<string, unknown> : {};
@@ -151,6 +137,7 @@
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? 'The job could not be updated.');
         await invalidateAll();
+        emitEvent('jobs.disposition.changed', { jobId, state: message.method === 'jobs.save' ? 'saved' : 'hidden' });
         return true;
       }
       case 'data.jobs': {
@@ -158,38 +145,44 @@
         const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Job data could not be loaded.');
         const result = await response.json() as { jobs?: unknown[] };
-        return (Array.isArray(result.jobs) ? result.jobs : []).slice(0, 50).map(safeJob);
+        return (Array.isArray(result.jobs) ? result.jobs : []).slice(0, 20).map(safeJob);
       }
       case 'data.applications': {
         if (!hasPermission(plugin, 'applications.read')) throw new Error('Grant the applications.read permission to read application data.');
         const response = await fetch('/api/applications', { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Application data could not be loaded.');
         const result = await response.json() as { applications?: unknown[] };
-        return (Array.isArray(result.applications) ? result.applications : []).slice(0, 200).map(safeApplication);
+        return (Array.isArray(result.applications) ? result.applications : []).slice(0, 50).map(safeApplication);
       }
       case 'storage.get': {
         if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
-        const key = storageKey(args.key);
-        return readPluginStorage(plugin.id)[key] ?? null;
+        const key = typeof args.key === 'string' ? args.key : '';
+        const response = await fetch('/api/plugins/' + encodeURIComponent(plugin.id) + '/storage?key=' + encodeURIComponent(key));
+        const result = await response.json() as { value?: unknown; error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'Plugin storage could not be read.');
+        return result.value ?? null;
       }
       case 'storage.set': {
         if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
-        const key = storageKey(args.key);
-        const serialized = JSON.stringify(args.value);
-        if (serialized === undefined || serialized.length > 16384) throw new Error('A stored value must be JSON data of 16 KB or less.');
-        const values = readPluginStorage(plugin.id);
-        values[key] = JSON.parse(serialized) as unknown;
-        const output = JSON.stringify(values);
-        if (output.length > 65536) throw new Error('A plugin may store up to 64 KB in total.');
-        window.localStorage.setItem('maxer-plugin-storage-v1:' + plugin.id, output);
+        const response = await fetch('/api/plugins/' + encodeURIComponent(plugin.id) + '/storage', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: args.key, value: args.value })
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'Plugin storage could not be saved.');
         return true;
       }
       case 'storage.remove': {
         if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
-        const values = readPluginStorage(plugin.id);
-        delete values[storageKey(args.key)];
-        window.localStorage.setItem('maxer-plugin-storage-v1:' + plugin.id, JSON.stringify(values));
-        return true;
+        const response = await fetch('/api/plugins/' + encodeURIComponent(plugin.id) + '/storage', {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: args.key })
+        });
+        const result = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'Plugin storage could not be removed.');
+        return Boolean(result.removed);
       }
       case 'ui.toast': {
         if (!hasPermission(plugin, 'ui.notifications')) throw new Error('Grant the ui.notifications permission to show notifications.');
@@ -249,8 +242,9 @@
   }
 
   async function runHook(name: string, payload: unknown): Promise<PluginJobDecoration> {
-    if (name !== 'jobs.decorate') return { badges: [], scoreAdjustment: 0 };
-    const eligible = plugins.filter((plugin) => hasPermission(plugin, 'jobs.decorate') && plugin.sourceCode.trim());
+    const permission = name === 'jobs.decorate' ? 'jobs.decorate' : name === 'applications.decorate' ? 'applications.read' : null;
+    if (!permission) return { badges: [], scoreAdjustment: 0 };
+    const eligible = plugins.filter((plugin) => hasPermission(plugin, permission) && plugin.sourceCode.trim());
     const ready = await Promise.all(eligible.map((plugin) => waitUntilReady(plugin.id)));
     const active = eligible.filter((_plugin, index) => ready[index]);
     const results = await Promise.all(active.map((plugin) => invokeHook(plugin, name, payload)));
@@ -262,7 +256,8 @@
       'jobs.loaded': 'jobs.read',
       'job.selected': 'jobs.read',
       'applications.loaded': 'applications.read',
-      'application.status.changed': 'applications.read'
+      'application.status.changed': 'applications.read',
+      'jobs.disposition.changed': 'jobs.read'
     };
     const required = permission[name];
     if (!required) return;

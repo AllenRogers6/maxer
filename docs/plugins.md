@@ -90,9 +90,13 @@ Maxer.on('jobs.decorate', (job) => ({
 Maxer.on('job.selected', (job) => {
   console.log('Selected job:', job.title);
 });
+
+Maxer.on('applications.decorate', (application) => ({
+  badges: application.status === 'interview_scheduled' ? ['Interview scheduled'] : []
+}));
 ```
 
-The `jobs.decorate` hook is invoked for each visible search result. It may return `badges` (up to five short labels) and `scoreAdjustment` (bounded to ±20). JavaScript score adjustments are visual only: they do not change the server's ranking, filters, persisted match score, or recommendations.
+The `jobs.decorate` hook is invoked for each visible search result. It may return `badges` (up to five short labels) and `scoreAdjustment` (bounded to ±20). The `applications.decorate` hook can add up to five short labels to each application card. JavaScript score adjustments are visual only: they do not change the server's ranking, filters, persisted match score, or recommendations.
 
 A plugin page is registered with `ui.pages`. It appears in Maxer's More menu only when the plugin also has `ui.navigation`. Page IDs must be lowercase slugs; page titles are limited to 60 characters and descriptions to 200 characters.
 
@@ -104,6 +108,8 @@ A plugin page is registered with `ui.pages`. It appears in Maxer's More menu onl
 | `job.selected` | Selected job, reduced to allowlisted fields | `jobs.read` |
 | `applications.loaded` | Application status/employer summary fields | `applications.read` |
 | `application.status.changed` | Updated application status and basic identifiers | `applications.read` |
+| `jobs.disposition.changed` | Job ID and new saved/hidden state after an approved plugin action | `jobs.read` |
+| `applications.decorate` | One application card; hook result can add short labels | `applications.read` |
 | `jobs.decorate` | One job card; hook result can add badges/display score | `jobs.decorate` |
 | `page:change` | The current plugin page ID | `ui.pages` |
 
@@ -126,7 +132,7 @@ A capability not selected in Plugin Manager is rejected by the host, even if the
 
 ## Runtime and security limits
 
-Code plugins execute only in a sandboxed browser iframe with an opaque origin and a restrictive Content Security Policy. They do not run in Node.js, the SvelteKit server, or the background worker. There is no API for filesystem access, shell commands, arbitrary network requests, credential vault access, browser session/profile access, resume/document access, screening answers, or application submission. The only write API currently exposed is saving or hiding jobs through Maxer's existing authenticated endpoint.
+Code plugins execute only in a sandboxed browser iframe with an opaque origin and a restrictive Content Security Policy. They do not run in Node.js, the SvelteKit server, or the background worker. There is no API for filesystem access, shell commands, arbitrary network requests, credential vault access, browser session/profile access, resume/document access, screening answers, or application submission. Write APIs currently include saving/hiding jobs through Maxer's existing authenticated endpoint and per-plugin namespaced settings stored in SQLite. Plugin settings are limited to 16 KB per value and 64 KB per plugin, included in workspace exports, and removed when the plugin is deleted.
 
 Plugins cannot use external JavaScript imports or fetch remote dependencies. Bundle the code into the plugin source file. They may manipulate only their own iframe DOM. Custom pages run in that frame rather than being inserted into Maxer's main DOM.
 
