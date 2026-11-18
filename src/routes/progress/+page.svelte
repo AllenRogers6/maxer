@@ -91,17 +91,21 @@
       });
       const file = new File([blob], 'maxer-rank.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ title: 'My Maxer progress', text: progress.rankTitle + ' · Level ' + progress.level, files: [file] });
-        shareNotice = 'Rank card shared.';
-      } else {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'maxer-rank.png';
-        link.click();
-        URL.revokeObjectURL(url);
-        shareNotice = 'Rank card exported as a PNG.';
+        try {
+          await navigator.share({ title: 'My Maxer progress', text: progress.rankTitle + ' · Level ' + progress.level, files: [file] });
+          shareNotice = 'Rank card shared.';
+          return;
+        } catch (cause) {
+          if (cause instanceof Error && cause.name === 'AbortError') return;
+        }
       }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'maxer-rank.png';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      shareNotice = 'Rank card exported as a PNG.';
     } catch (cause) {
       if (cause instanceof Error && cause.name === 'AbortError') return;
       shareNotice = cause instanceof Error ? cause.message : 'The rank card could not be shared.';
