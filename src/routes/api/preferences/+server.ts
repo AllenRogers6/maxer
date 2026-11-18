@@ -65,7 +65,10 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
   try {
-    updateSearchPreferences(parsed.data);
+    const { autoTailorApplications, ...preferences } = parsed.data;
+    updateSearchPreferences(autoTailorApplications === undefined
+      ? preferences
+      : { ...preferences, autoTailorApplications });
     return json({ ok: true, preferences: getSearchPreferences() });
   } catch {
     return json({ error: 'Preferences could not be saved.' }, { status: 500 });

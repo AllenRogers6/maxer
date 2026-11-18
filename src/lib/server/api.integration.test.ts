@@ -304,11 +304,22 @@ describe('authenticated API contracts and persistence', () => {
     expect(exported.headers.get('content-disposition')).toContain('attachment; filename="maxer-export-');
     const archive = await readJson(exported);
     expect(archive.format).toBe('maxer-data-export');
-    expect(archive.data).toMatchObject({
-      job_postings: [expect.objectContaining({ id: jobId })],
-      applications: [expect.objectContaining({ id: applicationId, notes: 'API integration note.' })],
-      source_health_events: [expect.objectContaining({ status: 'success' })]
-    });
+    const exportedData = archive.data as {
+      job_postings: unknown[];
+      applications: unknown[];
+      source_health_events: unknown[];
+    };
+    expect(exportedData.job_postings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: jobId }),
+      expect.objectContaining({ id: autoTailorJobId })
+    ]));
+    expect(exportedData.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, notes: 'API integration note.' }),
+      expect.objectContaining({ id: autoApplicationId })
+    ]));
+    expect(exportedData.source_health_events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'success' })
+    ]));
 
     const unauthorizedExport = await exportData(requestEvent('GET', '/api/data/export', { ownerId: null }).event);
     expect(unauthorizedExport.status).toBe(401);
