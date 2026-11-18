@@ -173,7 +173,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const priorityRequirements = selectedEvidence.map((item) => item.requirement);
   const evidenceParagraphs = buildCoverLetterEvidenceParagraphs(selectedEvidence.map((item) => ({
     requirement: item.requirement,
-    evidence: item.evidence,
+    evidence: item.text,
     source: item.source
   })));
   const summary = profile.summary.trim();
@@ -226,7 +226,10 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       belowTarget: wordCount < options.targetWords,
       priorityRequirements,
       evidenceParagraphs,
-      evidenceMap: selectedEvidence.map((item) => ({ requirement: item.requirement, evidence: item.text, source: item.source, sourceEntryId: item.id }))
+      evidenceMap: selectedEvidence.map((item) => ({
+      requirement: item.requirement, evidence: item.text, source: item.source,
+      ...(item.id ? { sourceEntryId: item.id } : {})
+    }))
     }
   };
 }
@@ -340,7 +343,7 @@ export function updateCoverLetter(
     try {
       persistVersionedDocumentRevision(client, {
         kind: 'cover_letter', documentId: id, contentJson, status, expectedVersion,
-        changeNote, timestamp
+        ...(changeNote === undefined ? {} : { changeNote }), timestamp
       });
     } catch (error) {
       if (error instanceof VersionedDocumentError) throw new CoverLetterError(error.message, error.status);
