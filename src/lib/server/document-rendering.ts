@@ -237,11 +237,11 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; unicode: string }>): B
   const groups: string[] = [];
   for (let offset = 0; offset < entries.length; offset += 100) {
     const chunk = entries.slice(offset, offset + 100);
-    groups.push(chunk.length + ' beginbfchar\\n' +
+    groups.push(chunk.length + ' beginbfchar\n' +
       chunk.map((entry) =>
         '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' +
         Array.from(entry.unicode, (character) => utf16Hex(character.codePointAt(0)!)).join('') + '>'
-      ).join('\\n') + '\\nendbfchar');
+      ).join('\n') + '\nendbfchar');
   }
   return Buffer.from([
     '/CIDInit /ProcSet findresource begin',
@@ -258,7 +258,7 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; unicode: string }>): B
     'CMapName currentdict /CMap defineresource pop',
     'end',
     'end'
-  ].join('\\n'), 'ascii');
+  ].join('\n'), 'ascii');
 }
 
 function isInvisiblePdfFormat(codePoint: number): boolean {
