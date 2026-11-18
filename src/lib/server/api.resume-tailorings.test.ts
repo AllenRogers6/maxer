@@ -235,7 +235,7 @@ describe('job-specific resume tailoring', () => {
     const savedDraft = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'draft', expectedVersion: 2, changeNote: 'Added a verified customer-service example' })
     }));
-    const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean}> } } };
+    const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean; status?: 'supported' | 'not_supported' | 'unknown'}>; jobTermsNotFoundInProfile: string[] } } };
     expect(savedDraftBody.tailoring.version).toBe(3);
     expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry'))
       .toMatchObject({ supported: false, status: 'not_supported' });
