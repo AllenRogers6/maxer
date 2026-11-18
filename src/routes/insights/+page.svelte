@@ -32,7 +32,8 @@
   function openMarketList(kind: 'growth' | 'employment' | 'gains') { marketListKind=kind; marketSearch=''; marketPage=0; marketDialogOpen=true; }
   function resetMarketPage() { marketPage=0; }
   function formatEmployment(value: number | null) { return value === null ? '—' : new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value); }
-  function formatWage(value: number | null) { return value === null ? 'Wage unavailable' : '</script>
+  function formatWage(value: number | null) { return value === null ? 'Wage unavailable' : new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value); }
+</script>
 <svelte:head><title>Insights · Maxer</title><meta name="description" content="Your personal job-search analytics and national labor-market demand data."/></svelte:head>
 <main class="content standalone insights-page">
   <PageHeader eyebrow="YOUR WORKSPACE DATA" title="Insights & trends" description="Understand your search activity, job pipeline, and the roles appearing in the sources you follow.">
@@ -268,5 +269,29 @@
   <label>Search occupations<input type="search" bind:value={marketSearch} oninput={resetMarketPage} placeholder="Search job title or SOC code" /></label>
   {#if marketFilteredRows.length}
     <div class="projection-list market-dialog-list">{#each marketPageRows as occupation,index}
-      <article class="projection-row"><span class="projection-rank">{marketPage*marketPageSize+index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '
+      <article class="projection-row">
+        <span class="projection-rank">{marketPage * marketPageSize + index + 1}</span>
+        <div class="projection-main">
+          <strong>{occupation.title}</strong>
+          <small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$' + occupation.medianAnnualWage.toLocaleString() + ' median annual wage (2025)'} · {formatEmployment(occupation.annualOpenings)} annual openings</small>
+        </div>
+        {#if marketListKind === 'employment'}
+          <Badge>{formatEmployment(occupation.currentEmployment)} employed</Badge>
+        {:else if marketListKind === 'gains'}
+          <Badge>{formatEmployment(occupation.employmentChange)} projected job gains</Badge>
+        {:else}
+          <Badge tone="success">+{occupation.growthPercent?.toFixed(1) ?? '—'}%</Badge>
+        {/if}
+      </article>
+    {/each}</div>
+    <div class="market-pagination">
+      <button class="secondary" type="button" disabled={marketPage === 0} onclick={() => marketPage = Math.max(0, marketPage - 1)}>Previous</button>
+      <span aria-live="polite">Page {marketPage + 1} of {marketPageCount} · {marketFilteredRows.length} occupations</span>
+      <button class="secondary" type="button" disabled={marketPage + 1 >= marketPageCount} onclick={() => marketPage = Math.min(marketPageCount - 1, marketPage + 1)}>Next</button>
+    </div>
+  {:else}
+    <p class="empty-hint">No occupations match this search.</p>
+  {/if}
+  </Dialog>
+  <p class="fine-print insights-updated">Updated {new Date(analytics.generatedAt).toLocaleString()}</p>
 </main>
