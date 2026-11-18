@@ -11,6 +11,7 @@ import { assertSourceCapabilities, ensureSourceAccessPolicy, requiresSourceAcces
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
+import { recordProgressEvent } from './gamification.js';
 import { applyPluginsToStoredJobs, evaluateJobPlugins } from './plugins.js';
 import { classifyStoredJobs, getJobCategoryIds } from './categories.js';
 import {
@@ -1352,6 +1353,7 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
   ).run(randomUUID(), jobId, state, time);
   if (state === 'saved' && previous?.state !== 'saved') {
     recordRecommendationOutcome(jobId, 'saved', 1, 0.8, application?.id ?? null);
+    recordProgressEvent('job_saved', 'job-saved:' + jobId);
   } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
     recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
   }
@@ -2452,6 +2454,7 @@ export function createApplication(jobId: string) {
     client.prepare('INSERT INTO application_status_events (id, application_id, from_status, to_status, occurred_at) VALUES (?, ?, NULL, ?, ?)').run(randomUUID(), id, 'saved', time);
     client.prepare("UPDATE recommendation_outcomes SET application_id=? WHERE id=(SELECT id FROM recommendation_outcomes WHERE job_posting_id=? AND outcome_type='saved' AND application_id IS NULL AND recommendation_event_id IS NOT NULL ORDER BY occurred_at DESC LIMIT 1)").run(id, jobId);
     updateDisposition(jobId, 'saved');
+    recordProgressEvent('application_created', 'application-created:' + id);
   })();
   return { id, existing: false };
 }
@@ -2506,6 +2509,9 @@ export function updateApplication(id: string, input: {
       const outcomeWeights: Record<string, number> = { applied: 2.2, assessment: 2.6, interview_requested: 3, interview_scheduled: 3.2, offer: 4 };
       if (status in outcomeWeights) recordRecommendationOutcome(current.job_posting_id, status, 1, outcomeWeights[status]!, id);
       else if (status === 'rejected' || status === 'withdrawn' || status === 'closed') recordRecommendationOutcome(current.job_posting_id, status, 0, 0.5, id);
+      if (status === 'applied') recordProgressEvent('application_applied', 'application-applied:' + id);
+      else if (status === 'interview_requested' || status === 'interview_scheduled') recordProgressEvent('interview', 'application-interview:' + id);
+      else if (status === 'offer') recordProgressEvent('offer', 'application-offer:' + id);
     }
   })();
   if (status === 'applied') updateDisposition(current.job_posting_id, 'applied');
