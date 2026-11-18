@@ -3,7 +3,6 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { isAllowedExternalUrl } from './url-policy.mjs';
 
 const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
@@ -121,7 +120,7 @@ function createWindow(origin) {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (url === origin || url.startsWith(`${origin}/`)) return;
+    try { if (new URL(url).origin === origin) return; } catch {}
     event.preventDefault();
     openExternal(url);
   });
@@ -137,7 +136,7 @@ function stopServer() {
     const child = serverProcess;
     const forceStop = setTimeout(() => {
       if (child.exitCode === null) child.kill('SIGKILL');
-    }, 5000);
+    }, 10000);
     forceStop.unref();
   }
 }
