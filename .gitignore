@@ -21,3 +21,5 @@ static/fonts/.source/
 
 desktop-runtime/
 release-desktop/
+
+worker.mjs
