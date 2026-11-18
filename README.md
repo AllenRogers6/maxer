@@ -173,6 +173,8 @@ Build a local installer for the current operating system and architecture with:
 npm run desktop:dist
 ```
 
+On Linux, this builds an AppImage and an Arch pacman package (`.pkg.tar.zst`) in `release-desktop/`. The pacman target is marked beta by electron-builder, so validate it locally before distribution. The AppImage is the portable fallback. Debian `.deb` output is deliberately excluded until a real package maintainer contact is configured.
+
 The build copies the currently active Node.js 26.13+ executable into a generated runtime directory before packaging. Build each target on its native operating system; cross-platform installers require a matching Node runtime for each target. Installers are written to `release-desktop/`.
 
 The Electron renderer has context isolation, Node integration disabled, Chromium sandboxing, and web security enabled. It cannot access Electron or Node APIs directly. Navigation stays inside the Maxer origin; HTTPS links and HTTP loopback links (`localhost`, `127.0.0.1`, and `::1`) open in the operating system browser. Insecure non-loopback HTTP and non-web protocols are rejected. This preserves opening local tools such as Ollama and other localhost-hosted applications without granting them access to Maxer's desktop process.
