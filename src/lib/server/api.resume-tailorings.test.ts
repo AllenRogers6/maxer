@@ -137,7 +137,7 @@ describe('job-specific resume tailoring', () => {
     };
     expect(generatedBody.tailoring.status).toBe('draft');
     expect(generatedBody.tailoring.analysis.matchedSkills).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Microsoft Excel']));
-    expect(generatedBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    expect(generatedBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
     expect(generatedBody.tailoring.analysis.requirements.required).toEqual(expect.arrayContaining(['Customer service', 'Scheduling', 'Data entry', 'Microsoft Excel']));
     expect(generatedBody.tailoring.analysis.requirements.preferred).toEqual(['Salesforce']);
     expect(generatedBody.tailoring.analysis.requirements.responsibilities).toEqual(['Resolve customer questions']);
