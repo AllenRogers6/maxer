@@ -1073,6 +1073,11 @@
                         <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
                         {#if job.employmentType}<span class="job-select-meta-chip">{job.employmentType}</span>{/if}
                         {#if formatHourlyPay(job)}<span class="job-select-pay">{formatHourlyPay(job)}</span>{/if}
+                        {#if job.riskLevel === 'critical' || job.riskLevel === 'high'}
+                          <span class={'job-risk-chip job-risk-chip--' + job.riskLevel}>Suspicious indicators</span>
+                        {:else if job.riskLevel === 'elevated'}
+                          <span class="job-risk-chip job-risk-chip--elevated">Review details</span>
+                        {/if}
                       </div>
                       {#if job.categoryIds.length}
                         <div class="job-card-categories" aria-label="Job categories">
@@ -1135,6 +1140,21 @@
                   {#if formatHourlyPay(selectedJob)}<span>{formatHourlyPay(selectedJob)}</span>{/if}
                   <span class={'job-status status-' + selectedJob.status}>{selectedJob.status}</span>
                 </div>
+                <section class={'job-safety-check job-safety-check--' + (selectedJob.riskLevel ?? 'unknown')} aria-labelledby="job-safety-heading">
+                  <div class="job-safety-heading">
+                    <h3 id="job-safety-heading">Listing safety check</h3>
+                    <strong>{selectedJob.riskLevel === 'critical' ? 'High risk' : selectedJob.riskLevel === 'high' ? 'Suspicious indicators' : selectedJob.riskLevel === 'elevated' ? 'Review details' : selectedJob.riskLevel === 'low' ? 'No major red flags' : 'Check unavailable'}</strong>
+                  </div>
+                  <p>Automated screening of the listing text and links can miss scams or flag legitimate jobs. It does not verify the employer. Confirm the opening on the company’s official careers page. Never pay to apply, deposit a recruiter’s check, or share bank login details.</p>
+                  {#if selectedJob.qualitySignals?.length}
+                    <ul>
+                      {#each selectedJob.qualitySignals as signal}
+                        <li><span class={'job-safety-severity job-safety-severity--' + signal.severity}>{signal.severity}</span>{signal.message}</li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <small>{selectedJob.sourceAssurance === 'platform_host' ? 'The link uses a recognized hiring platform; this does not verify the employer.' : selectedJob.sourceAssurance === 'domain_consistent' ? 'The posting and application links use a consistent domain; employer identity is not verified.' : selectedJob.sourceAssurance === 'domain_mismatch' ? 'The posting and application links use different domains. Verify the destination independently.' : 'The employer domain could not be independently confirmed from the supplied links.'}</small>
+                </section>
                 <div class="job-detail-actions">
                   <button type="button" class="primary auto-apply-button" onclick={() => trackApplication(selectedJob!.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>Auto Apply</button>
                   <a class="quiet-button" href={'/tailor/' + selectedJob.id}>Tailor resume</a>
