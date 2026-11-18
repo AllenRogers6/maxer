@@ -5,7 +5,7 @@ Maxer supports two plugin forms:
 - **Rule plugins** use a validated JSON manifest to adjust job matching, add labels, and assign existing categories in the search pipeline.
 - **Code plugins** are user-authored JavaScript programs that can add custom pages, react to app events, decorate job cards, read allowlisted data, save/hide jobs through existing controls, show notifications, and store small JSON settings.
 
-A plugin is local to the current Maxer workspace. There is no marketplace or remote code auto-update. Every new plugin starts disabled.
+A plugin is local to the current Maxer workspace. There is no marketplace or remote code auto-update. Every new plugin starts disabled. Code plugins must declare at least one permission before they can be saved.
 
 ## Create and install
 

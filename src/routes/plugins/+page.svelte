@@ -157,7 +157,7 @@ Maxer.on('jobs.decorate', (job) => ({
             <label class="check-option"><input type="checkbox" checked={permissions.includes(permission.id)} onchange={(event)=>togglePermission(permission.id,event.currentTarget.checked)} /><span><strong>{permission.label}</strong><small>{permission.description}</small></span></label>
           {/each}
         </fieldset>
-        <p class="fine-print">Unselected capabilities are unavailable at runtime. UI pages need Custom pages; show them in the main menu by also granting Navigation links. Job modifications are limited to saving and hiding postings; they do not change application stages or submit applications.</p>
+        <p class="fine-print">Select at least one capability for executable code. Unselected capabilities are unavailable at runtime. UI pages need Custom pages; show them in the main menu by also granting Navigation links. Job modifications are limited to saving and hiding postings; they do not change application stages or submit applications.</p>
       </DisclosureSection>
       <DisclosureSection id="plugin-rules" title="Matching rule extensions" summary="Set match and exclude terms, score adjustments, badges, and categories" tier="advanced" description="These declarative rules run in Maxer's validated matching pipeline. JavaScript job-card score adjustments are display-only.">
       <label>Match terms · every term must appear<textarea bind:value={matchTermsText} rows="4" placeholder="junior\nentry level\ntraining provided"></textarea></label>

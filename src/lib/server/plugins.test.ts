@@ -137,6 +137,17 @@ describe('user-authored plugins', () => {
     expect(() => setUserPluginStorage(id, 'overflow', 'x'.repeat(2000))).toThrow('64 KB');
   });
 
+  it('requires explicit capabilities before accepting executable plugin code', () => {
+    expect(() => createUserPlugin({
+      name: 'Unpermissioned',
+      version: '1.0.0',
+      description: '',
+      rules: pluginRulesTemplate(),
+      sourceCode: 'void 0;',
+      permissions: []
+    })).toThrow('Select at least one permission');
+  });
+
   it('rejects plugin code above the 32 KB limit', () => {
     expect(() => createUserPlugin({
       name: 'Oversized',

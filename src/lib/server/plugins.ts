@@ -97,6 +97,7 @@ export function createUserPlugin(input:{name:string;version:string;description:s
   if(Buffer.byteLength(sourceCode,'utf8')>32768)throw new Error('Plugin code must be 32 KB or smaller.');
   const rules=parseRules(JSON.stringify(input.rules));
   const permissions=sourceCode.trim()?cleanPermissions(input.permissions):[];
+  if(sourceCode.trim()&&permissions.length===0)throw new Error('Select at least one permission for a code plugin.');
   const id=randomUUID(),time=now();
   getDatabase().sqlite.prepare('INSERT INTO user_plugins(id,name,version,description,enabled,rules_json,source_code,permissions_json,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?,?,?)')
     .run(id,name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),time,time);
@@ -114,6 +115,7 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   const sourceCode=input.sourceCode??current.sourceCode;
   if(Buffer.byteLength(sourceCode,'utf8')>32768)throw new Error('Plugin code must be 32 KB or smaller.');
   const permissions=sourceCode.trim()?cleanPermissions(input.permissions??parsePermissions(current.permissionsJson)):[];
+  if(sourceCode.trim()&&permissions.length===0)throw new Error('Select at least one permission for a code plugin.');
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
   const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
     .run(name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),input.enabled===undefined?null:input.enabled?1:0,time,id);
