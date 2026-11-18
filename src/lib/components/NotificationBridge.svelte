@@ -2,6 +2,15 @@
   import { onMount } from 'svelte';
   import { showToast } from '#lib/ui/toasts.js';
 
+  interface UserNotificationItem {
+    id: string;
+    kind: 'new_jobs' | 'action_required' | 'system';
+    title: string;
+    body: string;
+    href: string | null;
+    createdAt: string;
+  }
+
   export let data: { authenticated: boolean; browserNotificationsEnabled: boolean };
 
   onMount(() => {
@@ -69,13 +78,3 @@
   });
 </script>
 
-<script context="module" lang="ts">
-  interface UserNotificationItem {
-    id: string;
-    kind: 'new_jobs' | 'action_required' | 'system';
-    title: string;
-    body: string;
-    href: string | null;
-    createdAt: string;
-  }
-</script>
