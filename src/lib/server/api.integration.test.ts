@@ -277,6 +277,7 @@ describe('authenticated API contracts and persistence', () => {
       employmentTypes: ['fulltime'], includeRemote: false, includeContract: false, minimumPayCents: 2000
     } }).event);
     expect(preferencesResponse.status).toBe(200);
+    expect((await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences).toMatchObject({ autoTailorApplications: true });
     expect((await readJson(preferencesResponse)).preferences).toMatchObject({ postalCode: '55420', minimumPayCents: 2000 });
 
     expect((await getSchedule(requestEvent('GET', '/api/schedule').event)).status).toBe(200);
