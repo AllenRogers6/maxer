@@ -197,7 +197,7 @@
         const path = typeof args.path === 'string' ? args.path : '';
         if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\r\n]/.test(path)) throw new Error('Only internal Maxer paths are allowed.');
         const url = new URL(path, window.location.origin);
-        if (url.origin !== window.location.origin) throw new Error('External navigation is not allowed.');
+        if (url.origin !== window.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/_app/')) throw new Error('Only Maxer interface pages can be opened.');
         await goto(url.pathname + url.search + url.hash);
         return true;
       }

@@ -850,9 +850,10 @@
               </div>
               <span class={'application-stage status-badge status-' + application.status}>{application.status.replace(/_/g, ' ')}</span>
             </div>
-            {#if appDecorations[application.id]?.badges.length}
+            {@const applicationDecoration = appDecorations[application.id]}
+            {#if applicationDecoration?.badges.length}
               <div class="plugin-result-badges" aria-label="Plugin application labels">
-                {#each appDecorations[application.id].badges as label}<span>{label}</span>{/each}
+                {#each applicationDecoration.badges as label}<span>{label}</span>{/each}
               </div>
             {/if}
             <div class="application-activity">

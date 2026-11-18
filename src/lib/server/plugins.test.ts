@@ -156,7 +156,11 @@ describe('user-authored plugins', () => {
       sourceCode: 'void 0;',
       permissions: ['ui.pages']
     });
+    const plugin = listUserPlugins()[0]!;
+    updateUserPlugin(id, { name: plugin.name, version: plugin.version, description: plugin.description, rules: plugin.rules, enabled: true });
+    setUserPluginStorage(id, 'temporary', { value: true });
     expect(deleteUserPlugin(id)).toBe(true);
+    expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM user_plugin_storage WHERE plugin_id=?').get(id)).toMatchObject({ count: 0 });
     expect(getUserPluginManifest(id)).toBeNull();
     expect(listEnabledCodePlugins()).toHaveLength(0);
   });

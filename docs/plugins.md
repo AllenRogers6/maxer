@@ -128,7 +128,7 @@ Job fields include identifiers, title, employer, location, employment/work arran
 | `applications.read` | Read allowlisted application fields and receive application events |
 | `storage` | Read/write plugin-namespaced JSON settings |
 
-A capability not selected in Plugin Manager is rejected by the host, even if the plugin calls the SDK method directly. The bridge also limits message size, RPC frequency, hook duration, returned records, source code, and plugin storage.
+A capability not selected in Plugin Manager is rejected by the host, even if the plugin calls the SDK method directly. The bridge also limits message size, RPC frequency, hook duration, registered pages and handlers, returned records, source code, and plugin storage.
 
 ## Runtime and security limits
 

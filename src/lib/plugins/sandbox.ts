@@ -12,6 +12,7 @@ const BOOTSTRAP = String.raw`(() => {
   const handlers = new Map();
   const pages = new Map();
   const pending = new Map();
+  let registeredHandlerCount = 0;
   const outbound = [];
   let pluginId = null;
   let pluginInfo = Object.freeze({});
@@ -36,6 +37,7 @@ const BOOTSTRAP = String.raw`(() => {
   }
 
   function request(method, args = {}) {
+    if (pending.size >= 30) return Promise.reject(new Error('Maxer plugin request limit reached.'));
     return new Promise((resolve, reject) => {
       const id = 'rpc-' + (++sequence);
       const timer = setTimeout(() => {
@@ -77,9 +79,10 @@ const BOOTSTRAP = String.raw`(() => {
     if (!title || title.length > 60) throw new Error('Page titles must be 1–60 characters.');
     if (description.length > 200) throw new Error('Page descriptions must be 200 characters or fewer.');
     if (typeof definition.render !== 'function') throw new Error('A page render function is required.');
+    if (!pages.has(id) && pages.size >= 20) throw new Error('A plugin may register up to 20 pages.');
     pages.set(id, { render: definition.render });
     send({ type: 'register-page', page: { id, title, description } });
-    if (!currentPageId || currentPageId === id) void renderPage(id);
+    if (!currentPageId || currentPageId === id || !pages.has(currentPageId)) void renderPage(id);
     return id;
   }
 
@@ -91,9 +94,15 @@ const BOOTSTRAP = String.raw`(() => {
     on(name, handler) {
       if (!allowedEvents.has(name) || typeof handler !== 'function') throw new Error('Unsupported plugin event or handler.');
       const entries = handlers.get(name) || [];
+      if (entries.length >= 20 || registeredHandlerCount >= 100) throw new Error('Plugin event handler limit reached.');
       entries.push(handler);
+      registeredHandlerCount += 1;
       handlers.set(name, entries);
-      return () => handlers.set(name, (handlers.get(name) || []).filter((entry) => entry !== handler));
+      return () => {
+        const current = handlers.get(name) || [];
+        if (current.includes(handler)) registeredHandlerCount = Math.max(0, registeredHandlerCount - 1);
+        handlers.set(name, current.filter((entry) => entry !== handler));
+      };
     },
     data: Object.freeze({
       jobs: () => request('data.jobs'),
