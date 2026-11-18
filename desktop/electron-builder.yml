@@ -22,6 +22,7 @@ extraResources:
       - browsers/**/*
 linux:
   category: Office
+  maintainer: Maxer Project
   target:
     - AppImage
     - pacman
