@@ -382,8 +382,9 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   const currentDraft = Object.fromEntries(editableKeys.map((key) =>
     [key, sanitizeUntrustedSourceText(originalData[key] ?? '')]
   ));
-  const searchContext = settings.searchEnabled
-    ? (await searchLocalSearxng([targetJob.title, targetJob.employerName].filter(Boolean).join(' '))).slice(0, 5)
+  const searchQuery = [targetJob.title, targetJob.employerName].filter(Boolean).join(' ').slice(0, 240);
+  const searchContext = settings.searchEnabled && searchQuery.length >= 2
+    ? (await searchLocalSearxng(searchQuery)).slice(0, 5)
       .map((item) => ({
         title: sanitizeUntrustedSourceText(item.title),
         url: item.url,
