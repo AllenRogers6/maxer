@@ -63,6 +63,7 @@ export const preferences = sqliteTable('preferences', {
   recommendationExplorationStrategy: text('recommendation_exploration_strategy').notNull().default('balanced'),
   recommendationSemanticEnabled: integer('recommendation_semantic_enabled', { mode: 'boolean' }).notNull().default(true),
   recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
+  autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
