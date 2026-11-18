@@ -11,6 +11,7 @@ import { POST as restoreLetter } from '../../routes/api/cover-letters/[id]/revis
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getCoverLetter } from './cover-letters.js';
+import { extractPdfText } from './resume-parsing.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
@@ -152,7 +153,9 @@ describe('job-specific cover letters', () => {
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
     expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
-    expect(pdfBytes.toString('latin1')).toContain('Dear Hiring Team');
+    const extractedPdfText = (await extractPdfText(pdfBytes)).text;
+    expect(extractedPdfText).toContain('Dear Hiring Team');
+    expect(extractedPdfText).toContain(profile.summary);
     const docx = await exportLetter(event('GET', '/api/cover-letters/' + generatedBody.coverLetter.id + '/export?format=docx'));
     expect(docx.status).toBe(200);
     expect(docx.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');

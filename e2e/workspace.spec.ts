@@ -82,8 +82,16 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   await page.getByLabel('Follow-up date and time').fill('2026-11-20T10:30');
   await page.getByRole('button', { name: 'Save details' }).click();
   await expect(page.getByLabel('Private notes')).toHaveValue(note);
-  await page.getByLabel('Status').selectOption('applied');
-  await page.waitForLoadState('networkidle');
+  const statusSelect = page.getByLabel('Status');
+  const statusResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'PATCH' && /^\/api\/applications\/[^/]+$/.test(new URL(response.url()).pathname)
+  );
+  await statusSelect.selectOption('applied');
+  const statusResponse = await statusResponsePromise;
+  const statusResponseBody = await statusResponse.text();
+  expect(statusResponse.status(), statusResponseBody).toBe(200);
+  await expect(statusSelect).toHaveValue('applied');
+  await page.reload();
   await expect(page.getByLabel('Status')).toHaveValue('applied');
 
   await page.getByRole('link', { name: '← Dashboard' }).click();

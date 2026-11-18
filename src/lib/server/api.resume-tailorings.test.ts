@@ -11,6 +11,7 @@ import { POST as restoreTailoring } from '../../routes/api/resume-tailorings/[id
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { getResumeTailoring } from './resume-tailorings.js';
+import { extractPdfText } from './resume-parsing.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 
 
@@ -208,8 +209,8 @@ describe('job-specific resume tailoring', () => {
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     expect(pdf.headers.get('content-disposition')).toContain('.pdf"');
     const pdfBytes = Buffer.from(await pdf.arrayBuffer());
-    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
-    expect(pdfBytes.toString('latin1')).toContain('Jordan Taylor');
+    expect(pdfBytes.subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
+    expect((await extractPdfText(pdfBytes)).text).toContain('Jordan Taylor');
     const atsPdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=ats'));
     const executivePdf = await exportTailoring(event('GET', '/api/resume-tailorings/' + generatedBody.tailoring.id + '/export?format=pdf&template=executive'));
     expect(atsPdf.status).toBe(200);
