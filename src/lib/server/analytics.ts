@@ -64,7 +64,6 @@ export interface AnalyticsSnapshot {
   topSearches:AnalyticsCount[];
   topSearchCategories:AnalyticsCount[];
   activeCategories:AnalyticsCount[];
-  popularJobs:AnalyticsJob[];
   risingCategories:CategoryTrend[];
   nicheJobs:AnalyticsJob[];
   matchingCalibration:MatchingCalibration;
@@ -119,13 +118,6 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   }
   const topSearchCategories=categoryRows.map(category=>({label:category.name,count:searchedCategoryCounts.get(category.slug)??0}))
     .filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
-
-  const popularJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
-    COALESCE(m.score,0) AS score,COUNT(e.id) AS count
-    FROM analytics_events e JOIN job_postings j ON j.id=e.job_posting_id
-    LEFT JOIN job_matches m ON m.job_posting_id=j.id
-    WHERE e.created_at>=? AND e.event_type IN ('job_view','job_saved','job_application_created','job_apply_opened')
-    GROUP BY j.id ORDER BY count DESC,score DESC,j.last_seen_at DESC LIMIT 8`).all(startIso) as AnalyticsJob[];
 
   const risingRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,
     SUM(CASE WHEN j.first_seen_at>=? THEN 1 ELSE 0 END) AS recent,
@@ -205,7 +197,6 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,
     topSearches:topSearches.map(row=>({label:row.label,count:Number(row.count)})),
     topSearchCategories,activeCategories,
-    popularJobs:popularJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
     risingCategories,nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
     matchingCalibration,recommendationEngagement,
     outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'

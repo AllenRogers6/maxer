@@ -112,7 +112,7 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.applied30).toBe(1);
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
     expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
-    expect(report.popularJobs[0]).toMatchObject({id:jobId,count:3});
+    expect(report).not.toHaveProperty('popularJobs');
   });
 });
 
