@@ -80,7 +80,7 @@ Maxer.on('jobs.decorate', (job) => ({
   async function toggle(plugin:Plugin){
     const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions,enabled:!plugin.enabled};
     const response=await fetch('/api/plugins/'+plugin.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-    if(response.ok)plugins=plugins.map(item=>item.id===plugin.id?{...item,enabled:!item.enabled}:item);
+    if(response.ok)location.reload();
     else error='Plugin state could not be updated.';
   }
   function remove(plugin:Plugin){
@@ -92,7 +92,7 @@ Maxer.on('jobs.decorate', (job) => ({
     const plugin = pendingPlugin;
     deleteDialogOpen = false;
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
-    if(response.ok)plugins=plugins.filter(item=>item.id!==plugin.id);else error='Plugin could not be deleted.';
+    if(response.ok)location.reload();else error='Plugin could not be deleted.';
     pendingPlugin = null;
   }
   async function importPluginFile(event:Event){

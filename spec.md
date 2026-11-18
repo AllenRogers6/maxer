@@ -53,6 +53,7 @@ The discovery interface also includes a curated employer switchboard for common 
 - Support a full review-and-approval workflow, with manual submission whenever the user has not opted in or destination permission/form checks fail.
 - Keep an accurate, privacy-conscious application and session history.
 - Make the job search motivating with verified-action achievements, activity streaks, configurable weekly/monthly/yearly goals, opt-in reminders, and private shareable progression cards.
+- Support user-authored, permission-scoped plugins that add custom pages, react to application/job lifecycle events, decorate existing UI, and invoke a small set of approved existing app actions.
 
 ## 4. Boundaries and prohibited behavior
 

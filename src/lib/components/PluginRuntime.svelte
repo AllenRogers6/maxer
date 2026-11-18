@@ -1,6 +1,6 @@
 <script lang="ts">
   import { afterUpdate, onDestroy, onMount } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { showToast } from '#lib/ui/toasts.js';
   import { pluginPages, setPluginRuntimeBridge } from '#lib/ui/plugin-runtime.js';
   import type { PluginPermission, PluginPageContribution, PluginJobDecoration, RuntimePlugin } from '#lib/plugins/types.js';
@@ -150,6 +150,7 @@
         });
         const result = await response.json() as { error?: string };
         if (!response.ok) throw new Error(result.error ?? 'The job could not be updated.');
+        await invalidateAll();
         return true;
       }
       case 'data.jobs': {

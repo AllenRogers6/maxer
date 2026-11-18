@@ -149,14 +149,11 @@ Built-in categories are suggested from job titles and descriptions. Users can cr
 
 ### User plugins
 
-Users can create rule-based plugins or import/export JSON plugin manifests. The current extension API supports:
-- Match terms that must all be present.
-- Exclusion terms that prevent a plugin from matching.
-- A bounded match-score adjustment.
-- A custom result badge.
-- Automatic assignment of existing categories.
+Users can create declarative rule packs or write/import JavaScript plugins from the **Plugins** page. Plugins can register custom pages, add job-card badges, provide display-only score adjustments, react to job/application events, read permission-scoped job and application fields, save/hide jobs through Maxer's existing API, show notifications, and keep plugin-specific JSON settings.
 
-Imported plugins are disabled until the user explicitly enables them. Plugin rules are validated JSON, not arbitrary JavaScript. They cannot access the local filesystem, network, credential vault, browser sessions, employer permissions, screening answers, or application submission. This restricted capability model is intentional: executable code plugins would otherwise inherit the privileges of the local Maxer process.
+Every code plugin starts disabled. The user reviews its source and grants individual capabilities before enabling it. The runtime uses a sandboxed browser iframe with an opaque origin and restrictive Content Security Policy; plugin scripts do not execute in the Node.js server or worker and receive no filesystem, network, credential-vault, browser-profile, screening-answer, resume-document, or application-submission API. Job/application read access is deliberately field-limited. Job-card score changes from JavaScript hooks are presentation-only; the core search ranking and stored score are unchanged.
+
+See [Plugin development and security](docs/plugins.md) for the manifest format, SDK, hooks, permissions, example code, and runtime limits. Plugins are still untrusted code: review the source before enabling it. Browser sandboxing is a containment measure, not a guarantee against browser vulnerabilities or resource exhaustion.
 
 ## Downloadable desktop-style releases
 

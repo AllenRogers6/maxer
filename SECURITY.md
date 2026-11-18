@@ -150,7 +150,21 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Treat model output as untrusted. Validate generated claims against confirmed profile facts and require user review.
 - Model output must not directly submit forms, change account security, or bypass user confirmation.
 
-### 4.10 Dependency and supply-chain threats
+### 4.10 User-authored plugin threats
+
+User-authored JavaScript is treated as untrusted code. It is not evaluated in the server, worker, or main application origin. Enabled scripts execute in per-plugin sandboxed iframes with an opaque origin, no same-origin access, no popups/forms/top navigation, and a restrictive Content Security Policy that disables network connections and external resources. The parent only accepts bridge messages from the exact iframe window and opaque origin.
+
+- Plugins start disabled. Installing/importing code never enables it.
+- The host exposes only versioned, explicit bridge methods. Every data/action method checks the individual plugin's granted permissions; hidden controls are not authorization.
+- Job and application data sent to plugins is reduced to documented allowlisted fields. Notes, resumes, generated documents, contacts, screening answers, credentials, cookies, vault records, and browser-profile contents are excluded.
+- Job writes are limited to the existing save/hide disposition endpoint. No general database, filesystem, shell, network, application-submission, or server-extension API is exposed.
+- Bound plugin source size, message size, request rate, data result counts, hook execution time, and namespaced storage.
+- Revoke capabilities by editing permissions or disable/delete the plugin. Recheck plugin source after every imported update.
+- Plugin UI and browser storage remain untrusted; do not use plugins to process secrets or sensitive documents.
+
+Iframe/CSP isolation is defense in depth, not a formal security boundary or a substitute for code review. A malicious plugin may still consume browser resources, exploit a browser vulnerability, or mislead the user in its own UI. Do not enable code from sources you do not trust. Future plugin capabilities require focused threat-model review and tests.
+
+### 4.11 Dependency and supply-chain threats
 
 - Keep dependencies minimal and lock versions.
 - Review maintenance, license, install scripts, and native dependencies.
@@ -251,7 +265,7 @@ Perform a focused threat-model review before:
 - Changing the native credential vault cryptography or adding password-manager integrations.
 - Changing encrypted browser-profile storage, restore, lock hooks, or supporting remote browser displays.
 - Adding browser automation, autofill, or submission for a new platform.
-- Adding a source or adapter that uses credentials or submits applications.
+- Adding a source or adapter that uses credentials or submits applications.\n- Expanding the plugin SDK, adding server-side/plugin-worker execution, or granting new data/write capabilities.
 
 ## 9. Reference guidance
 
