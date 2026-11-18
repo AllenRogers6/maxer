@@ -39,6 +39,9 @@ function stop(code = 0) {
   process.exitCode = code;
 }
 
+process.once('SIGINT', () => stop(0));
+process.once('SIGTERM', () => stop(0));
+
 async function waitForVite(child) {
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
@@ -51,8 +54,6 @@ async function waitForVite(child) {
   }
   throw new Error('Vite did not become ready within 120 seconds.');
 }
-
-
 
 const server = launch('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '5173', '--strictPort']);
 server.once('error', (error) => { console.error(error); stop(1); });
@@ -71,6 +72,3 @@ try {
   console.error(error);
   stop(1);
 }
-
-process.once('SIGINT', () => stop(0));
-process.once('SIGTERM', () => stop(0));
