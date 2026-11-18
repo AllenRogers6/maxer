@@ -18,3 +18,6 @@ test-results/
 
 static/fonts/generated/
 static/fonts/.source/
+
+desktop-runtime/
+release-desktop/
