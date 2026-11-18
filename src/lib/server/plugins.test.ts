@@ -6,10 +6,13 @@ import { getDatabase } from './db/index.js';
 import {
   createUserPlugin,
   deleteUserPlugin,
+  getUserPluginStorage,
   getUserPluginManifest,
   listEnabledCodePlugins,
   listUserPlugins,
   pluginRulesTemplate,
+  removeUserPluginStorage,
+  setUserPluginStorage,
   updateUserPlugin
 } from './plugins.js';
 import { exportWorkspaceData } from './data-management.js';
@@ -89,6 +92,49 @@ describe('user-authored plugins', () => {
       source_code: sourceCode,
       permissions_json: JSON.stringify(['jobs.read', 'jobs.decorate'])
     });
+  });
+
+  it('persists permission-scoped plugin settings in workspace storage', () => {
+    const { id } = createUserPlugin({
+      name: 'Settings plugin',
+      version: '1.0.0',
+      description: '',
+      rules: pluginRulesTemplate(),
+      sourceCode: 'void 0;',
+      permissions: ['storage']
+    });
+    expect(() => getUserPluginStorage(id, 'theme')).toThrow('Enable the plugin');
+    const plugin = listUserPlugins()[0]!;
+    updateUserPlugin(id, {
+      name: plugin.name, version: plugin.version, description: plugin.description,
+      rules: plugin.rules, enabled: true
+    });
+    setUserPluginStorage(id, 'settings', { theme: 'dark', count: 2 });
+    expect(getUserPluginStorage(id, 'settings')).toEqual({ theme: 'dark', count: 2 });
+    expect(exportWorkspaceData().data.user_plugin_storage).toHaveLength(1);
+    expect(removeUserPluginStorage(id, 'settings')).toBe(true);
+    expect(getUserPluginStorage(id, 'settings')).toBeNull();
+  });
+
+  it('enforces the per-value and per-plugin storage limits', () => {
+    const { id } = createUserPlugin({
+      name: 'Storage limit plugin',
+      version: '1.0.0',
+      description: '',
+      rules: pluginRulesTemplate(),
+      sourceCode: 'void 0;',
+      permissions: ['storage']
+    });
+    const plugin = listUserPlugins()[0]!;
+    updateUserPlugin(id, {
+      name: plugin.name, version: plugin.version, description: plugin.description,
+      rules: plugin.rules, enabled: true
+    });
+    expect(() => setUserPluginStorage(id, 'large', 'x'.repeat(16385))).toThrow('16 KB');
+    for (let index = 0; index < 4; index += 1) {
+      setUserPluginStorage(id, 'item-' + index, 'x'.repeat(16000));
+    }
+    expect(() => setUserPluginStorage(id, 'overflow', 'x'.repeat(1000))).toThrow('64 KB');
   });
 
   it('rejects plugin code above the 32 KB limit', () => {

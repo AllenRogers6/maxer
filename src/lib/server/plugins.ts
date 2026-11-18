@@ -125,6 +125,47 @@ export function setUserPluginEnabled(id:string,enabled:boolean):boolean {
   if(result.changes>0)invalidatePluginCache();
   return result.changes>0;
 }
+function assertPluginStorageAccess(pluginId:string):void {
+  const row=getDatabase().sqlite.prepare('SELECT enabled,permissions_json AS permissionsJson FROM user_plugins WHERE id=?').get(pluginId) as {enabled:number;permissionsJson:string}|undefined;
+  if(!row)throw new Error('Plugin was not found.');
+  if(!row.enabled)throw new Error('Enable the plugin before accessing its storage.');
+  if(!parsePermissions(row.permissionsJson).includes('storage'))throw new Error('The plugin does not have the storage permission.');
+}
+function validateStorageKey(key:string):string {
+  if(typeof key!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(key))throw new Error('Storage keys must use letters, numbers, dots, underscores, or hyphens.');
+  return key;
+}
+export function getUserPluginStorage(pluginId:string,key:string):unknown|null {
+  assertPluginStorageAccess(pluginId);
+  const row=getDatabase().sqlite.prepare('SELECT value_json AS valueJson FROM user_plugin_storage WHERE plugin_id=? AND storage_key=?')
+    .get(pluginId,validateStorageKey(key)) as {valueJson:string}|undefined;
+  if(!row)return null;
+  try{return JSON.parse(row.valueJson) as unknown;}catch{return null;}
+}
+export function setUserPluginStorage(pluginId:string,key:string,value:unknown):void {
+  assertPluginStorageAccess(pluginId);
+  const storageKey=validateStorageKey(key);
+  let serialized:string|undefined;
+  try{serialized=JSON.stringify(value);}catch{throw new Error('Plugin storage accepts JSON values only.');}
+  if(serialized===undefined||Buffer.byteLength(serialized,'utf8')>16384)throw new Error('A stored value must be JSON data of 16 KB or less.');
+  const client=getDatabase().sqlite;
+  const save=client.transaction(()=>{
+    const rows=client.prepare('SELECT value_json AS valueJson FROM user_plugin_storage WHERE plugin_id=? AND storage_key<>?')
+      .all(pluginId,storageKey) as Array<{valueJson:string}>;
+    const totalBytes=rows.reduce((total,row)=>total+Buffer.byteLength(row.valueJson,'utf8'),0);
+    if(totalBytes+Buffer.byteLength(serialized!,'utf8')>65536)throw new Error('A plugin may store up to 64 KB in total.');
+    client.prepare(`INSERT INTO user_plugin_storage(plugin_id,storage_key,value_json,updated_at) VALUES(?,?,?,?)
+      ON CONFLICT(plugin_id,storage_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at`)
+      .run(pluginId,storageKey,serialized,now());
+  });
+  save.immediate();
+}
+export function removeUserPluginStorage(pluginId:string,key:string):boolean {
+  assertPluginStorageAccess(pluginId);
+  return getDatabase().sqlite.prepare('DELETE FROM user_plugin_storage WHERE plugin_id=? AND storage_key=?')
+    .run(pluginId,validateStorageKey(key)).changes>0;
+}
+
 export function deleteUserPlugin(id:string):boolean {
   const result=getDatabase().sqlite.prepare('DELETE FROM user_plugins WHERE id=?').run(id);
   if(result.changes>0)invalidatePluginCache();
