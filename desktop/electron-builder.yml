@@ -1,0 +1,35 @@
+appId: com.maxer.desktop
+productName: Maxer
+electronVersion: 45.3.4
+asar: false
+directories:
+  output: release-desktop
+files:
+  - build/**/*
+  - scripts/start.mjs
+  - desktop/main.mjs
+  - desktop/url-policy.mjs
+  - package.json
+  - node_modules/**/*
+extraResources:
+  - from: desktop-runtime
+    to: runtime
+    filter:
+      - node
+      - node.exe
+linux:
+  category: Office
+  target:
+    - AppImage
+    - deb
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
