@@ -284,7 +284,7 @@ export function createCoverLetter(jobId: string, options: CoverLetterOptions = {
       'INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
     ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
   })();
-  recordProgressEvent('cover_letter_created', 'cover-letter-created:' + id);
+  recordProgressEvent('cover_letter_created', 'cover-letter-job:' + jobId);
   return getCoverLetter(id);
 }
 
