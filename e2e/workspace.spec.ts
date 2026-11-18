@@ -176,7 +176,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(coverPdfDownload.suggestedFilename()).toMatch(/cover-letter\.pdf$/);
   const coverPdfPath = await coverPdfDownload.path();
   expect(coverPdfPath).not.toBeNull();
-  expect((await readFile(coverPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+  expect((await readFile(coverPdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
   const coverDocxDownloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download DOCX' }).click();
   const coverDocxDownload = await coverDocxDownloadPromise;
