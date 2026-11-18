@@ -21,22 +21,25 @@
 
     const poll = async () => {
       try {
-        const [unreadResponse, recentResponse] = await Promise.all([
-          fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' }),
-          fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store' })
-        ]);
-        if (!unreadResponse.ok || !recentResponse.ok) return;
+        const browserEnabled = data.browserNotificationsEnabled &&
+          'Notification' in window && Notification.permission === 'granted';
+        const unreadResponse = await fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' });
+        if (!unreadResponse.ok) return;
         const unreadResult = await unreadResponse.json() as { notifications?: UserNotificationItem[] };
-        const recentResult = await recentResponse.json() as { notifications?: UserNotificationItem[] };
+        let recentNotifications: UserNotificationItem[] = [];
+        if (browserEnabled) {
+          const recentResponse = await fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store' });
+          if (!recentResponse.ok) return;
+          const recentResult = await recentResponse.json() as { notifications?: UserNotificationItem[] };
+          recentNotifications = recentResult.notifications ?? [];
+        }
         const items = new Map<string, UserNotificationItem>();
-        for (const item of [...(unreadResult.notifications ?? []), ...(recentResult.notifications ?? [])]) items.set(item.id, item);
+        for (const item of [...(unreadResult.notifications ?? []), ...recentNotifications]) items.set(item.id, item);
         const ordered = [...items.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
         for (const item of ordered) {
           if (!active || seen.has(item.id)) continue;
           const inAppVisible = document.visibilityState === 'visible';
-          const browserEnabled = data.browserNotificationsEnabled &&
-            'Notification' in window && Notification.permission === 'granted';
           let delivered = false;
           const href = item.href?.startsWith('/') && !item.href.startsWith('//') && !item.href.includes('\\') ? item.href : null;
           if (item.kind === 'system' && inAppVisible) {
