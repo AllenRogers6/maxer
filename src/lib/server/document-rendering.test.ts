@@ -165,6 +165,8 @@ describe('shared document rendering and export', () => {
     expect(source).toContain('/Subtype /Type0');
     expect(source).toContain('/FontFile2');
     expect(source).toContain('/ToUnicode');
+    expect(source).toContain('D83DDC69200DD83DDCBB');
+    expect(source).toContain('D83DDC68200DD83DDC69200DD83DDC67200DD83DDC66');
     expect(source).toContain('NotoSansCJKSC-Regular');
     expect(source).toContain('NotoSansCJKKR-Regular');
     expect(source).toContain('NotoEmoji-Regular');
