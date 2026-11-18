@@ -27,13 +27,10 @@ let employerDirectoryRefreshBusy = false;
 let lastMailboxSync = 0;
 let mailboxSyncBusy = false;
 
-function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 function waitForPollOrStop(): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout>;
     const finish = () => {
       if (settled) return;
       settled = true;
@@ -42,7 +39,7 @@ function waitForPollOrStop(): Promise<void> {
       process.off('SIGTERM', finish);
       resolve();
     };
-    const timer = setTimeout(finish, POLL_INTERVAL_MS);
+    timer = setTimeout(finish, POLL_INTERVAL_MS);
     process.once('SIGINT', finish);
     process.once('SIGTERM', finish);
   });
