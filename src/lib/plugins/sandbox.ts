@@ -82,7 +82,6 @@ const BOOTSTRAP = String.raw`(() => {
     if (!pages.has(id) && pages.size >= 20) throw new Error('A plugin may register up to 20 pages.');
     pages.set(id, { render: definition.render });
     send({ type: 'register-page', page: { id, title, description } });
-    if (!currentPageId || currentPageId === id || !pages.has(currentPageId)) void renderPage(id);
     return id;
   }
 

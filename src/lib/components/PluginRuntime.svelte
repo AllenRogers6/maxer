@@ -18,6 +18,7 @@
 
   let frames: Record<string, HTMLIFrameElement> = {};
   const readyPlugins = new Set<string>();
+  const defaultPageSelections = new Set<string>();
   const pendingHooks = new Map<string, PendingHook>();
   const pendingEvents = new Map<string, Array<{ name: string; payload: unknown }>>();
   const readinessWaiters = new Map<string, Array<(ready: boolean) => void>>();
@@ -94,6 +95,10 @@
       ...items.filter((item) => item.pluginId !== plugin.id || item.id !== id),
       contribution
     ].slice(0, 100));
+    if (plugin.id === activePluginId && !currentPageId && !defaultPageSelections.has(plugin.id)) {
+      defaultPageSelections.add(plugin.id);
+      post(plugin.id, { type: 'page-change', pageId: id });
+    }
   }
 
   function safeJob(value: unknown): Record<string, unknown> {
