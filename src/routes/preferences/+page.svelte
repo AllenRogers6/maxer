@@ -66,6 +66,7 @@
   }
 
   let locationLabel = data.preferences.locationLabel;
+  let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
   let postalCode = data.preferences.postalCode ?? '';
   let radiusMiles = data.preferences.radiusMiles;
   let employmentTypes = [...data.preferences.employmentTypes];
@@ -197,7 +198,8 @@
           recommendationMaxPerSource,
           recommendationExplorationStrategy,
           recommendationSemanticEnabled,
-          recommendationQualityTolerance
+          recommendationQualityTolerance,
+          autoTailorApplications
         })
       });
       const result = await response.json();
@@ -894,6 +896,12 @@
   </section>
 </DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
+    <section class="panel" id="auto-tailoring-setting">
+      <h2>Application preparation</h2>
+      <p class="muted">Automatically create a job-specific resume draft whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor my resume for Auto Apply jobs</label>
+      <p class="fine-print">Generated resumes remain drafts. Review and confirm the tailored resume before it can be used; this setting does not approve or submit applications.</p>
+    </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
       <h2>Search intent and relevance</h2>

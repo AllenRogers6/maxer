@@ -49,7 +49,8 @@ const schema = z.object({
   recommendationMaxPerSource: z.number().int().min(1).max(10).default(3),
   recommendationExplorationStrategy: z.enum(['balanced','adjacent-careers','new-employers','skill-expansion']).default('balanced'),
   recommendationSemanticEnabled: z.boolean().default(true),
-  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced')
+  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
+  autoTailorApplications: z.boolean().optional()
 });
 
 export const GET: RequestHandler = ({ locals }) => {
