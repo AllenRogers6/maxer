@@ -346,11 +346,10 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
   const xpForNextLevel = level * LEVEL_XP;
   const days = activityDays(nowMs, settings.timezone);
   const today = localDate(nowMs, settings.timezone);
-  const calendarStart = new Date(dateKeyToUtc(today, settings.timezone).getTime() - 27 * DAY_MS);
+  const calendarAnchor = new Date(today + 'T00:00:00.000Z').getTime();
   const calendar = Array.from({ length: 28 }, (_, index) => {
-    const date = new Date(calendarStart.getTime() + index * DAY_MS).toISOString().slice(0, 10);
-    const key = localDate(dateKeyToUtc(date, settings.timezone).getTime(), settings.timezone);
-    return { date: key, count: days.includes(key) ? 1 : 0 };
+    const date = new Date(calendarAnchor - (27 - index) * DAY_MS).toISOString().slice(0, 10);
+    return { date, count: days.includes(date) ? 1 : 0 };
   });
   const goals = (client.prepare(
     "SELECT period, metric, target FROM progress_goals ORDER BY CASE period WHEN 'weekly' THEN 0 WHEN 'monthly' THEN 1 ELSE 2 END, CASE metric WHEN 'applications' THEN 0 WHEN 'saved_jobs' THEN 1 ELSE 2 END"
@@ -399,7 +398,7 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
     xpIntoLevel: totalXp - (level - 1) * LEVEL_XP,
     xpForNextLevel,
     streakDays: streakFromActivityDays(days, today),
-    activeDays30: days.filter(day => day >= localDate(nowMs - 29 * DAY_MS, settings.timezone) && day <= today).length,
+    activeDays30: days.filter(day => day >= new Date(calendarAnchor - 29 * DAY_MS).toISOString().slice(0, 10) && day <= today).length,
     activityCalendar: calendar,
     goals,
     achievements,
