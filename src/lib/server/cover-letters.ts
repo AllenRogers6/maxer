@@ -227,9 +227,11 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
       priorityRequirements,
       evidenceParagraphs,
       evidenceMap: selectedEvidence.map((item) => ({
-      requirement: item.requirement, evidence: item.text, source: item.source,
-      ...(item.id ? { sourceEntryId: item.id } : {})
-    }))
+        requirement: item.requirement,
+        evidence: item.text,
+        source: item.source,
+        ...(item.id ? { sourceEntryId: item.id } : {})
+      }))
     }
   };
 }
