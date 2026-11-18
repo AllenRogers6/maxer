@@ -7,30 +7,36 @@
   onMount(() => {
     if (!data.authenticated) return;
     let active = true;
+    let cursor = new Date(Date.now() - 30000).toISOString();
     const seen = new Set<string>();
 
     const poll = async () => {
       try {
-        const response = await fetch('/api/notifications?unread=1', { cache: 'no-store' });
-        if (!response.ok) return;
-        const result = await response.json() as {
-          notifications?: Array<{ id: string; kind: string; title: string; body: string; href: string | null; createdAt: string }>;
-        };
-        for (const item of [...(result.notifications ?? [])].reverse()) {
-          if (!active) return;
-          if (seen.has(item.id)) continue;
+        const [unreadResponse, recentResponse] = await Promise.all([
+          fetch('/api/notifications?unread=1&kind=system', { cache: 'no-store' }),
+          fetch('/api/notifications?after=' + encodeURIComponent(cursor), { cache: 'no-store' })
+        ]);
+        if (!unreadResponse.ok || !recentResponse.ok) return;
+        const unreadResult = await unreadResponse.json() as { notifications?: UserNotificationItem[] };
+        const recentResult = await recentResponse.json() as { notifications?: UserNotificationItem[] };
+        const items = new Map<string, UserNotificationItem>();
+        for (const item of [...(unreadResult.notifications ?? []), ...(recentResult.notifications ?? [])]) items.set(item.id, item);
+        const ordered = [...items.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+        for (const item of ordered) {
+          if (!active || seen.has(item.id)) continue;
           const inAppVisible = document.visibilityState === 'visible';
           const browserEnabled = data.browserNotificationsEnabled &&
             'Notification' in window && Notification.permission === 'granted';
-          if (!inAppVisible && !browserEnabled) continue;
-          seen.add(item.id);
-          const href = item.href?.startsWith('/') && !item.href.startsWith('//') ? item.href : null;
-          if (inAppVisible) {
+          let delivered = false;
+          const href = item.href?.startsWith('/') && !item.href.startsWith('//') && !item.href.includes('\\') ? item.href : null;
+          if (item.kind === 'system' && inAppVisible) {
             showToast(item.title + ': ' + item.body, {
-              tone: item.kind === 'action_required' ? 'warning' : item.kind === 'system' ? 'success' : 'neutral',
+              tone: 'success',
               durationMs: 9000,
               ...(href ? { actionLabel: 'Open', onAction: () => window.location.assign(href) } : {})
             });
+            delivered = true;
           } else if (browserEnabled) {
             const notification = new Notification(item.title, { body: item.body, tag: item.id, icon: '/favicon.png' });
             notification.onclick = () => {
@@ -38,7 +44,11 @@
               if (href) window.location.assign(href);
               notification.close();
             };
+            delivered = true;
           }
+          if (!delivered) continue;
+          seen.add(item.id);
+          if (item.createdAt > cursor) cursor = item.createdAt;
           void fetch('/api/notifications/' + encodeURIComponent(item.id), {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
@@ -57,4 +67,15 @@
       window.clearInterval(timer);
     };
   });
+</script>
+
+<script context="module" lang="ts">
+  interface UserNotificationItem {
+    id: string;
+    kind: 'new_jobs' | 'action_required' | 'system';
+    title: string;
+    body: string;
+    href: string | null;
+    createdAt: string;
+  }
 </script>
