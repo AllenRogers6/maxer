@@ -95,7 +95,9 @@
       ...items.filter((item) => item.pluginId !== plugin.id || item.id !== id),
       contribution
     ].slice(0, 100));
-    if (plugin.id === activePluginId && !currentPageId && !defaultPageSelections.has(plugin.id)) {
+    if (plugin.id === activePluginId && currentPageId === id) {
+      post(plugin.id, { type: 'page-change', pageId: id });
+    } else if (plugin.id === activePluginId && !currentPageId && !defaultPageSelections.has(plugin.id)) {
       defaultPageSelections.add(plugin.id);
       post(plugin.id, { type: 'page-change', pageId: id });
     }
