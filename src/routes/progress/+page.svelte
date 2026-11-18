@@ -236,7 +236,7 @@
             <input type="text" bind:value={reminders.timezone} maxlength="80" disabled={!reminders.enabled} placeholder="America/Chicago" />
           </label>
         </div>
-        <p class="fine-print">Reminders are off by default. When enabled, Maxer adds a check-in to your notification center. Desktop and email delivery also depend on the channels enabled in Preferences. The Maxer worker must be running.</p>
+        <p class="fine-print">Reminders are off by default. When enabled, Maxer shows an in-app check-in while open or when you return. Desktop alerts require browser notifications; email delivery requires email notifications in Preferences. The Maxer worker must be running.</p>
       </div>
       {#if notice}<p class="notice" role="status">{notice}</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
