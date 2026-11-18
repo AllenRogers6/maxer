@@ -220,7 +220,11 @@ describe('authenticated API contracts and persistence', () => {
     expect(autoPreparation.selection.tailoringId).toBe(autoTailoring.id);
     expect(autoPreparation.missing).toContain('Confirm the selected tailored resume.');
     getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, applicationId);
-    expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
+    const applicationsAfterAutoTailoring = (await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications as Array<{ id: string }>;
+    expect(applicationsAfterAutoTailoring).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId }),
+      expect.objectContaining({ id: autoApplicationId })
+    ]));
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
     const incompleteChecklist = {
       jobDetailsVerified: false,
