@@ -52,32 +52,41 @@ INSERT INTO progress_goals (period, metric, target, created_at, updated_at) VALU
   ('yearly','documents_created',48,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'));
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:application-created:' || id, 'application_created', 10, created_at FROM applications;
+SELECT lower(hex(randomblob(16))), 'application-created:' || id, 'application_created', 10, created_at FROM applications;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:application-applied:' || id, 'application_applied', 50, applied_at
+SELECT lower(hex(randomblob(16))), 'application-applied:' || id, 'application_applied', 50, applied_at
 FROM applications WHERE applied_at IS NOT NULL;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:interview:' || application_id, 'interview', 80, MIN(occurred_at)
+SELECT lower(hex(randomblob(16))), 'application-interview:' || application_id, 'interview', 80, MIN(occurred_at)
 FROM application_status_events
 WHERE to_status IN ('interview_requested','interview_scheduled')
 GROUP BY application_id;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:offer:' || application_id, 'offer', 200, MIN(occurred_at)
+SELECT lower(hex(randomblob(16))), 'application-offer:' || application_id, 'offer', 200, MIN(occurred_at)
 FROM application_status_events WHERE to_status = 'offer' GROUP BY application_id;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:resume-tailored:' || id, 'resume_tailored', 15, created_at FROM resume_tailorings;
+SELECT lower(hex(randomblob(16))), 'resume-tailored-job:' || job_posting_id, 'resume_tailored', 15, MIN(created_at)
+FROM resume_tailorings GROUP BY job_posting_id;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:cover-letter-created:' || id, 'cover_letter_created', 10, created_at FROM cover_letters;
+SELECT lower(hex(randomblob(16))), 'cover-letter-job:' || job_posting_id, 'cover_letter_created', 10, MIN(created_at)
+FROM cover_letters GROUP BY job_posting_id;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:job-saved:' || job_posting_id, 'job_saved', 8, MIN(created_at)
+SELECT lower(hex(randomblob(16))), 'job-saved:' || job_posting_id, 'job_saved', 8, MIN(created_at)
 FROM analytics_events WHERE event_type = 'job_saved' AND job_posting_id IS NOT NULL GROUP BY job_posting_id;
 
 INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
-SELECT lower(hex(randomblob(16))), 'legacy:job-saved:' || job_posting_id, 'job_saved', 8, updated_at
+SELECT lower(hex(randomblob(16))), 'job-saved:' || job_posting_id, 'job_saved', 8, updated_at
 FROM job_dispositions WHERE state = 'saved';
+
+INSERT OR IGNORE INTO progress_events (id, event_key, event_type, points, created_at)
+SELECT lower(hex(randomblob(16))),
+  CASE WHEN a.id IS NOT NULL THEN 'application-applied:' || a.id ELSE 'job-applied:' || d.job_posting_id END,
+  'application_applied', 50, d.updated_at
+FROM job_dispositions d LEFT JOIN applications a ON a.job_posting_id = d.job_posting_id
+WHERE d.state = 'applied';
