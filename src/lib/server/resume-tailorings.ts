@@ -43,7 +43,7 @@ export interface TailoringExperienceEvidence {
 
 export interface TailoringRequirementCoverage {
   requirement: string;
-  category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred';
+  category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred' | 'eligibility';
   supported: boolean;
   status?: 'supported' | 'not_supported' | 'unknown';
   evidence: string[];
@@ -332,7 +332,13 @@ function buildRequirementCoverage(
     { values: requirements.education, category: 'education' },
     { values: requirements.certifications, category: 'certification' },
     { values: requirements.skills, category: 'skill' },
-    { values: requirements.preferred, category: 'preferred' }
+    { values: requirements.preferred, category: 'preferred' },
+    {
+      values: [...new Set(parsed.items
+        .filter((item) => item.category === 'visaSponsorship' || item.category === 'clearance')
+        .map((item) => item.text))],
+      category: 'eligibility'
+    }
   ];
   const result: TailoringRequirementCoverage[] = [];
   const normalizedCertifications = normalizeSearchText(profile.certifications);

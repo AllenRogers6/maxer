@@ -127,6 +127,14 @@ export function buildCoverLetterEvidenceParagraphs(
   });
 }
 
+function expandEnumeratedRequirement(value: string): string[] {
+  const parts = value.split(/,\s*/);
+  const last = parts[parts.length - 1] ?? '';
+  if (parts.length < 3 || !/^(?:and|or)\s+/i.test(last)) return [value];
+  parts[parts.length - 1] = last.replace(/^(?:and|or)\s+/i, '');
+  return parts.map((part) => part.replace(/[.!?;]+$/, '').trim()).filter(Boolean);
+}
+
 function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, options: CoverLetterOptions): { content: CoverLetterContent; analysis: CoverLetterAnalysis } {
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
@@ -139,7 +147,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const parsedRequirements = [...new Set([
     ...requirements.required, ...requirements.responsibilities, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills, ...requirements.preferred
-  ])];
+  ].flatMap(expandEnumeratedRequirement))];
   const matchedSkills = matchProfileSkills(profile.skills, posting);
   const missingTerms = findMissingRequirementTerms(parsedRequirements, profileText, profile.skills);
   const weightedRequirements = [

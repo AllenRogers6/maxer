@@ -92,7 +92,7 @@ describe('job-specific cover letters', () => {
     const now = new Date().toISOString();
     getDatabase().sqlite.prepare(
       "INSERT INTO job_postings (id, canonical_key, title, employer_name, description_text, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)"
-    ).run(jobId, 'cover-main-' + jobId, 'Customer Support Associate', 'Example Co', 'Required: Customer service, scheduling, data entry, and Microsoft Excel.', now, now);
+    ).run(jobId, 'cover-main-' + jobId, 'Customer Support Associate', 'Example Co', 'Required: Customer service, scheduling, Data entry, and Microsoft Excel.', now, now);
     getDatabase().sqlite.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, NULL, ?, ?)'
     ).run(JSON.stringify(profile), now);
