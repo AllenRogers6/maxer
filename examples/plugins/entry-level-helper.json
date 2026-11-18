@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 1,
+  "name": "Entry-Level Role Helper",
+  "version": "1.0.0",
+  "description": "Highlights entry-level jobs, adds application labels, and tracks simple review counts.",
+  "rules": {
+    "matchTerms": [],
+    "excludeTerms": [],
+    "scoreAdjustment": 0,
+    "badge": "",
+    "categorySlugs": []
+  },
+  "permissions": [
+    "ui.pages",
+    "ui.navigation",
+    "ui.notifications",
+    "jobs.read",
+    "jobs.decorate",
+    "applications.read",
+    "storage"
+  ],
+  "sourceCode": "Maxer.registerPage({\n  id: 'overview',\n  title: 'Entry-level helper',\n  description: 'Review recent jobs highlighted by this plugin.',\n  render({ root, info, data, storage, ui }) {\n    const heading = document.createElement('h2');\n    heading.textContent = info.name;\n    root.append(heading);\n\n    const summary = document.createElement('p');\n    summary.textContent = 'Load a limited list of jobs and keep a local count of your review sessions.';\n    root.append(summary);\n\n    const result = document.createElement('p');\n    result.setAttribute('aria-live', 'polite');\n    root.append(result);\n\n    const button = document.createElement('button');\n    button.type = 'button';\n    button.textContent = 'Load current jobs';\n    button.addEventListener('click', async () => {\n      button.disabled = true;\n      try {\n        const jobs = await data.jobs();\n        const matches = jobs.filter((job) => /junior|entry.level|associate|trainee/i.test(job.title));\n        const previous = Number(await storage.get('reviewSessions') || 0);\n        await storage.set('reviewSessions', previous + 1);\n        result.textContent = matches.length + ' entry-level matches in ' + jobs.length + ' recent jobs. Review sessions: ' + (previous + 1) + '.';\n        await ui.toast('Job review completed.', 'success');\n      } catch (error) {\n        result.textContent = error instanceof Error ? error.message : 'The job list could not be loaded.';\n      } finally {\n        button.disabled = false;\n      }\n    });\n    root.append(button);\n  }\n});\n\nMaxer.on('jobs.decorate', (job) => ({\n  badges: /junior|entry.level|associate|trainee/i.test(job.title) ? ['Entry-level role'] : [],\n  scoreAdjustment: /junior|entry.level|associate|trainee/i.test(job.title) ? 3 : 0\n}));\n\nMaxer.on('applications.decorate', (application) => ({\n  badges: application.status === 'interview_scheduled' ? ['Interview scheduled'] : []\n}));\n\nMaxer.on('application.status.changed', (application) => {\n  if (application.status === 'interview_scheduled') {\n    void Maxer.ui.toast('Interview scheduled for ' + application.title, 'success');\n  }\n});\n"
+}

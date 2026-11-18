@@ -51,7 +51,7 @@
   let activePluginPageId = '';
 
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
-  $: activePluginPageId = page.url.searchParams.get('page') ?? '';
+  $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
   $: pageData = page.data as unknown as Record<string, unknown>;
   $: dashboardApplications = Array.isArray(pageData.applications) ? pageData.applications as ApplicationRecord[] : [];
   $: applicationSessions = Array.isArray(pageData.sessions) ? pageData.sessions as SessionRecord[] : [];

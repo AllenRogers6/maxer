@@ -9,7 +9,7 @@ A plugin is local to the current Maxer workspace. There is no marketplace or rem
 
 ## Create and install
 
-Open **More → Plugins → Create plugin**. Enter a name/version, write or import JavaScript, and grant only the permissions the code needs. Review the source. Enable it from the plugin's Advanced controls to run it. Plugins can be exported as JSON manifests and imported by another Maxer workspace.
+Open **More → Plugins → Create plugin**. Enter a name/version, write or import JavaScript, and grant only the permissions the code needs. Review the source. Enable it from the plugin's Advanced controls to run it. Import the ready-to-use [entry-level helper example](../examples/plugins/entry-level-helper.json) to try custom pages, job decorations, application labels, and plugin storage. Plugins can be exported as JSON manifests and imported by another Maxer workspace.
 
 A manifest has this shape:
 
