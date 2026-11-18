@@ -81,7 +81,8 @@ export function meaningfulMatchingTokens(value: string): string[] {
 export function matchesRequirementPhrase(text: string, phrase: string): boolean {
   if (normalizeMatchingText(phrase) === 'go') {
     return /\bGolang\b/i.test(text) ||
-      /\bGo\b.{0,40}(?:programming|language|backend|goroutine|gofmt|go modules)/i.test(text);
+      /\bGo\b.{0,40}\b(?:programming|language|modules|goroutines|gofmt)\b/i.test(text) ||
+      /\b(?:backend|server|API|microservice)\b.{0,40}\bGo\b/i.test(text);
   }
   return skillEquivalentPhrases(phrase).some((candidate) => containsMatchingPhrase(text, candidate));
 }
