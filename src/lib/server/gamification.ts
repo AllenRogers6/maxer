@@ -360,7 +360,7 @@ export function getProgressSnapshot(nowMs = Date.now()): ProgressSnapshot {
       ...goal,
       label: GOAL_LABELS[goal.metric],
       progress,
-      percent: goal.target ? Math.min(100, Math.round(progress / goal.target * 100)) : 100,
+      percent: goal.target ? Math.min(100, Math.round(progress / goal.target * 100)) : 0,
       periodStart: bounds.start,
       periodEnd: bounds.end
     };
