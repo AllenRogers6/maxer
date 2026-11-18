@@ -193,7 +193,7 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
         ? 'I am applying for the ' + job.title + ' position at ' + job.employerName + '. My background includes ' + matchedSkills.slice(0, 2).join(' and ') + ', which are relevant to this role.'
         : 'I am interested in the ' + job.title + ' role at ' + job.employerName + '. I would bring experience with ' + matchedSkills.slice(0, 2).join(' and ') + '.')
       : 'I am interested in the ' + job.title + ' opportunity at ' + job.employerName + ' and would welcome consideration.';
-  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/u)?.[1];
+  const namedRecipient = (job.descriptionText ?? '').match(/(?:reports to|hiring manager|contact person)\s*[:\-]\s*([A-Z][\p{L}'-]+(?:\s+[A-Z][\p{L}'-]+){1,2})/iu)?.[1];
   const recipient = namedRecipient ?? 'Hiring Team';
   const greeting = namedRecipient ? (options.tone === 'formal' ? 'Dear ' : 'Hello ') + namedRecipient + ',' : (options.tone === 'formal' ? 'Dear Hiring Team,' : 'Hello Hiring Team,');
   const closing = options.tone === 'formal'
