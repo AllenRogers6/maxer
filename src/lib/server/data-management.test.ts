@@ -60,8 +60,8 @@ function seedWorkspace(): void {
   const confirmedProfile = {
     fullName: 'Jordan Taylor', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
     summary: 'Customer support professional.',
-    skills: 'Customer service\\nMicrosoft Excel',
-    experience: 'Retail Associate - Northstar Market\\n2023 - Present\\n• Assisted customers and processed transactions.',
+    skills: 'Customer service\nMicrosoft Excel',
+    experience: 'Retail Associate - Northstar Market\n2023 - Present\n• Assisted customers and processed transactions.',
     education: 'High School Diploma - Northstar High School',
     certifications: 'CPR and First Aid',
     projects: '', volunteerExperience: '', awards: '', languages: ''
