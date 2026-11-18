@@ -135,7 +135,7 @@ test('owner setup, job capture, application tracking, export, and permanent dele
   expect(resumePdfDownload.suggestedFilename()).toMatch(/resume\.pdf$/);
   const resumePdfPath = await resumePdfDownload.path();
   expect(resumePdfPath).not.toBeNull();
-  expect((await readFile(resumePdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.4');
+  expect((await readFile(resumePdfPath!)).subarray(0, 8).toString('ascii')).toBe('%PDF-1.7');
   const resumeDocxDownloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download DOCX' }).click();
   const resumeDocxDownload = await resumeDocxDownloadPromise;
