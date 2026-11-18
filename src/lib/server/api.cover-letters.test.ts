@@ -115,7 +115,7 @@ describe('job-specific cover letters', () => {
     expect(generatedBody.coverLetter.content.body).not.toContain('Data entry');
     expect(generatedBody.coverLetter.content.body).not.toContain('confirmed profile');
     expect(generatedBody.coverLetter.analysis.matchedSkills).toContain('Customer service');
-    expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('data entry');
+    expect(generatedBody.coverLetter.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
     const structuredEvidenceIds = new Set(buildStructuredResumeEntries(profile).map((entry) => entry.id));
     expect(generatedBody.coverLetter.analysis.evidenceMap.length).toBeGreaterThan(0);
     expect(generatedBody.coverLetter.analysis.evidenceMap.every((item) => item.sourceEntryId && structuredEvidenceIds.has(item.sourceEntryId))).toBe(true);
