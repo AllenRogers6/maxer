@@ -1,0 +1,100 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { getDatabase } from './db/index.js';
+import {
+  dispatchProgressReminder,
+  getProgressSnapshot,
+  recordProgressEvent,
+  updateProgressConfiguration
+} from './gamification.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-progress-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  getDatabase();
+});
+
+beforeEach(() => {
+  const client = getDatabase().sqlite;
+  client.prepare('DELETE FROM progress_events').run();
+  client.prepare('DELETE FROM progress_achievements').run();
+  client.prepare('DELETE FROM progress_goal_completions').run();
+  client.prepare('DELETE FROM notifications').run();
+  client.prepare("UPDATE progress_goals SET target = CASE period || ':' || metric WHEN 'weekly:applications' THEN 3 WHEN 'weekly:saved_jobs' THEN 5 WHEN 'weekly:documents_created' THEN 1 WHEN 'monthly:applications' THEN 12 WHEN 'monthly:saved_jobs' THEN 20 WHEN 'monthly:documents_created' THEN 4 WHEN 'yearly:applications' THEN 120 WHEN 'yearly:saved_jobs' THEN 240 ELSE 48 END").run();
+  client.prepare("UPDATE preferences SET progress_reminders_enabled = 0, progress_reminder_frequency = 'weekly', progress_reminder_time = '18:00', progress_reminder_timezone = 'America/Chicago', progress_reminder_last_key = NULL WHERE id = 1").run();
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+const defaultGoals = [
+  { period: 'weekly' as const, metric: 'applications' as const, target: 3 },
+  { period: 'weekly' as const, metric: 'saved_jobs' as const, target: 5 },
+  { period: 'weekly' as const, metric: 'documents_created' as const, target: 1 },
+  { period: 'monthly' as const, metric: 'applications' as const, target: 12 },
+  { period: 'monthly' as const, metric: 'saved_jobs' as const, target: 20 },
+  { period: 'monthly' as const, metric: 'documents_created' as const, target: 4 },
+  { period: 'yearly' as const, metric: 'applications' as const, target: 120 },
+  { period: 'yearly' as const, metric: 'saved_jobs' as const, target: 240 },
+  { period: 'yearly' as const, metric: 'documents_created' as const, target: 48 }
+];
+
+describe('job-search progression', () => {
+  it('awards XP once and unlocks achievements without repeat farming', () => {
+    expect(recordProgressEvent('job_saved', 'job-saved:posting-1')).toBe(true);
+    expect(recordProgressEvent('job_saved', 'job-saved:posting-1')).toBe(false);
+    const snapshot = getProgressSnapshot();
+    expect(snapshot.totalXp).toBe(33);
+    expect(snapshot.unlockedAchievements).toBe(1);
+    expect(snapshot.achievements.find(item => item.id === 'first_save')?.unlockedAt).not.toBeNull();
+  });
+
+  it('tracks configurable period goals and awards a one-time completion bonus', () => {
+    const goals = defaultGoals.map(goal => goal.period === 'weekly' && goal.metric === 'saved_jobs'
+      ? { ...goal, target: 1 }
+      : goal);
+    updateProgressConfiguration({
+      goals,
+      reminders: { enabled: false, frequency: 'weekly', time: '18:00', timezone: 'America/Chicago' }
+    });
+    expect(recordProgressEvent('job_saved', 'job-saved:posting-goal')).toBe(true);
+    expect(recordProgressEvent('job_saved', 'job-saved:posting-goal')).toBe(false);
+    const snapshot = getProgressSnapshot();
+    const weeklySaves = snapshot.goals.find(goal => goal.period === 'weekly' && goal.metric === 'saved_jobs');
+    expect(weeklySaves).toMatchObject({ target: 1, progress: 1, percent: 100 });
+    expect(snapshot.totalXp).toBe(58);
+    expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM progress_goal_completions").get()).toMatchObject({ count: 1 });
+  });
+
+  it('keeps reminders disabled by default and dispatches an opted-in reminder once per period', () => {
+    expect(dispatchProgressReminder(Date.parse('2026-11-18T12:00:00.000Z'))).toBe(false);
+    updateProgressConfiguration({
+      goals: defaultGoals,
+      reminders: { enabled: true, frequency: 'daily', time: '00:00', timezone: 'UTC' }
+    });
+    const timestamp = Date.parse('2026-11-18T12:00:00.000Z');
+    expect(dispatchProgressReminder(timestamp)).toBe(true);
+    expect(dispatchProgressReminder(timestamp + 60000)).toBe(false);
+    expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM notifications WHERE dedupe_key LIKE 'goal-reminder:%'").get()).toMatchObject({ count: 1 });
+  });
+
+  it('rejects missing goals and invalid reminder time zones', () => {
+    expect(() => updateProgressConfiguration({
+      goals: defaultGoals.slice(1),
+      reminders: { enabled: false, frequency: 'weekly', time: '18:00', timezone: 'UTC' }
+    })).toThrow('Provide one goal for every period and activity.');
+    expect(() => updateProgressConfiguration({
+      goals: defaultGoals,
+      reminders: { enabled: false, frequency: 'weekly', time: '99:99', timezone: 'UTC' }
+    })).toThrow('Choose a valid reminder time and time zone.');
+  });
+});
