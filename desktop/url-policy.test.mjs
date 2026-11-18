@@ -7,7 +7,7 @@ test('allows HTTPS destinations', () => {
 });
 
 test('allows HTTP localhost application URLs', () => {
-  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+  for (const host of ['localhost', 'ollama.localhost', '127.0.0.1', '127.0.0.2', '[::1]']) {
     assert.equal(isAllowedExternalUrl(`http://${host}:11434/`), true);
   }
 });
