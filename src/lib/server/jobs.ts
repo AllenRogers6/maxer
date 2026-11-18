@@ -1357,6 +1357,9 @@ export function updateDisposition(jobId: string, state: 'saved' | 'hidden' | 'se
   } else if (state === 'applied' && previous?.state !== 'applied' && application?.status !== 'applied') {
     recordRecommendationOutcome(jobId, 'applied', 1, 2.2, application?.id ?? null);
   }
+  if (state === 'applied' && previous?.state !== 'applied') {
+    recordProgressEvent('application_applied', application ? 'application-applied:' + application.id : 'job-applied:' + jobId);
+  }
   if (state === 'saved' || state === 'applied' || state === 'hidden') {
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   }
