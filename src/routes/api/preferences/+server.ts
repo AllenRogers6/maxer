@@ -51,7 +51,7 @@ const schema = z.object({
   recommendationSemanticEnabled: z.boolean().default(true),
   recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
   autoTailorApplications: z.boolean().optional(),
-  marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).optional()
+  marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24)
 });
 
 export const GET: RequestHandler = ({ locals }) => {
