@@ -233,14 +233,15 @@ function utf16Hex(codePoint: number): string {
     (0xdc00 + (value & 0x3ff)).toString(16).padStart(4, '0').toUpperCase();
 }
 
-function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>): Buffer {
+function buildToUnicodeCMap(entries: Array<{ cid: number; unicode: string }>): Buffer {
   const groups: string[] = [];
   for (let offset = 0; offset < entries.length; offset += 100) {
     const chunk = entries.slice(offset, offset + 100);
-    groups.push(chunk.length + ' beginbfchar\n' +
+    groups.push(chunk.length + ' beginbfchar\\n' +
       chunk.map((entry) =>
-        '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' + utf16Hex(entry.codePoint) + '>'
-      ).join('\n') + '\nendbfchar');
+        '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' +
+        Array.from(entry.unicode, (character) => utf16Hex(character.codePointAt(0)!)).join('') + '>'
+      ).join('\\n') + '\\nendbfchar');
   }
   return Buffer.from([
     '/CIDInit /ProcSet findresource begin',
@@ -257,7 +258,7 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>):
     'CMapName currentdict /CMap defineresource pop',
     'end',
     'end'
-  ].join('\n'), 'ascii');
+  ].join('\\n'), 'ascii');
 }
 
 function isInvisiblePdfFormat(codePoint: number): boolean {
@@ -305,30 +306,48 @@ function isEmojiPdfCluster(cluster: string): boolean {
   });
 }
 
-function createPdfFontEncoder(fontName: string, text: string, allowMissingGlyphs = false): PdfFontEncoder {
+function createPdfFontEncoder(
+  fontName: string,
+  text: string,
+  allowMissingGlyphs = false,
+  unicodeSequences: string[] = []
+): PdfFontEncoder {
   const font = parseTrueTypeFont(fontName);
   const codePoints = [...new Set(Array.from(text, (character) => character.codePointAt(0)!))].sort((a, b) => a - b);
-  if (codePoints.length > 65535) throw new Error('The document contains too many distinct characters for PDF font encoding.');
+  if (codePoints.length + unicodeSequences.length > 65535) {
+    throw new Error('The document contains too many distinct characters for PDF font encoding.');
+  }
   const cids = new Map<number, number>();
-  const entries: Array<{ cid: number; codePoint: number; glyphId: number; width: number }> = [];
+  const sequenceCids = new Map<string, number>();
+  const entries: Array<{ cid: number; unicode: string; glyphId: number; width: number }> = [];
   let cid = 1;
   for (const codePoint of codePoints) {
     const glyphId = font.glyphFor(codePoint);
     if (!glyphId && !isInvisiblePdfFormat(codePoint) && !allowMissingGlyphs) continue;
     const width = glyphId ? Math.round(font.advanceWidth(glyphId) * 1000 / font.unitsPerEm) : 0;
     cids.set(codePoint, cid);
-    entries.push({ cid, codePoint, glyphId, width });
+    entries.push({ cid, unicode: String.fromCodePoint(codePoint), glyphId, width });
+    cid += 1;
+  }
+  for (const sequence of unicodeSequences) {
+    if (!sequence || sequenceCids.has(sequence)) continue;
+    sequenceCids.set(sequence, cid);
+    entries.push({ cid, unicode: sequence, glyphId: 0, width: 0 });
     cid += 1;
   }
   const cidToGid = Buffer.alloc((entries.length + 1) * 2);
   for (const entry of entries) cidToGid.writeUInt16BE(entry.glyphId, entry.cid * 2);
   return {
     font,
-    encode: (value) => Array.from(value, (character) => {
-      const value = cids.get(character.codePointAt(0)!);
-      if (!value) throw new Error('The PDF font does not contain a character required by the document.');
-      return value.toString(16).padStart(4, '0').toUpperCase();
-    }).join(''),
+    encode: (value) => {
+      const sequenceCid = sequenceCids.get(value);
+      if (sequenceCid) return sequenceCid.toString(16).padStart(4, '0').toUpperCase();
+      return Array.from(value, (character) => {
+        const value = cids.get(character.codePointAt(0)!);
+        if (!value) throw new Error('The PDF font does not contain a character required by the document.');
+        return value.toString(16).padStart(4, '0').toUpperCase();
+      }).join('');
+    },
     measure: (value, size) => Array.from(value).reduce((sum, character) => {
       const entry = entries[cids.get(character.codePointAt(0)! )! - 1];
       return sum + (entry?.width ?? 0) * size / 1000;
@@ -442,7 +461,9 @@ function createPdfFontFamily(text: string, requestedLocale?: PdfCjkLocale): PdfF
   for (const cluster of emojiImages.keys()) {
     for (const character of Array.from(cluster)) emojiCharacters.add(character);
   }
-  const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', [...emojiCharacters].join(''), true) : undefined;
+  const emoji = hasEmoji
+    ? createPdfFontEncoder('NotoEmoji-Regular', [...emojiCharacters].join(''), true, [...emojiImages.keys()])
+    : undefined;
   if (emoji) resourceNames.set(emoji, 'F7');
   const colorEmojiCodePoints = new Set(
     [...emojiImages.keys()].flatMap((cluster) => Array.from(cluster, (character) => character.codePointAt(0)!))
