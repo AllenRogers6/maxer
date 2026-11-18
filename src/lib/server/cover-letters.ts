@@ -6,6 +6,7 @@ import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobRequirements } from '#lib/job-content.js';
 import { containsMatchingPhrase as includesPhrase, findMissingRequirementTerms, matchProfileSkills, rankRequirementEvidence } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
+import { recordProgressEvent } from './gamification.js';
 
 export interface CoverLetterContent {
   fullName: string;
@@ -283,6 +284,7 @@ export function createCoverLetter(jobId: string, options: CoverLetterOptions = {
       'INSERT INTO cover_letter_revisions (id, cover_letter_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
     ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
   })();
+  recordProgressEvent('cover_letter_created', 'cover-letter-created:' + id);
   return getCoverLetter(id);
 }
 
