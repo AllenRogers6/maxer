@@ -24,7 +24,25 @@ linux:
   category: Office
   target:
     - AppImage
-    - deb
+    - pacman
+  desktop:
+    entry:
+      Name: Maxer
+      Comment: Local-first job search and application workspace
+      Categories: Office;Utility;
+      Terminal: false
+      Type: Application
+  syncDesktopName: true
+  pacman:
+    depends:
+      - gtk3
+      - libnotify
+      - nss
+      - libxss
+      - libxtst
+      - xdg-utils
+      - at-spi2-core
+      - libsecret
 mac:
   category: public.app-category.productivity
   target:
