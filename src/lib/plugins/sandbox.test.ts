@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { createPluginSandboxDocument } from './sandbox.js';
+
+describe('plugin sandbox document', () => {
+  it('loads submitted code only through an encoded data script and blocks network access', () => {
+    const source = `Maxer.registerPage({ id: 'demo', title: 'Demo', render: () => {} });</script><img src=x onerror=alert(1)>`;
+    const document = createPluginSandboxDocument(source);
+    expect(document).toContain(encodeURIComponent(source));
+    expect(document).toContain("default-src 'none'");
+    expect(document).toContain("connect-src 'none'");
+    expect(document).toContain("frame-src 'none'");
+    expect(document).not.toContain(source);
+  });
+
+  it('keeps empty code from producing an executable plugin script URL', () => {
+    const document = createPluginSandboxDocument('');
+    expect(document).not.toContain('data:text/javascript');
+  });
+});

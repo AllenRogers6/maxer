@@ -1,0 +1,298 @@
+<script lang="ts">
+  import { afterUpdate, onDestroy, onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { showToast } from '#lib/ui/toasts.js';
+  import { pluginPages, setPluginRuntimeBridge } from '#lib/ui/plugin-runtime.js';
+  import type { PluginPermission, PluginPageContribution, PluginJobDecoration, RuntimePlugin } from '#lib/plugins/types.js';
+  import { createPluginSandboxDocument } from '#lib/plugins/sandbox.js';
+
+  export let plugins: RuntimePlugin[] = [];
+  export let activePluginId = '';
+  export let currentPageId = '';
+
+  interface PendingHook {
+    pluginId: string;
+    resolve: (value: unknown) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
+
+  let frames: Record<string, HTMLIFrameElement> = {};
+  const readyPlugins = new Set<string>();
+  const pendingHooks = new Map<string, PendingHook>();
+  let requestSequence = 0;
+  let lastRouteKey = '';
+
+  function hasPermission(plugin: RuntimePlugin, permission: PluginPermission): boolean {
+    return plugin.permissions.includes(permission);
+  }
+
+  function post(pluginId: string, message: Record<string, unknown>): void {
+    frames[pluginId]?.contentWindow?.postMessage({
+      scope: 'maxer-plugin-host',
+      pluginId,
+      ...message
+    }, '*');
+  }
+
+  function handleFrameLoad(plugin: RuntimePlugin): void {
+    readyPlugins.add(plugin.id);
+    post(plugin.id, {
+      type: 'init',
+      info: { id: plugin.id, name: plugin.name, version: plugin.version, description: plugin.description },
+      pageId: activePluginId === plugin.id ? currentPageId || null : null
+    });
+  }
+
+  function registerPage(plugin: RuntimePlugin, value: unknown): void {
+    if (!hasPermission(plugin, 'ui.pages') || !value || typeof value !== 'object' || Array.isArray(value)) return;
+    const page = value as Record<string, unknown>;
+    const id = typeof page.id === 'string' ? page.id : '';
+    const title = typeof page.title === 'string' ? page.title.trim() : '';
+    const description = typeof page.description === 'string' ? page.description.trim() : '';
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id) || !title || title.length > 60 || description.length > 200) return;
+    const contribution: PluginPageContribution = { pluginId: plugin.id, pluginName: plugin.name, id, title, description };
+    pluginPages.update((items) => [
+      ...items.filter((item) => item.pluginId !== plugin.id || item.id !== id),
+      contribution
+    ].slice(0, 100));
+  }
+
+  function safeJob(value: unknown): Record<string, unknown> {
+    const job = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const text = (key: string, max: number) => typeof job[key] === 'string' ? (job[key] as string).slice(0, max) : '';
+    const number = (key: string) => typeof job[key] === 'number' && Number.isFinite(job[key]) ? job[key] : null;
+    return {
+      id: text('id', 80), title: text('title', 250), employerName: text('employerName', 200),
+      locationText: text('locationText', 250), employmentType: text('employmentType', 80),
+      workArrangement: text('workArrangement', 40), postedAt: text('postedAt', 50),
+      score: number('score'), payMinCents: number('payMinCents'), payMaxCents: number('payMaxCents'),
+      descriptionText: text('descriptionText', 2000)
+    };
+  }
+
+  function safeApplication(value: unknown): Record<string, unknown> {
+    const application = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const text = (key: string, max: number) => typeof application[key] === 'string' ? (application[key] as string).slice(0, max) : null;
+    return {
+      id: text('id', 80), jobPostingId: text('jobPostingId', 80), title: text('title', 250),
+      employerName: text('employerName', 200), locationText: text('locationText', 250),
+      status: text('status', 40), appliedAt: text('appliedAt', 50),
+      followUpAt: text('followUpAt', 50), updatedAt: text('updatedAt', 50)
+    };
+  }
+
+  function readPluginStorage(pluginId: string): Record<string, unknown> {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem('maxer-plugin-storage-v1:' + pluginId) ?? '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function storageKey(value: unknown): string {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,80}$/.test(value)) throw new Error('Storage keys must use letters, numbers, dots, underscores, or hyphens.');
+    return value;
+  }
+
+  async function handleRpc(plugin: RuntimePlugin, message: Record<string, unknown>): Promise<unknown> {
+    const args = message.args && typeof message.args === 'object' && !Array.isArray(message.args)
+      ? message.args as Record<string, unknown> : {};
+    switch (message.method) {
+      case 'data.jobs': {
+        if (!hasPermission(plugin, 'jobs.read')) throw new Error('Grant the jobs.read permission to read job data.');
+        const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Job data could not be loaded.');
+        const result = await response.json() as { jobs?: unknown[] };
+        return (Array.isArray(result.jobs) ? result.jobs : []).slice(0, 50).map(safeJob);
+      }
+      case 'data.applications': {
+        if (!hasPermission(plugin, 'applications.read')) throw new Error('Grant the applications.read permission to read application data.');
+        const response = await fetch('/api/applications', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Application data could not be loaded.');
+        const result = await response.json() as { applications?: unknown[] };
+        return (Array.isArray(result.applications) ? result.applications : []).slice(0, 200).map(safeApplication);
+      }
+      case 'storage.get': {
+        if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
+        const key = storageKey(args.key);
+        return readPluginStorage(plugin.id)[key] ?? null;
+      }
+      case 'storage.set': {
+        if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
+        const key = storageKey(args.key);
+        const serialized = JSON.stringify(args.value);
+        if (serialized === undefined || serialized.length > 16384) throw new Error('A stored value must be JSON data of 16 KB or less.');
+        const values = readPluginStorage(plugin.id);
+        values[key] = JSON.parse(serialized) as unknown;
+        const output = JSON.stringify(values);
+        if (output.length > 65536) throw new Error('A plugin may store up to 64 KB in total.');
+        window.localStorage.setItem('maxer-plugin-storage-v1:' + plugin.id, output);
+        return true;
+      }
+      case 'storage.remove': {
+        if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
+        const values = readPluginStorage(plugin.id);
+        delete values[storageKey(args.key)];
+        window.localStorage.setItem('maxer-plugin-storage-v1:' + plugin.id, JSON.stringify(values));
+        return true;
+      }
+      case 'ui.toast': {
+        if (!hasPermission(plugin, 'ui.notifications')) throw new Error('Grant the ui.notifications permission to show notifications.');
+        const messageText = typeof args.message === 'string' ? args.message.trim().slice(0, 240) : '';
+        if (!messageText) throw new Error('A notification message is required.');
+        const tone = ['neutral', 'success', 'warning', 'error'].includes(String(args.tone)) ? args.tone as 'neutral' | 'success' | 'warning' | 'error' : 'neutral';
+        showToast(plugin.name + ': ' + messageText, { tone });
+        return true;
+      }
+      case 'ui.navigate': {
+        if (!hasPermission(plugin, 'ui.navigation')) throw new Error('Grant the ui.navigation permission to navigate Maxer.');
+        const path = typeof args.path === 'string' ? args.path : '';
+        if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\r\n]/.test(path)) throw new Error('Only internal Maxer paths are allowed.');
+        const url = new URL(path, window.location.origin);
+        if (url.origin !== window.location.origin) throw new Error('External navigation is not allowed.');
+        await goto(url.pathname + url.search + url.hash);
+        return true;
+      }
+      default:
+        throw new Error('The requested plugin API method is not available.');
+    }
+  }
+
+  function validateJobDecoration(value: unknown): PluginJobDecoration {
+    const combined = Array.isArray(value) ? value : [value];
+    const badges: string[] = [];
+    let scoreAdjustment = 0;
+    for (const item of combined) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const result = item as Record<string, unknown>;
+      if (Array.isArray(result.badges)) {
+        for (const badge of result.badges) {
+          if (typeof badge !== 'string') continue;
+          const label = badge.trim().slice(0, 32);
+          if (label && !badges.includes(label)) badges.push(label);
+          if (badges.length >= 5) break;
+        }
+      }
+      if (typeof result.scoreAdjustment === 'number' && Number.isFinite(result.scoreAdjustment)) {
+        scoreAdjustment += Math.max(-10, Math.min(10, Math.round(result.scoreAdjustment)));
+      }
+    }
+    return { badges, scoreAdjustment: Math.max(-20, Math.min(20, scoreAdjustment)) };
+  }
+
+  function invokeHook(plugin: RuntimePlugin, hook: string, payload: unknown): Promise<unknown> {
+    if (!readyPlugins.has(plugin.id)) return Promise.resolve([]);
+    const requestId = 'hook-' + (++requestSequence);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingHooks.delete(requestId);
+        resolve([]);
+      }, 650);
+      pendingHooks.set(requestId, { pluginId: plugin.id, resolve, timer });
+      post(plugin.id, { type: 'invoke-hook', hook, requestId, payload });
+    });
+  }
+
+  async function runHook(name: string, payload: unknown): Promise<PluginJobDecoration> {
+    if (name !== 'jobs.decorate') return { badges: [], scoreAdjustment: 0 };
+    const eligible = plugins.filter((plugin) => hasPermission(plugin, 'jobs.decorate') && plugin.sourceCode.trim());
+    const results = await Promise.all(eligible.map((plugin) => invokeHook(plugin, name, payload)));
+    return validateJobDecoration(results.flatMap((value) => Array.isArray(value) ? value : [value]));
+  }
+
+  function emitEvent(name: string, payload: unknown): void {
+    const permission: Partial<Record<string, PluginPermission>> = {
+      'jobs.loaded': 'jobs.read',
+      'job.selected': 'jobs.read',
+      'applications.loaded': 'applications.read',
+      'application.status.changed': 'applications.read'
+    };
+    const required = permission[name];
+    if (!required) return;
+    for (const plugin of plugins) {
+      if (hasPermission(plugin, required) && readyPlugins.has(plugin.id)) post(plugin.id, { type: 'event', name, payload });
+    }
+  }
+
+  function handleMessage(event: MessageEvent): void {
+    if (event.origin !== 'null' || !event.data || typeof event.data !== 'object') return;
+    const message = event.data as Record<string, unknown>;
+    if (message.scope !== 'maxer-plugin' || typeof message.pluginId !== 'string') return;
+    const plugin = plugins.find((item) => item.id === message.pluginId);
+    if (!plugin || event.source !== frames[plugin.id]?.contentWindow) return;
+    try {
+      if (JSON.stringify(message).length > 65536) return;
+    } catch {
+      return;
+    }
+    if (message.type === 'register-page') {
+      registerPage(plugin, message.page);
+      return;
+    }
+    if (message.type === 'rpc' && typeof message.requestId === 'string' && typeof message.method === 'string') {
+      void handleRpc(plugin, message).then((result) => {
+        post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
+      }).catch((error) => {
+        post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: error instanceof Error ? error.message.slice(0, 200) : 'Plugin request failed.' });
+      });
+      return;
+    }
+    if (message.type === 'hook-result' && typeof message.requestId === 'string') {
+      const pending = pendingHooks.get(message.requestId);
+      if (!pending || pending.pluginId !== plugin.id) return;
+      clearTimeout(pending.timer);
+      pendingHooks.delete(message.requestId);
+      pending.resolve(message.result);
+    }
+  }
+
+  onMount(() => {
+    pluginPages.set([]);
+    window.addEventListener('message', handleMessage);
+    setPluginRuntimeBridge({ emitEvent, runHook });
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      setPluginRuntimeBridge(null);
+      for (const pending of pendingHooks.values()) {
+        clearTimeout(pending.timer);
+        pending.resolve([]);
+      }
+      pendingHooks.clear();
+    };
+  });
+
+  afterUpdate(() => {
+    const key = activePluginId + ':' + currentPageId;
+    if (key === lastRouteKey) return;
+    lastRouteKey = key;
+    if (activePluginId && readyPlugins.has(activePluginId)) {
+      post(activePluginId, { type: 'page-change', pageId: currentPageId || null });
+    }
+  });
+
+  onDestroy(() => {
+    for (const pending of pendingHooks.values()) clearTimeout(pending.timer);
+  });
+</script>
+
+<div class="plugin-runtime">
+  {#each plugins.filter((plugin) => plugin.sourceCode.trim().length > 0) as plugin (plugin.id)}
+    <iframe
+      bind:this={frames[plugin.id]}
+      srcdoc={createPluginSandboxDocument(plugin.sourceCode)}
+      sandbox="allow-scripts"
+      title={'Maxer plugin: ' + plugin.name}
+      class:active={activePluginId === plugin.id}
+      aria-hidden={activePluginId !== plugin.id}
+      tabindex={activePluginId === plugin.id ? 0 : -1}
+      referrerpolicy="no-referrer"
+      onload={() => handleFrameLoad(plugin)}
+    ></iframe>
+  {/each}
+</div>
+
+<style>
+  .plugin-runtime iframe { display: none; width: 100%; min-height: 680px; border: 1px solid var(--border, #d7e0e4); border-radius: 14px; background: transparent; }
+  .plugin-runtime iframe.active { display: block; }
+</style>
