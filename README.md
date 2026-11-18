@@ -8,6 +8,14 @@ Automatic submission is off by default. A user may enable the `submit` capabilit
 
 > **Current status:** Maxer is an implemented local-first job discovery, matching, document-preparation, and application-management workspace. The current branch includes 25 typed provider adapters, employer discovery from current postings and Web Data Commons, resumable and deduplicated ingestion, source-level funnel metrics, mailbox OAuth, resume and document workflows, an encrypted credential vault, encrypted browser profiles, six ATS browser-assistance workflows, and an opt-in live-source verification tool. Independent-database sharding includes coordinator-managed membership, source placement, health checks, fenced leases, failover reassignment, and federated public-job search. Production use still requires per-provider authorization and configuration; only one public Rippling board has previously been reported as live-verified. Nodriver remains experimental and is not production-approved.
 
+## Progress, goals and achievements
+
+The Progress page adds local XP, levels, personal rank titles, activity streaks, unlockable achievements, and configurable weekly, monthly, and yearly goals for saved jobs, submitted applications, and tailored documents. Meaningful actions award XP once; achievements and completed goals award bonus XP. Existing application, save, and document history is imported when the migration runs.
+
+Goal reminders are disabled by default. Users can opt into daily, weekly, or monthly check-ins, choose a local time and time zone, and receive them through Maxer's notification center. Desktop and email delivery continue to respect the notification channels configured in Preferences; the background worker must be running for scheduled check-ins.
+
+Rank cards are generated in the browser and share only the personal title, level, XP, streak, and achievement count. This is not a public leaderboard or a claim about rank among other job seekers.
+
 ## Discovery, presets, and notifications
 
 - The Sources page includes a curated employer directory with one-switch Greenhouse/Lever setup for common companies, including Stripe and Cloudflare. Enabling an employer adds its source; each source still requires its own permission review before listings can be fetched.
