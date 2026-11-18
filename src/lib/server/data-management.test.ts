@@ -122,7 +122,11 @@ describe('workspace data management', () => {
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.search_presets).toHaveLength(0);
     expect(result.data.search_activity).toHaveLength(0);
-    expect(result.data.notifications).toHaveLength(0);
+    expect(result.data.notifications).toHaveLength(2);
+    expect((result.data.notifications as Array<{ title: string }>).map(item => item.title)).toEqual(expect.arrayContaining([
+      'Achievement unlocked: First Find',
+      'Achievement unlocked: Getting Serious'
+    ]));
     expect(result.data.custom_boards).toHaveLength(1);
     expect(result.data.connected_accounts).toHaveLength(1);
     expect(result.data.credential_provider_links).toHaveLength(1);
@@ -181,7 +185,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
     expect(result.deletedCounts.application_submission_runs).toBe(1);
-    expect(result.deletedCounts.notifications).toBe(0);
+    expect(result.deletedCounts.notifications).toBe(2);
     expect(result.deletedCounts.search_presets).toBe(0);
     expect(result.deletedCounts.search_activity).toBe(0);
     expect(result.deletedCounts.applications).toBe(1);
