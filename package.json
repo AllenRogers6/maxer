@@ -84,5 +84,7 @@
     "better-sqlite3@13.0.3": true,
     "esbuild@0.28.2": true
   },
-  "main": "desktop/main.mjs"
+  "main": "desktop/main.mjs",
+  "description": "Local-first job search and application workspace.",
+  "desktopName": "maxer.desktop"
 }
