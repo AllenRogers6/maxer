@@ -187,8 +187,9 @@ describe('authenticated API contracts and persistence', () => {
     expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId: 'not-a-uuid' } }).event)).status).toBe(400);
     const applicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(applicationResponse.status).toBe(201);
-    expect(await readJson(applicationResponse)).not.toHaveProperty('autoTailoring');
-    const applicationId = String((await readJson(await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event))).id);
+    const applicationBody = await readJson(applicationResponse);
+    expect(applicationBody).not.toHaveProperty('autoTailoring');
+    const applicationId = String(applicationBody.id);
     const duplicateApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(duplicateApplicationResponse.status).toBe(200);
     expect(await readJson(duplicateApplicationResponse)).toMatchObject({ id: applicationId, existing: true });
