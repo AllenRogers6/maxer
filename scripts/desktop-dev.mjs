@@ -54,6 +54,10 @@ server.once('error', (error) => { console.error(error); stop(1); });
 
 try {
   await waitForVite(server);
+  const worker = launch('npm', ['run', 'worker']);
+  worker.once('exit', (code) => {
+    if (code && !stopping) console.error(`Maxer scheduler exited with code ${code}.`);
+  });
   const electron = launch('npm', ['exec', '--yes', '--package=electron@45.3.4', '--', 'electron', '.']);
   electron.once('error', (error) => { console.error(error); stop(1); });
   electron.once('exit', (code) => stop(code ?? 0));
