@@ -201,7 +201,7 @@ function openVersion(letter:Letter) {
         {#if current.stale.isStale}
           <section class="application-preparation" role="status">
             <strong>This cover letter may be out of date.</strong>
-            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {/if}{:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this letter was created. {/if}Review the letter and its supporting evidence before using it.</p>
+            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this letter was created. {/if}Review the letter and its supporting evidence before using it.</p>
           </section>
         {/if}
         <p class="eyebrow">CONFIRMED LETTER</p><h2>{current.content.subject}</h2><p class="fine-print">Version {current.version} · Confirmed {new Date(current.updatedAt).toLocaleString()}</p>
@@ -291,7 +291,7 @@ function openVersion(letter:Letter) {
                     <div class="job-actions">
                       <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
                       {#if revision.status === 'confirmed'}
-                        <a class="text-link" href={'/api/cover-letters/' + revision.documentId + '/export?format=pdf&version=' + revision.version}>PDF</a>
+                        <a class="text-link" href={'/api/cover-letters/' + revision.documentId + '/export?format=pdf&version=' + revision.version + (cjkLocale === 'auto' ? '' : '&cjkLocale=' + cjkLocale)}>PDF</a>
                         <a class="text-link" href={'/api/cover-letters/' + revision.documentId + '/export?format=docx&version=' + revision.version}>DOCX</a>
                       {/if}
                       <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>

@@ -71,6 +71,10 @@ type PdfFontEncoder = {
 };
 
 export type PdfCjkLocale = 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant';
+
+export function isPdfCjkLocale(value: string): value is PdfCjkLocale {
+  return value === 'ja' || value === 'ko' || value === 'zh-Hans' || value === 'zh-Hant';
+}
 type CjkFontRegion = 'JP' | 'SC' | 'TC' | 'KR';
 type PdfEmojiImage = { data: Buffer; alpha: Buffer; width: number; height: number; resourceName: string };
 type PdfFontFamily = {
@@ -229,13 +233,14 @@ function utf16Hex(codePoint: number): string {
     (0xdc00 + (value & 0x3ff)).toString(16).padStart(4, '0').toUpperCase();
 }
 
-function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>): Buffer {
+function buildToUnicodeCMap(entries: Array<{ cid: number; unicode: string }>): Buffer {
   const groups: string[] = [];
   for (let offset = 0; offset < entries.length; offset += 100) {
     const chunk = entries.slice(offset, offset + 100);
     groups.push(chunk.length + ' beginbfchar\n' +
       chunk.map((entry) =>
-        '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' + utf16Hex(entry.codePoint) + '>'
+        '<' + entry.cid.toString(16).padStart(4, '0').toUpperCase() + '> <' +
+        Array.from(entry.unicode, (character) => utf16Hex(character.codePointAt(0)!)).join('') + '>'
       ).join('\n') + '\nendbfchar');
   }
   return Buffer.from([
@@ -257,7 +262,8 @@ function buildToUnicodeCMap(entries: Array<{ cid: number; codePoint: number }>):
 }
 
 function isInvisiblePdfFormat(codePoint: number): boolean {
-  return codePoint === 0x200c || codePoint === 0x200d ||
+  return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    codePoint === 0x200c || codePoint === 0x200d ||
     (codePoint >= 0xe0020 && codePoint <= 0xe007f) ||
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef);
@@ -300,30 +306,48 @@ function isEmojiPdfCluster(cluster: string): boolean {
   });
 }
 
-function createPdfFontEncoder(fontName: string, text: string, allowMissingGlyphs = false): PdfFontEncoder {
+function createPdfFontEncoder(
+  fontName: string,
+  text: string,
+  allowMissingGlyphs = false,
+  unicodeSequences: string[] = []
+): PdfFontEncoder {
   const font = parseTrueTypeFont(fontName);
   const codePoints = [...new Set(Array.from(text, (character) => character.codePointAt(0)!))].sort((a, b) => a - b);
-  if (codePoints.length > 65535) throw new Error('The document contains too many distinct characters for PDF font encoding.');
+  if (codePoints.length + unicodeSequences.length > 65535) {
+    throw new Error('The document contains too many distinct characters for PDF font encoding.');
+  }
   const cids = new Map<number, number>();
-  const entries: Array<{ cid: number; codePoint: number; glyphId: number; width: number }> = [];
+  const sequenceCids = new Map<string, number>();
+  const entries: Array<{ cid: number; unicode: string; glyphId: number; width: number }> = [];
   let cid = 1;
   for (const codePoint of codePoints) {
     const glyphId = font.glyphFor(codePoint);
     if (!glyphId && !isInvisiblePdfFormat(codePoint) && !allowMissingGlyphs) continue;
     const width = glyphId ? Math.round(font.advanceWidth(glyphId) * 1000 / font.unitsPerEm) : 0;
     cids.set(codePoint, cid);
-    entries.push({ cid, codePoint, glyphId, width });
+    entries.push({ cid, unicode: String.fromCodePoint(codePoint), glyphId, width });
+    cid += 1;
+  }
+  for (const sequence of unicodeSequences) {
+    if (!sequence || sequenceCids.has(sequence)) continue;
+    sequenceCids.set(sequence, cid);
+    entries.push({ cid, unicode: sequence, glyphId: 0, width: 0 });
     cid += 1;
   }
   const cidToGid = Buffer.alloc((entries.length + 1) * 2);
   for (const entry of entries) cidToGid.writeUInt16BE(entry.glyphId, entry.cid * 2);
   return {
     font,
-    encode: (value) => Array.from(value, (character) => {
-      const value = cids.get(character.codePointAt(0)!);
-      if (!value) throw new Error('The PDF font does not contain a character required by the document.');
-      return value.toString(16).padStart(4, '0').toUpperCase();
-    }).join(''),
+    encode: (value) => {
+      const sequenceCid = sequenceCids.get(value);
+      if (sequenceCid) return sequenceCid.toString(16).padStart(4, '0').toUpperCase();
+      return Array.from(value, (character) => {
+        const value = cids.get(character.codePointAt(0)!);
+        if (!value) throw new Error('The PDF font does not contain a character required by the document.');
+        return value.toString(16).padStart(4, '0').toUpperCase();
+      }).join('');
+    },
     measure: (value, size) => Array.from(value).reduce((sum, character) => {
       const entry = entries[cids.get(character.codePointAt(0)! )! - 1];
       return sum + (entry?.width ?? 0) * size / 1000;
@@ -366,13 +390,15 @@ function loadPdfEmojiImages(value: string): Map<string, PdfEmojiImage> {
   if (!candidates.some(isEmojiPdfCluster)) return new Map();
   const manifest = JSON.parse(generatedPdfAsset('NotoEmojiColor.json').toString('utf8')) as {
     version: number;
+    unicodeVersion: string;
     width: number;
     height: number;
     sequences: Record<string, { offset: number; length: number; alphaOffset: number; alphaLength: number }>;
   };
   const data = generatedPdfAsset('NotoEmojiColor.rgba.zlib');
-  if (manifest.version !== 2 || manifest.width !== 128 || manifest.height !== 128 || !manifest.sequences) {
-    throw new Error('The generated color emoji atlas has an invalid manifest.');
+  if (manifest.version !== 2 || manifest.unicodeVersion !== '18.0' ||
+      manifest.width !== 128 || manifest.height !== 128 || !manifest.sequences) {
+    throw new Error('The generated color emoji atlas is invalid or does not match Unicode Emoji 18.0.');
   }
   const images = new Map<string, PdfEmojiImage>();
   for (const cluster of candidates) {
@@ -435,13 +461,16 @@ function createPdfFontFamily(text: string, requestedLocale?: PdfCjkLocale): PdfF
   for (const cluster of emojiImages.keys()) {
     for (const character of Array.from(cluster)) emojiCharacters.add(character);
   }
-  const emoji = hasEmoji ? createPdfFontEncoder('NotoEmoji-Regular', [...emojiCharacters].join(''), true) : undefined;
+  const emoji = hasEmoji
+    ? createPdfFontEncoder('NotoEmoji-Regular', [...emojiCharacters].join(''), true, [...emojiImages.keys()])
+    : undefined;
   if (emoji) resourceNames.set(emoji, 'F7');
   const colorEmojiCodePoints = new Set(
     [...emojiImages.keys()].flatMap((cluster) => Array.from(cluster, (character) => character.codePointAt(0)!))
   );
   const family: PdfFontFamily = {
-    regular, bold, cjk, emoji, emojiImages, locale: preferredRegion, resourceNames
+    regular, bold, cjk, emojiImages, locale: preferredRegion, resourceNames,
+    ...(emoji ? { emoji } : {})
   };
   for (const codePoint of new Set(points)) {
     if (isInvisiblePdfFormat(codePoint)) continue;
@@ -461,7 +490,7 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
     if (!image && previous && !previous.image && previous.font === font && previous.invisible === invisible) {
       previous.text += text;
     } else {
-      runs.push({ text, font, invisible, image });
+      runs.push({ text, font, invisible, ...(image ? { image } : {}) });
     }
   };
   for (const segment of value.split(/(\s+)/)) {
@@ -480,8 +509,10 @@ function pdfFontRuns(value: string, fonts: PdfFontFamily, bold: boolean): PdfFon
           continue;
         }
         const primary = bold ? fonts.bold : fonts.regular;
+        const latinFallback = bold ? fonts.regular : fonts.bold;
         const cjkFont = fonts.cjk.get(locale) ?? [...fonts.cjk.values()].find((font) => font.has(codePoint));
         if (primary.has(codePoint)) append(character, primary, false);
+        else if (latinFallback.has(codePoint)) append(character, latinFallback, false);
         else if (fonts.emoji?.hasGlyph(codePoint)) append(character, fonts.emoji, false);
         else if (cjkFont?.has(codePoint)) append(character, cjkFont, false);
         else throw new Error('The embedded PDF fonts cannot represent: ' + character + '.');
@@ -910,7 +941,7 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   if (totalText > MAX_DOCUMENT_CHARACTERS) throw new Error('Document content exceeds the export limit.');
   const pageLabels = Array.from({ length: Math.max(2, Math.ceil(totalText / 500)) }, (_, index) => 'Page ' + (index + 1));
   const renderText = blocks.flatMap((block) => {
-    const text = block.text.replace(/[\\r\\n\\t]/g, ' ');
+    const text = block.text.replace(/[\r\n\t]/g, ' ');
     return block.type === 'heading' ? [text, text.toUpperCase()] : [text];
   }).concat(pageLabels, ['•  ', '0123456789']);
   const fonts = createPdfFontFamily(renderText.join('\n'), cjkLocale);
@@ -948,25 +979,25 @@ export function renderDocumentPdf(blocks: DocumentBlock[], title: string, templa
   }
   if (infoId !== objects.length + 1) throw new Error('PDF information object numbering is inconsistent.');
   addObject('<< /Title ' + pdfUnicodeString(title) + ' /Producer (Maxer) >>');
-  const header = Buffer.from('%PDF-1.7\\n%\\xe2\\xe3\\xcf\\xd3\\n', 'binary');
+  const header = Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'binary');
   const chunks: Buffer[] = [header];
   const offsets = [0];
   let offset = header.length;
   for (let index = 0; index < objects.length; index += 1) {
     offsets.push(offset);
     const object = Buffer.concat([
-      Buffer.from((index + 1) + ' 0 obj\\n', 'ascii'),
+      Buffer.from((index + 1) + ' 0 obj\n', 'ascii'),
       objects[index]!,
-      Buffer.from('\\nendobj\\n', 'ascii')
+      Buffer.from('\nendobj\n', 'ascii')
     ]);
     chunks.push(object);
     offset += object.length;
   }
   const xrefOffset = offset;
-  let xref = 'xref\\n0 ' + (objects.length + 1) + '\\n0000000000 65535 f \\n';
-  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \\n';
-  const trailer = 'trailer\\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
-    ' 0 R >>\\nstartxref\\n' + xrefOffset + '\\n%%EOF\\n';
+  let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (let index = 1; index < offsets.length; index += 1) xref += String(offsets[index]!).padStart(10, '0') + ' 00000 n \n';
+  const trailer = 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + infoId +
+    ' 0 R >>\nstartxref\n' + xrefOffset + '\n%%EOF\n';
   chunks.push(Buffer.from(xref + trailer, 'ascii'));
   return Buffer.concat(chunks);
 }

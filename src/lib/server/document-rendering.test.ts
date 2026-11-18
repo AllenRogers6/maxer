@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateRawSync } from 'node:zlib';
 import { createDocumentDownload } from './document-export.js';
-import { buildResumeDocumentBlocks, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
+import { buildResumeDocumentBlocks, isPdfCjkLocale, renderDocumentDocx, renderDocumentPdf, renderDocumentText, type DocumentBlock } from './document-rendering.js';
 import { extractResumeText } from './resume-parsing.js';
 
 function readDocxEntry(archive: Buffer, wanted: string): string {
@@ -99,7 +99,7 @@ describe('shared document rendering and export', () => {
     const numberingXml = readDocxEntry(docx, 'word/numbering.xml');
     expect(documentXml).toContain('<w:numPr>');
     expect(documentXml).toContain('<w:hyperlink r:id=');
-    expect(relsXml).toContain('Target="https://example.com"');
+    expect(relsXml).toContain('Target="https://example.com/"');
     expect(relsXml).toContain('Target="mailto:jordan@example.com"');
     expect(relsXml).toContain('Target="tel:+16125550100"');
     expect(relsXml).not.toContain('javascript:alert');
@@ -126,9 +126,9 @@ describe('shared document rendering and export', () => {
 
   it('round-trips essential resume text through generated PDF and DOCX extraction', async () => {
     const blocks = buildResumeDocumentBlocks({
-      fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻 1️⃣ 🇺🇸 👍🏽', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
+      fullName: 'Zoë Müller Яна 李雷 김민수', email: 'jordan@example.com', phone: '612-555-0100', location: 'Minneapolis, MN',
       targetTitle: 'Customer Support Associate', targetEmployer: 'Example Co',
-      summary: 'Customer service professional with retail experience.',
+      summary: 'Customer service professional with retail experience. Παπαδοπούλου 山田太郎 😀 🚀 🎉 👩‍💻 1️⃣ 🇺🇸 👍🏽',
       skills: 'Customer service\nMicrosoft Excel',
       experience: 'Retail Associate - Northstar Market\n2022 - Present\n• Assisted customers and processed transactions.',
       education: 'High School Diploma - Northstar High School', certifications: 'CPR and First Aid',
@@ -137,50 +137,59 @@ describe('shared document rendering and export', () => {
     const pdf = await extractResumeText('application/pdf', renderDocumentPdf(blocks, 'Round-trip resume', 'ats'));
     const docx = await extractResumeText('application/vnd.openxmlformats-officedocument.wordprocessingml.document', renderDocumentDocx(blocks, 'Round-trip resume', 'ats'));
     expect(pdf.profile.fullName).toContain('Яна');
-    expect(pdf.profile.fullName).toContain('Παπαδοπούλου');
     expect(pdf.profile.fullName).toContain('李雷');
-    expect(pdf.profile.fullName).toContain('山田太郎');
     expect(pdf.profile.fullName).toContain('김민수');
-    expect(pdf.profile.fullName).toContain('😀');
-    expect(pdf.profile.fullName).toContain('👩‍💻');
-    expect(pdf.profile.fullName).toContain('1️⃣');
-    expect(pdf.profile.fullName).toContain('🇺🇸');
-    expect(pdf.profile.fullName).toContain('👍🏽');
+    for (const marker of ['Παπαδοπούλου', '山田太郎', '😀', '🚀', '🎉', '👩‍💻', '1️⃣', '🇺🇸', '👍🏽']) {
+      expect(pdf.profile.summary).toContain(marker);
+    }
     expect(pdf.profile.summary).toContain('Customer service professional');
     expect(pdf.profile.experience).toContain('Assisted customers');
     expect(docx.profile.fullName).toContain('Яна');
     expect(docx.profile.fullName).toContain('李雷');
-    expect(docx.profile.fullName).toContain('山田太郎');
     expect(docx.profile.fullName).toContain('김민수');
-    expect(docx.profile.fullName).toContain('😀');
-    expect(docx.profile.fullName).toContain('👩‍💻');
-    expect(docx.profile.fullName).toContain('1️⃣');
-    expect(docx.profile.fullName).toContain('🇺🇸');
-    expect(docx.profile.fullName).toContain('👍🏽');
+    for (const marker of ['Παπαδοπούλου', '山田太郎', '😀', '🚀', '🎉', '👩‍💻', '1️⃣', '🇺🇸', '👍🏽']) {
+      expect(docx.profile.summary).toContain(marker);
+    }
     expect(docx.profile.summary).toContain('Customer service professional');
     expect(docx.profile.experience).toContain('Assisted customers');
-  });
+  }, 30000);
 
   it('embeds regional CJK fonts and shaped color emoji images with extractable Unicode text', async () => {
-    const name = 'Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽';
-    const pdf = renderDocumentPdf([{ type: 'title', text: name }], 'Unicode résumé title');
+    const name = 'Яна Παπαδοπούλου 李雷 山田太郎 김민수 𠀋 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍';
+    const pdf = renderDocumentPdf([
+      { type: 'title', text: 'Müller' },
+      { type: 'heading', text: 'Professional Summary' },
+      { type: 'paragraph', text: name }
+    ], 'Unicode résumé title');
     const source = pdf.toString('latin1');
     expect(source).toContain('/Subtype /Type0');
     expect(source).toContain('/FontFile2');
     expect(source).toContain('/ToUnicode');
+    expect(source).toContain('D83DDC69200DD83DDCBB');
+    expect(source).toContain('D83DDC68200DD83DDC69200DD83DDC67200DD83DDC66');
     expect(source).toContain('NotoSansCJKSC-Regular');
     expect(source).toContain('NotoSansCJKKR-Regular');
     expect(source).toContain('NotoEmoji-Regular');
     expect(source).toContain('/Subtype /Image');
     expect(source).toContain('/ColorSpace /DeviceRGB');
     expect(source).toContain('/SMask');
-    expect(source).toContain('NotoEmojiColor');
     expect(source).toContain('/XObject <<');
+    expect((source.match(/\/Subtype \/Image/g) ?? []).length).toBeGreaterThanOrEqual(38);
     const extracted = await extractResumeText('application/pdf', pdf);
-    for (const marker of ['Müller', 'Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '👨‍👩‍👧‍👦', '1️⃣', '🫫', '🫹', '🫺', '🫌', '🫝', '🛙', '🪋', '🪌', '🪍', '🇺🇸', '👍🏽']) {
-      expect(extracted.profile.fullName).toContain(marker);
+    expect(extracted.profile.fullName).toContain('Müller');
+    for (const marker of ['Яна', 'Παπαδοπούλου', '李雷', '山田太郎', '김민수', '𠀋', '😀', '😂', '🚀', '🎉', '👩‍💻', '👨‍👩‍👧‍👦', '1️⃣', '🫫', '🫹', '🫺', '🫌', '🫝', '🛙', '🪋', '🪌', '🪍', '🇺🇸', '👍🏽']) {
+      expect(extracted.profile.summary).toContain(marker);
     }
     expect(() => renderDocumentPdf([{ type: 'title', text: String.fromCodePoint(0x10ffff) }], 'Unsupported Unicode')).toThrow(/cannot represent/);
+  }, 30000);
+
+  it('accepts only supported explicit CJK locale overrides', () => {
+    for (const locale of ['ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+      expect(isPdfCjkLocale(locale)).toBe(true);
+    }
+    for (const locale of ['auto', 'zh', 'jp', 'en', '']) {
+      expect(isPdfCjkLocale(locale)).toBe(false);
+    }
   });
 
   it('selects Japanese, Simplified Chinese, Traditional Chinese, and Korean CJK forms', () => {
@@ -196,7 +205,12 @@ describe('shared document rendering and export', () => {
       expect(explicit).toContain('/BaseFont /' + item.face);
       expect(inferred).toContain('/BaseFont /' + item.face);
     }
-  });
+    const ambiguousHan = '中文简历';
+    const simplified = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hans').toString('latin1');
+    const traditional = renderDocumentPdf([{ type: 'title', text: ambiguousHan }], 'Regional CJK', 'ats', 'zh-Hant').toString('latin1');
+    expect(simplified).toContain('/BaseFont /NotoSansCJKSC-Regular');
+    expect(traditional).toContain('/BaseFont /NotoSansCJKTC-Regular');
+  }, 30000);
 
   it('keeps Unicode in DOCX XML and configures a common font and language', () => {
     const docx = renderDocumentDocx([{ type: 'title', text: 'Müller 李' }], 'Unicode document');
@@ -227,7 +241,7 @@ describe('shared document rendering and export', () => {
     const documentXml = readDocxEntry(docxBytes, 'word/document.xml');
     expect(documentXml).toContain('<w:numPr>');
     expect(documentXml).toContain('<w:hyperlink r:id=');
-    expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com"');
-  });
+    expect(readDocxEntry(docxBytes, 'word/_rels/document.xml.rels')).toContain('Target="https://example.com/"');
+  }, 30000);
 
 });

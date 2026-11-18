@@ -18,7 +18,7 @@ const profile = join(root, 'libreoffice-profile');
 mkdirSync(output, { recursive: true });
 const env = { ...process.env, HOME: root, SAL_USE_VCLPLUGIN: 'gen' };
 const resume = {
-  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽',
+  fullName: 'Zoë Müller Яна Παπαδοπούλου 李雷 山田太郎 김민수 😀 😂 ❤️ 🚀 🎉 👩‍💻 👨‍👩‍👧‍👦 1️⃣ 🇺🇸 👍🏽 🫫 🫹 🫺 🫌 🫝 🛙 🪋 🪌 🪍',
   email: 'zoe@example.com',
   phone: '+1 612-555-0100',
   location: 'Minneapolis, MN',
@@ -57,8 +57,10 @@ try {
   const convertedPdf = join(output, 'resume.pdf');
   if (!existsSync(convertedPdf)) throw new Error('LibreOffice did not produce a PDF from the generated DOCX.');
   const emojiImages = run('pdfimages', ['-list', pdfPath], env);
-  if (!/\bsmask\b/i.test(emojiImages) || !/128\s+128/.test(emojiImages)) {
-    throw new Error('The direct PDF did not retain transparent, 128-pixel color emoji images.');
+  const imageRows = emojiImages.split(/\r?\n/).filter(line => /\bimage\s+128\s+128\s+rgb\b/i.test(line));
+  const alphaRows = emojiImages.split(/\r?\n/).filter(line => /\bsmask\s+128\s+128\s+gray\b/i.test(line));
+  if (imageRows.length < 19 || alphaRows.length < 19) {
+    throw new Error('The direct PDF did not retain every Emoji 18 color tile and its 128-pixel alpha mask.');
   }
   const directText = run('pdftotext', ['-layout', pdfPath, '-'], env);
   const docxText = run('pdftotext', ['-layout', convertedPdf, '-'], env);

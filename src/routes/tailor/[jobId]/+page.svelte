@@ -296,13 +296,7 @@ async function confirmVersion() {
         {#if current.stale.isStale}
           <section class="application-preparation" role="status">
             <strong>This tailoring may be out of date.</strong>
-            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {/if}{:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
-          </section>
-        {/if}
-        {#if current.stale.isStale}
-          <section class="application-preparation" role="status">
-            <strong>This tailoring may be out of date.</strong>
-            <p class="fine-print">{#if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
+            <p class="fine-print">{#if current.stale.sourceSnapshotPurged}The stored source-profile snapshot was purged by your retention settings. {:else if current.stale.profileChanged}Your confirmed resume profile changed. {/if}{#if current.stale.jobChanged}The job posting changed since this tailoring was created. {/if}Review the current requirements or generate a fresh tailoring before relying on its coverage analysis.</p>
           </section>
         {/if}
         <p class="eyebrow">CONFIRMED VERSION</p><h2>{current.content.targetTitle}</h2>
@@ -458,7 +452,7 @@ async function confirmVersion() {
                     <div class="job-actions">
                       <button class="quiet-button" type="button" onclick={() => viewingRevision = revision}>View</button>
                       {#if revision.status === 'confirmed'}
-                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version + '&template=' + template}>PDF</a>
+                        <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=pdf&version=' + revision.version + '&template=' + template + (cjkLocale === 'auto' ? '' : '&cjkLocale=' + cjkLocale)}>PDF</a>
                         <a class="text-link" href={'/api/resume-tailorings/' + revision.documentId + '/export?format=docx&version=' + revision.version + '&template=' + template}>DOCX</a>
                       {/if}
                       <button class="secondary" type="button" onclick={() => restoreRevision(revision)} disabled={busy}>Restore as draft</button>

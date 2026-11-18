@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 
 EMOJI_SIZE = 128
 EMOJI_FONT_SIZE = 109
-EMOJI_REQUIRED = ["👩‍💻", "👨‍👩‍👧‍👦", "1️⃣", "🇺🇸", "👍🏽", "🚀", "🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍"]
+EMOJI_REQUIRED = ["😀", "😂", "❤️", "🚀", "🎉", "👩‍💻", "👨‍👩‍👧‍👦", "1️⃣", "🇺🇸", "👍🏽", "🫫", "🫹", "🫺", "🫌", "🫝", "🛙", "🪋", "🪌", "🪍"]
 
 def in_ranges(codepoint, ranges):
     return any(start <= codepoint <= end for start, end in ranges)
@@ -110,6 +110,13 @@ def build_color_emoji(source, emoji_test, output_dir):
     if missing:
         raise RuntimeError("The pinned Unicode emoji data is missing regression sequences: " + repr(missing))
 
+    shaped_sequences = ["👩‍💻", "👨‍👩‍👧‍👦", "1️⃣", "🇺🇸", "👍🏽"]
+    for sequence in shaped_sequences:
+        advance = font.getlength(sequence, direction="ltr")
+        if advance > EMOJI_FONT_SIZE * 1.5:
+            raise RuntimeError("HarfBuzz did not shape the complete emoji sequence as one glyph cluster: " +
+                               sequence + " (advance " + str(advance) + ")")
+
     output = Path(output_dir)
     atlas_path = output / "NotoEmojiColor.rgba.zlib"
     manifest = {"version": 2, "unicodeVersion": "18.0", "width": EMOJI_SIZE, "height": EMOJI_SIZE, "colorSpace": "DeviceRGB", "alpha": "DeviceGray", "sequences": {}}
@@ -122,12 +129,12 @@ def build_color_emoji(source, emoji_test, output_dir):
                 draw.text((EMOJI_SIZE / 2, EMOJI_SIZE / 2), sequence, font=font, embedded_color=True, anchor="mm", direction="ltr")
             except Exception as error:
                 if sequence in EMOJI_REQUIRED:
-                    raise RuntimeError("Could not shape/render required emoji sequence " + sequence + ": " + str(error)) from error
+                    raise RuntimeError("Could not shape/render required Unicode Emoji 18 sequence " + sequence + ": " + str(error)) from error
                 continue
             alpha = tile.getchannel("A")
             if alpha.getbbox() is None:
                 if sequence in EMOJI_REQUIRED:
-                    raise RuntimeError("Noto Color Emoji did not render required sequence " + sequence)
+                    raise RuntimeError("Noto Color Emoji did not render required Unicode Emoji 18 sequence " + sequence)
                 continue
             rgb = tile.convert("RGB").tobytes()
             alpha_bytes = alpha.tobytes()
@@ -148,13 +155,14 @@ def build_color_emoji(source, emoji_test, output_dir):
             }
 
     if len(manifest["sequences"]) < 3500:
-        raise RuntimeError("Noto Color Emoji rendered too few Unicode 18 sequences: " + str(len(manifest["sequences"])))
+        raise RuntimeError("Noto Color Emoji rendered too few Unicode 18 sequences: " +
+                           str(len(manifest["sequences"])))
 
     Path(output / "NotoEmojiColor.json").write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8"
     )
-    print("Noto Color Emoji: " + str(len(sequences)) + " shaped Unicode 17 sequences, " + str(atlas_path.stat().st_size) + " compressed bytes")
+    print("Noto Color Emoji: " + str(len(manifest["sequences"])) + "/" + str(len(sequences)) + " shaped Unicode 18.0 fully-qualified RGI sequences, " + str(atlas_path.stat().st_size) + " compressed bytes")
 
 def main():
     if len(sys.argv) != 9:

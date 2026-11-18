@@ -8,10 +8,17 @@ import {
   renderCoverLetterText
 } from '#lib/server/cover-letters.js';
 import { createDocumentDownload, coverLetterExportBlocks } from '#lib/server/document-export.js';
-import type { PdfCjkLocale } from '#lib/server/document-rendering.js';
+import { isPdfCjkLocale } from '#lib/server/document-rendering.js';
 
 export const GET: RequestHandler = async ({ locals, params, url }) => {
   if (!locals.ownerId) return new Response('Authentication required.', { status: 401 });
+  const cjkLocaleValues = url.searchParams.getAll('cjkLocale');
+  if (cjkLocaleValues.length > 1 ||
+      (cjkLocaleValues.length === 1 && cjkLocaleValues[0] !== 'auto' && !isPdfCjkLocale(cjkLocaleValues[0]!))) {
+    return new Response('Choose a supported CJK regional glyph style.', { status: 400 });
+  }
+  const cjkLocaleValue = cjkLocaleValues[0];
+  const cjkLocale = cjkLocaleValue && isPdfCjkLocale(cjkLocaleValue) ? cjkLocaleValue : undefined;
   try {
     const versionValue = url.searchParams.get('version');
     if (versionValue !== null && !/^[1-9]\d{0,5}$/.test(versionValue)) {
@@ -27,7 +34,9 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
       letter.jobTitle + '-cover-letter',
       letter.content.subject,
       renderCoverLetterText(letter),
-      coverLetterExportBlocks(letter.content)
+      coverLetterExportBlocks(letter.content),
+      'modern',
+      cjkLocale
     );
     if (response.ok && ['txt', 'pdf', 'docx'].includes(format)) {
       const bytes = Buffer.from(await response.clone().arrayBuffer());
