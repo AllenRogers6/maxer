@@ -45,7 +45,12 @@
     "pretest": "npm run prepare:pdf-fonts",
     "pretest:twice": "npm run prepare:pdf-fonts",
     "pretest:document-exports": "npm run prepare:pdf-fonts",
-    "prebuild": "npm run prepare:pdf-fonts"
+    "prebuild": "npm run prepare:pdf-fonts",
+    "desktop:dev": "node scripts/desktop-dev.mjs",
+    "desktop:runtime": "node scripts/prepare-desktop-runtime.mjs",
+    "desktop:pack": "npm run build && npm run desktop:runtime && npx --yes electron-builder --config desktop/electron-builder.yml --dir",
+    "desktop:dist": "npm run build && npm run desktop:runtime && npx --yes electron-builder --config desktop/electron-builder.yml",
+    "test:desktop": "node --test desktop/*.test.mjs"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
@@ -77,5 +82,6 @@
   "allowScripts": {
     "better-sqlite3@13.0.3": true,
     "esbuild@0.28.2": true
-  }
+  },
+  "main": "desktop/main.mjs"
 }
