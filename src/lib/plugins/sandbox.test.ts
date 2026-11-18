@@ -9,6 +9,8 @@ describe('plugin sandbox document', () => {
     expect(document).toContain("default-src 'none'");
     expect(document).toContain("connect-src 'none'");
     expect(document).toContain("frame-src 'none'");
+    expect(document).toContain("form-action 'none'");
+    expect(document).toContain("object-src 'none'");
     expect(document).not.toContain(source);
   });
 
