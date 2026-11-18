@@ -12,6 +12,7 @@ const env = {
   MAXER_NODE_PATH: process.execPath
 };
 const children = [];
+let stopping = false;
 
 function launch(command, args) {
   const child = spawn(command, args, {
@@ -26,6 +27,8 @@ function launch(command, args) {
 }
 
 function stop(code = 0) {
+  if (stopping) return;
+  stopping = true;
   for (const child of children) {
     if (child.exitCode !== null) continue;
     try {
@@ -48,6 +51,7 @@ async function waitForVite(child) {
   }
   throw new Error('Vite did not become ready within 120 seconds.');
 }
+
 
 const server = launch('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '5173', '--strictPort']);
 server.once('error', (error) => { console.error(error); stop(1); });
