@@ -126,7 +126,7 @@ Maxer.on('jobs.decorate', (job) => ({
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Permission-based extensions</h2><p>Code runs in an isolated browser sandbox, not inside the Maxer server process.</p></div><Badge tone="success">Sandboxed runtime</Badge></div>
     <div class="plugin-capability-grid"><span>Register custom plugin pages</span><span>Extend job cards with hooks</span><span>Read limited job/application data</span><span>React to app events</span><span>Use namespaced JSON storage</span><span>Show in-app notifications</span></div>
-    <p class="fine-print">Plugins never receive filesystem, Node.js, network, vault, browser-profile, credential, screening-answer, or submission access. Every Maxer API capability is permission-gated. Review imported code before enabling it.</p>
+    <p class="fine-print">Plugins receive no filesystem, Node.js, vault, browser-profile, credential, screening-answer, or submission APIs. Direct network APIs are blocked, but plugin code can navigate its own frame and send data in that URL. This is not a complete network-egress sandbox. Enable only code you wrote or carefully reviewed and trust. Every Maxer API capability is permission-gated.</p>
   </Card>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if plugins.length}
