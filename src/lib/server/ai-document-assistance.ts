@@ -420,10 +420,10 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
         additionalProperties: false
       };
   const experienceLines = documentType === 'resume'
-    ? (currentDraft.experience ?? '').split(/\\r?\\n/)
+    ? (currentDraft.experience ?? '').split(/\r?\n/)
     : [];
   const bulletTasks = experienceLines.flatMap((line, lineIndex) =>
-    /^\\s*[•●▪◦*-]\\s+.+$/.test(line) ? [{ lineIndex, original: line }] : []
+    /^\s*[•●▪◦*-]\s+.+$/.test(line) ? [{ lineIndex, original: line }] : []
   );
   const bulletOutputSchema = z.object({ revised: z.string().min(1).max(3000) }).strict();
   const bulletJsonSchema: Record<string, unknown> = {
