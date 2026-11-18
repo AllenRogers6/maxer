@@ -861,6 +861,9 @@
                 </select>
               </label>
               <p class="fine-print">Only the selected resume is submitted. A tailored version replaces the original for this application.</p>
+              {#if application.preparation.selection.tailoringId}
+                <p class="fine-print"><a class="text-link" href={'/tailor/' + application.jobPostingId + '?tailoring=' + encodeURIComponent(application.preparation.selection.tailoringId)}>Review and confirm this tailored resume</a></p>
+              {/if}
               <label>Cover letter
                 <select value={materialInputs[application.id]!.coverLetterId} onchange={(event) => updateMaterialField(application.id, 'coverLetterId', event.currentTarget.value)} disabled={savingPreparationId === application.id}>
                   <option value="">No cover letter selected</option>

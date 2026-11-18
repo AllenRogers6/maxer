@@ -22,6 +22,7 @@ import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
 import { GET as exportData } from '../../routes/api/data/export/+server.js';
 import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
+import { getApplicationPreparationReview } from './application-preparation.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -177,6 +178,8 @@ describe('authenticated API contracts and persistence', () => {
     expect(jobResponse.status).toBe(201);
     const jobId = String((await readJson(jobResponse)).id);
     expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
+    const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
+    expect(defaultPreferences.autoTailorApplications).toBe(false);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'saved' } }).event)).status).toBe(200);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/missing/disposition', { params: { id: 'missing' }, body: { state: 'hidden' } }).event)).status).toBe(404);
@@ -197,6 +200,23 @@ describe('authenticated API contracts and persistence', () => {
       fullName: 'API Test Candidate', email: 'candidate@example.com', phone: '', location: '',
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
+    const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
+      body: { ...defaultPreferences, autoTailorApplications: true }
+    }).event);
+    expect(saveAutoTailoringPreference.status).toBe(200);
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true });
+    const autoTailorJobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: { title: 'Auto Tailoring Associate', employerName: 'Auto Tailoring Employer', locationText: 'Minneapolis, MN', url: 'https://example.com/jobs/auto-tailoring' } }).event);
+    expect(autoTailorJobResponse.status).toBe(201);
+    const autoTailorJobId = String((await readJson(autoTailorJobResponse)).id);
+    const autoApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId: autoTailorJobId } }).event);
+    expect(autoApplicationResponse.status).toBe(201);
+    const autoApplicationBody = await readJson(autoApplicationResponse);
+    const autoApplicationId = String(autoApplicationBody.id);
+    const autoTailoring = autoApplicationBody.autoTailoring as { id: string; status: string; generated: boolean };
+    expect(autoTailoring).toMatchObject({ status: 'draft', generated: true });
+    const autoPreparation = getApplicationPreparationReview(autoApplicationId);
+    expect(autoPreparation.selection.tailoringId).toBe(autoTailoring.id);
+    expect(autoPreparation.missing).toContain('Confirm the selected tailored resume.');
     getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, applicationId);
     expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
