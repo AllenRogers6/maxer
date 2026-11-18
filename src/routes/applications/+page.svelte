@@ -6,6 +6,7 @@
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { showToast } from '#lib/ui/toasts.js';
+  import { emitPluginEvent } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
 
   let errorMessage = '';
@@ -14,6 +15,30 @@
   let applicationSearch = '';
   let applicationStatusFilter = 'all';
   let applicationSort = 'recent_activity';
+  let pluginApplicationSnapshot = '';
+  $: if (typeof window !== 'undefined') {
+    const safeApplications = data.applications.map((application) => ({
+      id: application.id, jobPostingId: application.jobPostingId, title: application.title,
+      employerName: application.employerName, locationText: application.locationText,
+      status: application.status, appliedAt: application.appliedAt,
+      followUpAt: application.followUpAt, updatedAt: application.updatedAt
+    }));
+    const snapshot = JSON.stringify(safeApplications);
+    if (snapshot !== pluginApplicationSnapshot) {
+      pluginApplicationSnapshot = snapshot;
+      emitPluginEvent('applications.loaded', safeApplications);
+    }
+  }
+  function emitApplicationStatus(id: string, status: string): void {
+    const application = data.applications.find((item) => item.id === id);
+    if (!application) return;
+    emitPluginEvent('application.status.changed', {
+      id: application.id, jobPostingId: application.jobPostingId, title: application.title,
+      employerName: application.employerName, locationText: application.locationText,
+      status, appliedAt: application.appliedAt, followUpAt: application.followUpAt,
+      updatedAt: new Date().toISOString()
+    });
+  }
   function latestActivityAt(application: PageData['applications'][number]): string {
     const timestamps = [application.updatedAt, ...application.history.map((event) => event.occurredAt)]
       .map((value) => Date.parse(value))
@@ -322,6 +347,7 @@
         })
       };
       statusInputs = { ...statusInputs, [id]: status };
+      emitApplicationStatus(id, status);
       void invalidateAll().catch(() => undefined);
       showToast('Application stage updated.', {
         tone: 'success',
@@ -337,6 +363,7 @@
           if (!undoResponse.ok) throw new Error(undoResult.error ?? 'The previous stage could not be restored.');
           await invalidateAll();
           statusInputs = { ...statusInputs, [id]: previous };
+          emitApplicationStatus(id, previous);
           showToast('Application stage restored.', { tone: 'success' });
         }
       });

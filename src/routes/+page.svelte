@@ -7,6 +7,7 @@
   import { loadInterfacePreferences } from '#lib/ui/preferences.js';
   import { parseJobRequirements } from '#lib/job-content.js';
   import Icon from '#lib/components/ui/Icon.svelte';
+  import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -51,7 +52,35 @@
   let selectedCategoryIds: string[] = (data.jobs[0]?.categoryIds ?? []).filter((id) => data.categories.some((category) => category.id === id && !category.isBuiltin));
   let categoryOverrides: Record<string, string[]> = {};
   let categorySaving = false;
+  let pluginDecorations: Record<string, { badges: string[]; scoreAdjustment: number }> = {};
+  let pluginDecorationSnapshot = '';
+  let pluginDecorationRequest = 0;
   $: selectedJob = data.jobs.find((job) => job.id === selectedJobId) ?? data.jobs[0] ?? null;
+  $: if (typeof window !== 'undefined') {
+    const snapshot = JSON.stringify(data.jobs.map((job) => [job.id, job.score, job.lastSeenAt]));
+    if (snapshot !== pluginDecorationSnapshot) {
+      pluginDecorationSnapshot = snapshot;
+      void refreshPluginDecorations();
+    }
+  }
+
+  function pluginSafeJob(job: PageData['jobs'][number]) {
+    return {
+      id: job.id, title: job.title, employerName: job.employerName,
+      locationText: job.locationText, employmentType: job.employmentType,
+      workArrangement: job.workArrangement, postedAt: job.postedAt, score: job.score,
+      payMinCents: job.payMinCents, payMaxCents: job.payMaxCents,
+      descriptionText: (job.descriptionText ?? '').slice(0, 2000)
+    };
+  }
+
+  async function refreshPluginDecorations() {
+    const request = ++pluginDecorationRequest;
+    const jobs = data.jobs.map(pluginSafeJob);
+    emitPluginEvent('jobs.loaded', jobs);
+    const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
+    if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
+  }
 
   onMount(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -138,6 +167,7 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
+    if (job) emitPluginEvent('job.selected', pluginSafeJob(job));
     selectedCategoryIds = categoryOverrides[id] ?? (job?.categoryIds ?? []).filter((categoryId) => data.categories.some((category) => category.id === categoryId && !category.isBuiltin));
     mobileDetailOpen = true;
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
@@ -1030,11 +1060,14 @@
                 {#each data.jobs as job, index (job.id)}
                   {@const reasons = matchReasons(job.reasonsJson)}
                   {@const skills = qualificationChips(reasons)}
+                  {@const decoration = pluginDecorations[job.id]}
+                  {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
+                  {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
                   <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div class="job-select-copy"><h3>{job.title}</h3><p>{job.employerName}</p></div>
-                        <span class="job-match-score" style={'--match-score:' + (job.score ?? 0)} aria-label={'Resume match score: ' + (job.score ?? 0) + ' out of 100'}><strong>{job.score ?? 0}</strong><small>/100</small></span>
+                        <span class="job-match-score" style={'--match-score:' + displayScore} aria-label={'Display match score including plugin adjustments: ' + displayScore + ' out of 100; core ranking is unchanged'}><strong>{displayScore}</strong><small>/100</small></span>
                       </div>
                       <div class="job-select-meta">
                         <span class="job-select-location">{job.locationText ?? 'Location not disclosed'}</span>
@@ -1055,9 +1088,9 @@
                           {#each skills as skill}<span>✓ {skill}</span>{/each}
                         </div>
                       {/if}
-                      {#if pluginBadges(reasons).length}
+                      {#if displayBadges.length}
                         <div class="plugin-result-badges" aria-label="Plugin labels">
-                          {#each pluginBadges(reasons) as pluginBadge}<span>{pluginBadge}</span>{/each}
+                          {#each displayBadges as pluginBadge}<span>{pluginBadge}</span>{/each}
                         </div>
                       {/if}
                     </button>
@@ -1203,9 +1236,9 @@
                   {#if qualificationChips(selectedReasons).length}
                     <div class="qualification-chips detail-qualifications">{#each qualificationChips(selectedReasons) as skill}<span>✓ {skill}</span>{/each}</div>
                   {/if}
-                  {#if pluginBadges(selectedReasons).length}
+                  {#if [...new Set([...pluginBadges(selectedReasons), ...(pluginDecorations[selectedJob?.id ?? '']?.badges ?? [])])].length}
                     <div class="plugin-result-badges" aria-label="Plugin labels">
-                      {#each pluginBadges(selectedReasons) as pluginBadge}<span>{pluginBadge}</span>{/each}
+                      {#each [...new Set([...pluginBadges(selectedReasons), ...(pluginDecorations[selectedJob?.id ?? '']?.badges ?? [])])].slice(0, 5) as pluginBadge}<span>{pluginBadge}</span>{/each}
                     </div>
                   {/if}
                   {#if selectedReasons.length}
