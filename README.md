@@ -12,7 +12,7 @@ Automatic submission is off by default. A user may enable the `submit` capabilit
 
 The Progress page adds local XP, levels, personal rank titles, activity streaks, unlockable achievements, and configurable weekly, monthly, and yearly goals for saved jobs, submitted applications, and tailored documents. Meaningful actions award XP once; achievements and completed goals award bonus XP. Existing application, save, and document history is imported when the migration runs.
 
-Goal reminders are disabled by default. Users can opt into daily, weekly, or monthly check-ins, choose a local time and time zone, and receive them through Maxer's notification center. Desktop and email delivery continue to respect the notification channels configured in Preferences; the background worker must be running for scheduled check-ins.
+Goal reminders are disabled by default. Users can opt into daily, weekly, or monthly check-ins, choose a local time and time zone, and see in-app alerts while Maxer is open or when they return. Desktop and email delivery continue to respect the notification channels configured in Preferences; the background worker must be running for scheduled check-ins.
 
 Rank cards are generated in the browser and share only the personal title, level, XP, streak, and achievement count. This is not a public leaderboard or a claim about rank among other job seekers.
 
