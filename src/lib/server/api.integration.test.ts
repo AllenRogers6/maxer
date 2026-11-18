@@ -22,6 +22,7 @@ import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
 import { GET as exportData } from '../../routes/api/data/export/+server.js';
 import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
+import { getApplicationPreparationReview } from './application-preparation.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -177,6 +178,8 @@ describe('authenticated API contracts and persistence', () => {
     expect(jobResponse.status).toBe(201);
     const jobId = String((await readJson(jobResponse)).id);
     expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
+    const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
+    expect(defaultPreferences.autoTailorApplications).toBe(false);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'saved' } }).event)).status).toBe(200);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/missing/disposition', { params: { id: 'missing' }, body: { state: 'hidden' } }).event)).status).toBe(404);
@@ -184,7 +187,9 @@ describe('authenticated API contracts and persistence', () => {
     expect((await createApplication(requestEvent('POST', '/api/applications', { body: { jobId: 'not-a-uuid' } }).event)).status).toBe(400);
     const applicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(applicationResponse.status).toBe(201);
-    const applicationId = String((await readJson(applicationResponse)).id);
+    const applicationBody = await readJson(applicationResponse);
+    expect(applicationBody).not.toHaveProperty('autoTailoring');
+    const applicationId = String(applicationBody.id);
     const duplicateApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(duplicateApplicationResponse.status).toBe(200);
     expect(await readJson(duplicateApplicationResponse)).toMatchObject({ id: applicationId, existing: true });
@@ -197,8 +202,29 @@ describe('authenticated API contracts and persistence', () => {
       fullName: 'API Test Candidate', email: 'candidate@example.com', phone: '', location: '',
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
+    const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
+      body: { ...defaultPreferences, autoTailorApplications: true }
+    }).event);
+    expect(saveAutoTailoringPreference.status).toBe(200);
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true });
+    const autoTailorJobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: { title: 'Auto Tailoring Associate', employerName: 'Auto Tailoring Employer', locationText: 'Minneapolis, MN', url: 'https://example.com/jobs/auto-tailoring' } }).event);
+    expect(autoTailorJobResponse.status).toBe(201);
+    const autoTailorJobId = String((await readJson(autoTailorJobResponse)).id);
+    const autoApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId: autoTailorJobId } }).event);
+    expect(autoApplicationResponse.status).toBe(201);
+    const autoApplicationBody = await readJson(autoApplicationResponse);
+    const autoApplicationId = String(autoApplicationBody.id);
+    const autoTailoring = autoApplicationBody.autoTailoring as { id: string; status: string; generated: boolean };
+    expect(autoTailoring).toMatchObject({ status: 'draft', generated: true });
+    const autoPreparation = getApplicationPreparationReview(autoApplicationId);
+    expect(autoPreparation.selection.tailoringId).toBe(autoTailoring.id);
+    expect(autoPreparation.missing).toContain('Confirm the selected tailored resume.');
     getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, applicationId);
-    expect((await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications).toHaveLength(1);
+    const applicationsAfterAutoTailoring = (await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications as Array<{ id: string }>;
+    expect(applicationsAfterAutoTailoring).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId }),
+      expect.objectContaining({ id: autoApplicationId })
+    ]));
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, { params: { id: applicationId }, body: {} }).event)).status).toBe(400);
     const incompleteChecklist = {
       jobDetailsVerified: false,
@@ -251,6 +277,7 @@ describe('authenticated API contracts and persistence', () => {
       employmentTypes: ['fulltime'], includeRemote: false, includeContract: false, minimumPayCents: 2000
     } }).event);
     expect(preferencesResponse.status).toBe(200);
+    expect((await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences).toMatchObject({ autoTailorApplications: true });
     expect((await readJson(preferencesResponse)).preferences).toMatchObject({ postalCode: '55420', minimumPayCents: 2000 });
 
     expect((await getSchedule(requestEvent('GET', '/api/schedule').event)).status).toBe(200);
@@ -277,11 +304,22 @@ describe('authenticated API contracts and persistence', () => {
     expect(exported.headers.get('content-disposition')).toContain('attachment; filename="maxer-export-');
     const archive = await readJson(exported);
     expect(archive.format).toBe('maxer-data-export');
-    expect(archive.data).toMatchObject({
-      job_postings: [expect.objectContaining({ id: jobId })],
-      applications: [expect.objectContaining({ id: applicationId, notes: 'API integration note.' })],
-      source_health_events: [expect.objectContaining({ status: 'success' })]
-    });
+    const exportedData = archive.data as {
+      job_postings: unknown[];
+      applications: unknown[];
+      source_health_events: unknown[];
+    };
+    expect(exportedData.job_postings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: jobId }),
+      expect.objectContaining({ id: autoTailorJobId })
+    ]));
+    expect(exportedData.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, notes: 'API integration note.' }),
+      expect.objectContaining({ id: autoApplicationId })
+    ]));
+    expect(exportedData.source_health_events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: 'success' })
+    ]));
 
     const unauthorizedExport = await exportData(requestEvent('GET', '/api/data/export', { ownerId: null }).event);
     expect(unauthorizedExport.status).toBe(401);

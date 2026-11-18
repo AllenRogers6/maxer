@@ -5,7 +5,7 @@ import { getAiProviderInfo } from '#lib/server/ai-document-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getTailoringJob, listResumeTailorings, listResumeTailoringRevisions, ResumeTailoringError } from '#lib/server/resume-tailorings.js';
 
-export const load: PageServerLoad = ({ locals, params }) => {
+export const load: PageServerLoad = ({ locals, params, url }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   try {
     const job = getTailoringJob(params.jobId);
@@ -15,6 +15,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
       ...(() => { const ai = getAiProviderInfo(); return { aiProviderAvailable: ai.available, aiProviderLabel: ai.label, aiRequiresConsent: ai.requiresConsent, aiSearchEnabled: ai.searchEnabled }; })(),
       hasConfirmedProfile: Boolean(getConfirmedResumeProfile()),
       tailorings: listResumeTailorings(params.jobId),
+      selectedTailoringId: url.searchParams.get('tailoring'),
       revisions: listResumeTailoringRevisions(params.jobId)
     };
   } catch (cause) {

@@ -49,7 +49,8 @@ const schema = z.object({
   recommendationMaxPerSource: z.number().int().min(1).max(10).default(3),
   recommendationExplorationStrategy: z.enum(['balanced','adjacent-careers','new-employers','skill-expansion']).default('balanced'),
   recommendationSemanticEnabled: z.boolean().default(true),
-  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced')
+  recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
+  autoTailorApplications: z.boolean().optional()
 });
 
 export const GET: RequestHandler = ({ locals }) => {
@@ -64,7 +65,10 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
   try {
-    updateSearchPreferences(parsed.data);
+    const { autoTailorApplications, ...preferences } = parsed.data;
+    updateSearchPreferences(autoTailorApplications === undefined
+      ? preferences
+      : { ...preferences, autoTailorApplications });
     return json({ ok: true, preferences: getSearchPreferences() });
   } catch {
     return json({ error: 'Preferences could not be saved.' }, { status: 500 });

@@ -23,6 +23,10 @@ To enable automatic submission:
 
 A public job-feed API, an ATS platform name, or permission to open a job listing does not by itself authorize application submission. Permissions are scoped to the exact employer and host. If permission is missing, uncertain, expired, or revoked, keep submission manual.
 
+## Automatic resume tailoring
+
+In **Preferences → Application preparation**, enable **Automatically tailor my resume for Auto Apply jobs** to generate a job-specific resume whenever you add a job with Auto Apply. Maxer uses your confirmed profile, creates a draft, and selects it for the application only when you have not already selected a resume. Review the generated document and explicitly confirm it before use. Unsupported qualifications remain unverified; this preference never approves or submits an application.
+
 ## Per-application approval
 
 Enabling the capability does not submit anything by itself. Each application still follows this process:

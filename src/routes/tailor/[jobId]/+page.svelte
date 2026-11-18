@@ -23,7 +23,7 @@ let pagePlan: PagePlan | null = null;
 let pagePlanBusy = false;
 let pagePlanSnapshot = '';
 let selectedPageRemovals: number[] = [];
-let current: RecordItem | null = data.tailorings[0] ?? null;
+let current: RecordItem | null = data.tailorings.find((item) => item.id === data.selectedTailoringId) ?? data.tailorings[0] ?? null;
 let draft: Content | null = current?.status === 'draft' ? {...current.content} : null;
 let analysis: Analysis | null = current?.analysis ?? null;
 let stage: 'edit'|'review' = 'edit';

@@ -27,7 +27,7 @@ Greenhouse/Lever employer board APIs and documented public/official job feeds ca
 - Full available job details, source attribution, freshness, match explanations, and original posting/application links.
 - Custom employer boards, feeds, curated one-switch employer directory, and source configurations with preview and access-policy review.
 - Saved search presets, pattern-based job suggestions, browser notifications, and opt-in email digests.
-- Job-specific resume and cover-letter preparation from confirmed profile facts.
+- Job-specific resume and cover-letter preparation from confirmed profile facts, with an opt-in setting to generate draft resumes automatically for Auto Apply jobs.
 - Central account manager with an opt-in encrypted local credential vault and password-manager integrations.
 - Persistent, isolated, user-authorized browser profiles and visible application sessions.
 - Application queues with pause/resume, duplicate prevention, source-specific limits, and durable status.
