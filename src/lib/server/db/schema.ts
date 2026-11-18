@@ -65,6 +65,11 @@ export const preferences = sqliteTable('preferences', {
   recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
   autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
   marketDataRefreshHours: integer('market_data_refresh_hours').notNull().default(24),
+  progressRemindersEnabled: integer('progress_reminders_enabled', { mode: 'boolean' }).notNull().default(false),
+  progressReminderFrequency: text('progress_reminder_frequency').notNull().default('weekly'),
+  progressReminderTime: text('progress_reminder_time').notNull().default('18:00'),
+  progressReminderTimezone: text('progress_reminder_timezone').notNull().default('America/Chicago'),
+  progressReminderLastKey: text('progress_reminder_last_key'),
   browserNotificationsEnabled: integer('browser_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   emailNotificationsEnabled: integer('email_notifications_enabled', { mode: 'boolean' }).notNull().default(false),
   notificationEmail: text('notification_email'),
@@ -74,6 +79,39 @@ export const preferences = sqliteTable('preferences', {
   updatedAt: text('updated_at').notNull()
 });
 
+
+
+export const progressEvents = sqliteTable('progress_events', {
+  id: text('id').primaryKey(),
+  eventKey: text('event_key').notNull().unique(),
+  eventType: text('event_type').notNull(),
+  points: integer('points').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  index('progress_events_created_idx').on(table.createdAt),
+  index('progress_events_type_date_idx').on(table.eventType, table.createdAt)
+]);
+
+export const progressAchievements = sqliteTable('progress_achievements', {
+  achievementId: text('achievement_id').primaryKey(),
+  unlockedAt: text('unlocked_at').notNull()
+});
+
+export const progressGoals = sqliteTable('progress_goals', {
+  period: text('period').notNull(),
+  metric: text('metric').notNull(),
+  target: integer('target').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [primaryKey({ columns: [table.period, table.metric] })]);
+
+export const progressGoalCompletions = sqliteTable('progress_goal_completions', {
+  completionKey: text('completion_key').primaryKey(),
+  period: text('period').notNull(),
+  metric: text('metric').notNull(),
+  periodStart: text('period_start').notNull(),
+  completedAt: text('completed_at').notNull()
+}, (table) => [index('progress_goal_completions_period_idx').on(table.period, table.periodStart)]);
 
 export const laborMarketCache = sqliteTable('labor_market_cache', {
   id: integer('id').primaryKey(),
