@@ -38,7 +38,7 @@ export function runPluginHook(name: string, payload: unknown): Promise<PluginJob
       const index = queuedHooks.findIndex((item) => item.resolve === wrappedResolve);
       if (index >= 0) queuedHooks.splice(index, 1);
       resolve(emptyDecoration());
-    }, 1500);
+    }, 3500);
     const wrappedResolve = (value: PluginJobDecoration) => {
       window.clearTimeout(timer);
       resolve(value);
