@@ -33,16 +33,16 @@ linux:
       Terminal: false
       Type: Application
   syncDesktopName: true
-  pacman:
-    depends:
-      - gtk3
-      - libnotify
-      - nss
-      - libxss
-      - libxtst
-      - xdg-utils
-      - at-spi2-core
-      - libsecret
+pacman:
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libxss
+    - libxtst
+    - xdg-utils
+    - at-spi2-core
+    - libsecret
 mac:
   category: public.app-category.productivity
   target:
