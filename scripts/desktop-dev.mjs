@@ -53,6 +53,7 @@ async function waitForVite(child) {
 }
 
 
+
 const server = launch('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', '5173', '--strictPort']);
 server.once('error', (error) => { console.error(error); stop(1); });
 
