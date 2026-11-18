@@ -13,6 +13,7 @@ Automatic submission is off by default. A user may enable the `submit` capabilit
 - The Sources page includes a curated employer directory with one-switch Greenhouse/Lever setup for common companies, including Stripe and Cloudflare. Enabling an employer adds its source; each source still requires its own permission review before listings can be fetched.
 - In-demand occupation rankings use the U.S. Bureau of Labor Statistics' published 2025–35 projected annual openings and wages, refreshed from the national source; they are separate from local workspace activity.
 - Search presets save your job-want preferences and the dashboard filters. Load a preset to restore the saved preferences and search filters.
+- National labor-market panels use live-fetched BLS May 2025 OEWS employment estimates and the 2025–2035 occupational projections. Preferences controls their automatic background refresh interval; the statistics change when BLS publishes new releases.
 - Suggested searches and job postings are derived from recent searches and the roles you save or apply to. Suggestions never change filters automatically.
 - Browser/computer notifications are opt-in and appear while Maxer is open in the browser with notification permission granted. Email digests are opt-in and require SMTP settings in `.env`: `MAXER_SMTP_HOST`, `MAXER_SMTP_PORT=465`, `MAXER_SMTP_USER`, `MAXER_SMTP_PASSWORD`, and `MAXER_SMTP_FROM`. SMTP credentials remain in environment variables, not the Maxer database. Email currently supports implicit TLS SMTP on port 465.
 

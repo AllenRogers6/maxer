@@ -1,147 +1,185 @@
 import { parse } from 'parse5';
+import { getDatabase } from './db/index.js';
+import { getSearchPreferences } from './jobs.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
 
-export const BLS_OCCUPATIONAL_PROJECTIONS_URL =
-  'https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
+export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
+export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
+const MAX_RESPONSE_BYTES=3*1024*1024;
+const REFRESH_LEASE_MS=15*60*1000;
+const FAILURE_RETRY_MS=60*60*1000;
+const ALLOWED_REFRESH_HOURS=new Set([6,12,24,168,720]);
 
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const MAX_RESPONSE_BYTES = 3 * 1024 * 1024;
-
-interface HtmlNode {
-  nodeName?: string;
-  tagName?: string;
-  value?: string;
-  childNodes?: HtmlNode[];
+interface HtmlNode { nodeName?:string; tagName?:string; value?:string; childNodes?:HtmlNode[]; }
+export interface ProjectedOccupation {
+  title:string; soc:string; employmentType:'Line item'; employment2025:number; employment2035:number;
+  employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
 }
-
-export interface MarketOccupation {
-  title: string;
-  soc: string;
-  annualOpenings: number;
-  medianAnnualWage: number | null;
-  growthPercent: number | null;
+export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
+export interface NationalLaborMarketSnapshot {
+  occupations:MarketOccupation[]; fastestGrowing:MarketOccupation[]; largestGains:MarketOccupation[];
+  mostEmployed:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
+  projectionsPublishedAt:string; oewsPublishedAt:string; employmentReferencePeriod:string;
+  fetchedAt:string; nextRefreshAt:string; refreshHours:number; stale:boolean; lastError:string|null;
 }
+interface CacheRow { snapshot_json:string|null; fetched_at:string|null; next_refresh_at:string|null; refresh_lease_expires_at:string|null; last_error:string|null; }
+let inFlight:Promise<void>|null=null;
 
-export interface NationalMarketDemand {
-  occupations: MarketOccupation[];
-  sourceUrl: string;
-  fetchedAt: string;
-  stale: boolean;
-  baseYear: 2025;
-  endYear: 2035;
-}
-
-let cachedSnapshot: NationalMarketDemand | null = null;
-let cachedAt = 0;
-let inFlight: Promise<NationalMarketDemand> | null = null;
-
-function descendants(node: HtmlNode, predicate: (candidate: HtmlNode) => boolean): HtmlNode[] {
-  const found = predicate(node) ? [node] : [];
-  for (const child of node.childNodes ?? []) found.push(...descendants(child, predicate));
+function descendants(node:HtmlNode,predicate:(candidate:HtmlNode)=>boolean):HtmlNode[]{
+  const found=predicate(node)?[node]:[];
+  for(const child of node.childNodes??[])found.push(...descendants(child,predicate));
   return found;
 }
-
-function nodeText(node: HtmlNode): string {
-  if (node.nodeName === '#text') return node.value ?? '';
-  return (node.childNodes ?? []).map(nodeText).join(' ');
+function nodeText(node:HtmlNode):string{
+  if(node.nodeName==='#text')return node.value??'';
+  return (node.childNodes??[]).map(nodeText).join(' ');
+}
+function rawNodeText(node:HtmlNode):string{
+  if(node.nodeName==='#text')return node.value??'';
+  return (node.childNodes??[]).map(rawNodeText).join('');
+}
+function rowCells(row:HtmlNode):string[]{
+  return (row.childNodes??[]).filter(n=>n.tagName==='th'||n.tagName==='td').map(n=>nodeText(n).replace(/\s+/g,' ').trim());
+}
+function numericValue(value:string):number|null{
+  const normalized=value.replace(/[$,%\s,]/g,'');
+  if(!normalized||normalized==='—'||normalized==='-')return null;
+  const parsed=Number(normalized);return Number.isFinite(parsed)?parsed:null;
+}
+function normalizeTitle(value:string):string{
+  return value.normalize('NFKC').toLocaleLowerCase('en-US').replace(/&/g,'and').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function dateFromBlsFooter(html:string,fallback:string):string{
+  const match=/Last\s+Modified\s+Date\s*:?\s*([A-Za-z]+\s+\d{1,2},\s+\d{4})/i.exec(html);
+  if(!match?.[1])return fallback;
+  const date=new Date(match[1]+' 12:00:00 UTC');
+  return Number.isFinite(date.getTime())?date.toISOString().slice(0,10):fallback;
 }
 
-function rowCells(row: HtmlNode): string[] {
-  return (row.childNodes ?? [])
-    .filter((node) => node.tagName === 'th' || node.tagName === 'td')
-    .map((node) => nodeText(node).replace(/\s+/g, ' ').trim());
-}
-
-function numericValue(value: string): number | null {
-  const normalized = value.replace(/[$,%\s,]/g, '');
-  if (!normalized || normalized === '—' || normalized === '-') return null;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-export function parseBlsOccupationalOpenings(html: string): MarketOccupation[] {
-  if (!html || Buffer.byteLength(html, 'utf8') > MAX_RESPONSE_BYTES) {
-    throw new Error('BLS occupational projection data is empty or exceeds the response limit.');
-  }
-
-  const document = parse(html) as unknown as HtmlNode;
-  const tables = descendants(document, (node) => node.tagName === 'table');
-  for (const table of tables) {
-    const rows = descendants(table, (node) => node.tagName === 'tr');
-    const headerIndex = rows.findIndex((row) => {
-      const cells = rowCells(row).map((cell) => cell.toLowerCase());
-      return cells.some((cell) => cell.includes('national employment matrix title')) &&
-        cells.some((cell) => cell.includes('occupation type')) &&
-        cells.some((cell) => cell.includes('occupational openings'));
+export function parseBlsOccupationalProjections(html:string):ProjectedOccupation[]{
+  if(!html||Buffer.byteLength(html,'utf8')>MAX_RESPONSE_BYTES)throw new Error('BLS occupational projection data is empty or exceeds the response limit.');
+  const document=parse(html) as unknown as HtmlNode;
+  for(const table of descendants(document,n=>n.tagName==='table')){
+    const rows=descendants(table,n=>n.tagName==='tr');
+    const headerIndex=rows.findIndex(row=>{
+      const cells=rowCells(row).map(c=>c.toLowerCase());
+      return cells.some(c=>c.includes('national employment matrix title'))&&cells.some(c=>c.includes('occupation type'))&&cells.some(c=>c.includes('occupational openings'));
     });
-    if (headerIndex < 0) continue;
-
-    const occupations = new Map<string, MarketOccupation>();
-    for (const row of rows.slice(headerIndex + 1)) {
-      const cells = rowCells(row);
-      if (cells.length < 12 || cells[2]?.toLowerCase() !== 'line item') continue;
-      const title = cells[0]?.trim() ?? '';
-      const soc = cells[1]?.trim() ?? '';
-      const openingsThousands = numericValue(cells[10] ?? '');
-      if (!title || !/^\d{2}-\d{4}$/.test(soc) || openingsThousands === null || openingsThousands <= 0) continue;
-      occupations.set(soc, {
-        title,
-        soc,
-        annualOpenings: Math.round(openingsThousands * 1000),
-        medianAnnualWage: numericValue(cells[11] ?? ''),
-        growthPercent: numericValue(cells[8] ?? '')
+    if(headerIndex<0)continue;
+    const occupations=new Map<string,ProjectedOccupation>();
+    for(const row of rows.slice(headerIndex+1)){
+      const cells=rowCells(row);
+      if(cells.length<12||cells[2]?.toLowerCase()!=='line item')continue;
+      const title=cells[0]?.trim()??'',soc=cells[1]?.trim()??'';
+      const emp25=numericValue(cells[3]??''),emp35=numericValue(cells[4]??''),change=numericValue(cells[7]??''),openings=numericValue(cells[10]??'');
+      if(!title||!/^\d{2}-\d{4}$/.test(soc)||emp25===null||emp35===null||change===null||openings===null)continue;
+      occupations.set(soc,{
+        title,soc,employmentType:'Line item',employment2025:Math.round(emp25*1000),employment2035:Math.round(emp35*1000),
+        employmentChange:Math.round(change*1000),growthPercent:numericValue(cells[8]??''),
+        annualOpenings:Math.round(openings*1000),medianAnnualWage:numericValue(cells[11]??'')
       });
     }
-    const ranked = [...occupations.values()].sort((left, right) =>
-      right.annualOpenings - left.annualOpenings || left.title.localeCompare(right.title)
-    );
-    if (ranked.length) return ranked;
+    if(occupations.size)return [...occupations.values()];
   }
-  throw new Error('BLS occupational projections did not contain the expected openings table.');
+  throw new Error('BLS occupational projections did not contain the expected detailed occupation matrix.');
 }
 
-async function fetchNationalMarketDemand(): Promise<NationalMarketDemand> {
+export function parseBlsOewsEmployment(html:string,projections:ProjectedOccupation[]):Map<string,{currentEmployment:number;annualMeanWage:number|null}>{
+  if(!html||Buffer.byteLength(html,'utf8')>MAX_RESPONSE_BYTES)throw new Error('BLS OEWS employment data is empty or exceeds the response limit.');
+  const document=parse(html) as unknown as HtmlNode;
+  const expectedTitles=new Map(projections.map(item=>[normalizeTitle(item.title),item]));
+  const preformatted=descendants(document,n=>n.tagName==='pre');
+  const text=(preformatted.length?preformatted:[document]).map(rawNodeText).join('\n');
+  const output=new Map<string,{currentEmployment:number;annualMeanWage:number|null}>();
+  for(const line of text.split(/\r?\n/)){
+    const match=/^\s*(.+?)(?:\.{2,}\s*|\s{2,})([\d,]+)\s+\$?([\d.]+)\s+\$?([\d,]+)\s+\$?([\d.]+)\s*$/.exec(line);
+    if(!match)continue;
+    const item=expectedTitles.get(normalizeTitle((match[1]??'').replace(/\.{2,}/g,'').trim()));
+    if(!item)continue;
+    const employment=numericValue(match[2]??''),meanWage=numericValue(match[4]??'');
+    if(employment===null||employment<=0)continue;
+    output.set(item.soc,{currentEmployment:Math.round(employment),annualMeanWage:meanWage});
+  }
+  return output;
+}
+
+async function fetchBlsHtml(url:string):Promise<string>{
   await waitForSourceHttpHost('www.bls.gov');
-  const response = await fetch(BLS_OCCUPATIONAL_PROJECTIONS_URL, {
-    headers: {
-      accept: 'text/html,application/xhtml+xml',
-      'user-agent': 'Maxer/0.1 (national labor-market demand)'
-    },
-    signal: AbortSignal.timeout(10000),
-    redirect: 'follow'
+  const response=await fetch(url,{headers:{accept:'text/html,application/xhtml+xml','user-agent':'Maxer/0.1 (national labor-market statistics)'},signal:AbortSignal.timeout(15000),redirect:'error'});
+  recordSourceHttpHostResponse('www.bls.gov',response.status,response.headers.get('retry-after'));
+  if(!response.ok)throw new Error('BLS returned HTTP '+response.status+'.');
+  if(Number(response.headers.get('content-length')??0)>MAX_RESPONSE_BYTES)throw new Error('BLS response exceeded the 3 MB size limit.');
+  const html=await response.text();
+  if(Buffer.byteLength(html,'utf8')>MAX_RESPONSE_BYTES)throw new Error('BLS response exceeded the 3 MB size limit.');
+  return html;
+}
+function readCache():CacheRow|null{
+  return getDatabase().sqlite.prepare('SELECT snapshot_json, fetched_at, next_refresh_at, refresh_lease_expires_at, last_error FROM labor_market_cache WHERE id = 1').get() as CacheRow|null;
+}
+function snapshotFromCache(row:CacheRow|null):NationalLaborMarketSnapshot|null{
+  if(!row?.snapshot_json||!row.fetched_at)return null;
+  try{
+    const stored=JSON.parse(row.snapshot_json) as Omit<NationalLaborMarketSnapshot,'stale'|'lastError'>;
+    return {...stored,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??stored.nextRefreshAt),nextRefreshAt:row.next_refresh_at??stored.nextRefreshAt,lastError:row.last_error};
+  }catch{return null;}
+}
+function refreshHours():number{
+  const configured=getSearchPreferences().marketDataRefreshHours??24;
+  return ALLOWED_REFRESH_HOURS.has(configured)?configured:24;
+}
+function claimRefreshSlot(force:boolean,intervalHours:number):boolean{
+  const client=getDatabase().sqlite,nowMs=Date.now(),lease=new Date(nowMs+REFRESH_LEASE_MS).toISOString();
+  return client.transaction(()=>{
+    const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
+    if(leaseUntil>nowMs)return false;
+    const retryAt=row?.last_error&&row.next_refresh_at?Date.parse(row.next_refresh_at):0;
+    const scheduledAt=row?.fetched_at?Date.parse(row.fetched_at)+intervalHours*60*60*1000:0;
+    if(!force&&row?.last_error&&retryAt>nowMs)return false;
+    if(!force&&row?.snapshot_json&&nowMs<scheduledAt)return false;
+    client.prepare('INSERT INTO labor_market_cache (id,next_refresh_at,refresh_lease_expires_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET refresh_lease_expires_at=excluded.refresh_lease_expires_at').run(lease,lease);
+    return true;
+  }).immediate();
+}
+async function fetchNationalSnapshot(intervalHours:number):Promise<NationalLaborMarketSnapshot>{
+  const [projectionHtml,oewsHtml]=await Promise.all([fetchBlsHtml(BLS_OCCUPATIONAL_PROJECTIONS_URL),fetchBlsHtml(BLS_OEWS_NATIONAL_URL)]);
+  const projections=parseBlsOccupationalProjections(projectionHtml),employment=parseBlsOewsEmployment(oewsHtml,projections);
+  if(projections.length<100||employment.size<100)throw new Error('BLS market data returned an incomplete occupation ranking.');
+  const occupations:MarketOccupation[]=projections.map(item=>{
+    const current=employment.get(item.soc);
+    return {...item,currentEmployment:current?.currentEmployment??null,annualMeanWage:current?.annualMeanWage??null};
   });
-  recordSourceHttpHostResponse('www.bls.gov', response.status, response.headers.get('retry-after'));
-  if (!response.ok) throw new Error('BLS returned HTTP ' + response.status + '.');
-  const html = await response.text();
-  const occupations = parseBlsOccupationalOpenings(html);
+  const fetchedAt=new Date().toISOString(),nextRefreshAt=new Date(Date.now()+intervalHours*60*60*1000).toISOString();
+  const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
+  const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
+  const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+  if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
-    occupations,
-    sourceUrl: BLS_OCCUPATIONAL_PROJECTIONS_URL,
-    fetchedAt: new Date().toISOString(),
-    stale: false,
-    baseYear: 2025,
-    endYear: 2035
+    occupations,fastestGrowing,largestGains,mostEmployed,
+    projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
+    projectionsPublishedAt:dateFromBlsFooter(projectionHtml,'2026-08-27'),
+    oewsPublishedAt:dateFromBlsFooter(oewsHtml,'2026-05-15'),
+    employmentReferencePeriod:'May 2025',fetchedAt,nextRefreshAt,refreshHours:intervalHours,stale:false,lastError:null
   };
 }
-
-export async function getNationalMarketDemand(limit = 10): Promise<NationalMarketDemand> {
-  const safeLimit = Math.max(1, Math.min(25, Math.floor(limit)));
-  if (cachedSnapshot && Date.now() - cachedAt < CACHE_TTL_MS) {
-    return { ...cachedSnapshot, occupations: cachedSnapshot.occupations.slice(0, safeLimit) };
-  }
-
-  if (!inFlight) inFlight = fetchNationalMarketDemand();
-  try {
-    const snapshot = await inFlight;
-    cachedSnapshot = snapshot;
-    cachedAt = Date.now();
-    return { ...snapshot, occupations: snapshot.occupations.slice(0, safeLimit) };
-  } catch (error) {
-    if (cachedSnapshot) {
-      return { ...cachedSnapshot, stale: true, occupations: cachedSnapshot.occupations.slice(0, safeLimit) };
+export async function refreshNationalLaborMarketData(force=false):Promise<NationalLaborMarketSnapshot|null>{
+  if(inFlight){await inFlight;return snapshotFromCache(readCache());}
+  const intervalHours=refreshHours();
+  if(!claimRefreshSlot(force,intervalHours))return snapshotFromCache(readCache());
+  inFlight=(async()=>{
+    try{
+      const snapshot=await fetchNationalSnapshot(intervalHours);
+      getDatabase().sqlite.prepare('UPDATE labor_market_cache SET snapshot_json=?,fetched_at=?,next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=NULL WHERE id=1').run(JSON.stringify(snapshot),snapshot.fetchedAt,snapshot.nextRefreshAt);
+    }catch(error){
+      const message=error instanceof Error?error.message.slice(0,500):'BLS market data refresh failed.';
+      const retryAt=new Date(Date.now()+FAILURE_RETRY_MS).toISOString();
+      getDatabase().sqlite.prepare('UPDATE labor_market_cache SET next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=? WHERE id=1').run(retryAt,message);
     }
-    throw error;
-  } finally {
-    inFlight = null;
-  }
+  })();
+  await inFlight;inFlight=null;
+  return snapshotFromCache(readCache());
+}
+export async function getNationalLaborMarketData():Promise<NationalLaborMarketSnapshot|null>{
+  const current=snapshotFromCache(readCache());
+  const refreshed=await refreshNationalLaborMarketData();
+  return refreshed??current;
 }

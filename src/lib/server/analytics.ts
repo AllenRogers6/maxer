@@ -25,7 +25,6 @@ export interface AnalyticsDay {
 }
 export interface AnalyticsCount { label:string;count:number; }
 export interface AnalyticsJob { id:string;title:string;employerName:string;score:number;locationText:string|null;count:number; }
-export interface CategoryTrend { id:string;slug:string;name:string;color:string;recent:number;previous:number;changePercent:number; }
 export interface CalibrationAtK {
   k: number;
   positive: number;
@@ -64,7 +63,6 @@ export interface AnalyticsSnapshot {
   topSearches:AnalyticsCount[];
   topSearchCategories:AnalyticsCount[];
   activeCategories:AnalyticsCount[];
-  risingCategories:CategoryTrend[];
   nicheJobs:AnalyticsJob[];
   matchingCalibration:MatchingCalibration;
   recommendationEngagement:RecommendationEngagement;
@@ -75,8 +73,8 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const client=getDatabase().sqlite;
   ensureBuiltinCategories();
   classifyStoredJobs(20000);
-  const now=Date.now(), start=now-30*DAY, previousStart=now-60*DAY;
-  const startIso=iso(start), previousIso=iso(previousStart);
+  const now=Date.now(), start=now-30*DAY;
+  const startIso=iso(start);
   const scalar=(sql:string,...params:unknown[])=>Number((client.prepare(sql).get(...params) as {count?:number}|undefined)?.count??0);
   const metrics={
     totalJobs:scalar('SELECT COUNT(*) AS count FROM job_postings'),
@@ -118,15 +116,6 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   }
   const topSearchCategories=categoryRows.map(category=>({label:category.name,count:searchedCategoryCounts.get(category.slug)??0}))
     .filter(row=>row.count>0).sort((a,b)=>b.count-a.count).slice(0,6);
-
-  const risingRows=client.prepare(`SELECT c.id,c.slug,c.name,c.color,
-    SUM(CASE WHEN j.first_seen_at>=? THEN 1 ELSE 0 END) AS recent,
-    SUM(CASE WHEN j.first_seen_at>=? AND j.first_seen_at<? THEN 1 ELSE 0 END) AS previous
-    FROM job_categories c JOIN job_category_assignments a ON a.category_id=c.id
-    JOIN job_postings j ON j.id=a.job_posting_id
-    GROUP BY c.id HAVING recent>0 ORDER BY recent DESC LIMIT 12`).all(startIso,previousIso,startIso) as Array<{id:string;slug:string;name:string;color:string;recent:number;previous:number}>;
-  const risingCategories= risingRows.map(row=>({id:row.id,slug:row.slug,name:row.name,color:row.color,recent:Number(row.recent),previous:Number(row.previous),changePercent:row.previous?Math.round((row.recent-row.previous)/row.previous*100):100}))
-    .sort((a,b)=>b.changePercent-a.changePercent||b.recent-a.recent).slice(0,8);
 
   const labels = client.prepare(
     "SELECT SUM(CASE WHEN state IN ('saved','applied') THEN 1 ELSE 0 END) AS positive, " +
@@ -197,7 +186,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,
     topSearches:topSearches.map(row=>({label:row.label,count:Number(row.count)})),
     topSearchCategories,activeCategories,
-    risingCategories,nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
+    nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
     matchingCalibration,recommendationEngagement,
     outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'
   };

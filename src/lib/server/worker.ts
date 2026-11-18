@@ -10,6 +10,7 @@ import { claimDistributedSourceLease, heartbeatDistributedSourceLease, isCluster
 import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
+import { refreshNationalLaborMarketData } from './labor-market.js';
 
 const workerId = randomUUID();
 const startedAt = new Date().toISOString();
@@ -26,6 +27,8 @@ let lastEmployerDirectoryRefresh = Date.now();
 let employerDirectoryRefreshBusy = false;
 let lastMailboxSync = 0;
 let mailboxSyncBusy = false;
+let lastLaborMarketRefreshCheck = 0;
+let laborMarketRefreshBusy = false;
 
 function waitForPollOrStop(): Promise<void> {
   return new Promise((resolve) => {
@@ -132,6 +135,12 @@ async function poll(): Promise<void> {
     employerDirectoryRefreshBusy = true;
     void refreshEmployerBoardDirectory(20).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
       .finally(() => { employerDirectoryRefreshBusy = false; });
+  }
+  if (!laborMarketRefreshBusy && Date.now() - lastLaborMarketRefreshCheck >= 60000) {
+    lastLaborMarketRefreshCheck = Date.now();
+    laborMarketRefreshBusy = true;
+    void refreshNationalLaborMarketData().catch(() => null)
+      .finally(() => { laborMarketRefreshBusy = false; });
   }
   if (recommendationBusy) return;
   if (getSearchSchedule().enabled) {

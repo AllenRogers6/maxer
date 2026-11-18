@@ -67,6 +67,7 @@
 
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
+  let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
   let postalCode = data.preferences.postalCode ?? '';
   let radiusMiles = data.preferences.radiusMiles;
   let employmentTypes = [...data.preferences.employmentTypes];
@@ -199,7 +200,8 @@
           recommendationExplorationStrategy,
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
-          autoTailorApplications
+          autoTailorApplications,
+          marketDataRefreshHours
         })
       });
       const result = await response.json();
@@ -896,6 +898,16 @@
   </section>
 </DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
+    <section class="panel" id="market-data-refresh-setting">
+      <h2>National labor-market data</h2>
+      <p class="muted">Automatically refresh national employment estimates and occupational projections from the U.S. Bureau of Labor Statistics using the background worker.</p>
+      <label>Refresh interval
+        <select bind:value={marketDataRefreshHours}>
+          <option value={6}>Every 6 hours</option><option value={12}>Every 12 hours</option><option value={24}>Every 24 hours</option><option value={168}>Every week</option><option value={720}>Every month</option>
+        </select>
+      </label>
+      <p class="fine-print">The interval controls when Maxer checks the source again. BLS updates employment and projection datasets on its own release calendar; more frequent checks do not make the underlying statistics newer. The Maxer worker must be running for background refreshes.</p>
+    </section>
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
       <p class="muted">Automatically create a job-specific resume draft whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
