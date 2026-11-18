@@ -52,6 +52,7 @@ The discovery interface also includes a curated employer switchboard for common 
 - Keep automatic submission disabled by default. Permit it only when the user enables the `submit` capability for an exact employer/host with reviewed permission evidence, and separately approves a fresh review for each application. Never submit unattended or retry an uncertain outcome.
 - Support a full review-and-approval workflow, with manual submission whenever the user has not opted in or destination permission/form checks fail.
 - Keep an accurate, privacy-conscious application and session history.
+- Make the job search motivating with verified-action achievements, activity streaks, configurable weekly/monthly/yearly goals, opt-in reminders, and private shareable progression cards.
 
 ## 4. Boundaries and prohibited behavior
 
@@ -383,6 +384,7 @@ Add or extend:
 - **BrowserProfile:** owner/account reference, directory reference, encrypted-at-rest state, driver version, lock state, and last-used time.
 - **ApplicationAdapter:** platform/tenant, version, supported capabilities, permission evidence/status, and tested destinations.
 - **ApplicationSession:** owner, selected applications, queue state, mode, limits, pause reason, and timestamps.
+- **ProgressEvent / ProgressAchievement / ProgressGoal:** idempotent activity XP, unlocked milestone records, and period-based targets; reminder cadence and time-zone preferences stay local and opt-in.
 - **ApplicationSessionItem:** application, adapter, step state, user approval, submission result, retry count, and error category.
 
 Schema and encryption details require review before migration. Do not persist raw browser cookies or credentials in ordinary application tables.
@@ -402,9 +404,9 @@ Routes may evolve, but equivalent operations must be behind authenticated owner 
 | Password providers | Connect provider, choose credential, revoke access |
 | Browser sessions | Start, attach/view, pause, resume, stop, clean up |
 | Applications | Prepare, review, user-controlled manual submission tracking, and application history |
-| System | Health, worker status, audit history, backup, deletion |
+| Progress | Read progression, update goals/reminders, unlock achievements, share a personal rank card |\n| System | Health, worker status, audit history, backup, deletion |
 
-Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications, Application Sessions, Accounts, Documents, Profile, Search Preferences, Sources, and Settings/Security.
+Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications, Application Sessions, Accounts, Documents, Profile, Search Preferences, Sources, and Settings/Security. Add a Progress destination for XP, levels, streaks, achievements, editable weekly/monthly/yearly goals, optional reminders, and local rank-card sharing.
 
 ## 16. Reliability and quality requirements
 
@@ -418,6 +420,11 @@ Primary navigation should include Dashboard, Find Jobs, Saved Jobs, Applications
 - Do not mark an employer integration accepted until its exact workflow and permission review pass.
 
 ## 17. Implementation roadmap
+
+### Progress and motivation — implemented baseline
+- Local XP events are idempotent and tied to verified save/application/document actions; milestones unlock achievements and personal rank levels.
+- Users can configure weekly, monthly, and yearly goals for applications, saved jobs, and tailored documents. Optional daily/weekly/monthly reminders run through the existing worker and notification channels.
+- Rank cards are generated locally and share only the user's chosen progression summary; no global ranking or private application details are published.
 
 ### Existing foundation — implemented baseline
 - Local owner authentication, preferences, source registry, search, normalization, matching, source history, application tracking, data export/deletion.
