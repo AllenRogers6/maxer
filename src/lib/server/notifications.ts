@@ -73,7 +73,7 @@ export function createUserNotification(input: {
   return result.changes ? id : null;
 }
 
-export function listUserNotifications(input: { after?: string; unreadOnly?: boolean; limit?: number } = {}): UserNotification[] {
+export function listUserNotifications(input: { after?: string; unreadOnly?: boolean; kind?: UserNotification['kind']; limit?: number } = {}): UserNotification[] {
   const limit = Math.max(1, Math.min(50, Math.floor(input.limit ?? 25)));
   const clauses: string[] = [];
   const values: Array<string | number> = [];
@@ -85,6 +85,7 @@ export function listUserNotifications(input: { after?: string; unreadOnly?: bool
     }
   }
   if (input.unreadOnly) clauses.push('read_at IS NULL');
+  if (input.kind) { clauses.push('kind = ?'); values.push(input.kind); }
   const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
   return getDatabase().sqlite.prepare(
     'SELECT id, kind, title, body, href, read_at AS readAt, created_at AS createdAt FROM notifications' + where + ' ORDER BY created_at DESC LIMIT ?'
