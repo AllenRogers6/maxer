@@ -6,6 +6,7 @@ import { getConfirmedResumeProfile } from './resumes.js';
 import { normalizeJobDescription, parseJobContent, parseJobRequirements, type ParsedJobContent, type ParsedJobRequirements } from '#lib/job-content.js';
 import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, meaningfulMatchingTokens, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
+import { recordProgressEvent } from './gamification.js';
 
 export interface TailoringJob {
   id: string;
@@ -506,6 +507,7 @@ export function createResumeTailoring(jobId: string, intensity: 'standard' | 'ex
       'INSERT INTO resume_tailoring_revisions (id, resume_tailoring_id, version, status, content_json, change_note, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)'
     ).run(randomUUID(), id, 'draft', contentJson, 'Generated from confirmed resume profile', timestamp);
   })();
+  recordProgressEvent('resume_tailored', 'resume-tailored:' + id);
   return getResumeTailoring(id);
 }
 
