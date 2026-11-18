@@ -22,10 +22,7 @@ function getDataDirectory() {
 function reservePort(preferred = 4173) {
   return new Promise((resolvePort, reject) => {
     const server = createServer();
-    server.once('error', (error) => {
-      if (preferred !== 0) return reservePort(0).then(resolvePort, reject);
-      reject(error);
-    });
+    server.once('error', reject);
     server.listen(preferred, '127.0.0.1', () => {
       const { port } = server.address();
       server.close((error) => error ? reject(error) : resolvePort(port));
