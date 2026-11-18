@@ -269,7 +269,7 @@
   .progress-page { display: grid; gap: 30px; }
   .progress-page .page-heading { align-items: center; }
   .progress-page .page-heading .muted { max-width: 680px; margin-bottom: 0; }
-  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface-elevated); box-shadow: var(--mx-shadow-soft); }
+  .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
   .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; background: linear-gradient(118deg, #102e32, #145f59); color: white; }
   .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid #ffffff55; border-radius: 25px; background: #ffffff17; color: #d9fff3; font-size: 48px; font-weight: 850; }
   .progress-rank-copy .eyebrow { color: #9de6d3; }
@@ -298,9 +298,9 @@
   .goal-row small { color: var(--mx-muted); }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .achievement-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 15px; opacity: .68; }
-  .achievement-card.unlocked { opacity: 1; border-color: #9ddbc8; background: linear-gradient(145deg, var(--mx-surface-elevated), #effaf6); }
+  .achievement-card.unlocked { opacity: 1; border-color: #9ddbc8; background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
   .achievement-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-accent-strong); font-size: 22px; font-weight: 800; }
-  .achievement-card.unlocked .achievement-icon { background: #d9f3e9; }
+  .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
   .achievement-card strong { font-size: 13px; }
   .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
