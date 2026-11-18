@@ -167,7 +167,7 @@ function tailorExperienceOrder(experience: string, requirements: ParsedJobRequir
       text: item.text,
       relevanceScore: Math.round(item.score * 100) / 100,
       matchedRequirements: item.matched,
-      sourceEntryId: sourceIds.get(normalizeSearchText(item.text)),
+      ...(sourceIds.has(normalizeSearchText(item.text)) ? { sourceEntryId: sourceIds.get(normalizeSearchText(item.text))! } : {}),
       priority: evidence.length + 1
     });
     bulletRun = [];
@@ -566,7 +566,7 @@ export function updateResumeTailoring(
     try {
       revision = persistVersionedDocumentRevision(client, {
         kind: 'resume_tailoring', documentId: id, contentJson, status, expectedVersion,
-        changeNote, timestamp
+        ...(changeNote === undefined ? {} : { changeNote }), timestamp
       });
     } catch (error) {
       if (error instanceof VersionedDocumentError) throw new ResumeTailoringError(error.message, error.status);
