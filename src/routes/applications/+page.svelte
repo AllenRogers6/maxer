@@ -32,7 +32,7 @@
       void refreshApplicationDecorations(safeApplications.slice(0, 50));
     }
   }
-  async function refreshApplicationDecorations(applications: Array<Record<string, unknown>>): Promise<void> {
+  async function refreshApplicationDecorations<T extends { id: string }>(applications: T[]): Promise<void> {
     const request = ++pluginDecorationRequest;
     const decorated = await Promise.all(applications.map(async (application) => {
       const result = await runPluginHook('applications.decorate', application);
