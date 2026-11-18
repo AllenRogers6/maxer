@@ -738,7 +738,7 @@ export function getSearchPreferences(): StoredPreferences {
     recommendationSemanticEnabled: row?.recommendation_semantic_enabled !== 0,
     recommendationQualityTolerance: ['strict','inclusive'].includes(row?.recommendation_quality_tolerance ?? '') ? row!.recommendation_quality_tolerance as 'strict' | 'inclusive' : 'balanced',
     autoTailorApplications: Boolean(row?.auto_tailor_applications),
-    marketDataRefreshHours: [6,12,24,168,720].includes(row?.market_data_refresh_hours ?? 24) ? row!.market_data_refresh_hours : 24
+    marketDataRefreshHours: [6,12,24,168,720].includes(row?.market_data_refresh_hours ?? 24) ? (row?.market_data_refresh_hours ?? 24) : 24
   };
 }
 
