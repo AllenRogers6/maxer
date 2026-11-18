@@ -151,13 +151,13 @@ function generateContent(job: CoverLetterJob, profile: ExtractedResumeProfile, o
   const matchedSkills = matchProfileSkills(profile.skills, posting);
   const missingTerms = findMissingRequirementTerms(parsedRequirements, profileText, profile.skills);
   const weightedRequirements = [
-    ...requirements.required.map((text) => ({ text, weight: 5 })),
-    ...requirements.experience.map((text) => ({ text, weight: 4 })),
-    ...requirements.responsibilities.map((text) => ({ text, weight: 4 })),
-    ...requirements.skills.map((text) => ({ text, weight: 3 })),
-    ...requirements.education.map((text) => ({ text, weight: 2 })),
-    ...requirements.certifications.map((text) => ({ text, weight: 2 })),
-    ...requirements.preferred.map((text) => ({ text, weight: 1 }))
+    ...requirements.required.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 5 }))),
+    ...requirements.experience.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 4 }))),
+    ...requirements.responsibilities.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 4 }))),
+    ...requirements.skills.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 3 }))),
+    ...requirements.education.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 2 }))),
+    ...requirements.certifications.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 2 }))),
+    ...requirements.preferred.flatMap((text) => expandEnumeratedRequirement(text).map((text) => ({ text, weight: 1 })))
   ].filter((item, index, all) => all.findIndex((candidate) => includesPhrase(candidate.text, item.text) &&
     includesPhrase(item.text, candidate.text)) === index);
   const evidenceSources = [
