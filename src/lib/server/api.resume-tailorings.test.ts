@@ -174,7 +174,7 @@ describe('job-specific resume tailoring', () => {
     expect(generatedBody.tailoring.analysis.parserVersion).toBeTruthy();
     expect(generatedBody.tailoring.content.education).toBe(profile.education);
     expect(generatedBody.tailoring.content.certifications).toBe(profile.certifications);
-    expect(generatedBody.tailoring.content.skills).not.toContain('data entry');
+    expect(generatedBody.tailoring.content.skills).not.toContain('Data entry');
 
     const confirmedWithoutReview = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: generatedBody.tailoring.content, status: 'confirmed', expectedVersion: 1 })
