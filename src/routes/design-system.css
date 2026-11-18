@@ -240,7 +240,7 @@ label { color: var(--mx-text); line-height: 1.4; }
 .pipeline-heading { align-items: center; margin-bottom: 16px; }
 .pipeline-quick-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .pipeline-quick-actions a { display: inline-flex; min-height: 44px; align-items: center; padding: 8px 12px; font-size: 11px; }
-.pipeline-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; }
+.pipeline-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
 .pipeline-stats article { display: grid; min-width: 0; gap: 7px; padding: 13px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); }
 .pipeline-stats span { color: var(--mx-muted); font-size: 10px; font-weight: 700; }
 .pipeline-stats strong { color: var(--mx-text); font-size: clamp(22px, 3vw, 28px); letter-spacing: -.05em; line-height: 1; }
@@ -314,7 +314,7 @@ label { color: var(--mx-text); line-height: 1.4; }
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 2px;
     padding: 6px 8px max(7px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--mx-border);
