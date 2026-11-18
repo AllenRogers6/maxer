@@ -92,7 +92,7 @@ Maxer.on('jobs.decorate', (job) => ({
     const plugin = pendingPlugin;
     deleteDialogOpen = false;
     const response=await fetch('/api/plugins/'+plugin.id,{method:'DELETE'});
-    if(response.ok)location.reload();else error='Plugin could not be deleted.';
+    if(response.ok){window.localStorage.removeItem('maxer-plugin-storage-v1:'+plugin.id);location.reload();}else error='Plugin could not be deleted.';
     pendingPlugin = null;
   }
   async function importPluginFile(event:Event){

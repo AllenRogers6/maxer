@@ -126,7 +126,6 @@ const BOOTSTRAP = String.raw`(() => {
       initialized = true;
       while (outbound.length) parent.postMessage({ scope: 'maxer-plugin', pluginId, ...outbound.shift() }, '*');
       if (currentPageId && pages.has(currentPageId)) void renderPage(currentPageId);
-      else if (!currentPageId && pages.size) void renderPage(pages.keys().next().value);
       return;
     }
     if (!initialized || message.pluginId !== pluginId) return;

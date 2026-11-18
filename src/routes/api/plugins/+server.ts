@@ -14,7 +14,7 @@ const permissionsSchema=z.array(z.enum(PLUGIN_PERMISSION_IDS)).max(PLUGIN_PERMIS
 const schema=z.object({manifestVersion:z.literal(1).optional(),name:z.string().trim().min(1).max(80),version:z.string().trim().min(1).max(32),description:z.string().max(500),rules:rulesSchema,sourceCode:z.string().max(32768).optional(),permissions:permissionsSchema}).strict();
 export const GET:RequestHandler=({locals})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
-  return json({plugins:listUserPlugins(),capabilities:['search.score.adjust','jobs.badge.add','jobs.categories.assign','ui.pages','jobs.decorate','jobs.read','applications.read','storage','ui.notifications','ui.navigation'],runtime:'isolated-browser-v1'});
+  return json({plugins:listUserPlugins(),capabilities:['search.score.adjust','jobs.badge.add','jobs.categories.assign','ui.pages','jobs.decorate','jobs.read','jobs.modify','applications.read','storage','ui.notifications','ui.navigation'],runtime:'isolated-browser-v1'});
 };
 export const POST:RequestHandler=async({locals,request})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
