@@ -12,6 +12,8 @@
   import ApplicationPipeline from '#lib/components/ui/ApplicationPipeline.svelte';
   import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import GlobalQueueControl from '#lib/components/ui/GlobalQueueControl.svelte';
+  import PluginRuntime from '#lib/components/PluginRuntime.svelte';
+  import { pluginPages } from '#lib/ui/plugin-runtime.js';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
   import { applyInterfaceMode, applyMotionPreference, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
@@ -45,7 +47,11 @@
   let dashboardApplications: ApplicationRecord[] = [];
   let applicationSessions: SessionRecord[] = [];
   let firstSearchComplete = false;
+  let activePluginId = '';
+  let activePluginPageId = '';
 
+  $: activePluginId = page.url.pathname.match(/^\\/plugins\\/([0-9a-f-]{36})$/i)?.[1] ?? '';
+  $: activePluginPageId = page.url.searchParams.get('page') ?? '';
   $: pageData = page.data as unknown as Record<string, unknown>;
   $: dashboardApplications = Array.isArray(pageData.applications) ? pageData.applications as ApplicationRecord[] : [];
   $: applicationSessions = Array.isArray(pageData.sessions) ? pageData.sessions as SessionRecord[] : [];
@@ -132,6 +138,9 @@
           <a class:active={page.url.pathname.startsWith('/browser-profiles')} href="/browser-profiles">Browser profiles</a>
           <a class:active={page.url.pathname.startsWith('/categories')} href="/categories">Categories</a>
           <a class:active={page.url.pathname.startsWith('/plugins')} href="/plugins">Plugins</a>
+          {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
+            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)}>{pluginPage.title}</a>
+          {/each}
           <a class:active={page.url.pathname.startsWith('/vault')} href="/vault">Credential vault</a>
 
         </div>
@@ -166,6 +175,9 @@
 <p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
 <div id="main-content" class="route-transition" tabindex="-1">
   <slot />
+  {#if data.authenticated}
+    <PluginRuntime plugins={data.plugins} activePluginId={activePluginId} currentPageId={activePluginPageId} />
+  {/if}
 </div>
 
 {#if data.authenticated && showTop}

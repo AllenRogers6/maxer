@@ -5,6 +5,7 @@
   import Card from '#lib/components/ui/Card.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import type { PluginPermission } from '#lib/plugins/types.js';
   export let data:PageData;
   type Plugin=PageData['plugins'][number];
   let plugins=[...data.plugins];
@@ -16,6 +17,37 @@
   let scoreAdjustment=0;
   let badge='';
   let categorySlugs:string[]=[];
+  let sourceCode='';
+  let permissions:PluginPermission[]=[];
+  const permissionOptions:Array<{id:PluginPermission;label:string;description:string}>=[
+    {id:'ui.pages',label:'Custom pages',description:'Add new tools and full pages inside Maxer.'},
+    {id:'ui.navigation',label:'Navigation links',description:'Show registered plugin pages in Maxer navigation.'},
+    {id:'ui.notifications',label:'Notifications',description:'Show in-app toast notifications.'},
+    {id:'jobs.read',label:'Read job data',description:'Read limited job fields and receive job events.'},
+    {id:'jobs.decorate',label:'Extend job cards',description:'Add badges or display-only score adjustments.'},
+    {id:'applications.read',label:'Read application data',description:'Read limited application status and employer details.'},
+    {id:'storage',label:'Plugin storage',description:'Store small JSON settings in a plugin-specific namespace.'}
+  ];
+  const starterCode = `Maxer.registerPage({
+  id: 'overview',
+  title: 'My plugin',
+  description: 'A custom page added by this plugin.',
+  render({ root, info, data, ui }) {
+    const heading = document.createElement('h2');
+    heading.textContent = 'Hello from ' + info.name;
+    root.append(heading);
+
+    const button = document.createElement('button');
+    button.textContent = 'Show a notification';
+    button.addEventListener('click', () => ui.toast('Your plugin is running.', 'success'));
+    root.append(button);
+  }
+});
+
+Maxer.on('jobs.decorate', (job) => ({
+  badges: job.title.toLowerCase().includes('junior') ? ['Junior role'] : []
+}));
+`;
   let selected:Plugin|null=null;
   let dialogOpen=false;
   let busy=false;
@@ -30,11 +62,12 @@
     name=plugin.name;version=plugin.version;description=plugin.description;
     matchTermsText=plugin.rules.matchTerms.join('\n');excludeTermsText=plugin.rules.excludeTerms.join('\n');
     scoreAdjustment=plugin.rules.scoreAdjustment;badge=plugin.rules.badge;categorySlugs=[...plugin.rules.categorySlugs];
+    sourceCode=plugin.sourceCode;permissions=[...plugin.permissions];
     dialogOpen=true;
   }
   async function save(event:SubmitEvent){
     event.preventDefault();busy=true;error='';notice='';
-    const payload={name,version,description,rules:{matchTerms:lines(matchTermsText),excludeTerms:lines(excludeTermsText),scoreAdjustment:Number(scoreAdjustment),badge,categorySlugs}};
+    const payload={name,version,description,rules:{matchTerms:lines(matchTermsText),excludeTerms:lines(excludeTermsText),scoreAdjustment:Number(scoreAdjustment),badge,categorySlugs},sourceCode,permissions};
     try{
       const response=await fetch(selected?'/api/plugins/'+selected.id:'/api/plugins',{method:selected?'PATCH':'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
       const result=await response.json() as {error?:string};
@@ -44,7 +77,7 @@
     finally{busy=false}
   }
   async function toggle(plugin:Plugin){
-    const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,enabled:!plugin.enabled};
+    const payload={name:plugin.name,version:plugin.version,description:plugin.description,rules:plugin.rules,sourceCode:plugin.sourceCode,permissions:plugin.permissions,enabled:!plugin.enabled};
     const response=await fetch('/api/plugins/'+plugin.id,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     if(response.ok)plugins=plugins.map(item=>item.id===plugin.id?{...item,enabled:!item.enabled}:item);
     else error='Plugin state could not be updated.';
@@ -77,20 +110,22 @@
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin file is invalid.'}
     finally{importing=false}
   }
-    function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];dialogOpen=true}
+    function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
+  function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
+  function loadStarterCode(){if(!sourceCode.trim()||window.confirm('Replace the current plugin code with the starter example?'))sourceCode=starterCode}
 </script>
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
-  <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Create reusable rule packs that customize job scoring, labels, and automatic categories without giving plugin rules access to secrets or system commands.">
+  <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
     <svelte:fragment slot="actions"><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
-  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Import a plugin definition from a JSON file" tier="advanced" description="Only import JSON definitions from trusted sources. Maxer accepts validated rules and does not execute plugin scripts.">
+  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Import a plugin definition from a JSON file" tier="advanced" description="Import a JSON plugin manifest. JavaScript code runs only in an isolated browser frame with the permissions you grant.">
     <label class="secondary import-plugin-control">{importing?'Importing…':'Import plugin'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label>
   </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
-    <div class="section-heading"><div><h2>Restricted plugin capabilities</h2><p>Plugins use validated JSON rules, not executable scripts.</p></div><Badge tone="success">Sandboxed rules</Badge></div>
-    <div class="plugin-capability-grid"><span>Adjust match score by −20 to +20</span><span>Add a result badge</span><span>Assign existing categories</span></div>
-    <p class="fine-print">Plugins cannot access the filesystem, network, credential vault, browser sessions, employer permissions, screening answers, or application submission. Arbitrary JavaScript plugins are deliberately not supported because they would execute code with Maxer's local-process privileges.</p>
+    <div class="section-heading"><div><h2>Permission-based extensions</h2><p>Code runs in an isolated browser sandbox, not inside the Maxer server process.</p></div><Badge tone="success">Sandboxed runtime</Badge></div>
+    <div class="plugin-capability-grid"><span>Register custom plugin pages</span><span>Extend job cards with hooks</span><span>Read limited job/application data</span><span>React to app events</span><span>Use namespaced JSON storage</span><span>Show in-app notifications</span></div>
+    <p class="fine-print">Plugins never receive filesystem, Node.js, network, vault, browser-profile, credential, screening-answer, or submission access. Every Maxer API capability is permission-gated. Review imported code before enabling it.</p>
   </Card>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if plugins.length}
@@ -98,7 +133,7 @@
       {#each plugins as plugin (plugin.id)}
         <Card padding="md" className="plugin-card">
           <div class="plugin-card-heading"><div><strong>{plugin.name}</strong><small>v{plugin.version} · {plugin.description||'No description'}</small></div><Badge tone={plugin.enabled?'success':'neutral'}>{plugin.enabled?'Enabled':'Disabled'}</Badge></div>
-          <div class="chip-list">{#if plugin.rules.matchTerms.length}<Badge>{plugin.rules.matchTerms.length} match terms</Badge>{/if}{#if plugin.rules.excludeTerms.length}<Badge>{plugin.rules.excludeTerms.length} exclusions</Badge>{/if}{#if plugin.rules.scoreAdjustment!==0}<Badge tone="info">{plugin.rules.scoreAdjustment>0?'+':''}{plugin.rules.scoreAdjustment} score</Badge>{/if}{#if plugin.rules.badge}<Badge>{plugin.rules.badge}</Badge>{/if}</div>
+          <div class="chip-list">{#if plugin.sourceCode}<Badge tone="info">JavaScript plugin</Badge>{/if}{#if plugin.permissions.length}<Badge>{plugin.permissions.length} permissions</Badge>{/if}{#if plugin.rules.matchTerms.length}<Badge>{plugin.rules.matchTerms.length} match terms</Badge>{/if}{#if plugin.rules.excludeTerms.length}<Badge>{plugin.rules.excludeTerms.length} exclusions</Badge>{/if}{#if plugin.rules.scoreAdjustment!==0}<Badge tone="info">{plugin.rules.scoreAdjustment>0?'+':''}{plugin.rules.scoreAdjustment} score</Badge>{/if}{#if plugin.rules.badge}<Badge>{plugin.rules.badge}</Badge>{/if}</div>
           <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download="maxer-plugin.json">Export JSON</a><DisclosureSection id={'plugin-behavior-' + plugin.id} title="Advanced" summary={plugin.enabled ? 'Enabled · change scoring behavior or delete this plugin' : 'Disabled · enable or delete this plugin'} tier="advanced" description="Enabling or disabling changes how jobs are scored and labeled. Deleting removes this plugin's rules.">
             <div class="plugin-card-actions-advanced"><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
           </DisclosureSection></div>
@@ -108,12 +143,22 @@
   {:else}
     <div class="empty-state"><h2>No plugins installed</h2><p>Create a custom rule plugin to tune role matching, add labels, or apply categories to jobs.</p><button class="primary" type="button" onclick={createNew}>Create your first plugin</button></div>
   {/if}
-  <Dialog bind:open={dialogOpen} title={selected?'Configure plugin':'Create plugin'} description="A plugin runs only after you enable it. The rules are validated and limited to job-search behavior.">
+  <Dialog bind:open={dialogOpen} title={selected?'Configure plugin':'Create plugin'} description="Plugins are disabled until enabled. Review the code and requested permissions before turning on a JavaScript plugin.">
     <form class="plugin-editor-form" onsubmit={save}>
       <label>Plugin name<input bind:value={name} maxlength="80" required/></label>
       <label>Version<input bind:value={version} maxlength="32" required/></label>
       <label>Description<textarea bind:value={description} rows="2" maxlength="500"></textarea></label>
-      <DisclosureSection id="plugin-rules" title="Advanced matching rules" summary="Set match and exclude terms, score adjustments, badges, and categories" tier="advanced" description="Plugin rules change how jobs are scored and labeled. Review each rule before enabling a plugin.">
+      <DisclosureSection id="plugin-code" title="JavaScript extension" summary="Write custom pages, event handlers, and job-card extensions" tier="advanced" description="Code runs in a browser sandbox with no network, filesystem, Node.js, or same-origin access. Grant only the permissions the plugin requires.">
+        <label>Plugin JavaScript<textarea bind:value={sourceCode} rows="14" maxlength="32768" spellcheck="false" placeholder="Maxer.registerPage({ ... });"></textarea></label>
+        <div class="job-actions"><button class="secondary" type="button" onclick={loadStarterCode}>Insert starter example</button><span class="fine-print">{sourceCode.length.toLocaleString()} / 32,768 characters</span></div>
+        <fieldset><legend>Requested capabilities</legend>
+          {#each permissionOptions as permission}
+            <label class="check-option"><input type="checkbox" checked={permissions.includes(permission.id)} onchange={(event)=>togglePermission(permission.id,event.currentTarget.checked)} /><span><strong>{permission.label}</strong><small>{permission.description}</small></span></label>
+          {/each}
+        </fieldset>
+        <p class="fine-print">Unselected capabilities are unavailable at runtime. UI pages need Custom pages; show them in the main menu by also granting Navigation links.</p>
+      </DisclosureSection>
+      <DisclosureSection id="plugin-rules" title="Matching rule extensions" summary="Set match and exclude terms, score adjustments, badges, and categories" tier="advanced" description="These declarative rules run in Maxer's validated matching pipeline. JavaScript job-card score adjustments are display-only.">
       <label>Match terms · every term must appear<textarea bind:value={matchTermsText} rows="4" placeholder="junior\nentry level\ntraining provided"></textarea></label>
       <p class="fine-print">Enter one term per line. Leave blank to match every job. Exclusion terms always take priority.</p>
       <label>Exclude terms · any match blocks plugin effects<textarea bind:value={excludeTermsText} rows="3" placeholder="senior\nprincipal\n10+ years"></textarea></label>
@@ -128,7 +173,7 @@
       <div class="job-actions"><button class="primary" type="submit" disabled={busy}>{busy?'Saving…':selected?'Save plugin':'Create plugin'}</button><button class="quiet-button" type="button" onclick={()=>dialogOpen=false}>Cancel</button></div>
     </form>
   </Dialog>
-  <Dialog bind:open={deleteDialogOpen} title="Delete plugin?" description="This plugin's rules and scoring adjustments will no longer apply to matching jobs.">
+  <Dialog bind:open={deleteDialogOpen} title="Delete plugin?" description="This plugin's code, permissions, and rules will be removed.">
     {#if pendingPlugin}
       <p>Delete <strong>{pendingPlugin.name}</strong>?</p>
       <div class="job-actions"><button class="danger-button" type="button" onclick={confirmRemove}>Delete plugin</button><button class="secondary" type="button" onclick={() => { deleteDialogOpen=false; pendingPlugin=null; }}>Cancel</button></div>

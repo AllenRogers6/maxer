@@ -11,7 +11,7 @@ const rulesSchema=z.object({
   categorySlugs:z.array(z.string().regex(/^[a-z0-9-]{1,60}$/)).max(5)
 }).strict();
 const permissionsSchema=z.array(z.enum(PLUGIN_PERMISSION_IDS)).max(PLUGIN_PERMISSION_IDS.length).optional();
-const schema=z.object({name:z.string().trim().min(1).max(80),version:z.string().trim().min(1).max(32),description:z.string().max(500),rules:rulesSchema,sourceCode:z.string().max(32768).optional(),permissions:permissionsSchema}).strict();
+const schema=z.object({manifestVersion:z.literal(1).optional(),name:z.string().trim().min(1).max(80),version:z.string().trim().min(1).max(32),description:z.string().max(500),rules:rulesSchema,sourceCode:z.string().max(32768).optional(),permissions:permissionsSchema}).strict();
 export const GET:RequestHandler=({locals})=>{
   if(!locals.ownerId)return json({error:'Authentication required.'},{status:401});
   return json({plugins:listUserPlugins(),capabilities:['search.score.adjust','jobs.badge.add','jobs.categories.assign','ui.pages','jobs.decorate','jobs.read','applications.read','storage','ui.notifications','ui.navigation'],runtime:'isolated-browser-v1'});

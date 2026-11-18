@@ -2,6 +2,7 @@ import { getNotificationSettings } from '#lib/server/notifications.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getSearchPreferences, listSources } from '#lib/server/jobs.js';
 import { isLocalAiSetupPending } from '#lib/server/local-ai.js';
+import { listEnabledCodePlugins } from '#lib/server/plugins.js';
 import type { LayoutServerLoad } from './$types.js';
 
 export const load: LayoutServerLoad = ({ locals }) => {
@@ -9,6 +10,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
   const preferences = authenticated ? getSearchPreferences() : null;
   return {
     authenticated,
+    plugins: authenticated ? listEnabledCodePlugins() : [],
     browserNotificationsEnabled: authenticated && getNotificationSettings().browserEnabled,
     localAiSetupPending: authenticated && isLocalAiSetupPending(),
     onboarding: authenticated ? {
