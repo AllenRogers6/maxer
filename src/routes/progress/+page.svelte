@@ -298,13 +298,13 @@
   .goal-row small { color: var(--mx-muted); }
   .achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .achievement-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 15px; opacity: .68; }
-  .achievement-card.unlocked { opacity: 1; border-color: #9ddbc8; background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
+  .achievement-card.unlocked { opacity: 1; border-color: color-mix(in srgb, var(--mx-accent-strong) 45%, var(--mx-border)); background: color-mix(in srgb, var(--mx-surface) 88%, var(--mx-accent-soft)); }
   .achievement-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--mx-surface-muted); color: var(--mx-accent-strong); font-size: 22px; font-weight: 800; }
   .achievement-card.unlocked .achievement-icon { background: var(--mx-accent-soft); }
   .achievement-card strong { font-size: 13px; }
   .achievement-card p { margin: 3px 0 0; color: var(--mx-muted); font-size: 11px; line-height: 1.4; }
   .achievement-card > small { grid-column: 2; color: var(--mx-muted); }
-  .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface-elevated); }
+  .activity-calendar { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; padding: 17px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
   .activity-calendar span { aspect-ratio: 1; border-radius: 5px; background: var(--mx-surface-muted); }
   .activity-calendar span.active { background: var(--mx-accent-strong); }
   .progress-settings { padding: 22px; }
