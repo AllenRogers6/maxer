@@ -9,6 +9,7 @@ const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
 let serverProcess;
 let mainWindow;
+let appOrigin;
 let quitting = false;
 
 function reservePort(preferred = 4173) {
@@ -41,9 +42,11 @@ async function waitForServer(url, child) {
 }
 
 async function startServer() {
+  if (appOrigin) return appOrigin;
   if (DEV_URL) {
     await waitForServer(DEV_URL);
-    return DEV_URL;
+    appOrigin = DEV_URL;
+    return appOrigin;
   }
 
   const port = await reservePort();
@@ -74,7 +77,8 @@ async function startServer() {
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
   await waitForServer(origin, serverProcess);
-  return origin;
+  appOrigin = origin;
+  return appOrigin;
 }
 
 function openExternal(rawUrl) {
@@ -160,7 +164,8 @@ app.on('window-all-closed', () => {
 });
 app.on('activate', () => {
   if (!mainWindow && !quitting) {
-    void startServer().then(createWindow).catch((error) => {
+    if (appOrigin) createWindow(appOrigin);
+    else void startServer().then(createWindow).catch((error) => {
       console.error(error);
       app.quit();
     });
