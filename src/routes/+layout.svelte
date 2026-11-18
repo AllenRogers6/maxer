@@ -125,6 +125,7 @@
       <details class="nav-more">
         <summary aria-label="More destinations">More</summary>
         <div class="nav-more-menu">
+          <a class:active={page.url.pathname.startsWith('/progress')} href="/progress">Progress</a>
           <a class:active={page.url.pathname.startsWith('/insights')} href="/insights">Insights</a>
           <a class:active={page.url.pathname.startsWith('/application-sessions')} href="/application-sessions">Queue</a>
           <a class:active={page.url.pathname.startsWith('/accounts')} href="/accounts">Accounts</a>
