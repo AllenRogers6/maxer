@@ -177,7 +177,7 @@ The build copies the currently active Node.js 26.13+ executable into a generated
 
 The Electron renderer has context isolation, Node integration disabled, Chromium sandboxing, and web security enabled. It cannot access Electron or Node APIs directly. Navigation stays inside the Maxer origin; HTTPS links and HTTP loopback links (`localhost`, `127.0.0.1`, and `::1`) open in the operating system browser. Insecure non-loopback HTTP and non-web protocols are rejected. This preserves opening local tools such as Ollama and other localhost-hosted applications without granting them access to Maxer's desktop process.
 
-The desktop shell uses the same per-user data directory as the operating system's application-data location. Back up the workspace before testing the desktop build against an existing profile. The previous browser launcher remains available during the Electron migration.
+The desktop shell preserves Maxer's existing data locations: `%LOCALAPPDATA%/Maxer` on Windows, `~/.local/share/maxer` (or `$XDG_DATA_HOME/maxer`) on Linux, and `~/Library/Application Support/Maxer` on macOS. Existing databases and resume files are reused rather than silently creating a second workspace. Back up the workspace before testing the desktop build. The previous browser launcher remains available during the Electron migration.
 
 Run the desktop URL-policy tests with `npm run test:desktop`.
 
