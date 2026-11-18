@@ -205,7 +205,6 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.job_postings).toBe(1);
     expect(ownerExists()).toBe(false);
 
-    const client = getDatabase().sqlite;
     for (const table of [
       'owners', 'sessions', 'preferences', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_dispositions', 'applications', 'source_health_events',
