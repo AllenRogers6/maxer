@@ -150,7 +150,7 @@ Maxer.on('jobs.decorate', (job) => ({
       <label>Version<input bind:value={version} maxlength="32" required/></label>
       <label>Description<textarea bind:value={description} rows="2" maxlength="500"></textarea></label>
       <DisclosureSection id="plugin-code" title="JavaScript extension" summary="Write custom pages, event handlers, and job-card extensions" tier="advanced" description="Code runs in a browser sandbox with no network, filesystem, Node.js, or same-origin access. Grant only the permissions the plugin requires.">
-        <label>Plugin JavaScript<textarea bind:value={sourceCode} rows="14" maxlength="32768" spellcheck="false" placeholder="Maxer.registerPage({ ... });"></textarea></label>
+        <label>Plugin JavaScript<textarea bind:value={sourceCode} rows="14" maxlength="32768" spellcheck="false" placeholder="Maxer.registerPage(...);"></textarea></label>
         <div class="job-actions"><button class="secondary" type="button" onclick={loadStarterCode}>Insert starter example</button><span class="fine-print">{sourceCode.length.toLocaleString()} / 32,768 characters</span></div>
         <fieldset><legend>Requested capabilities</legend>
           {#each permissionOptions as permission}
