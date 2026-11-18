@@ -237,7 +237,9 @@ describe('job-specific resume tailoring', () => {
     }));
     const savedDraftBody = await savedDraft.json() as { tailoring: { version: number; analysis: { requirementCoverage: Array<{requirement: string; supported: boolean}> } } };
     expect(savedDraftBody.tailoring.version).toBe(3);
-    expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry')?.supported).toBe(true);
+    expect(savedDraftBody.tailoring.analysis.requirementCoverage.find((item) => item.requirement === 'Data entry'))
+      .toMatchObject({ supported: false, status: 'not_supported' });
+    expect(savedDraftBody.tailoring.analysis.jobTermsNotFoundInProfile).toContain('Data entry');
 
     const reconfirmed = await saveTailoring(event('PUT', '/api/resume-tailorings/' + generatedBody.tailoring.id, {
       body: JSON.stringify({ content: changedContent, status: 'confirmed', reviewed: true, expectedVersion: 3 })
