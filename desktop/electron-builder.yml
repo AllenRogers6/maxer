@@ -13,7 +13,6 @@ files:
   - desktop/main.mjs
   - desktop/url-policy.mjs
   - package.json
-  - node_modules/**/*
 extraResources:
   - from: desktop-runtime
     to: runtime
