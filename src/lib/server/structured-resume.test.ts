@@ -42,7 +42,7 @@ describe('structured resume evidence', () => {
       education: 'outdated education'
     };
     const restored = restoreStructuredResumeProfile(stale, entries);
-    expect(restored.skills).toBe(profile.skills.replace('Microsoft Excel, Scheduling', 'Microsoft Excel\\nScheduling'));
+    expect(restored.skills).toBe(profile.skills.replace('Microsoft Excel, Scheduling', 'Microsoft Excel\nScheduling'));
     expect(restored.experience).toBe(profile.experience);
     expect(restored.education).toBe(profile.education);
     expect(restored.certifications).toBe(profile.certifications);
