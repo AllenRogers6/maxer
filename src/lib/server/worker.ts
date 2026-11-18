@@ -11,6 +11,7 @@ import { sendPendingEmailNotifications } from './notifications.js';
 import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendationTask, failRecommendationTask, assessJobQualityBatch, syncOnetDatabase, trainRecommendationRankingModel } from './recommendation-platform.js';
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
 import { refreshNationalLaborMarketData } from './labor-market.js';
+import { dispatchProgressReminder } from './gamification.js';
 
 const workerId = randomUUID();
 const startedAt = new Date().toISOString();
@@ -29,6 +30,7 @@ let lastMailboxSync = 0;
 let mailboxSyncBusy = false;
 let lastLaborMarketRefreshCheck = 0;
 let laborMarketRefreshBusy = false;
+let lastProgressReminderCheck = 0;
 
 function waitForPollOrStop(): Promise<void> {
   return new Promise((resolve) => {
@@ -141,6 +143,10 @@ async function poll(): Promise<void> {
     laborMarketRefreshBusy = true;
     void refreshNationalLaborMarketData().catch(() => null)
       .finally(() => { laborMarketRefreshBusy = false; });
+  }
+  if (Date.now() - lastProgressReminderCheck >= 60000) {
+    lastProgressReminderCheck = Date.now();
+    try { dispatchProgressReminder(); } catch { /* Reminder delivery must not stop other worker tasks. */ }
   }
   if (recommendationBusy) return;
   if (getSearchSchedule().enabled) {
