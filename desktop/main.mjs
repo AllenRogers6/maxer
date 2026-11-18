@@ -70,11 +70,13 @@ async function startServer() {
     PORT: String(port),
     ORIGIN: origin,
     MAXER_DATA_DIR: getDataDirectory(),
+    MAXER_BROWSER_DRIVER: 'playwright',
+    PLAYWRIGHT_BROWSERS_PATH: join(process.resourcesPath, 'runtime', 'browsers'),
     BODY_SIZE_LIMIT: '110M',
     NODE_ENV: 'production'
   };
 
-  serverProcess = spawn(nodePath, ['--env-file-if-exists=.env', 'scripts/start.mjs'], {
+  serverProcess = spawn(nodePath, ['scripts/desktop.mjs'], {
     cwd: APP_ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
