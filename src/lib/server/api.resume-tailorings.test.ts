@@ -129,8 +129,9 @@ describe('job-specific resume tailoring', () => {
           matchedSkills: string[];
           jobTermsNotFoundInProfile: string[];
           experienceEvidence: Array<{text:string; relevanceScore:number; matchedRequirements:string[]; priority:number; sourceEntryId?:string}>;
-          requirementCoverage: Array<{requirement:string;category:string;supported:boolean;evidence:string[]}>;
+          requirementCoverage: Array<{requirement:string;category:string;supported:boolean;status?: 'supported' | 'not_supported' | 'unknown';evidence:string[]}>;
           requirements: { required: string[]; preferred: string[]; responsibilities: string[] };
+          parserVersion?: string;
         };
       };
     };
