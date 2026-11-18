@@ -87,7 +87,7 @@ describe('job-search progression', () => {
     expect(getDatabase().sqlite.prepare("SELECT COUNT(*) AS count FROM notifications WHERE dedupe_key LIKE 'goal-reminder:%'").get()).toMatchObject({ count: 1 });
   });
 
-  it('rejects missing goals and invalid reminder time zones', () => {
+  it('rejects incomplete goals and malformed reminder times', () => {
     expect(() => updateProgressConfiguration({
       goals: defaultGoals.slice(1),
       reminders: { enabled: false, frequency: 'weekly', time: '18:00', timezone: 'UTC' }
