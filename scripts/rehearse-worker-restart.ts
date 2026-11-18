@@ -26,7 +26,7 @@ const smokeSourceId = randomUUID();
 function startWorker(): WorkerProcess {
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/lib/server/worker.ts'], {
     cwd: process.cwd(),
-    env: { ...process.env, MAXER_DATA_DIR: dataDirectory },
+    env: { ...process.env, MAXER_DATA_DIR: dataDirectory, MAXER_SKIP_STARTUP_RECOMMENDATION_BOOTSTRAP: '1' },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   const worker: WorkerProcess = { child, stdout: '', stderr: '' };
@@ -58,7 +58,7 @@ async function stopWorker(worker: WorkerProcess): Promise<void> {
   }, 10000);
   const result = await exited;
   clearTimeout(killTimer);
-  assert.equal(result.code, 0, worker.stderr || 'Worker did not stop cleanly.');
+  assert.equal(result.code, 0, worker.stderr || `Worker did not stop cleanly (signal: ${worker.child.signalCode ?? 'unknown'}). ${worker.stdout}`);
 }
 
 async function killWorker(worker: WorkerProcess): Promise<void> {
