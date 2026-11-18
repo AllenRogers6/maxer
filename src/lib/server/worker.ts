@@ -31,6 +31,23 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+function waitForPollOrStop(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.off('SIGINT', finish);
+      process.off('SIGTERM', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, POLL_INTERVAL_MS);
+    process.once('SIGINT', finish);
+    process.once('SIGTERM', finish);
+  });
+}
+
 function enqueuePostSearchTasks(resultCount: number): void {
   if (resultCount <= 0) return;
   const batchKey = new Date().toISOString().slice(0, 16);
@@ -175,7 +192,7 @@ async function poll(): Promise<void> {
 async function main(): Promise<void> {
   getDatabase();
   if (isClusterManaged()) await refreshClusterMembership(true);
-  if (ownerExists()) {
+  if (ownerExists() && process.env.MAXER_SKIP_STARTUP_RECOMMENDATION_BOOTSTRAP !== '1') {
     heartbeatWorker(workerId, startedAt);
     const client = getDatabase().sqlite;
     const onetCount = (client.prepare('SELECT COUNT(*) AS count FROM onet_occupations').get() as { count: number }).count;
@@ -193,7 +210,7 @@ async function main(): Promise<void> {
   process.stdout.write('Maxer recommendation and tiered source-crawl worker started.\n');
   while (!stopping) {
     await poll();
-    await wait(POLL_INTERVAL_MS);
+    if (!stopping) await waitForPollOrStop();
   }
   process.stdout.write('Maxer recommendation and tiered source-crawl worker stopped.\n');
 }
