@@ -1,6 +1,6 @@
 export const ICON_KEYS = [
   'jobs', 'sources', 'insights', 'applications', 'accounts', 'profiles', 'resumes', 'vault',
-  'settings', 'search', 'autoApply', 'save', 'edit', 'delete', 'upload', 'requirements'
+  'settings', 'progress', 'search', 'autoApply', 'save', 'edit', 'delete', 'upload', 'requirements'
 ] as const;
 
 export type IconKey = (typeof ICON_KEYS)[number];
@@ -23,6 +23,7 @@ export const ICON_LABELS: Record<IconKey, string> = {
   resumes: 'Resumes navigation',
   vault: 'Credential vault navigation',
   settings: 'Settings navigation',
+  progress: 'Progress navigation',
   search: 'Search action',
   autoApply: 'Auto Apply action',
   save: 'Save action',
@@ -52,6 +53,7 @@ export const DEFAULT_ICONS: IconPreferences = {
   resumes: 'description',
   vault: 'lock',
   settings: 'settings',
+  progress: 'emoji_events',
   search: 'search',
   autoApply: 'task_alt',
   save: 'bookmark_add',
