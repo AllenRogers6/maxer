@@ -1281,6 +1281,9 @@
               <input type="range" min="0" max="100" step="1" bind:value={signal.weight} />
             </label>
             {#if signal.type === 'custom'}
+              <label>Signal name
+                <input bind:value={signal.label} maxlength="60" />
+              </label>
               <label>Match terms (one per line)
                 <textarea rows="2" value={(signal.terms ?? []).join('\n')} oninput={(event) => updateMatchSignalTerms(signal.id, event.currentTarget.value)}></textarea>
               </label>
