@@ -74,6 +74,13 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(hardware(64 * GIB, 24 * GIB)).id).toBe('qwen35-general-9b');
   });
 
+  it('accounts for free VRAM and Apple unified-memory capacity', () => {
+    const busyGpu = { ...hardware(32 * GIB, 16 * GIB, 8 * GIB), gpu: [{ name: 'Busy GPU', vendor: 'nvidia' as const, memoryBytes: 8 * GIB, memoryFreeBytes: GIB, backend: 'cuda' as const, memoryKind: 'dedicated' as const }] };
+    expect(recommendLocalAiModel(busyGpu).id).toBe('apex-resume-qwen25-3b');
+    const apple = { ...hardware(32 * GIB, 12 * GIB), gpu: [{ name: 'Apple GPU', vendor: 'apple' as const, memoryBytes: 32 * GIB, memoryFreeBytes: 12 * GIB, backend: 'metal' as const, memoryKind: 'unified' as const }] };
+    expect(recommendLocalAiModel(apple).id).toBe('qwen35-general-9b');
+  });
+
   it('uses the writing model when a discrete GPU and host memory budget can support it', () => {
     expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB, 6 * GIB)).id).toBe('qwen35-writing-4b');
   });
