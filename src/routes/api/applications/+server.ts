@@ -35,7 +35,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
         if (!application.existing) trackAnalyticsEvent('job_application_created', application.jobId, { origin: 'bulk-job-tracker' });
         let autoTailoring: { id: string; status: string; generated: boolean } | undefined;
         let autoTailoringError: string | undefined;
-        if (autoTailor) {
+        if (autoTailor && !application.existing) {
           try {
             const existingTailoring = listResumeTailorings(application.jobId).find((item) => !item.stale.isStale) ?? null;
             const tailoring = existingTailoring ?? createResumeTailoring(application.jobId);
