@@ -1,0 +1,29 @@
+import { json } from '@sveltejs/kit';
+import { z } from 'zod';
+import { validateCareerAssessmentAnswers, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
+import { getCareerDataStatus, getLatestCareerAssessment, saveCareerAssessment } from '#lib/server/career-discovery.js';
+import type { RequestHandler } from './$types.js';
+
+const answerSchema = z.custom<CareerAssessmentAnswers>(validateCareerAssessmentAnswers);
+
+export const GET: RequestHandler = ({ locals }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  return json({ assessment: getLatestCareerAssessment(), dataStatus: getCareerDataStatus() });
+};
+
+export const POST: RequestHandler = async ({ locals, request }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  let body: unknown;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  const parsed = answerSchema.safeParse(body);
+  if (!parsed.success) return json({ error: 'Complete all 24 ratings and review the career preferences.' }, { status: 400 });
+  try {
+    return json({ assessment: saveCareerAssessment(parsed.data) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';
+    if (message.startsWith('Career interest data is still being prepared')) {
+      return json({ error: message, dataStatus: getCareerDataStatus() }, { status: 503 });
+    }
+    return json({ error: 'Career assessment could not be saved.' }, { status: 500 });
+  }
+};
