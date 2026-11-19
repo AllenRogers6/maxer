@@ -40,7 +40,6 @@
   }
 
   function beginAssessment() {
-    assessment = null;
     ratings = {};
     step = 0;
     started = true;
