@@ -50,6 +50,10 @@ export interface LocalAiSettings {
   includeVolunteerExperience: boolean;
   includeAwards: boolean;
   includeLanguages: boolean;
+  allowResumeSummaryEditing: boolean;
+  allowResumeExperienceEditing: boolean;
+  allowResumeSkillsEditing: boolean;
+  allowCoverLetterEditing: boolean;
   abliteratedSearchEnabled: boolean;
   searchEnabled: boolean;
   searchEndpoint: string;
@@ -126,6 +130,10 @@ interface LocalAiSettingsRow {
   include_volunteer_experience: number;
   include_awards: number;
   include_languages: number;
+  allow_resume_summary_editing: number;
+  allow_resume_experience_editing: number;
+  allow_resume_skills_editing: number;
+  allow_cover_letter_editing: number;
   abliterated_search_enabled: number;
   search_enabled: number;
   search_endpoint: string;
@@ -305,6 +313,10 @@ export function getLocalAiSettings(): LocalAiSettings {
     includeVolunteerExperience: Boolean(row.include_volunteer_experience),
     includeAwards: Boolean(row.include_awards),
     includeLanguages: Boolean(row.include_languages),
+    allowResumeSummaryEditing: Boolean(row.allow_resume_summary_editing),
+    allowResumeExperienceEditing: Boolean(row.allow_resume_experience_editing),
+    allowResumeSkillsEditing: Boolean(row.allow_resume_skills_editing),
+    allowCoverLetterEditing: Boolean(row.allow_cover_letter_editing),
     abliteratedSearchEnabled: Boolean(row.abliterated_search_enabled),
     searchEnabled: Boolean(row.search_enabled),
     searchEndpoint: row.search_endpoint,
@@ -351,14 +363,15 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
     if (typeof item.id !== 'string' || !/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(item.id)) return [];
     const tags = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
     if (!tags.some((tag) => /gguf/i.test(tag)) && !/gguf/i.test(item.id)) return [];
-    const abliterated = /abliterat|uncensored|heretic|obliterat|unfiltered/i.test(item.id + ' ' + tags.join(' '));
-    if (includeAbliterated && !abliterated) return [];
+    const description = typeof item.cardData?.description === 'string' ? item.cardData.description : '';
+    const abliterated = /abliterat|uncensored|heretic|obliterat|unfiltered/i.test(item.id + ' ' + tags.join(' ') + ' ' + description);
+    if (includeAbliterated !== abliterated) return [];
     const licenseTag = tags.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '';
     const license = typeof item.cardData?.license === 'string' ? item.cardData.license : licenseTag || 'Not declared';
     return [{
       id: item.id,
       url: 'https://huggingface.co/' + item.id,
-      description: typeof item.cardData?.description === 'string' ? item.cardData.description.slice(0, 500) : '',
+      description: description.slice(0, 500),
       license: license.slice(0, 80),
       downloads: Number.isSafeInteger(item.downloads) ? Number(item.downloads) : 0,
       likes: Number.isSafeInteger(item.likes) ? Number(item.likes) : 0,
@@ -742,7 +755,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     let info;
     try { info = lstatSync(file); } catch { throw new Error('The custom model file could not be found.'); }
     if (!info.isFile() || info.isSymbolicLink() || !file.toLowerCase().endsWith('.gguf')) throw new Error('Custom models must be regular GGUF files, not symlinks or folders.');
-    if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 12 GB.');
+    if (info.size < 1024 * 1024 || info.size > MAX_MODEL_BYTES) throw new Error('The custom GGUF must be between 1 MB and 24 GB.');
   }
   if (next.runtimePath.trim()) {
     const file = resolve(next.runtimePath);
@@ -760,7 +773,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
   if (!Number.isFinite(next.temperature) || next.temperature < 0 || next.temperature > 1) throw new Error('Temperature must be between 0 and 1.');
   if (!Number.isFinite(next.topP) || next.topP < 0.1 || next.topP > 1) throw new Error('Top-p must be between 0.1 and 1.');
   if (!Number.isFinite(next.repeatPenalty) || next.repeatPenalty < 1 || next.repeatPenalty > 1.5) throw new Error('Repeat penalty must be between 1 and 1.5.');
-  const accessFlags = [next.includeJobDescription, next.includeExperience, next.includeSkills, next.includeEducation, next.includeCertifications, next.includeProjects, next.includeVolunteerExperience, next.includeAwards, next.includeLanguages, next.abliteratedSearchEnabled];
+  const accessFlags = [next.includeJobDescription, next.includeExperience, next.includeSkills, next.includeEducation, next.includeCertifications, next.includeProjects, next.includeVolunteerExperience, next.includeAwards, next.includeLanguages, next.allowResumeSummaryEditing, next.allowResumeExperienceEditing, next.allowResumeSkillsEditing, next.allowCoverLetterEditing, next.abliteratedSearchEnabled];
   if (accessFlags.some((value) => typeof value !== 'boolean')) throw new Error('AI data-access and model-search permissions must be enabled or disabled explicitly.');
   const endpoint = validateLocalSearchEndpoint(next.searchEndpoint);
   if (next.searchEnabled && !endpoint) throw new Error('Local search must use a loopback SearXNG URL such as http://127.0.0.1:8080.');
@@ -768,13 +781,14 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, allow_resume_summary_editing = ?, allow_resume_experience_editing = ?, allow_resume_skills_editing = ?, allow_cover_letter_editing = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
   ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
     next.runtimePath || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
     next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
     Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
     Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
-    Number(next.includeLanguages), Number(next.abliteratedSearchEnabled), Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
+    Number(next.includeLanguages), Number(next.allowResumeSummaryEditing), Number(next.allowResumeExperienceEditing),
+    Number(next.allowResumeSkillsEditing), Number(next.allowCoverLetterEditing), Number(next.abliteratedSearchEnabled), Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
   if (!next.enabled || next.provider !== 'local' || next.modelId !== current.modelId || next.customModelPath !== current.customModelPath ||
       next.runtimePath !== current.runtimePath || next.contextTokens !== current.contextTokens || next.performanceMode !== current.performanceMode ||
       next.threads !== current.threads || next.gpuLayers !== current.gpuLayers) stopLocalAiServer();
