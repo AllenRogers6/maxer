@@ -15,6 +15,7 @@ interface HtmlNode { nodeName?:string; tagName?:string; value?:string; childNode
 export interface ProjectedOccupation {
   title:string; soc:string; employmentType:'Line item'; employment2025:number; employment2035:number;
   employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
+  typicalEducation?:string|null; relatedWorkExperience?:string|null; typicalOnTheJobTraining?:string|null;
 }
 export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
 export function selectUnderRadarOccupations(occupations:MarketOccupation[],fastestGrowthLimit=30):MarketOccupation[]{
@@ -92,7 +93,9 @@ export function parseBlsOccupationalProjections(html:string):ProjectedOccupation
       occupations.set(soc,{
         title,soc,employmentType:'Line item',employment2025:Math.round(emp25*1000),employment2035:Math.round(emp35*1000),
         employmentChange:Math.round(change*1000),growthPercent:numericValue(cells[8]??''),
-        annualOpenings:Math.round(openings*1000),medianAnnualWage:numericValue(cells[11]??'')
+        annualOpenings:Math.round(openings*1000),medianAnnualWage:numericValue(cells[11]??''),
+        typicalEducation:cells[12]?.trim()||null,relatedWorkExperience:cells[13]?.trim()||null,
+        typicalOnTheJobTraining:cells[14]?.trim()||null
       });
     }
     if(occupations.size)return [...occupations.values()];
@@ -152,13 +155,13 @@ function refreshHours():number{
   const configured=getSearchPreferences().marketDataRefreshHours??24;
   return ALLOWED_REFRESH_HOURS.has(configured)?configured:24;
 }
-function claimRefreshSlot(forceSchedule:boolean,intervalHours:number,ignoreRetry=false):boolean{
+function claimRefreshSlot(forceSchedule:boolean,ignoreRetry=false):boolean{
   const client=getDatabase().sqlite,nowMs=Date.now(),lease=new Date(nowMs+REFRESH_LEASE_MS).toISOString();
   return client.transaction(()=>{
     const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
     if(leaseUntil>nowMs)return false;
     const retryAt=row?.last_error&&row.next_refresh_at?Date.parse(row.next_refresh_at):0;
-    const scheduledAt=row?.fetched_at?Date.parse(row.fetched_at)+intervalHours*60*60*1000:0;
+    const scheduledAt=row?.next_refresh_at?Date.parse(row.next_refresh_at):0;
     if(!ignoreRetry&&row?.last_error&&retryAt>nowMs)return false;
     if(!forceSchedule&&row?.snapshot_json&&nowMs<scheduledAt)return false;
     client.prepare('INSERT INTO labor_market_cache (id,next_refresh_at,refresh_lease_expires_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET refresh_lease_expires_at=excluded.refresh_lease_expires_at').run(lease,lease);
@@ -205,7 +208,7 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
-  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours,force))return selectionMatches?current:null;
+  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),force))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'

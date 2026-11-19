@@ -1,0 +1,241 @@
+<script lang="ts">
+  import PageHeader from '#lib/components/ui/PageHeader.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Badge from '#lib/components/ui/Badge.svelte';
+  import { calculateCareerRoi } from '#lib/career-assessment.js';
+  import type { PageData } from './$types.js';
+
+  export let data: PageData;
+  let annualIncomeInput = '';
+  let trainingCostInput = '';
+  $: incomeValue = Number(annualIncomeInput);
+  $: trainingCostValue = Number(trainingCostInput);
+  $: roiReady = data.career.medianAnnualWage !== null && annualIncomeInput.trim() !== '' && trainingCostInput.trim() !== '' && Number.isFinite(incomeValue) && incomeValue >= 0 && incomeValue <= 1000000 && Number.isFinite(trainingCostValue) && trainingCostValue >= 0 && trainingCostValue <= 500000;
+  $: roiInputInvalid = annualIncomeInput.trim() !== '' && (!Number.isFinite(incomeValue) || incomeValue < 0 || incomeValue > 1000000) || trainingCostInput.trim() !== '' && (!Number.isFinite(trainingCostValue) || trainingCostValue < 0 || trainingCostValue > 500000);
+  $: roi = roiReady
+    ? calculateCareerRoi(data.career.medianAnnualWage ?? 0, incomeValue, trainingCostValue)
+    : null;
+
+  function money(value: number | null) {
+    return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+  }
+  function signedMoney(value: number) {
+    if (!Number.isFinite(value)) return 'Not available';
+    const formatted = money(Math.abs(value));
+    return (value > 0 ? '+' : value < 0 ? '−' : '') + formatted;
+  }
+  function percent(value: number | null) {
+    return value === null ? 'Not available' : (value > 0 ? '+' : '') + value.toFixed(1) + '%';
+  }
+  function years(value: number | null) {
+    return value === null ? 'No positive pay premium at these inputs' : value === 0 ? 'Immediate, based on $0 training cost' : value.toFixed(1) + ' years';
+  }
+</script>
+
+<svelte:head>
+  <title>{data.career.title} · Find My Career · Maxer</title>
+  <meta name="description" content={'Learn about ' + data.career.title + ': job duties, education, pay, outlook, and training return estimates.'} />
+</svelte:head>
+
+<main class="content standalone career-detail-page">
+  <PageHeader eyebrow="CAREER GUIDE" title={data.career.title} description="Understand what the work involves, typical entry requirements, national pay and outlook, and whether a training investment could make sense for your circumstances.">
+    <svelte:fragment slot="actions"><a class="primary" href={'/?q=' + encodeURIComponent(data.career.title)}>Search current openings</a><a class="secondary" href="/career-finder">Back to career matches</a></svelte:fragment>
+  </PageHeader>
+
+  <section class="career-detail-metrics">
+    <Card padding="md">
+      <span class="metric-label">National median annual pay</span>
+      <strong class="career-metric-number">{money(data.career.medianAnnualWage)}</strong>
+      <span class="fine-print">{data.career.marketReferencePeriod ?? 'BLS reference period unavailable'}</span>
+    </Card>
+    <Card padding="md">
+      <span class="metric-label">Projected employment growth</span>
+      <strong class="career-metric-number">{percent(data.career.growthPercent)}</strong>
+      <span class="fine-print">2025–2035 · U.S.</span>
+    </Card>
+    <Card padding="md">
+      <span class="metric-label">Average annual openings</span>
+      <strong class="career-metric-number">{data.career.annualOpenings === null ? '—' : data.career.annualOpenings.toLocaleString()}</strong>
+      <span class="fine-print">Projected annual average · U.S.</span>
+    </Card>
+    <Card padding="md">
+      <span class="metric-label">Your interest match</span>
+      <strong class="career-metric-number">{data.career.assessmentMatch ? data.career.assessmentMatch.matchScore + '%' : 'Not assessed'}</strong>
+      <span class="fine-print">{data.career.assessmentMatch ? 'Based on your latest questionnaire' : 'Take the assessment to compare fit'}</span>
+    </Card>
+  </section>
+
+  {#if data.career.marketStale}
+    <p class="career-data-notice"><Badge tone="warning">Market data may be stale</Badge> Maxer is showing its last saved BLS snapshot. Pay and projections can change when new releases are published.</p>
+  {/if}
+
+  {#if data.career.assessmentMatch}
+    <Card padding="lg">
+      <div class="career-fit-heading">
+        <div><h2>Why this career appeared in your results</h2><p class="fine-print">Your score reflects interest-pattern similarity plus your stated training and career priorities. It is not a probability of success.</p></div>
+        <Badge tone="success">{data.career.assessmentMatch.matchScore}% match</Badge>
+      </div>
+      <ul class="career-highlight-list">
+        {#each data.career.assessmentMatch.highlights as highlight (highlight)}
+          <li>{highlight}</li>
+        {/each}
+      </ul>
+    </Card>
+  {:else}
+    <Card padding="lg">
+      <h2>See how this career aligns with your interests</h2>
+      <p>Complete the Find My Career questionnaire to receive a personalized interest-alignment score and explanations for this occupation.</p>
+      <a class="primary" href="/career-finder">Take the career assessment</a>
+    </Card>
+  {/if}
+
+  <section class="career-detail-grid">
+    <Card padding="lg">
+      <h2>What this job involves</h2>
+      <p class="career-description">{data.career.description || 'A detailed occupation description is not available in the current O*NET dataset.'}</p>
+      <p class="fine-print">Occupation code: {data.career.soc} · O*NET-SOC: {data.career.onetCode}</p>
+    </Card>
+
+    <Card padding="lg">
+      <h2>Typical responsibilities</h2>
+      {#if data.career.tasks.length}
+        <ul class="career-task-list">
+          {#each data.career.tasks as task, index (index)}
+            <li>{task.text}</li>
+          {/each}
+        </ul>
+      {:else}
+        <p>Task examples are not available yet. See the official O*NET profile for current occupation details.</p>
+      {/if}
+      <a href={data.career.onetSourceUrl} target="_blank" rel="noopener noreferrer">View tasks and occupation details at O*NET</a>
+    </Card>
+  </section>
+
+  <Card padding="lg">
+    <h2>Education and how to enter the field</h2>
+    <div class="career-entry-grid">
+      <div>
+        <span class="metric-label">Typical education for entry</span>
+        <strong>{data.career.typicalEducation ?? 'Not available in the current BLS dataset'}</strong>
+      </div>
+      <div>
+        <span class="metric-label">Related work experience</span>
+        <strong>{data.career.relatedWorkExperience ?? 'Not specified'}</strong>
+      </div>
+      <div>
+        <span class="metric-label">Typical on-the-job training</span>
+        <strong>{data.career.typicalOnTheJobTraining ?? 'Not specified'}</strong>
+      </div>
+    </div>
+    <div class="career-education-note">
+      <h3>Does this mean you need a specific degree?</h3>
+      <p>The education level shown is the BLS classification for typical entry into the occupation. It does not identify one required college major. Employers may accept different majors, certificates, apprenticeships, portfolios, or equivalent experience, depending on the role and specialization. Regulated careers can require state licenses, supervised hours, exams, or accreditation beyond the general education level.</p>
+      <p>Before paying for a program, check several real job postings in your area, compare their requirements, and verify accreditation and licensing with the relevant state board.</p>
+    </div>
+  </Card>
+
+  <section class="career-detail-grid">
+    <Card padding="lg">
+      <h2>Pay and job outlook</h2>
+      <div class="career-outlook-list">
+        <div><span>National median annual wage</span><strong>{money(data.career.medianAnnualWage)}</strong></div>
+        <div><span>Projected employment change</span><strong>{percent(data.career.growthPercent)}</strong></div>
+        <div><span>Average annual openings</span><strong>{data.career.annualOpenings === null ? 'Not available' : data.career.annualOpenings.toLocaleString()}</strong></div>
+        <div><span>Projection period</span><strong>2025–2035</strong></div>
+      </div>
+      <p class="fine-print">Median pay describes the midpoint of workers in the occupation, not starting pay. Annual openings include replacement needs as well as new positions created by employment growth. These are national estimates and can differ substantially by state, metro area, experience, specialization, and employer.</p>
+      <a href="https://www.bls.gov/ooh/" target="_blank" rel="noopener noreferrer">Browse the Occupational Outlook Handbook</a>
+    </Card>
+
+    <Card padding="lg">
+      <h2>Training return estimator</h2>
+      <p>Use actual tuition, fees, books, tools, licensing costs, and any income you expect to give up while training. Maxer does not assume a school price or an entry-level salary.</p>
+      {#if data.career.medianAnnualWage !== null}
+        <div class="career-roi-inputs">
+          <label>
+            Your current annual gross income
+            <span class="career-roi-prefix"><span>$</span><input type="number" min="0" max="1000000" step="1000" bind:value={annualIncomeInput} placeholder="e.g. 42000" /></span>
+          </label>
+          <label>
+            Your estimated total training cost
+            <span class="career-roi-prefix"><span>$</span><input type="number" min="0" max="500000" step="500" bind:value={trainingCostInput} placeholder="e.g. 18000" /></span>
+          </label>
+        </div>
+        {#if roi}
+          <div class="career-roi-results">
+            <div><span>Annual gross pay difference</span><strong>{signedMoney(roi.annualPayDifference)}</strong></div>
+            <div><span>Simple training-cost payback</span><strong>{years(roi.paybackYears)}</strong></div>
+            <div><span>5-year gross difference after training cost</span><strong>{signedMoney(roi.fiveYearNetDifference)}</strong></div>
+            <div><span>10-year gross difference after training cost</span><strong>{signedMoney(roi.tenYearNetDifference)}</strong></div>
+          </div>
+        {:else if roiInputInvalid}
+          <p class="career-roi-prompt" role="alert">Enter a current income from $0 to $1,000,000 and a training cost from $0 to $500,000.</p>
+        {:else}
+          <p class="career-roi-prompt">Enter both values to estimate the payback period and cumulative difference.</p>
+        {/if}
+      {:else}
+        <p>Current BLS wage data is unavailable for this occupation, so the return estimator cannot calculate a wage difference yet.</p>
+      {/if}
+      <p class="fine-print">Simplified estimate only: it assumes the occupation's national median wage is reached immediately and remains unchanged. It does not account for taxes, debt interest, inflation, wage progression, time to find work, probability of completion or employment, benefits, or the earnings lost while studying. A negative result means the supplied wage estimate does not exceed your current income; it does not mean the career has no personal value.</p>
+    </Card>
+  </section>
+
+  <Card padding="lg">
+    <h2>Related career paths</h2>
+    <p class="fine-print">Occupations grouped as related by O*NET. They may share skills or work activities, but their qualifications and day-to-day work can differ.</p>
+    {#if data.career.relatedCareers.length}
+      <div class="career-related-list">
+        {#each data.career.relatedCareers as related (related.soc)}
+          <a href={'/career-finder/' + related.soc}>
+            <span><strong>{related.title}</strong><small>{related.soc}</small></span>
+            <span class="career-related-metrics">{money(related.medianAnnualWage)} median · {percent(related.growthPercent)} growth</span>
+          </a>
+        {/each}
+      </div>
+    {:else}
+      <p>Related occupation data is not available yet.</p>
+    {/if}
+  </Card>
+
+  <Card padding="lg">
+    <h2>Sources and data notes</h2>
+    <p>Occupation descriptions, interest profiles, related careers, and example tasks: O*NET 31.0 database. The O*NET database is developed under the U.S. Department of Labor and is distributed under a Creative Commons Attribution 4.0 license.</p>
+    <p>Education, wages, annual openings, and 2025–2035 projections: U.S. Bureau of Labor Statistics Occupational Projections and Characteristics. Pay data uses the published reference period {data.career.marketReferencePeriod ?? 'shown in the BLS release'}; projections are national estimates.</p>
+    <p class="fine-print">O*NET: <a href={data.career.onetSourceUrl} target="_blank" rel="noopener noreferrer">Occupation profile</a> · BLS: <a href={data.career.blsSourceUrl} target="_blank" rel="noopener noreferrer">Projection data and methodology</a> · Data last fetched {data.career.marketFetchedAt ? new Date(data.career.marketFetchedAt).toLocaleString() : 'not yet available'} · Projection table published {data.career.marketPublishedAt ?? 'date unavailable'}.</p>
+  </Card>
+</main>
+
+<style>
+  .career-detail-page { display: grid; gap: 1.2rem; }
+  .career-detail-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+  .career-metric-number { display: block; margin: .45rem 0 .25rem; font-size: clamp(1.45rem, 2.3vw, 2rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .career-fit-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+  .career-highlight-list, .career-task-list { display: grid; gap: .55rem; padding-left: 1.2rem; }
+  .career-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+  .career-description { line-height: 1.7; }
+  .career-task-list { margin-bottom: 1.2rem; }
+  .career-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.2rem 0; }
+  .career-entry-grid > div { display: grid; gap: .45rem; padding: .9rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
+  .career-entry-grid strong { line-height: 1.45; }
+  .career-education-note { border-left: 3px solid var(--mx-accent); padding: .2rem 0 .2rem 1rem; margin-top: 1.2rem; }
+  .career-education-note h3 { margin-top: 0; }
+  .career-outlook-list, .career-roi-results { display: grid; gap: .75rem; margin: 1rem 0; }
+  .career-outlook-list > div, .career-roi-results > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border-bottom: 1px solid var(--mx-border); padding-bottom: .65rem; }
+  .career-outlook-list span, .career-roi-results span { color: var(--mx-muted); }
+  .career-outlook-list strong, .career-roi-results strong { text-align: right; font-variant-numeric: tabular-nums; }
+  .career-roi-inputs { display: grid; gap: .8rem; margin: 1rem 0; }
+  .career-roi-inputs label { display: grid; gap: .45rem; font-weight: 600; }
+  .career-roi-prefix { position: relative; display: flex; align-items: center; }
+  .career-roi-prefix > span { position: absolute; left: .8rem; color: var(--mx-muted); }
+  .career-roi-prefix input { width: 100%; padding: .75rem .75rem .75rem 1.7rem; border: 1px solid var(--mx-border); border-radius: .65rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-roi-results { padding: 1rem; border-radius: .75rem; background: var(--mx-surface-muted); }
+  .career-roi-prompt, .career-data-notice { color: var(--mx-muted); }
+  .career-related-list { display: grid; gap: .5rem; }
+  .career-related-list > a { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
+  .career-related-list > a:hover { border-color: var(--mx-accent); }
+  .career-related-list small { display: block; margin-top: .15rem; color: var(--mx-muted); }
+  .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
+  .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
+</style>
