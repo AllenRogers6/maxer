@@ -132,6 +132,7 @@ export function sanitizeMatchScoringSignals(value: unknown): MatchScoringSignal[
         : defaults.weight
     };
   });
+  const seenCustomLabels = new Set<string>();
   const custom = requested.flatMap((item): MatchScoringSignal[] => {
     const id = typeof item.id === 'string' ? item.id : '';
     const label = typeof item.label === 'string' ? item.label.trim().slice(0, 60) : '';
@@ -141,7 +142,9 @@ export function sanitizeMatchScoringSignals(value: unknown): MatchScoringSignal[
     const terms = [...new Set(rawTerms.filter((term): term is string =>
       typeof term === 'string' && term.trim().length >= 2 && term.trim().length <= 60
     ).map((term) => term.trim()))].slice(0, 20);
-    if (!terms.length) return [];
+    const labelKey = label.toLocaleLowerCase('en-US');
+    if (!terms.length || seenCustomLabels.has(labelKey)) return [];
+    seenCustomLabels.add(labelKey);
     return [{
       id,
       label,
