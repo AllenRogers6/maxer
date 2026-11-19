@@ -42,6 +42,7 @@
     post(plugin.id, {
       type: 'init',
       info: { id: plugin.id, name: plugin.name, version: plugin.version, description: plugin.description },
+      assets: plugin.assets ?? {},
       pageId: activePluginId === plugin.id ? currentPageId || null : null
     });
     readyPlugins.add(plugin.id);

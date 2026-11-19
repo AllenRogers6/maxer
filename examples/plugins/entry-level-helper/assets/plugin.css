@@ -1,0 +1,13 @@
+.entry-helper-button {
+  border: 1px solid #0d9488;
+  border-radius: 9px;
+  padding: 9px 13px;
+  background: #0d9488;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.entry-helper-button:disabled {
+  opacity: .6;
+  cursor: wait;
+}

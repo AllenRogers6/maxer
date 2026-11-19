@@ -16,6 +16,7 @@ const BOOTSTRAP = String.raw`(() => {
   const outbound = [];
   let pluginId = null;
   let pluginInfo = Object.freeze({});
+  let pluginAssets = Object.freeze({});
   let currentPageId = null;
   let initialized = false;
   let sequence = 0;
@@ -111,6 +112,10 @@ const BOOTSTRAP = String.raw`(() => {
       saveJob: (jobId) => request('jobs.save', { jobId }),
       hideJob: (jobId) => request('jobs.hide', { jobId })
     }),
+    assets: Object.freeze({
+      get: (path) => typeof path === 'string' && Object.prototype.hasOwnProperty.call(pluginAssets, path) ? pluginAssets[path] : null,
+      list: () => Object.keys(pluginAssets)
+    }),
     storage: Object.freeze({
       get: (key) => request('storage.get', { key }),
       set: (key, value) => request('storage.set', { key, value }),
@@ -132,6 +137,8 @@ const BOOTSTRAP = String.raw`(() => {
       pluginId = String(message.pluginId || '');
       if (!pluginId) return;
       pluginInfo = Object.freeze(message.info && typeof message.info === 'object' ? message.info : {});
+      const suppliedAssets = message.assets && typeof message.assets === 'object' && !Array.isArray(message.assets) ? message.assets : {};
+      pluginAssets = Object.freeze(Object.fromEntries(Object.entries(suppliedAssets).filter(([key, value]) => /^assets\/[A-Za-z0-9._/-]{1,180}$/.test(key) && typeof value === 'string' && value.startsWith('data:')).slice(0, 62)));
       currentPageId = typeof message.pageId === 'string' ? message.pageId : null;
       initialized = true;
       while (outbound.length) parent.postMessage({ scope: 'maxer-plugin', pluginId, ...outbound.shift() }, '*');
@@ -176,7 +183,7 @@ export function createPluginSandboxDocument(sourceCode: string): string {
     ? 'data:text/javascript;charset=utf-8,' + encodeURIComponent(sourceCode)
     : '';
   return '<!doctype html><html><head><meta charset="utf-8">' +
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; worker-src \'none\'; media-src data: blob:">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; worker-src \'none\'; media-src data: blob:">' +
     '<meta name="referrer" content="no-referrer">' +
     '<style>html{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:20px;color:CanvasText;background:Canvas}button,input,textarea,select{font:inherit}#maxer-plugin-root{min-height:40px}</style>' +
     '</head><body><main id="maxer-plugin-root"></main><script>' + BOOTSTRAP + '</script>' +

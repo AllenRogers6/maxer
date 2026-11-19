@@ -18,6 +18,7 @@ export interface RuntimePlugin {
   description: string;
   sourceCode: string;
   permissions: PluginPermission[];
+  assets?: Record<string, string>;
 }
 
 export interface PluginPageContribution {

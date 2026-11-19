@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 1,
+  "id": "entry-level-helper",
+  "name": "Entry-level Helper",
+  "version": "1.0.0",
+  "author": "Maxer example",
+  "description": "Highlights junior roles and adds a small job-count tool.",
+  "entryPoint": "plugin.js",
+  "compatibility": {
+    "maxerApiVersion": 1,
+    "minVersion": "0.1.0"
+  },
+  "permissions": [
+    "ui.pages",
+    "ui.navigation",
+    "ui.notifications",
+    "jobs.read",
+    "jobs.decorate",
+    "storage"
+  ],
+  "rules": {
+    "matchTerms": [],
+    "excludeTerms": [],
+    "scoreAdjustment": 0,
+    "badge": "",
+    "categorySlugs": []
+  }
+}
