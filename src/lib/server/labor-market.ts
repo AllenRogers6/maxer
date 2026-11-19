@@ -17,6 +17,19 @@ export interface ProjectedOccupation {
   employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
 }
 export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
+export function selectUnderRadarOccupations(occupations:MarketOccupation[],fastestGrowthLimit=30):MarketOccupation[]{
+  if(!occupations.length)return [];
+  const fastestCodes=new Set(occupations
+    .filter(item=>item.growthPercent!==null)
+    .sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity))
+    .slice(0,Math.max(0,Math.floor(fastestGrowthLimit)))
+    .map(item=>item.soc));
+  const byOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const openingThreshold=byOpenings[Math.floor(occupations.length*.25)]?.annualOpenings??0;
+  return occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&
+    item.annualOpenings>=openingThreshold&&!fastestCodes.has(item.soc))
+    .sort((a,b)=>b.annualOpenings-a.annualOpenings);
+}
 export interface BlsLaborMarketSnapshot {
   kind: 'bls';
   occupations:MarketOccupation[]; fastestGrowing:MarketOccupation[]; largestGains:MarketOccupation[];
@@ -165,11 +178,7 @@ async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarke
   const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
   const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
-  const openingThreshold=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings)[Math.floor(occupations.length*.25)]?.annualOpenings??0;
-  const fastestGrowthCodes=new Set(fastestGrowing.slice(0,30).map(item=>item.soc));
-  const underRadar=occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&
-    item.annualOpenings>=openingThreshold&&!fastestGrowthCodes.has(item.soc))
-    .sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const underRadar=selectUnderRadarOccupations(occupations,30);
   if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
     kind:'bls',
