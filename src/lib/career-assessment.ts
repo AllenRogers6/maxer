@@ -137,8 +137,9 @@ export function calculateInterestProfile(ratings: Record<string, number>): Caree
   const result = {} as CareerInterestProfile;
   for (const group of CAREER_QUESTION_GROUPS) {
     const values = group.questions.map((question) => ratings[question.id]);
-    if (values.some((value) => !Number.isInteger(value) || value < 1 || value > 5)) throw new Error('Complete every career interest question before continuing.');
-    result[group.code] = Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
+    const validValues = values.filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5);
+    if (validValues.length !== values.length) throw new Error('Complete every career interest question before continuing.');
+    result[group.code] = Math.round((validValues.reduce((sum, value) => sum + value, 0) / validValues.length) * 100) / 100;
   }
   return result;
 }
