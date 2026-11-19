@@ -29,6 +29,8 @@ beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-vault-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   getDatabase();
+  const now = new Date().toISOString();
+  getDatabase().sqlite.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
 });
 
 afterEach(async () => {
