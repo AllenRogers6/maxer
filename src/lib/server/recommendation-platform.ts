@@ -129,7 +129,7 @@ async function downloadOnet(url: string): Promise<string> {
 
 export async function syncOnetDatabase(): Promise<{ occupations: number; titles: number; related: number; interests: number; tasks: number }> {
   const [occupationCsv, titleCsv, relatedCsv, interestCsv, taskCsv] = await Promise.all(ONET_FILES.map(downloadOnet));
-  if ([occupationCsv, titleCsv, relatedCsv, interestCsv, taskCsv].some((value) => !value)) throw new Error('O*NET data download returned an incomplete file set.');
+  if (!occupationCsv || !titleCsv || !relatedCsv || !interestCsv || !taskCsv) throw new Error('O*NET data download returned an incomplete file set.');
   const occupations = records(occupationCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['title']), description: getField(row, ['description']) })).filter((row) => row.code && row.title);
   const titles = records(titleCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['job title', 'title']), primary: getField(row, ['title']), short: getField(row, ['short title']) })).filter((row) => row.code && row.title);
   const related = records(relatedCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), related: getField(row, ['related o*net-soc code', 'related onet-soc code']), relatedTitle: getField(row, ['related title']), tier: getField(row, ['relatedness tier']).toLowerCase(), position: Number(getField(row, ['index'])) })).filter((row) => row.code && row.related);
