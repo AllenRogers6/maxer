@@ -234,6 +234,37 @@ describe('recommendation quality and learning safeguards', () => {
     expect(result.score).toBeLessThan(30);
   });
 
+  it('flags screening fees and requests for sensitive data before an interview', () => {
+    const result = assessJobQuality({
+      id: 'premature-data-job',
+      title: 'Remote Office Assistant',
+      employerName: 'Unverified Hiring Group',
+      descriptionText: 'Before an interview, applicants must provide their Social Security number and bank account details. A background check fee is required to continue. Responsibilities include scheduling appointments and maintaining records.',
+      locationText: 'Remote, US',
+      payMinCents: null,
+      payMaxCents: null,
+      sourceUrl: 'https://jobs.example.com/posting',
+      applyUrl: 'https://jobs.example.com/apply'
+    });
+    expect(result.riskLevel).toBe('critical');
+    expect(result.signals.map((item) => item.code)).toEqual(expect.arrayContaining(['candidate_fee', 'premature_sensitive_data']));
+  });
+
+  it('does not flag ordinary job duties involving gift cards or wire transfers', () => {
+    const result = assessJobQuality({
+      id: 'legitimate-retail-job',
+      title: 'Retail Banking Associate',
+      employerName: 'Community Bank',
+      descriptionText: 'Assist customers with deposits, withdrawals, wire transfers, and gift card purchases. Follow the bank procedures for identity verification, transaction records, and customer service. Previous retail or banking experience is preferred.',
+      locationText: 'Minneapolis, MN',
+      payMinCents: 2200,
+      payMaxCents: 2800,
+      sourceUrl: 'https://jobs.example.com/posting',
+      applyUrl: 'https://jobs.example.com/apply'
+    });
+    expect(result.signals.map((item) => item.code)).not.toContain('money_transfer');
+  });
+
   it('calculates cosine similarity and rejects vectors with incompatible dimensions', () => {
     expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([1, 0]))).toBeCloseTo(1);
     expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([0, 1]))).toBeCloseTo(0);

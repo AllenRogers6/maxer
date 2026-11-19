@@ -27,7 +27,7 @@ Rank cards are generated in the browser and share only the personal title, level
 
 ## Search quality and employer access
 
-The dashboard includes advanced match-score and description-quality filters, and saved presets retain these controls. Search scoring is versioned and recalculated when the matching model changes. Resume tailoring compares normalized skill terms and phrases; gaps are suggestions only and must never be represented as candidate qualifications without confirmation.
+The dashboard includes advanced match-score and description-quality filters, and saved presets retain these controls. Search scoring is versioned and recalculated when the matching model changes. Resume tailoring compares normalized skill terms and phrases; gaps are suggestions only and must never be represented as candidate qualifications without confirmation. Job listings are also screened for fraud indicators such as application or screening fees, fake-check requests, money transfers, premature requests for sensitive identity/banking data, and suspicious application-link domains. Search cards and job details show risk markers and the reasons detected; these are heuristics, not proof that a listing is fraudulent or legitimate, and postings remain visible for user review.
 
 Greenhouse/Lever employer board APIs and documented public/official job feeds can be enabled without a separate permission workflow for each employer. Permission review remains for custom public career-page extraction and other sources requiring authorization. This discovery access does not authorize automated application submission or bypass application-site controls.
 

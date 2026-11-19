@@ -24,7 +24,7 @@ import {
   type RecommendationSection,
   type RecommendationFeedbackReason
 } from './recommendations.js';
-import { enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations } from './recommendation-platform.js';
+import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, setRecommendationCache, getOnetRelatedOccupations, type JobQualityAssessment } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
 import { recordEmployerDiscoveryFromJobPosting } from './employer-discovery.js';
@@ -179,6 +179,8 @@ export interface JobListItem {
   isGovernment?: boolean;
   qualityScore?: number | null;
   riskLevel?: 'low' | 'elevated' | 'high' | 'critical' | null;
+  sourceAssurance?: JobQualityAssessment['sourceAssurance'] | null;
+  qualitySignals?: JobQualityAssessment['signals'];
   semanticSimilarity?: number;
   occupationSimilarity?: number;
 }
@@ -1332,8 +1334,18 @@ export function searchJobs(filters: JobSearchFilters): JobSearchResults {
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
   `).all(...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  const jobs = enrichJobRows(rows, preferences).map((job) => {
+    const assessment = assessStoredJobQuality(job.id);
+    return assessment ? {
+      ...job,
+      qualityScore: assessment.score,
+      riskLevel: assessment.riskLevel,
+      sourceAssurance: assessment.sourceAssurance,
+      qualitySignals: assessment.signals
+    } : job;
+  });
   return {
-    jobs: enrichJobRows(rows, preferences),
+    jobs,
     total: totalRow.total,
     page,
     pageSize,
