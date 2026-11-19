@@ -246,6 +246,56 @@ describe('advanced job matching preferences', () => {
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
   });
 
+  it('extracts role-specific experience and creative qualifications from full job descriptions', () => {
+    const parsed = parseJobContent([
+      'About the role',
+      'Required Qualifications',
+      '- 5+ years of visual design experience shipping consumer product work, with a portfolio spanning multiple product surfaces.',
+      '- Deep command of typography, layout, color, and composition, evidenced by shipped work at scale.',
+      '- Track record of directing motion design or illustration work from concept to delivery.',
+      '- Fluency in Figma, Adobe Creative Suite, and prototyping tools.',
+      '- Experience presenting creative strategy to senior leaders and building support across functions.',
+      '- Utilizes generative AI responsibly, maintaining human oversight to deliver business-ready outputs.',
+      '- Job ID: P79277',
+      'About Coinbase',
+      'Coinbase is a remote-first, but not remote-only company.'
+    ].join('\n'), { title: 'Senior Visual Designer' });
+    expect(parsed.experienceRequirements.some((item) =>
+      item.min === 5 && /visual design/i.test(item.subject ?? '')
+    )).toBe(true);
+    expect(parsed.extractedSkills.map((skill) => skill.name)).toEqual(expect.arrayContaining([
+      'Visual design', 'Typography', 'Color theory', 'Motion design', 'Illustration',
+      'Figma', 'Adobe Creative Suite', 'Prototyping', 'Creative strategy', 'Generative AI'
+    ]));
+    const scored = score({
+      title: 'Senior Visual Designer',
+      descriptionText: [
+        'Required Qualifications',
+        '- 5+ years of visual design experience shipping consumer product work, with a portfolio spanning multiple product surfaces.',
+        '- Fluency in Figma, Adobe Creative Suite, and prototyping tools.',
+        '- Job ID: P79277',
+        'About Coinbase',
+        'Coinbase is a remote-first, but not remote-only company.'
+      ].join('\n')
+    }, {}, {
+      candidate: {
+        skills: ['Figma', 'Adobe Creative Suite'],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: '',
+        portfolioUrl: 'https://portfolio.example',
+        experienceEntries: [
+          { title: 'Visual Designer', organization: 'Studio A', startDate: 'Jan 2020', endDate: 'Dec 2021', text: 'Visual design for consumer product surfaces.' }
+        ]
+      }
+    });
+    expect(scored.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
+    expect(scored.requirementMatches.some((item) => item.requirement.includes('P79277'))).toBe(false);
+    expect(scored.requirementMatches.some((item) => item.category === 'workArrangement')).toBe(false);
+    expect(scored.score).toBeLessThanOrEqual(49);
+  });
+
   it('does not treat preferred skills as hard qualification failures', () => {
     const result = score({
       title: 'Product Designer',
