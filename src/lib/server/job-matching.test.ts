@@ -296,6 +296,26 @@ describe('advanced job matching preferences', () => {
     expect(scored.score).toBeLessThanOrEqual(49);
   });
 
+  it('penalizes unlisted required skills without assuming the candidate is unqualified', () => {
+    const result = score({
+      title: 'Product Designer',
+      descriptionText: 'Required Qualifications\n- Figma experience is required.'
+    }, {}, {
+      candidate: {
+        skills: ['JavaScript'],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: ''
+      }
+    });
+    const figma = result.requirementMatches.find((item) => item.category === 'skills' &&
+      item.requirement === 'Figma');
+    expect(figma?.status).toBe('not_matched');
+    expect(figma?.hardKnockout).toBe(false);
+    expect(result.reasons.some((reason) => reason.startsWith('Score limited because'))).toBe(false);
+  });
+
   it('does not treat preferred skills as hard qualification failures', () => {
     const result = score({
       title: 'Product Designer',
