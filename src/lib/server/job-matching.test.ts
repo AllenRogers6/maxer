@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseJobContent } from '../job-content.js';
 import {
   createBehaviorProfile,
+  DEFAULT_MATCH_SCORING_SIGNALS,
   scoreStructuredJobMatch,
   type BehaviorProfile,
   type CandidateEvidence,
@@ -259,10 +260,11 @@ describe('advanced job matching preferences', () => {
   });
 
   it('lets users disable qualification scoring and give a custom signal priority', () => {
-    const signals = [
-      { id: 'qualification', label: 'Qualification fit', type: 'builtin' as const, enabled: false, weight: 0 },
-      { id: 'role', label: 'Role relevance', type: 'builtin' as const, enabled: true, weight: 100 }
-    ];
+    const signals = DEFAULT_MATCH_SCORING_SIGNALS.map((signal) => ({
+      ...signal,
+      enabled: signal.id === 'role',
+      weight: signal.id === 'role' ? 100 : 0
+    }));
     const result = score({
       title: 'Visual Designer',
       descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
@@ -275,7 +277,7 @@ describe('advanced job matching preferences', () => {
       descriptionText: 'Required qualifications: portfolio review and case studies.'
     }, {
       matchScoringSignals: [
-        { id: 'qualification', label: 'Qualification fit', type: 'builtin', enabled: false, weight: 0 },
+        ...DEFAULT_MATCH_SCORING_SIGNALS.map((signal) => ({ ...signal, enabled: false, weight: 0 })),
         { id: 'custom-12345678', label: 'Portfolio work', type: 'custom', enabled: true, weight: 100, terms: ['portfolio', 'case studies'] }
       ]
     });
