@@ -53,12 +53,12 @@ The entry point must be `plugin.js` at the archive root. Additional files must b
 ### Install and authorize
 
 1. Download a \`.maxer-plugin\` file from a publisher, repository, or another user.
-2. Open **More → Plugins → Advanced plugin tools → Install from file**.
+2. Open **More → Plugins → Install from file**.
 3. Maxer inspects the archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
 4. Grant only the requested capabilities the plugin needs. Unselected permissions are not saved.
 5. Install the package. It remains disabled until you explicitly enable it from the plugin's Advanced controls.
 
-The installer revalidates the archive and permission selection. It rejects ZIP path traversal, symbolic links, unsupported ZIP features, duplicate paths, corrupt checksums, unrecognized files, incompatible API versions, and oversized archives. Limits are 4 MB compressed and expanded, 32 KB for JavaScript and the manifest, 512 KB per asset, 2 MB total assets, and 64 archive entries.
+The author field and repository links are self-reported metadata, not verified identities. The SHA-256 digest identifies the exact archive reviewed; it is not a publisher signature. The installer revalidates the archive and permission selection. It rejects ZIP path traversal, symbolic links, unsupported ZIP features, duplicate paths, corrupt checksums, unrecognized files, incompatible API versions, and oversized archives. Limits are 4 MB compressed and expanded, 32 KB for JavaScript and the manifest, 512 KB per asset, 2 MB total assets, and 64 archive entries.
 
 Plugins are local to the current Maxer workspace. There is no marketplace or remote code auto-update. Existing JSON plugin manifests remain importable for backward compatibility; new downloads should use the package format.
 
