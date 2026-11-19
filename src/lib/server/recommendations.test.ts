@@ -130,7 +130,7 @@ describe('recommendation ranking', () => {
     expect(sections.find((section) => section.id === 'stretch-roles')?.jobs.length).toBeGreaterThan(0);
   });
 
-  it('uses the configured qualification signal in recommendation fit and respects disabling it', () => {
+  it('uses qualification coverage in recommendation fit independently of match-bar visibility', () => {
     const enabled = rankRecommendations([job({
       id: 'qualification-enabled',
       breakdownJson: JSON.stringify({
@@ -158,7 +158,7 @@ describe('recommendation ranking', () => {
     const find = (sections: ReturnType<typeof rankRecommendations>, id: string) =>
       sections.flatMap((section) => section.jobs).find((item) => item.job.id === id);
     expect(find(enabled, 'qualification-enabled')?.qualificationScore).toBe(0.2);
-    expect(find(disabled, 'qualification-disabled')?.qualificationScore).toBeNull();
+    expect(find(disabled, 'qualification-disabled')?.qualificationScore).toBe(0.2);
   });
 
   it('diversifies repeated employers while preserving score order when options are independent', () => {
