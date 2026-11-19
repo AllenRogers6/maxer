@@ -265,22 +265,22 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   }));
 
   const skillCatalog=[
-    {label:'Data analysis',pattern:/\\b(data analysis|data analytics|analytical skills)\\b/i},
-    {label:'SQL & databases',pattern:/\\b(sql|mysql|postgres(?:ql)?|database queries)\\b/i},
-    {label:'Excel & spreadsheets',pattern:/\\b(excel|spreadsheets|pivot tables)\\b/i},
-    {label:'Python',pattern:/\\bpython\\b/i},
-    {label:'Cloud platforms',pattern:/\\b(aws|azure|google cloud|gcp)\\b/i},
-    {label:'Cybersecurity',pattern:/\\b(cybersecurity|information security|siem|vulnerability management)\\b/i},
-    {label:'Linux',pattern:/\\blinux\\b/i},
-    {label:'Customer support',pattern:/\\b(customer service|customer support|client support)\\b/i},
-    {label:'Project management',pattern:/\\b(project management|project coordination|agile)\\b/i},
-    {label:'CRM platforms',pattern:/\\b(salesforce|hubspot|crm)\\b/i},
-    {label:'Power BI & Tableau',pattern:/\\b(power bi|tableau)\\b/i},
-    {label:'Inventory & logistics',pattern:/\\b(inventory management|warehouse management|supply chain)\\b/i},
-    {label:'Bookkeeping & payroll',pattern:/\\b(bookkeeping|payroll|accounts payable|accounts receivable)\\b/i},
-    {label:'Healthcare compliance',pattern:/\\b(hipaa|patient records|medical coding)\\b/i},
-    {label:'Skilled trades',pattern:/\\b(hvac|welding|electrical installation|plumbing)\\b/i},
-    {label:'Forklift & equipment',pattern:/\\b(forklift|heavy equipment|powered industrial truck)\\b/i}
+    {label:'Data analysis',pattern:/\b(data analysis|data analytics|analytical skills)\b/i},
+    {label:'SQL & databases',pattern:/\b(sql|mysql|postgres(?:ql)?|database queries)\b/i},
+    {label:'Excel & spreadsheets',pattern:/\b(excel|spreadsheets|pivot tables)\b/i},
+    {label:'Python',pattern:/\bpython\b/i},
+    {label:'Cloud platforms',pattern:/\b(aws|azure|google cloud|gcp)\b/i},
+    {label:'Cybersecurity',pattern:/\b(cybersecurity|information security|siem|vulnerability management)\b/i},
+    {label:'Linux',pattern:/\blinux\b/i},
+    {label:'Customer support',pattern:/\b(customer service|customer support|client support)\b/i},
+    {label:'Project management',pattern:/\b(project management|project coordination|agile)\b/i},
+    {label:'CRM platforms',pattern:/\b(salesforce|hubspot|crm)\b/i},
+    {label:'Power BI & Tableau',pattern:/\b(power bi|tableau)\b/i},
+    {label:'Inventory & logistics',pattern:/\b(inventory management|warehouse management|supply chain)\b/i},
+    {label:'Bookkeeping & payroll',pattern:/\b(bookkeeping|payroll|accounts payable|accounts receivable)\b/i},
+    {label:'Healthcare compliance',pattern:/\b(hipaa|patient records|medical coding)\b/i},
+    {label:'Skilled trades',pattern:/\b(hvac|welding|electrical installation|plumbing)\b/i},
+    {label:'Forklift & equipment',pattern:/\b(forklift|heavy equipment|powered industrial truck)\b/i}
   ];
   const skillRows=client.prepare(`
     SELECT j.description_text AS descriptionText,j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score
