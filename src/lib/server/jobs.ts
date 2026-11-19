@@ -576,6 +576,10 @@ function confirmedCandidateEvidence(): CandidateEvidence {
     education: profile?.education ?? '',
     experience: profile?.experience ?? '',
     languages: profile?.languages ?? '',
+    summary: profile?.summary ?? '',
+    projects: profile?.projects ?? '',
+    volunteerExperience: profile?.volunteerExperience ?? '',
+    awards: profile?.awards ?? '',
     experienceEntries
   };
 }
