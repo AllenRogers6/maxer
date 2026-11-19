@@ -78,6 +78,6 @@ export function applyMatchScoringPreset<T extends MatchPresetSignal>(
   return signals.map((signal) => {
     if (signal.type === 'custom') return signal;
     const weight = preset.weights[signal.id] ?? 0;
-    return { ...signal, enabled: weight > 0, weight };
+    return { ...signal, enabled: weight > 0, weight } as T;
   });
 }
