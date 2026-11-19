@@ -157,8 +157,8 @@ describe('recommendation ranking', () => {
     })], profile, Date.parse('2026-11-13T18:00:00.000Z'));
     const find = (sections: ReturnType<typeof rankRecommendations>, id: string) =>
       sections.flatMap((section) => section.jobs).find((item) => item.job.id === id);
-    expect(find(enabled, 'qualification-enabled')?.qualificationScore).toBe(0.2);
-    expect(find(disabled, 'qualification-disabled')?.qualificationScore).toBe(0.2);
+    expect(find(enabled, 'qualification-enabled')?.qualificationScore).toBe(20);
+    expect(find(disabled, 'qualification-disabled')?.qualificationScore).toBe(20);
   });
 
   it('diversifies repeated employers while preserving score order when options are independent', () => {

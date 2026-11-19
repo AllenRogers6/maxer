@@ -364,9 +364,12 @@ function dateMonth(value: string | null): number | null {
   if (match) return Number(match[2]) * 12 + Number(match[1]) - 1;
   match = text.match(/^([a-z]{3,9})\s+(\d{4})$/i);
   if (match) {
+    const monthName = match[1];
+    const year = match[2];
+    if (!monthName || !year) return null;
     const month = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
-      .findIndex((name) => name === match[1]!.slice(0, 3).toLowerCase());
-    return month >= 0 ? Number(match[2]) * 12 + month : null;
+      .findIndex((name) => name === monthName.slice(0, 3).toLowerCase());
+    return month >= 0 ? Number(year) * 12 + month : null;
   }
   match = text.match(/^(\d{4})$/);
   return match ? Number(match[1]) * 12 : null;
@@ -653,7 +656,7 @@ function requirementMatches(
       importance,
       status,
       confidence: education.confidence,
-      hardKnockout: importance === 'must' && education.confidence >= 0.85
+      hardKnockout: status === 'not_matched' && importance === 'must' && education.confidence >= 0.85
     });
   }
 
@@ -670,7 +673,7 @@ function requirementMatches(
       importance,
       status,
       confidence: experience.confidence,
-      hardKnockout: importance === 'must' && experience.confidence >= 0.85
+      hardKnockout: status === 'not_matched' && importance === 'must' && experience.confidence >= 0.85
     });
   }
 
@@ -1013,7 +1016,6 @@ export function scoreStructuredJobMatch(input: {
 
   const coverage = qualificationCoverage(parsedRequirements);
   if (coverage !== null) {
-    addFactor(breakdown, 'resumeSkills', coverage.score * 14);
     breakdown.qualification = Math.round(coverage.score * 100);
     breakdown.qualificationConfidence = Math.round(coverage.confidence * 100);
     const matched = parsedRequirements.filter((item) =>

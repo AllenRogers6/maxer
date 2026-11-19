@@ -123,7 +123,7 @@
     id: string; label: string; type: 'builtin' | 'custom'; enabled: boolean; weight: number; terms?: string[];
   };
   let matchScoringSignals: MatchSignalPreference[] = (data.preferences.matchScoringSignals ?? []).map((signal) => ({
-    ...signal, terms: signal.terms ? [...signal.terms] : undefined
+    ...signal, ...(signal.terms ? { terms: [...signal.terms] } : {})
   }));
   let newMatchSignalLabel = '';
   let newMatchSignalTerms = '';

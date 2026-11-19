@@ -102,6 +102,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     } = parsed.data;
     updateSearchPreferences({
       ...preferences,
+      matchScoringSignals: preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals,
       ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
       ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
       ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
