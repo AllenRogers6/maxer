@@ -67,7 +67,6 @@ export interface MatchPresetSignal {
   type: 'builtin' | 'custom';
   enabled: boolean;
   weight: number;
-  [key: string]: unknown;
 }
 
 export function applyMatchScoringPreset<T extends MatchPresetSignal>(
