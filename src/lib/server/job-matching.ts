@@ -669,7 +669,7 @@ function requirementMatches(
       category: 'experience',
       importance,
       status,
-      confidence: relevance === false ? Math.min(0.78, experience.confidence) : experience.confidence,
+      confidence: experience.confidence,
       hardKnockout: importance === 'must' && experience.confidence >= 0.85
     });
   }
