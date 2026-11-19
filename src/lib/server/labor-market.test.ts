@@ -43,8 +43,8 @@ describe('BLS national labor-market feeds',()=>{
       currentEmployment:100000,annualMeanWage:50000
     }));
     const selected=selectUnderRadarOccupations(occupations,2);
-    expect(selected.map(item=>item.title)).toEqual(['Occupation 3','Occupation 4','Occupation 5']);
-    expect(selected.every(item=>item.annualOpenings>=60000)).toBe(true);
+    expect(selected.map(item=>item.title)).toEqual(['Occupation 3']);
+    expect(selected.every(item=>item.annualOpenings>=80000)).toBe(true);
   });
   it('rejects pages without the expected projections table',()=>{
     expect(()=>parseBlsOccupationalProjections('<html><body>No data</body></html>')).toThrow('BLS occupational projections did not contain the expected detailed occupation matrix.');
