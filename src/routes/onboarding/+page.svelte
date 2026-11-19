@@ -87,7 +87,7 @@
 
   let locationLabel = data.preferences.locationLabel === 'Minneapolis–Saint Paul, MN' && !data.preferences.postalCode
     ? '' : data.preferences.locationLabel;
-  let postalCode = data.preferences.postalCode ?? profileDraft.postalCode;
+  let postalCode = data.preferences.postalCode ?? (/^\\d{5}/.test(profileDraft.postalCode) ? profileDraft.postalCode.slice(0, 5) : '');
   let radiusMiles = data.preferences.radiusMiles;
   let maxCommuteMinutes = data.preferences.maxCommuteMinutes ?? 45;
   let employmentTypes = [...data.preferences.employmentTypes];
@@ -128,7 +128,7 @@
         Object.entries(extracted).filter(([, value]) => typeof value === 'string' && value.trim() !== '')
       ) as Partial<ProfileDraft>;
       profileDraft = { ...profileDraft, ...nonEmpty };
-      if (extracted.postalCode?.trim()) postalCode = extracted.postalCode.trim();
+      if (extracted.postalCode?.trim()) postalCode = /^\\d{5}/.test(extracted.postalCode.trim()) ? extracted.postalCode.trim().slice(0, 5) : '';
       if (extracted.location?.trim() && !locationLabel) locationLabel = extracted.location.trim();
       resumeId = id;
       resumeLabel = filename + ' · ' + result.extraction.format +
