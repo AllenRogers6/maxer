@@ -566,16 +566,16 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       const allowedEvidence = Object.values(profileEvidence).join('\n');
       const revisedSummary = candidate.summary ?? originalEditable.summary ?? '';
       const revisedSkills = candidate.skills ?? originalEditable.skills ?? '';
-      if (!validateFactPreservingRewrite(originalEditable.summary ?? '', revisedSummary, 0.18, allowedEvidence)) {
+      if (settings.includeExperience && !validateFactPreservingRewrite(originalEditable.summary ?? '', revisedSummary, 0.18, allowedEvidence)) {
         return { issue: 'The summary changed or added facts, figures, tools, or named entities not present in the confirmed profile. Rewrite it using only the supplied profile evidence.' };
       }
-      if (!validateSkillListRewrite(originalEditable.skills ?? '', revisedSkills)) {
+      if (settings.includeSkills && !validateSkillListRewrite(originalEditable.skills ?? '', revisedSkills)) {
         return { issue: 'The skills list must contain exactly the existing confirmed skills, only reordered. Do not add, remove, or rename skills.' };
       }
-      if (!validateResumeExperienceRewrite(originalEditable.experience ?? '', candidate.experience ?? '', allowedEvidence)) {
+      if (settings.includeExperience && !validateResumeExperienceRewrite(originalEditable.experience ?? '', candidate.experience ?? '', allowedEvidence)) {
         return { issue: 'Preserve every experience header, date, line position, and bullet count. Rewrite bullets only in place; keep each metric, tool, employer, title, and claim supported by its original evidence.' };
       }
-      if (containsNewClaims(candidate.summary ?? '', allowedEvidence) || containsNewClaims(candidate.experience ?? '', allowedEvidence)) {
+      if (settings.includeExperience && (containsNewClaims(revisedSummary, allowedEvidence) || containsNewClaims(candidate.experience ?? '', allowedEvidence))) {
         return { issue: 'Remove unsupported tools, proper nouns, leadership claims, credentials, and measurable outcomes. Every claim must trace to the supplied confirmed profile.' };
       }
       return { revised: { ...originalData, summary: revisedSummary, skills: revisedSkills, experience: candidate.experience ?? originalEditable.experience ?? '' } };
@@ -698,7 +698,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
     if (!revised) throw new AiAssistanceError(lastIssue + ' Your local draft has not been changed.', 502);
 
     const finalEditable = documentType === 'resume'
-      ? { summary: revised.summary ?? '', experience: revised.experience ?? '' }
+      ? { summary: settings.includeExperience ? revised.summary ?? '' : '', experience: settings.includeExperience ? revised.experience ?? '' : '' }
       : { opening: revised.opening ?? '', body: revised.body ?? '', closing: revised.closing ?? '' };
     const claims = verifiableDocumentClaims(documentType, finalEditable);
     if (claims.length) {
