@@ -27,6 +27,14 @@ describe('World Bank labor-market data', () => {
     ]);
   });
 
+  it('ignores missing observations rather than treating null as zero', () => {
+    const grouped = parseWorldBankIndicators([{}, [
+      ...observations,
+      { indicator: { id: 'SL.UEM.TOTL.ZS' }, country: { value: 'Canada' }, date: '2025', value: null }
+    ]]);
+    expect(grouped.get('SL.UEM.TOTL.ZS')?.[0]).toMatchObject({ year: 2024, value: 6.3 });
+  });
+
   it('groups only supported indicators and sorts observations by year', () => {
     const grouped = parseWorldBankIndicators([{}, observations]);
     expect(grouped.get('SL.UEM.TOTL.ZS')).toEqual([
