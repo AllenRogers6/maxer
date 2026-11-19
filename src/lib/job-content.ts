@@ -1052,7 +1052,10 @@ function addItem(
 }
 
 function isBoilerplateLine(value: string): boolean {
-  return /^(?:apply now|apply for this job|share this (?:job|role)|cookie preferences|manage cookies|accept cookies|powered by greenhouse|powered by lever)$/i.test(value.trim());
+  const line = value.trim();
+  return /^(?:apply now|apply for this job|share this (?:job|role)|cookie preferences|manage cookies|accept cookies|powered by greenhouse|powered by lever)$/i.test(line) ||
+    /^(?:job|requisition|req(?:uisition)?|posting|reference)\s*(?:id|number|no\.?|#)\s*[:#-]?\s*[a-z0-9][a-z0-9-]{2,}$/i.test(line) ||
+    /\b(?:is|are)\s+(?:a\s+)?remote[- ]first,?\s+but\s+not\s+remote[- ]only\b/i.test(line);
 }
 
 function sentenceSegments(value: string): string[] {
