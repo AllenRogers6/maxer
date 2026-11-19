@@ -14,6 +14,8 @@ export const GET: RequestHandler = ({ locals }) => {
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   let body: unknown;
+  const declaredLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > 32768) return json({ error: 'Assessment request is too large.' }, { status: 413 });
   let rawBody: string;
   try { rawBody = await request.text(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   if (rawBody.length > 32768) return json({ error: 'Assessment request is too large.' }, { status: 413 });
