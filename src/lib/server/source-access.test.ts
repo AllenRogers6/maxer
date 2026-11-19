@@ -9,10 +9,13 @@ import { SOURCE_ADAPTERS, listSourceAdapters } from './source-adapters.js';
 import {
   assertSourceCapabilities,
   getSourceAccessPolicy,
+  getSourceAccessDefaults,
   listSourceAccessPolicies,
   isSourceCapabilityAllowed,
   consumeSourceRequestBudget,
-  saveSourceAccessPolicy
+  saveSourceAccessPolicy,
+  saveSourceAccessDefaults,
+  saveSourceCapabilityOverrides
 } from './source-access.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -59,6 +62,110 @@ describe('source access policy registry', () => {
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     expect(listSourceAccessPolicies().some((item) => item.sourceConfigurationId === source.id)).toBe(false);
     expect(() => assertSourceCapabilities(source.id, ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'])).not.toThrow();
+  });
+
+  it('applies global source defaults and keeps trusted-source overrides independent', () => {
+    const defaults = getSourceAccessDefaults();
+    expect(defaults).toMatchObject({
+      'jobs.discover': true,
+      'jobs.fetch_details': true,
+      'jobs.store': true,
+      'jobs.display': true,
+      'applications.open': false,
+      'applications.submit': false
+    });
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Source Defaults Employer',
+      identifier: 'source-defaults-employer'
+    });
+    const initial = getSourceAccessPolicy(source.id)!;
+    expect(initial.capabilities.every((item) => item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+
+    const overrides = initial.capabilities.map((item) => ({
+      capability: item.capability,
+      usesDefault: item.capability !== 'jobs.discover',
+      allowed: false
+    }));
+    const saved = saveSourceCapabilityOverrides(source.id, overrides);
+    expect(saved.capabilities.find((item) => item.capability === 'jobs.discover')).toMatchObject({
+      usesDefault: false,
+      allowed: false
+    });
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow();
+
+    saveSourceAccessDefaults({ ...defaults, 'jobs.fetch_details': false });
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.fetch_details')).toBe(false);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    saveSourceCapabilityOverrides(source.id, initial.capabilities.map((item) => ({
+      capability: item.capability,
+      usesDefault: item.capability !== 'jobs.discover',
+      allowed: item.capability === 'jobs.discover'
+    })));
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+    saveSourceAccessDefaults(defaults);
+  });
+
+  it('uses global defaults only after evidence-backed sources are approved', () => {
+    const defaults = getSourceAccessDefaults();
+    const source = addSource({
+      kind: 'public_page',
+      displayName: 'Inherited Permission Careers',
+      identifier: 'https://inherited.example.org/jobs'
+    });
+    const initial = getSourceAccessPolicy(source.id)!;
+    expect(initial.status).toBe('unreviewed');
+    expect(initial.capabilities.filter((item) => item.capability.startsWith('jobs.')).every((item) => item.allowed && item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+
+    const evidenceUrl = 'https://inherited.example.org/terms';
+    const approved = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: null,
+      retentionDays: null,
+      requestsPerMinute: 4,
+      maxPages: 8,
+      reviewNotes: 'Source terms reviewed.',
+      capabilities: initial.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: item.allowed,
+        usesDefault: true,
+        permissionBasis: 'terms_of_service',
+        evidenceUrl: null
+      }))
+    });
+    expect(approved.capabilities.filter((item) => item.capability.startsWith('jobs.')).every((item) => item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+
+    saveSourceAccessDefaults({ ...defaults, 'jobs.discover': false });
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    const overridden = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: null,
+      retentionDays: null,
+      requestsPerMinute: 4,
+      maxPages: 8,
+      reviewNotes: 'Explicit source-specific discovery override.',
+      capabilities: approved.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: item.capability === 'jobs.discover' ? true : item.allowed,
+        usesDefault: item.capability !== 'jobs.discover',
+        permissionBasis: 'terms_of_service',
+        evidenceUrl: null
+      }))
+    });
+    expect(overridden.capabilities.find((item) => item.capability === 'jobs.discover')).toMatchObject({
+      allowed: true,
+      usesDefault: false
+    });
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+    saveSourceAccessDefaults(defaults);
   });
 
   it('allows only documented public ATS APIs without per-employer permission records', () => {
@@ -231,7 +338,8 @@ describe('public career page source access', () => {
     const initial = getSourceAccessPolicy(source.id);
     expect(initial?.accessType).toBe('public_page');
     expect(initial?.host).toBe('careers.example.org');
-    expect(initial?.capabilities.every((item) => !item.allowed)).toBe(true);
+    expect(initial?.capabilities.filter((item) => item.capability.startsWith('jobs.')).every((item) => item.allowed && item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
     expect(() => updateSourceEnabled(source.id, true)).toThrow(/test and preview/i);
 
     const saved = saveSourceAccessPolicy(source.id, {
