@@ -159,7 +159,7 @@
       ]
     },
     {
-      label: 'Application operations',
+      label: 'Application operations (where supported)',
       permissions: [
         { capability: 'applications.open', label: 'Open application pages' },
         { capability: 'applications.browser_assist', label: 'Use browser assistance' },
