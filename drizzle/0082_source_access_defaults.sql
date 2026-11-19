@@ -12,9 +12,7 @@ WHERE allowed = 0
 
 CREATE TABLE source_access_defaults (
   capability TEXT PRIMARY KEY CHECK(capability IN (
-    'jobs.discover','jobs.fetch_details','jobs.store','jobs.display',
-    'applications.open','applications.browser_assist','applications.autofill',
-    'applications.attach_documents','applications.screening_assist','applications.submit'
+    'jobs.discover','jobs.fetch_details','jobs.store','jobs.display'
   )),
   allowed INTEGER NOT NULL CHECK(allowed IN (0,1)),
   updated_at TEXT NOT NULL
@@ -24,10 +22,4 @@ INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES
   ('jobs.discover', 1, CURRENT_TIMESTAMP),
   ('jobs.fetch_details', 1, CURRENT_TIMESTAMP),
   ('jobs.store', 1, CURRENT_TIMESTAMP),
-  ('jobs.display', 1, CURRENT_TIMESTAMP),
-  ('applications.open', 0, CURRENT_TIMESTAMP),
-  ('applications.browser_assist', 0, CURRENT_TIMESTAMP),
-  ('applications.autofill', 0, CURRENT_TIMESTAMP),
-  ('applications.attach_documents', 0, CURRENT_TIMESTAMP),
-  ('applications.screening_assist', 0, CURRENT_TIMESTAMP),
-  ('applications.submit', 0, CURRENT_TIMESTAMP);
+  ('jobs.display', 1, CURRENT_TIMESTAMP);
