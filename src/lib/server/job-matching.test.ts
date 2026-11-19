@@ -334,6 +334,7 @@ describe('advanced job matching preferences', () => {
       'Visual design', 'Typography', 'Color theory', 'Motion design', 'Illustration',
       'Figma', 'Adobe Creative Suite', 'Prototyping', 'Creative strategy', 'Generative AI'
     ]));
+    expect(parsed.items.some((item) => /P79277|remote-first/i.test(item.text))).toBe(false);
     const scored = score({
       title: 'Senior Visual Designer',
       descriptionText: [
