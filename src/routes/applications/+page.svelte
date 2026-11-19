@@ -292,10 +292,6 @@
     return preparationItems.filter((item) => checklist[item.key] === true).length;
   }
 
-  function preparationComplete(checklist: PreparationChecklist): boolean {
-    return completedPreparationCount(checklist) === preparationItems.length;
-  }
-
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
     const blockers = [...application.preparation.missing];
     if (application.browserAssistanceSupported) {
