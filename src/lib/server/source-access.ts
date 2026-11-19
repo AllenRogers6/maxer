@@ -49,7 +49,7 @@ export interface SourceAccessPolicyInput {
   capabilities: Array<{
     capability: SourceCapability;
     allowed: boolean;
-    usesDefault?: boolean;
+    usesDefault?: boolean | undefined;
     permissionBasis: SourcePermissionBasis | null;
     evidenceUrl: string | null;
   }>;
