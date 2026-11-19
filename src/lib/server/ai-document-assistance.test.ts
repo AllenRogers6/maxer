@@ -59,7 +59,9 @@ describe('AI data access permissions', () => {
 
   it('enforces individual editing actions and requires work-history access for experience bullets', () => {
     expect(getAiDocumentPermissions('resume', settings)).toEqual({ summary: true, experience: true, skills: true, coverLetter: false });
-    expect(getAiDocumentPermissions('resume', { ...settings, includeExperience: false, allowResumeSummaryEditing: false, allowResumeSkillsEditing: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: true, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeExperience: false, allowResumeSummaryEditing: true, allowResumeSkillsEditing: true } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: false, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeSkills: true, includeExperience: false } as LocalAiSettings)).toEqual({ summary: true, experience: false, skills: true, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeSkills: false, includeExperience: true } as LocalAiSettings)).toEqual({ summary: true, experience: true, skills: false, coverLetter: false });
     expect(getAiDocumentPermissions('cover_letter', { ...settings, allowCoverLetterEditing: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: false, coverLetter: false });
   });
 
