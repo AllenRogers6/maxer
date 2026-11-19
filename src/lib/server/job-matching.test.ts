@@ -267,7 +267,8 @@ describe('advanced job matching preferences', () => {
         ]
       }
     });
-    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched' && item.hardKnockout)).toBe(true);
+    expect(result.score).toBeLessThanOrEqual(49);
   });
 
   it('caps a match when confirmed education is below an explicit required level', () => {
