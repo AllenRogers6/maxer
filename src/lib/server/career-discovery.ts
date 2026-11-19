@@ -252,11 +252,9 @@ export interface CareerDetail extends CareerMatch {
 export function getCareerDetail(soc: string): CareerDetail | null {
   if (!/^\d{2}-\d{4}$/.test(soc)) return null;
   const client = getDatabase().sqlite;
-  const profile = client.prepare('SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1')
+  const profile = client.prepare("SELECT code,title,description FROM onet_occupations WHERE substr(code,1,7)=? ORDER BY CASE WHEN code LIKE '%.00' THEN 0 ELSE 1 END,code LIMIT 1")
     .get(soc) as { code: string; title: string; description: string } | undefined;
   if (!profile) return null;
-  const interestRows = client.prepare('SELECT interest_code AS code,interest_score AS score FROM onet_career_interests WHERE occupation_code=?').all(profile.code) as Array<{ code: string; score: number }>;
-  const interests = Object.fromEntries(interestRows.map((row) => [row.code, Number(row.score)])) as Partial<CareerInterestProfile>;
   const tasks = client.prepare(`
     SELECT task_text AS text,task_type AS type FROM onet_occupation_tasks
     WHERE occupation_code=?
