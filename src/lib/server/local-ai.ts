@@ -622,7 +622,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     if (gpu.length === 0 && platform() === 'win32') {
       const output = await commandOutput('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM | ConvertTo-Json -Compress)'], 2500);
       try {
-        const parsed = JSON.parse(output) as Array<{ Name?: string; AdapterRAM?: number }> | { Name?: string; AdapterRAM?: number };
+        const parsed = JSON.parse(output) as Array<{ Name?: string; AdapterRAM?: number; DriverVersion?: string }> | { Name?: string; AdapterRAM?: number; DriverVersion?: string };
         for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
           const name = item.Name ?? 'Unknown GPU';
           const adapterMemory = Number(item.AdapterRAM);
@@ -1170,7 +1170,8 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
       if (kind === 'recommended' || kind === 'runtime') await installRuntime();
       if (kind === 'recommended' || kind === 'model') await installModel(chosen, resolvedModelFiles);
       if (kind === 'recommended') {
-        saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
+        const recommendedSettings = recommendLocalAiSettings(await detectLocalAiHardware(true));
+        saveSettings({ ...recommendedSettings, provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
       } else if (kind === 'model') {
         saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: getLocalAiSettings().setupCompletedAt ?? new Date().toISOString() });
       }
