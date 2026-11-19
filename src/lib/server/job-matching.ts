@@ -1043,12 +1043,15 @@ export function scoreStructuredJobMatch(input: {
     breakdown.qualificationConfidence = Math.round(coverage.confidence * 100);
     const matched = parsedRequirements.filter((item) =>
       ['skills', 'certifications', 'education', 'experience'].includes(item.category) && item.status === 'matched');
+    const matchedSkills = matched.filter((item) => item.category === 'skills');
+    const otherMatched = matched.filter((item) => item.category !== 'skills');
     const missing = parsedRequirements.filter((item) =>
       ['skills', 'certifications', 'education', 'experience'].includes(item.category) &&
       item.status === 'not_matched' && item.importance === 'must');
     const unknown = parsedRequirements.filter((item) =>
       ['skills', 'certifications', 'education', 'experience'].includes(item.category) && item.status === 'unknown');
-    if (matched.length) reasons.push('Confirmed qualifications match: ' + matched.map((item) => item.requirement).slice(0, 5).join(', '));
+    if (matchedSkills.length) reasons.push('Resume skills match: ' + matchedSkills.map((item) => item.requirement).slice(0, 5).join(', '));
+    if (otherMatched.length) reasons.push('Confirmed qualifications match: ' + otherMatched.map((item) => item.requirement).slice(0, 5).join(', '));
     if (missing.length) reasons.push('Required qualifications not found in your confirmed profile: ' + missing.map((item) => item.requirement).slice(0, 5).join(', '));
     if (unknown.length) reasons.push('Qualification evidence is incomplete for: ' + unknown.map((item) => item.requirement).slice(0, 4).join(', '));
   } else {
