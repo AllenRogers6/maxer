@@ -8,6 +8,9 @@ describe('plugin sandbox document', () => {
     expect(document).toContain(encodeURIComponent(source));
     expect(document).toContain("default-src 'none'");
     expect(document).toContain("connect-src 'none'");
+    expect(document).toContain("style-src 'unsafe-inline' data:");
+    expect(document).toContain('pluginAssets');
+    expect(document).toContain('assets: Object.freeze');
     expect(document).toContain("frame-src 'none'");
     expect(document).toContain("form-action 'none'");
     expect(document).toContain("object-src 'none'");
