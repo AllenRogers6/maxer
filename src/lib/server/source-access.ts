@@ -278,7 +278,7 @@ export function saveSourceAccessPolicy(
     const item = requested.get(capability);
     const allowed = item?.usesDefault ? defaults[capability] : item?.allowed === true;
     if (input.status !== 'approved' || !allowed) return [];
-    if (!item.permissionBasis) throw new Error('Every approved capability requires a permission basis.');
+    if (!item?.permissionBasis) throw new Error('Every approved capability requires a permission basis.');
     const evidence = item.evidenceUrl ?? input.evidenceUrl ?? input.termsUrl;
     if (!evidence || !isHttpsUrl(evidence)) throw new Error('Every approved capability requires HTTPS permission evidence.');
     return [capability];
@@ -360,6 +360,9 @@ export function saveSourceCapabilityOverrides(
   }
   if (new Set(capabilities.map((item) => item.capability)).size !== capabilities.length) {
     throw new Error('Source capabilities must be unique.');
+  }
+  if (capabilities.length !== adapter.capabilities.length) {
+    throw new Error('Every supported source capability must have an explicit default or override.');
   }
   ensureSourceAccessPolicy(sourceConfigurationId, source.kind);
   const policy = readSourceRow(sourceConfigurationId);
