@@ -81,7 +81,7 @@ export function listApplicationAdapters(): ApplicationAdapter[] {
 export function saveApplicationAdapter(input: {
   platformId: string; employerName: string; host: string; evidenceUrl?: string | null;
   permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
-  maxDailySubmissions?: number; maxConcurrency?: number;
+  maxDailySubmissions?: number; maxConcurrency?: number; id?: string;
 }): ApplicationAdapter {
   if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
   const host = normalizedHost(input.host);
@@ -98,12 +98,23 @@ export function saveApplicationAdapter(input: {
   const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
-  const existing = client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string } | undefined;
+  const existing = input.id
+    ? client.prepare('SELECT id FROM application_adapters WHERE id = ?').get(input.id) as { id: string } | undefined
+    : client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string } | undefined;
+  if (input.id && !existing) throw new Error('The employer permission record no longer exists. Refresh the page and try again.');
+  const duplicate = client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ? AND id != ?').get(input.platformId, host, employerName, input.id ?? existing?.id ?? '') as { id: string } | undefined;
+  if (duplicate) throw new Error('Another permission record already uses this employer and application host.');
   const id = existing?.id ?? randomUUID();
   const timestamp = now();
-  client.prepare(
-    'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
-  ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+  const values = [input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp];
+  if (input.id) {
+    client.prepare('UPDATE application_adapters SET platform_id = ?, employer_name = ?, host = ?, permission_status = ?, evidence_url = ?, permission_notes = ?, allowed_capabilities_json = ?, max_daily_submissions = ?, max_concurrency = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
+      .run(...values, id);
+  } else {
+    client.prepare(
+      'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+    ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+  }
   audit('application_adapter_permission_updated', 'application_adapter', id);
   const result = listApplicationAdapters().find((item) => item.id === id);
   if (!result) throw new Error('The application adapter could not be loaded.');
