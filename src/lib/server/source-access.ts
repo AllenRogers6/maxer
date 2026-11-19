@@ -332,8 +332,8 @@ export function saveSourceAccessPolicy(
       const allowed = input.status === 'approved' && selected;
       upsertCapability.run(
         policy.id, capability, usesDefault ? 0 : allowed ? 1 : 0, usesDefault ? 1 : 0,
-        allowed ? item?.permissionBasis ?? null : null,
-        allowed ? item?.evidenceUrl ?? null : null,
+        input.status === 'approved' ? item?.permissionBasis ?? null : null,
+        input.status === 'approved' ? item?.evidenceUrl ?? null : null,
         time, time
       );
     }
