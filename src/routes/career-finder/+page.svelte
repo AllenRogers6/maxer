@@ -31,6 +31,7 @@
   let errorMessage = '';
   $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)]!;
   $: answeredCount = Object.keys(ratings).length;
+  $: payTargetValid = priority !== 'pay' || (Number.isFinite(Number(minimumAnnualPay)) && Number(minimumAnnualPay) > 0);
   $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
     : answeredCount === CAREER_QUESTION_COUNT;
@@ -162,7 +163,7 @@
           <label>
             <strong>What annual pay would you ideally like to reach?</strong>
             <span class="career-input-prefix"><span>$</span><input type="number" min="0" max="400000" step="1000" bind:value={minimumAnnualPay} /></span>
-            <small>Enter 0 if you do not have a salary target yet. This is a preference, not a promise.</small>
+            <small>{priority === 'pay' ? 'Enter the annual amount you hope to reach so pay can influence the ranking.' : 'Enter 0 if you do not have a salary target yet. This is a preference, not a promise.'}</small>
           </label>
           <label>
             <strong>What matters most in your next career?</strong>
@@ -181,7 +182,7 @@
         {#if step < 6}
           <button class="primary" type="button" disabled={!currentStepComplete} onclick={nextStep}>Continue</button>
         {:else}
-          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : 'Find my careers'}</button>
+          <button class="primary" type="button" disabled={answeredCount !== CAREER_QUESTION_COUNT || !payTargetValid || saving} onclick={submitAssessment}>{saving ? 'Finding career matches…' : 'Find my careers'}</button>
         {/if}
       </div>
       <p class="fine-print career-privacy-note">Your answers stay in this local Maxer database. The questionnaire takes about 4–6 minutes, and you can retake it whenever your priorities change.</p>
