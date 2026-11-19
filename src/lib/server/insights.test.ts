@@ -80,6 +80,9 @@ describe('constrained user plugins',()=>{
 
 describe('personal job-search analytics',()=>{
   it('reports jobs, searches, viewed roles, and applications submitted in the last 30 days',()=>{
+    const pulseCategory=createCategory({name:'Technical Support Pulse',color:'#0D9488'});
+    setUserJobCategories(jobId,[pulseCategory.id]);
+    setUserJobCategories(secondJobId,[pulseCategory.id]);
     trackAnalyticsEvent('job_view',jobId,{origin:'test'});
     trackAnalyticsEvent('job_saved',jobId,{origin:'test'});
     trackAnalyticsEvent('job_apply_opened',jobId,{origin:'test'});
