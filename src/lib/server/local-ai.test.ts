@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, getLocalAiSettings, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -29,6 +29,25 @@ describe('local AI first-run defaults', () => {
       performanceMode: 'low-memory',
       contextTokens: 4096,
       searchEnabled: false,
+      reasoningEffort: 'balanced',
+      maxOutputTokens: 4096,
+      temperature: 0.2,
+      topP: 0.9,
+      repeatPenalty: 1.05,
+      includeJobDescription: true,
+      includeExperience: true,
+      includeSkills: true,
+      includeEducation: true,
+      includeCertifications: true,
+      includeProjects: true,
+      includeVolunteerExperience: true,
+      includeAwards: true,
+      includeLanguages: true,
+      allowResumeSummaryEditing: true,
+      allowResumeExperienceEditing: true,
+      allowResumeSkillsEditing: true,
+      allowCoverLetterEditing: true,
+      abliteratedSearchEnabled: false,
       setupCompletedAt: null
     });
   });
@@ -42,7 +61,8 @@ describe('local AI hardware recommendations', () => {
     cpuThreads: 8,
     totalMemoryBytes: total,
     availableMemoryBytes: available,
-    gpu: gpuMemory === null ? [] : [{ name: 'Test GPU', vendor: 'nvidia' as const, memoryBytes: gpuMemory, backend: 'cuda' as const }]
+    storage: { path: testDirectory ?? tmpdir(), totalBytes: 200 * GIB, availableBytes: 100 * GIB },
+    gpu: gpuMemory === null ? [] : [{ name: 'Test GPU', vendor: 'nvidia' as const, memoryBytes: gpuMemory, backend: 'cuda' as const, memoryKind: 'dedicated' as const }]
   });
 
   it('recommends the resume-tailoring fine-tune for capable CPU-only systems', () => {
@@ -54,6 +74,13 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(hardware(64 * GIB, 24 * GIB)).id).toBe('qwen35-general-9b');
   });
 
+  it('accounts for free VRAM and Apple unified-memory capacity', () => {
+    const busyGpu = { ...hardware(32 * GIB, 16 * GIB, 8 * GIB), gpu: [{ name: 'Busy GPU', vendor: 'nvidia' as const, memoryBytes: 8 * GIB, memoryFreeBytes: GIB, backend: 'cuda' as const, memoryKind: 'dedicated' as const }] };
+    expect(recommendLocalAiModel(busyGpu).id).toBe('apex-resume-qwen25-3b');
+    const apple = { ...hardware(32 * GIB, 12 * GIB), gpu: [{ name: 'Apple GPU', vendor: 'apple' as const, memoryBytes: 32 * GIB, memoryFreeBytes: 12 * GIB, backend: 'metal' as const, memoryKind: 'unified' as const }] };
+    expect(recommendLocalAiModel(apple).id).toBe('qwen35-general-9b');
+  });
+
   it('uses the writing model when a discrete GPU and host memory budget can support it', () => {
     expect(recommendLocalAiModel(hardware(32 * GIB, 16 * GIB, 6 * GIB)).id).toBe('qwen35-writing-4b');
   });
@@ -62,10 +89,99 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 3 * GIB, 8 * GIB)).id).toBe('qwen35-general-0.8b');
   });
 
+  it('recommends the workstation model when RAM, VRAM, CPU, and storage allow it', () => {
+    const workstation = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16 };
+    expect(recommendLocalAiModel(workstation).id).toBe('qwen35-general-27b');
+  });
+
+  it('recommends separate CPU and GPU resource profiles based on available capacity', () => {
+    const low = recommendLocalAiSettings({ ...hardware(8 * GIB, 3 * GIB), cpuThreads: 8 });
+    expect(low).toMatchObject({ performanceMode: 'low-memory', contextTokens: 4096, threads: 4, gpuLayers: 0, reasoningEffort: 'quick', maxOutputTokens: 2048 });
+    const high = recommendLocalAiSettings({ ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16 });
+    expect(high).toMatchObject({ performanceMode: 'full-power', contextTokens: 32768, threads: 16, gpuLayers: -1, reasoningEffort: 'deep', maxOutputTokens: 8192, maxMemoryPercent: 75 });
+  });
+
+  it('does not recommend a model that exceeds the available model-storage budget', () => {
+    const constrainedDisk = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16, storage: { path: '/models', totalBytes: 8 * GIB, availableBytes: 2 * GIB } };
+    expect(recommendLocalAiModel(constrainedDisk).id).toBe('qwen35-general-2b');
+    expect(recommendLocalAiModel({ ...constrainedDisk, storage: { ...constrainedDisk.storage, availableBytes: GIB } }).id).toBe('qwen35-general-0.8b');
+  });
+
+  it('selects a compatible discrete-GPU runtime on hybrid graphics systems', () => {
+    const hybrid = {
+      ...hardware(32 * GIB, 16 * GIB),
+      gpu: [
+        { name: 'Intel UHD', vendor: 'intel' as const, memoryBytes: null, backend: 'vulkan' as const, memoryKind: 'shared' as const },
+        { name: 'AMD Radeon', vendor: 'amd' as const, memoryBytes: 8 * GIB, memoryFreeBytes: 6 * GIB, backend: 'rocm' as const, memoryKind: 'dedicated' as const }
+      ]
+    };
+    const amdPattern = getLocalAiRuntimeAssetPattern(hybrid);
+    expect(amdPattern.test('llama-1-bin-ubuntu-rocm-10.0-x64.tar.gz')).toBe(true);
+    expect(amdPattern.test('llama-1-bin-ubuntu-vulkan-x64.tar.gz')).toBe(false);
+
+    const nvidiaHybrid = {
+      ...hybrid,
+      gpu: [
+        hybrid.gpu[0]!,
+        { name: 'NVIDIA RTX', vendor: 'nvidia' as const, memoryBytes: 8 * GIB, memoryFreeBytes: 7 * GIB, backend: 'cuda' as const, memoryKind: 'dedicated' as const }
+      ]
+    };
+    expect(getLocalAiRuntimeAssetPattern(nvidiaHybrid).test('llama-1-bin-ubuntu-cuda-12.8-x64.tar.gz')).toBe(true);
+  });
+
+  it('calculates a temporary-download safety margin and handles unknown space conservatively', () => {
+    expect(getModelDiskRequirement(1024 * 1024 * 1024)).toBe(1024 * 1024 * 1024 + 512 * 1024 * 1024);
+    expect(hasSufficientDiskSpace(2 * GIB, GIB)).toBe(true);
+    expect(hasSufficientDiskSpace(512 * 1024 * 1024, GIB)).toBe(false);
+    expect(hasSufficientDiskSpace(null, GIB)).toBe(null);
+  });
+
   it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 4 * GIB)).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel(hardware(4 * GIB, 1 * GIB)).id).toBe('qwen35-general-0.8b');
     expect(recommendLocalAiModel({ ...hardware(32 * GIB, 16 * GIB), cpuThreads: 2 }).id).toBe('qwen35-general-2b');
+  });
+});
+
+
+describe('Hugging Face model discovery', () => {
+  const result = (id: string, tags: string[], description = '') => ({
+    id, tags, cardData: { license: 'apache-2.0', description }, downloads: 120, likes: 8, lastModified: '2026-11-18T00:00:00Z'
+  });
+
+  it('returns ordinary GGUF models without exposing abliterated models by default', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+      result('example/Qwen-GGUF', ['gguf', 'text-generation']),
+      result('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
+    ]), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      const models = await searchHuggingFaceModels('qwen');
+      expect(models.map((model) => model.id)).toEqual(['example/Qwen-GGUF']);
+      expect(models[0]).toMatchObject({ license: 'apache-2.0', downloads: 120, abliterated: false });
+      const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+      expect(url.hostname).toBe('huggingface.co');
+      expect(url.searchParams.get('filter')).toBe('gguf');
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('only returns abliterated results after explicit discovery is enabled', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+      result('example/Qwen-GGUF', ['gguf']),
+      result('example/Qwen-Unfiltered-GGUF', ['gguf'], 'A community unfiltered model')
+    ]), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      const models = await searchHuggingFaceModels('', true);
+      expect(models.map((model) => model.id)).toEqual(['example/Qwen-Unfiltered-GGUF']);
+      expect(models[0]?.abliterated).toBe(true);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
+    await expect(searchHuggingFaceModels('')).rejects.toThrow('Enter at least two search characters');
   });
 });
 
@@ -88,6 +204,29 @@ describe('local AI managed file cleanup', () => {
     rmSync(adapterPath);
     expect(isLocalAiReady()).toBe(false);
     writeFileSync(adapterPath, 'writing-adapter');
+  });
+
+  it('catalogues multiple model sizes with explicit quantization choices', () => {
+    expect(getLocalAiModels().map((model) => model.id)).toEqual(expect.arrayContaining(['qwen35-general-0.8b', 'qwen35-general-2b', 'qwen35-general-4b', 'qwen35-general-9b', 'qwen35-general-27b']));
+    expect(getLocalAiModels().find((model) => model.id === 'qwen35-general-27b')).toMatchObject({ minimumMemoryBytes: 48 * GIB, recommendedGpuMemoryBytes: 20 * GIB, quantization: 'Q4_K_M' });
+  });
+
+  it('persists reasoning, sampling, privacy, and discovery settings', () => {
+    expect(updateLocalAiSettings({
+      reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
+      includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
+      includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
+      includeAwards: true, includeLanguages: false, allowResumeSummaryEditing: false,
+      allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
+      abliteratedSearchEnabled: true
+    })).toMatchObject({
+      reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
+      includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
+      includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
+      includeAwards: true, includeLanguages: false, allowResumeSummaryEditing: false,
+      allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
+      abliteratedSearchEnabled: true
+    });
   });
 
   it('catalogues the writing model as a base model and separate adapter', () => {

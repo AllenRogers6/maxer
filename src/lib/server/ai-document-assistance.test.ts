@@ -1,5 +1,88 @@
 import { describe, expect, it } from 'vitest';
-import { validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText, validateBulletRewrite, verifiableDocumentClaims, validateIndependentClaimVerification } from './ai-document-assistance.js';
+import { buildAiAccessContext, getAiDocumentPermissions, validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText, validateBulletRewrite, verifiableDocumentClaims, validateIndependentClaimVerification } from './ai-document-assistance.js';
+import type { LocalAiSettings } from './local-ai.js';
+
+
+describe('AI data access permissions', () => {
+  const settings = {
+    includeJobDescription: false,
+    includeExperience: true,
+    includeSkills: false,
+    includeEducation: true,
+    includeCertifications: false,
+    includeProjects: true,
+    includeVolunteerExperience: false,
+    includeAwards: false,
+    includeLanguages: true,
+    allowResumeSummaryEditing: true,
+    allowResumeExperienceEditing: true,
+    allowResumeSkillsEditing: true,
+    allowCoverLetterEditing: true
+  } as LocalAiSettings;
+
+  it('omits disabled profile categories and all job details from outbound AI context', () => {
+    const result = buildAiAccessContext({
+      summary: 'Confirmed profile summary',
+      experience: 'Confirmed work history',
+      skills: 'Private skills list',
+      education: 'Education history',
+      certifications: 'Certificates',
+      projects: 'Projects',
+      volunteerExperience: 'Volunteer history',
+      awards: 'Awards',
+      languages: 'Languages'
+    }, {
+      title: 'Restricted job title',
+      employerName: 'Restricted employer'
+    }, 'Restricted job description', ['Restricted requirement'], settings);
+
+    expect(result.profileEvidence).toEqual({
+      summary: 'Confirmed profile summary',
+      experience: 'Confirmed work history',
+      skills: '',
+      education: 'Education history',
+      certifications: '',
+      projects: 'Projects',
+      volunteerExperience: '',
+      awards: '',
+      languages: 'Languages'
+    });
+    expect(result.targetJob).toEqual({ title: '', employerName: '', description: '', requirements: [] });
+    expect(result.dataCategories).toEqual([
+      'confirmed_summary_and_work_history',
+      'confirmed_education',
+      'confirmed_projects',
+      'confirmed_languages',
+      'current_document_draft'
+    ]);
+  });
+
+  it('enforces individual editing actions and requires work-history access for experience bullets', () => {
+    expect(getAiDocumentPermissions('resume', settings)).toEqual({ summary: true, experience: true, skills: false, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeExperience: false, allowResumeSummaryEditing: true, allowResumeSkillsEditing: true } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: false, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeSkills: true, includeExperience: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: true, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeSkills: false, includeExperience: true } as LocalAiSettings)).toEqual({ summary: true, experience: true, skills: false, coverLetter: false });
+    expect(getAiDocumentPermissions('cover_letter', { ...settings, allowCoverLetterEditing: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: false, coverLetter: false });
+  });
+
+  it('includes job context and only enabled profile fields', () => {
+    const result = buildAiAccessContext(
+      { summary: 'Summary', skills: 'TypeScript', education: 'Education' },
+      { title: 'Developer', employerName: 'Example Co' },
+      'Build software.',
+      ['TypeScript'],
+      { ...settings, includeJobDescription: true, includeSkills: true } as LocalAiSettings
+    );
+    expect(result.targetJob).toEqual({
+      title: 'Developer',
+      employerName: 'Example Co',
+      description: 'Build software.',
+      requirements: ['TypeScript']
+    });
+    expect(result.profileEvidence.skills).toBe('TypeScript');
+    expect(result.profileEvidence.education).toBe('Education');
+  });
+});
 
 describe('AI resume rewrite integrity', () => {
   it('allows job-targeted bullet rewrites while preserving each bullet position', () => {

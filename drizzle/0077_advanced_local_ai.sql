@@ -1,0 +1,15 @@
+ALTER TABLE local_ai_settings ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'balanced' CHECK (reasoning_effort IN ('quick','balanced','deep'));
+ALTER TABLE local_ai_settings ADD COLUMN max_output_tokens INTEGER NOT NULL DEFAULT 4096 CHECK (max_output_tokens IN (1024,2048,4096,8192,12000));
+ALTER TABLE local_ai_settings ADD COLUMN temperature REAL NOT NULL DEFAULT 0.2 CHECK (temperature BETWEEN 0 AND 1);
+ALTER TABLE local_ai_settings ADD COLUMN top_p REAL NOT NULL DEFAULT 0.9 CHECK (top_p BETWEEN 0.1 AND 1);
+ALTER TABLE local_ai_settings ADD COLUMN repeat_penalty REAL NOT NULL DEFAULT 1.05 CHECK (repeat_penalty BETWEEN 1 AND 1.5);
+ALTER TABLE local_ai_settings ADD COLUMN include_job_description INTEGER NOT NULL DEFAULT 1 CHECK (include_job_description IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_experience INTEGER NOT NULL DEFAULT 1 CHECK (include_experience IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_skills INTEGER NOT NULL DEFAULT 1 CHECK (include_skills IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_education INTEGER NOT NULL DEFAULT 1 CHECK (include_education IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_certifications INTEGER NOT NULL DEFAULT 1 CHECK (include_certifications IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_projects INTEGER NOT NULL DEFAULT 1 CHECK (include_projects IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_volunteer_experience INTEGER NOT NULL DEFAULT 1 CHECK (include_volunteer_experience IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_awards INTEGER NOT NULL DEFAULT 1 CHECK (include_awards IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN include_languages INTEGER NOT NULL DEFAULT 1 CHECK (include_languages IN (0,1));
+ALTER TABLE local_ai_settings ADD COLUMN abliterated_search_enabled INTEGER NOT NULL DEFAULT 0 CHECK (abliterated_search_enabled IN (0,1));
