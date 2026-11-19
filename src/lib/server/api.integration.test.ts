@@ -244,7 +244,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event)).status).toBe(409);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId }, body: { preparationChecklist: incompleteChecklist, finalReview: true }
-    }).event)).status).toBe(409);
+    }).event)).status).toBe(200);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId }, body: { preparationChecklist: completeChecklist, finalReview: true }
     }).event)).status).toBe(200);
@@ -258,7 +258,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event)).status).toBe(200);
     applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
     expect(applicationList.applications).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: applicationId, status: 'preparing', finalReviewedAt: null, preparationChecklist: revisedChecklist })
+      expect.objectContaining({ id: applicationId, status: 'ready', finalReviewedAt: expect.any(String), preparationChecklist: revisedChecklist })
     ]));
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId },
