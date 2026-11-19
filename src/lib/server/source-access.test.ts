@@ -250,7 +250,8 @@ describe('source access policy registry', () => {
     });
     expect(revoked.status).toBe('revoked');
     expect(revoked.capabilities.every((item) => !item.allowed)).toBe(true);
-    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    expect(() => assertSourceCapabilities(source.id, ['jobs.discover'])).toThrow();
   });
 
   it('does not permit grants outside an adapter declared capability set', () => {
