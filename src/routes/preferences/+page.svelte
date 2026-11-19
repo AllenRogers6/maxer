@@ -196,6 +196,10 @@
       errorMessage = 'Enter a valid minimum amount, or leave it blank.';
       return;
     }
+    if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
+      errorMessage = 'Enable at least one match signal with a positive weight.';
+      return;
+    }
     saving = true;
     try {
       const response = await fetch('/api/preferences', {
