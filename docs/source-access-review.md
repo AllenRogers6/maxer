@@ -43,6 +43,16 @@ Generic public-page collection is intentionally narrower than an ATS API. Maxer 
 
 The live-source verifier tests only explicitly configured boards and classifies provider results separately from permission checks. An `ok` result means the listed board returned at least one normalized posting for the test query; an empty result proves reachability only. A successful smoke test does not broaden or permanently approve a source policy. Each provider needs its own board identifier, and tenant-specific sources need the appropriate permission evidence. See [live-source-verification.md](live-source-verification.md).
 
+## Workspace defaults and per-source overrides
+
+**Settings → Source permission defaults** defines the starting policy for the four job-feed operations: discover listings, fetch job details, store job records, and display collected jobs. The defaults apply to documented ATS/API adapters, tenant-specific ATS sources, reviewed public career pages, and custom RSS, Atom, or JSON feeds.
+
+Sources inherit the workspace defaults until an individual source is changed on the Sources page. Custom feeds have their own permission editor in the custom-feed list. Each operation can continue to inherit the global setting or use an explicit source-specific allow/deny override. Changes to an inherited global default take effect for every source still inheriting it; explicit overrides remain unchanged.
+
+These defaults are operational controls, not authorization. They do not approve an unreviewed source, override a restricted/revoked policy, or replace HTTPS evidence, permission basis, robots checks, or source review. A protected source still requires its own evidence-backed approval before fetching is enabled. Turning a global job-feed operation off blocks that operation even when a source was previously enabled.
+
+Custom board links are manual bookmarks and are not fetched as job feeds. Browser assistance, application autofill, document attachment, screening assistance, and submission permissions are managed separately for the exact employer and host under Application Sessions. Job-feed defaults never grant those application permissions.
+
 ## Application automation boundary
 
 Application access is a separate capability. Public job-feed APIs and employer board listings do not authorize browser sign-in, application form filling, file upload, screening-answer automation, or submission. Those actions require exact-host and action-specific review. Where permission is absent or uncertain, Maxer stops and hands control to the user. It does not bypass CAPTCHA, MFA, bot detection, rate limits, access controls, or provider restrictions.
