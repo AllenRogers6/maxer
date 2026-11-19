@@ -579,9 +579,17 @@ function requirementMatches(
   const candidateEducation = candidateEducationLevel(candidate.education);
   const matches: RequirementMatch[] = [];
   const seen = new Set<string>();
-  const importanceFor = (category: string, raw: string): RequirementImportance =>
-    parsed.items.find((item) => item.category === category &&
-      (containsPhrase(item.text, raw) || containsPhrase(raw, item.text)))?.importance ?? 'must';
+  const importanceFor = (category: string, raw: string): RequirementImportance => {
+    const matchingItems = parsed.items.filter((item) =>
+      containsPhrase(item.text, raw) || containsPhrase(raw, item.text)
+    );
+    const exactCategory = matchingItems.find((item) => item.category === category);
+    if (exactCategory) return exactCategory.importance;
+    return matchingItems.sort((left, right) =>
+      (left.importance === 'must' ? 0 : left.importance === 'should' ? 1 : 2) -
+      (right.importance === 'must' ? 0 : right.importance === 'should' ? 1 : 2)
+    )[0]?.importance ?? 'must';
+  };
   const add = (match: RequirementMatch) => {
     const key = match.category + ':' + normalizePhrase(match.requirement);
     if (seen.has(key)) return;
@@ -674,6 +682,7 @@ function requirementMatches(
   ]);
   const genericRequirementItems = parsed.items.filter((item) =>
     item.section === 'required' && item.text.length >= 36 &&
+    !parsed.experienceRequirements.some((requirement) => containsPhrase(item.text, requirement.raw)) &&
     !['experience', 'education', 'certifications', 'clearance', 'visaSponsorship', 'languages',
       'workArrangement', 'travel', 'schedule', 'location', 'compensation', 'benefits', 'responsibilities'].includes(item.category)
   );
