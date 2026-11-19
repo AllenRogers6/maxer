@@ -101,7 +101,7 @@ function decodeZipName(value: Buffer): string {
 }
 
 function validatePackagePath(name: string, directory = false): string {
-  if (!name || name.includes('\0') || name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name) || name.includes('//')) {
+  if (!name || name.length > 180 || !/^[A-Za-z0-9._/-]+$/.test(name) || name.includes('\\') || name.startsWith('/') || /^[A-Za-z]:/.test(name) || name.includes('//')) {
     throw new Error('The plugin package contains an unsafe file path.');
   }
   const clean = directory && name.endsWith('/') ? name.slice(0, -1) : name;
@@ -141,6 +141,8 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
   }
 
   const files = new Map<string, Buffer>();
+  const seenPaths = new Set<string>();
+  const seenLocalOffsets = new Set<number>();
   let cursor = centralOffset;
   let totalBytes = 0;
   let assetBytes = 0;
@@ -174,7 +176,9 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
     }
     const isDirectory = name.endsWith('/') || fileType === 0x4000;
     const safeName = validatePackagePath(name, isDirectory);
-    if (files.has(safeName)) throw new Error('The plugin package contains duplicate file paths.');
+    const pathKey = safeName.toLowerCase();
+    if (seenPaths.has(pathKey)) throw new Error('The plugin package contains duplicate file paths.');
+    seenPaths.add(pathKey);
     if (uncompressedSize > MAX_TOTAL_BYTES || (isDirectory && (compressedSize !== 0 || uncompressedSize !== 0))) {
       throw new Error('The plugin package contains an oversized or invalid file.');
     }
@@ -191,9 +195,10 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
       } else if (safeName === 'plugin.js' && uncompressedSize > MAX_SOURCE_BYTES) {
         throw new Error('Plugin JavaScript must be 32 KB or smaller.');
       }
-      if (localOffset + 30 > centralOffset || archive.readUInt32LE(localOffset) !== 0x04034b50) {
+      if (seenLocalOffsets.has(localOffset) || localOffset + 30 > centralOffset || archive.readUInt32LE(localOffset) !== 0x04034b50) {
         throw new Error('The plugin package contains an invalid local ZIP record.');
       }
+      seenLocalOffsets.add(localOffset);
       const localFlags = archive.readUInt16LE(localOffset + 6);
       const localMethod = archive.readUInt16LE(localOffset + 8);
       const localNameLength = archive.readUInt16LE(localOffset + 26);
@@ -246,9 +251,10 @@ export function inspectPluginPackage(archive: Buffer): InspectedPluginPackage {
   const files = readZipEntries(archive);
   let manifestValue: unknown;
   try {
-    manifestValue = JSON.parse(files.get('manifest.json')!.toString('utf8'));
+    const manifestText = new TextDecoder('utf-8', { fatal: true }).decode(files.get('manifest.json')!);
+    manifestValue = JSON.parse(manifestText);
   } catch {
-    throw new Error('The plugin manifest must contain valid JSON.');
+    throw new Error('The plugin manifest must contain valid UTF-8 JSON.');
   }
   const manifest = normalizeManifest(manifestValue);
   if (manifest.entryPoint !== 'plugin.js') throw new Error('The plugin entry point must be plugin.js at the package root.');
