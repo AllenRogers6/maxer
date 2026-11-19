@@ -180,6 +180,6 @@
   {/if}
 </div>
 
-{#if data.authenticated && showTop}
+{#if data.authenticated && data.onboardingComplete && showTop}
   <button class="back-to-top" type="button" aria-label="Back to top" onclick={() => window.scrollTo({ top: 0, behavior: animationsEnabled ? 'smooth' : 'auto' })}>↑</button>
 {/if}
