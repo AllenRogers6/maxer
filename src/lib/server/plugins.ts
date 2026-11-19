@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { applyPluginCategories } from './categories.js';
 import { PLUGIN_PERMISSION_IDS, type PluginPermission } from '#lib/plugins/types.js';
-import { loadPluginRuntimeAssets, removeInstalledPluginPackage } from './plugin-packages.js';
+import { loadPluginRuntimeAssets, removeInstalledPluginPackage, syncInstalledPluginPackage } from './plugin-packages.js';
 export { PLUGIN_PERMISSION_IDS } from '#lib/plugins/types.js';
 export type { PluginPermission };
 
@@ -122,7 +122,11 @@ export function updateUserPlugin(id:string,input:{name:string;version:string;des
   const rules=parseRules(JSON.stringify(input.rules)),time=now();
   const result=client.prepare(`UPDATE user_plugins SET name=?,version=?,description=?,rules_json=?,source_code=?,permissions_json=?,enabled=COALESCE(?,enabled),updated_at=? WHERE id=?`)
     .run(name,version,description,JSON.stringify(rules),sourceCode,JSON.stringify(permissions),input.enabled===undefined?null:input.enabled?1:0,time,id);
-  if(result.changes>0)invalidatePluginCache();
+  if(result.changes>0){
+    invalidatePluginCache();
+    try { syncInstalledPluginPackage(id,{name,version,description,rules,sourceCode,permissions}); }
+    catch { /* SQLite remains authoritative if package files cannot be refreshed. */ }
+  }
   return result.changes>0;
 }
 export function setUserPluginEnabled(id:string,enabled:boolean):boolean {
