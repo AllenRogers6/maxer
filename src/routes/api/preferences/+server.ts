@@ -34,7 +34,8 @@ const schema = z.object({
     enabled: z.boolean(),
     weight: z.number().int().min(0).max(100),
     terms: z.array(z.string().trim().min(2).max(60)).max(20).optional()
-  })).max(28).optional(),
+  })).max(28).refine((signals) => signals.some((signal) => signal.enabled && signal.weight > 0),
+    'Enable at least one match signal with a positive weight.').optional(),
   maxCommuteMinutes: z.number().int().min(5).max(180).default(45),
   minimumPayHard: z.boolean().default(true),
   maxPostingAgeHard: z.boolean().default(true),
