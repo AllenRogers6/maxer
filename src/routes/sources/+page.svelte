@@ -1240,6 +1240,7 @@
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
               </div>
+              </div>
             {:else}
               <p class="fine-print">This source uses a trusted API or feed configuration and does not have a manual access-policy editor.</p>
             {/if}
