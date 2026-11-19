@@ -303,7 +303,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     const previousSharePercent=priorSkills.length?Number((previousCount/priorSkills.length*100).toFixed(1)):null;
     const changePercentagePoints=previousSharePercent===null?null:Number((sharePercent-previousSharePercent).toFixed(1));
     const highMatchCount=countIn(currentHighMatch);
-    const highMatchSharePercent=currentHighMatch.length?Number((highMatchCount/currentHighMatch.length*100).toFixed(1)):null;
+    const highMatchSharePercent=currentHighMatch.length>=5?Number((highMatchCount/currentHighMatch.length*100).toFixed(1)):null;
     const fitLiftPercentagePoints=highMatchSharePercent===null?null:Number((highMatchSharePercent-sharePercent).toFixed(1));
     const trend:SkillSignal['trend']=previousSharePercent===null?'new':changePercentagePoints!>0.5?'rising':changePercentagePoints!<-.5?'falling':'steady';
     return {label:skill.label,jobsMentioning,sharePercent,previousSharePercent,changePercentagePoints,highMatchSharePercent,fitLiftPercentagePoints,trend};
