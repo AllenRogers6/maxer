@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
+import { sanitizeMatchScoringSignals } from '#lib/server/job-matching.js';
 import { refreshVaultAutoLock } from '#lib/server/vault.js';
 import type { RequestHandler } from './$types.js';
 
@@ -27,6 +28,28 @@ const schema = z.object({
   blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
   preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12).default([]),
   preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5).default([]),
+  matchScoringSignals: z.array(z.object({
+    id: z.string().trim().min(1).max(80),
+    label: z.string().trim().min(1).max(60),
+    type: z.enum(['builtin', 'custom']),
+    enabled: z.boolean(),
+    weight: z.number().int().min(0).max(100),
+    terms: z.array(z.string().trim().min(2).max(60)).max(20).optional()
+  }).superRefine((signal, context) => {
+    if (signal.type === 'custom' && !/^custom-[a-z0-9-]{8,56}$/i.test(signal.id)) {
+      context.addIssue({ code: 'custom', message: 'Custom signal identifiers are invalid.' });
+    }
+    if (signal.type === 'custom' && !signal.terms?.length) {
+      context.addIssue({ code: 'custom', message: 'Custom signals need at least one term.' });
+    }
+  })).max(28)
+    .refine((signals) => signals.some((signal) => signal.enabled && signal.weight > 0),
+      'Enable at least one match signal with a positive weight.')
+    .refine((signals) => new Set(signals.map((signal) => signal.id)).size === signals.length,
+      'Match signal identifiers must be unique.')
+    .refine((signals) => new Set(signals.map((signal) => signal.label.toLocaleLowerCase())).size === signals.length,
+      'Match signal names must be unique.')
+    .optional(),
   maxCommuteMinutes: z.number().int().min(5).max(180).default(45),
   minimumPayHard: z.boolean().default(true),
   maxPostingAgeHard: z.boolean().default(true),
@@ -80,6 +103,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     } = parsed.data;
     updateSearchPreferences({
       ...preferences,
+      matchScoringSignals: sanitizeMatchScoringSignals(preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals),
       ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
       ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
       ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })

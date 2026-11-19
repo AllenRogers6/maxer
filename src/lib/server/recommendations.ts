@@ -246,20 +246,19 @@ function featureBreakdown(job: RecommendationJob): Record<string, number> {
 }
 
 function qualificationScore(job: RecommendationJob, breakdown: Record<string, number>): number | null {
+  if (typeof breakdown.qualification === 'number') return clamp(breakdown.qualification / 100);
   const requirements = parseRequirements(job.requirementMatchesJson)
-    .filter((item) => ['skills', 'certifications'].includes(item.category) && item.status !== 'unknown');
-  const judged = requirements.reduce((sum, item) =>
-    sum + (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1), 0);
-  const matched = requirements.filter((item) => item.status === 'matched').reduce((sum, item) =>
-    sum + (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1), 0);
-  const evidence: Array<{ score: number; weight: number }> = [];
-  if (judged > 0) evidence.push({ score: matched / judged, weight: 0.60 });
-  if (typeof breakdown.resumeSkills === 'number') evidence.push({ score: clamp(breakdown.resumeSkills / 14), weight: 0.60 });
-  if (typeof breakdown.entryLevel === 'number') evidence.push({ score: clamp(breakdown.entryLevel / 14), weight: 0.25 });
-  if (typeof breakdown.education === 'number') evidence.push({ score: clamp(breakdown.education / 8), weight: 0.15 });
-  if (!evidence.length) return null;
-  const weightTotal = evidence.reduce((sum, item) => sum + item.weight, 0);
-  return clamp(evidence.reduce((sum, item) => sum + item.score * item.weight, 0) / weightTotal);
+    .filter((item) => [
+      'required', 'skills', 'certifications', 'education', 'experience', 'languages',
+      'clearance', 'visaSponsorship', 'physicalRequirements'
+    ].includes(item.category) && item.status !== 'unknown');
+  const weight = (item: ReturnType<typeof parseRequirements>[number]) =>
+    item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1;
+  const total = requirements.reduce((sum, item) => sum + weight(item), 0);
+  if (!total) return null;
+  const matched = requirements.filter((item) => item.status === 'matched')
+    .reduce((sum, item) => sum + weight(item), 0);
+  return clamp(matched / total);
 }
 
 function companyMatch(employer: string, companies: string[]): boolean {

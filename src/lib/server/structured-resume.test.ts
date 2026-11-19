@@ -25,6 +25,41 @@ describe('structured resume evidence', () => {
     expect(first.every((entry) => entry.sourceResumeId === 'resume-id' && entry.evidenceHash.length === 64)).toBe(true);
   });
 
+  it('extracts employment dates from inline and separate resume headers', () => {
+    const entries = buildStructuredResumeEntries({
+      ...profile,
+      experience: [
+        'Senior Visual Designer — Acme Studio | Jan 2020 – Present',
+        '• Led visual design for consumer products.',
+        'Product Designer',
+        'Northstar Labs',
+        '2017 - 2019',
+        '• Built product prototypes.',
+        'Operations Analyst | 2020-01 to 2023-06',
+        '• Produced operational reports.'
+      ].join('\n')
+    }).filter((entry) => entry.entryType === 'experience');
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toMatchObject({
+      title: 'Senior Visual Designer',
+      organization: 'Acme Studio',
+      startDate: 'Jan 2020',
+      endDate: 'Present'
+    });
+    expect(entries[1]).toMatchObject({
+      title: 'Product Designer',
+      organization: 'Northstar Labs',
+      startDate: '2017',
+      endDate: '2019'
+    });
+    expect(entries[2]).toMatchObject({
+      title: 'Operations Analyst',
+      organization: null,
+      startDate: '2020-01',
+      endDate: '2023-06'
+    });
+  });
+
   it('rebuilds editor fields from normalized entries without duplicating role bullets', () => {
     const normalized = normalizeStructuredResumeProfile(profile);
     expect(normalized.experience).toBe(profile.experience);

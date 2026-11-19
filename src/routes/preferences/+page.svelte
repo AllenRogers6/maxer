@@ -119,6 +119,15 @@
   let recommendationExplorationStrategy = data.preferences.recommendationExplorationStrategy ?? 'balanced';
   let recommendationSemanticEnabled = data.preferences.recommendationSemanticEnabled ?? true;
   let recommendationQualityTolerance = data.preferences.recommendationQualityTolerance ?? 'balanced';
+  type MatchSignalPreference = {
+    id: string; label: string; type: 'builtin' | 'custom'; enabled: boolean; weight: number; terms?: string[];
+  };
+  let matchScoringSignals: MatchSignalPreference[] = (data.preferences.matchScoringSignals ?? []).map((signal) => ({
+    ...signal, ...(signal.terms ? { terms: [...signal.terms] } : {})
+  }));
+  let newMatchSignalLabel = '';
+  let newMatchSignalTerms = '';
+  let matchSignalError = '';
   let recommendationSemanticStatus: {
     enabled: boolean; runtimeInstalled: boolean; modelInstalled: boolean; running: boolean;
     indexedJobs: number; totalJobs: number; pendingTasks: number; modelId: string; dimensions: number;
@@ -136,6 +145,39 @@
   function splitTerms(value: string): string[] {
     return [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim()).filter(Boolean))].slice(0, 30);
   }
+
+  function updateMatchSignalTerms(id: string, value: string) {
+    const terms = [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim())
+      .filter((term) => term.length >= 2 && term.length <= 60))].slice(0, 20);
+    matchScoringSignals = matchScoringSignals.map((signal) => signal.id === id ? { ...signal, terms } : signal);
+  }
+
+  function addMatchSignal() {
+    matchSignalError = '';
+    const label = newMatchSignalLabel.trim();
+    const terms = [...new Set(newMatchSignalTerms.split(/[\r\n,;]+/).map((term) => term.trim()).filter((term) => term.length >= 2 && term.length <= 60))].slice(0, 20);
+    if (!label || !terms.length) {
+      matchSignalError = 'Enter a signal name and at least one matching term.';
+      return;
+    }
+    if (matchScoringSignals.some((signal) => signal.label.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      matchSignalError = 'Signal names must be unique.';
+      return;
+    }
+    if (matchScoringSignals.filter((signal) => signal.type === 'custom').length >= 12) {
+      matchSignalError = 'You can add up to 12 custom signals.';
+      return;
+    }
+    matchScoringSignals = [...matchScoringSignals, {
+      id: 'custom-' + crypto.randomUUID(), label, type: 'custom', enabled: true, weight: 5, terms
+    }];
+    newMatchSignalLabel = '';
+    newMatchSignalTerms = '';
+  }
+
+  function removeMatchSignal(id: string) {
+    matchScoringSignals = matchScoringSignals.filter((signal) => signal.id !== id || signal.type !== 'custom');
+  }
   let notice = '';
   let errorMessage = '';
   let saving = false;
@@ -152,6 +194,20 @@
     const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
     if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
       errorMessage = 'Enter a valid minimum amount, or leave it blank.';
+      return;
+    }
+    if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
+      errorMessage = 'Enable at least one match signal with a positive weight.';
+      return;
+    }
+    const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
+    if (new Set(signalLabels).size !== signalLabels.length) {
+      errorMessage = 'Match signal names must be unique.';
+      return;
+    }
+    if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
+      (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
+      errorMessage = 'Each custom signal needs at least one valid term.';
       return;
     }
     saving = true;
@@ -182,6 +238,7 @@
           blockedCompanies: splitTerms(blockedCompaniesText),
           preferredIndustries,
           preferredShifts,
+          matchScoringSignals,
           maxCommuteMinutes,
           minimumPayHard,
           maxPostingAgeHard,
@@ -1228,6 +1285,37 @@
           <option value={180}>No practical limit (180 minutes)</option>
         </select>
       </label>
+      <h3>Match score signals</h3>
+      <p class="muted">These signals calculate each job’s match score. Higher weights have more influence; disabled or zero-weight signals are ignored. Qualification fit compares required skills, education, credentials, and dated, role-relevant experience. A confirmed shortfall in a required experience or education threshold can cap the score at 49. Missing keyword evidence lowers fit but is not treated as proof that you are unqualified; unknown evidence also lowers match confidence.</p>
+      <div class="form-grid">
+        {#each matchScoringSignals as signal (signal.id)}
+          <div class="panel">
+            <label class="check-option"><input type="checkbox" bind:checked={signal.enabled} /> {signal.label}</label>
+            <label>Priority weight · {signal.weight}
+              <input type="range" min="0" max="100" step="1" bind:value={signal.weight} />
+            </label>
+            {#if signal.type === 'custom'}
+              <label>Signal name
+                <input bind:value={signal.label} maxlength="60" />
+              </label>
+              <label>Match terms (one per line)
+                <textarea rows="2" value={(signal.terms ?? []).join('\n')} oninput={(event) => updateMatchSignalTerms(signal.id, event.currentTarget.value)}></textarea>
+              </label>
+              <button class="quiet-button" type="button" onclick={() => removeMatchSignal(signal.id)}>Remove signal</button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      <div class="form-grid">
+        <label>Custom signal name
+          <input bind:value={newMatchSignalLabel} maxlength="60" placeholder="Portfolio work" />
+        </label>
+        <label>Terms to detect (one per line)
+          <textarea bind:value={newMatchSignalTerms} rows="2" maxlength="1200" placeholder="portfolio\ncase study\nshipped design"></textarea>
+        </label>
+      </div>
+      {#if matchSignalError}<p class="error" role="alert">{matchSignalError}</p>{/if}
+      <button class="secondary" type="button" onclick={addMatchSignal}>Add custom signal</button>
       <h3>Recommendation ranking</h3>
       <p class="muted">These controls change how Maxer orders eligible jobs. They never override your hard exclusions.</p>
       <label>Prioritize

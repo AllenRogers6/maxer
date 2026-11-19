@@ -24,7 +24,7 @@ export interface StructuredResumeEntry {
 }
 
 const BULLET = /^\s*([•●▪◦*-])\s+(.+)$/;
-const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
+const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
 
 function stableId(section: string, type: string, source: string, occurrence: number): string {
   return createHash('sha256').update([section, type, source.normalize('NFKC').trim(), String(occurrence)].join('\0')).digest('hex');
@@ -44,12 +44,27 @@ function skillCategory(value: string): string {
   return 'domain';
 }
 
-function parseRoleHeader(value: string): { title: string; organization: string | null } {
-  const separator = value.match(/\s+(?:-|—|\|)\s+/);
-  if (!separator || separator.index === undefined) return { title: value.trim(), organization: null };
+function parseRoleHeader(value: string): {
+  title: string;
+  organization: string | null;
+  startDate: string | null;
+  endDate: string | null;
+} {
+  const dates = DATE_RANGE.exec(value);
+  const startDate = dates?.[1] ?? null;
+  const endDate = dates?.[2] ?? null;
+  const heading = dates
+    ? (value.slice(0, dates.index) + ' ' + value.slice(dates.index + dates[0].length))
+      .replace(/\(\s*\)/g, '')
+      .replace(/[\s,|—–-]+$/g, '')
+      .trim()
+    : value.trim();
+  const parts = heading.split(/\s+(?:-|—|\|)\s+/).map((part) => part.trim()).filter(Boolean);
   return {
-    title: value.slice(0, separator.index).trim(),
-    organization: value.slice(separator.index + separator[0].length).trim() || null
+    title: parts.shift() ?? heading,
+    organization: parts.join(' — ') || null,
+    startDate,
+    endDate
   };
 }
 
@@ -93,9 +108,34 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
       continue;
     }
     const dates = DATE_RANGE.exec(line);
-    if (dates && role) {
+    const textOutsideDates = dates
+      ? (line.slice(0, dates.index) + ' ' + line.slice(dates.index + dates[0].length))
+        .replace(/[\s,|—–-]+/g, ' ')
+        .trim()
+      : '';
+    if (dates && !textOutsideDates && role) {
       role.startDate = dates[1]!;
       role.endDate = dates[2]!;
+      role.source = [role.source, line].filter(Boolean).join('\n');
+      continue;
+    }
+    if (dates && !textOutsideDates) continue;
+    if (dates && textOutsideDates) {
+      flushRole();
+      const parsed = parseRoleHeader(line);
+      role = {
+        id: stableId('experience', 'role', line, result.length),
+        title: parsed.title,
+        organization: parsed.organization,
+        startDate: parsed.startDate,
+        endDate: parsed.endDate,
+        source: line,
+        bullets: []
+      };
+      continue;
+    }
+    if (role && !role.organization && !role.bullets.length) {
+      role.organization = line.trim();
       role.source = [role.source, line].filter(Boolean).join('\n');
       continue;
     }
@@ -105,8 +145,8 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
       id: stableId('experience', 'role', line, result.length),
       title: parsed.title,
       organization: parsed.organization,
-      startDate: null,
-      endDate: null,
+      startDate: parsed.startDate,
+      endDate: parsed.endDate,
       source: line,
       bullets: []
     };

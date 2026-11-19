@@ -2,7 +2,7 @@ import { decodeHTML } from 'entities';
 import { parseFragment } from 'parse5';
 
 const MAX_DESCRIPTION_LENGTH = 1_000_000;
-export const JOB_CONTENT_PARSER_VERSION = '2.0.0';
+export const JOB_CONTENT_PARSER_VERSION = '2.1.0';
 
 const HTML_BLOCK_ELEMENTS = new Set([
   'address', 'article', 'aside', 'blockquote', 'dd', 'details', 'div', 'dl',
@@ -301,6 +301,9 @@ function stripBoilerplate(lines: ParsedLine[]): ParsedLine[] {
   for (const line of lines) {
     const normalized = line.text.trim().toLowerCase();
     if (/^(?:apply now|apply for this job|share this (?:job|role)|save this job|cookie preferences|manage cookies|accept cookies|privacy settings)$/.test(normalized)) continue;
+    if (/^(?:job|requisition|req(?:uisition)?|posting|reference)\s*(?:id|number|no\.?|#)\s*[:#-]?\s*[a-z0-9][a-z0-9-]{2,}$/i.test(normalized)) continue;
+    if (/^(?:job|requisition|posting)\s*(?:id|number)\s*[:#-]?\s*/i.test(normalized)) continue;
+    if (/\b(?:is|are)\s+(?:a\s+)?remote[- ]first,?\s+but\s+not\s+remote[- ]only\b/i.test(normalized)) continue;
     if (/^(?:equal opportunity employer|equal employment opportunity|eeo statement|diversity and inclusion statement|for information about your personal data)/.test(normalized)) break;
     if (/^we are an equal opportunity employer\b/.test(normalized) || /^we welcome applicants regardless of\b/.test(normalized)) continue;
     if (/^(?:powered by|jobs powered by|recruitment software by)\b/.test(normalized)) continue;
@@ -583,6 +586,7 @@ function extractExperienceRequirements(value: string): JobExperienceRequirement[
     const prefix = value.slice(Math.max(0, match.index - 80), match.index);
     const suffix = value.slice(EXPERIENCE_PATTERN.lastIndex, EXPERIENCE_PATTERN.lastIndex + 90);
     const subject = (prefix.match(/(?:experience|background|work)\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
+      suffix.match(/^\s+(?:of\s+)?(?:professional\s+)?experience\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
       suffix.match(/^\s+(?:of|in|with)\s+([^,.;:]+)/i)?.[1] ?? null)?.trim() ?? null;
     result.push({
       min: minimum,
@@ -631,6 +635,34 @@ const SKILL_TAXONOMY: Array<{ name: string; aliases: string[]; kind: JobSkill['k
   { name: 'Monitoring', aliases: ['monitoring'], kind: 'hard' },
   { name: 'Technical pre-sales', aliases: ['technical pre-sales', 'technical presales', 'pre-sales engineering'], kind: 'hard' },
   { name: 'Project management', aliases: ['project management'], kind: 'hard' },
+  { name: 'Figma', aliases: ['Figma'], kind: 'tool' },
+  { name: 'Adobe Creative Suite', aliases: ['Adobe Creative Suite', 'Adobe CC'], kind: 'tool' },
+  { name: 'Adobe Photoshop', aliases: ['Adobe Photoshop', 'Photoshop'], kind: 'tool' },
+  { name: 'Adobe Illustrator', aliases: ['Adobe Illustrator', 'Illustrator'], kind: 'tool' },
+  { name: 'Adobe InDesign', aliases: ['Adobe InDesign', 'InDesign'], kind: 'tool' },
+  { name: 'Adobe After Effects', aliases: ['Adobe After Effects', 'After Effects'], kind: 'tool' },
+  { name: 'Adobe Premiere Pro', aliases: ['Adobe Premiere Pro', 'Premiere Pro'], kind: 'tool' },
+  { name: 'Sketch', aliases: ['Sketch'], kind: 'tool' },
+  { name: 'Framer', aliases: ['Framer'], kind: 'tool' },
+  { name: 'Blender', aliases: ['Blender'], kind: 'tool' },
+  { name: 'Typography', aliases: ['typography'], kind: 'hard' },
+  { name: 'Color theory', aliases: ['color theory', 'colour theory', 'color', 'colour'], kind: 'hard',
+    context: /\b(?:typography|layout|composition|visual design|product design|graphic design)\b/i },
+  { name: 'Visual design', aliases: ['visual design'], kind: 'hard' },
+  { name: 'Product design', aliases: ['product design'], kind: 'hard' },
+  { name: 'Brand design', aliases: ['brand design'], kind: 'hard' },
+  { name: 'Creative direction', aliases: ['creative direction', 'art direction'], kind: 'hard' },
+  { name: 'Creative strategy', aliases: ['creative strategy'], kind: 'hard' },
+  { name: 'Visual storytelling', aliases: ['visual storytelling'], kind: 'hard' },
+  { name: 'Stakeholder management', aliases: ['stakeholder management', 'stakeholder alignment'], kind: 'soft' },
+  { name: 'Cross-functional collaboration', aliases: ['cross-functional collaboration', 'cross functional collaboration'], kind: 'soft' },
+  { name: 'Motion design', aliases: ['motion design', 'motion graphics'], kind: 'hard' },
+  { name: 'Illustration', aliases: ['illustration'], kind: 'hard' },
+  { name: 'Prototyping', aliases: ['prototyping', 'interactive prototypes'], kind: 'hard' },
+  { name: 'Design systems', aliases: ['design systems', 'design system'], kind: 'hard' },
+  { name: 'User experience design', aliases: ['user experience design', 'UX design'], kind: 'hard' },
+  { name: 'User interface design', aliases: ['user interface design', 'UI design'], kind: 'hard' },
+  { name: 'Generative AI', aliases: ['generative AI', 'generative artificial intelligence'], kind: 'hard' },
   { name: 'Customer service', aliases: ['customer service', 'customer support'], kind: 'soft' },
   { name: 'Communication', aliases: ['communication', 'written and oral communication', 'verbal communication'], kind: 'soft' },
   { name: 'Troubleshooting', aliases: ['troubleshooting'], kind: 'hard' },
@@ -1020,7 +1052,10 @@ function addItem(
 }
 
 function isBoilerplateLine(value: string): boolean {
-  return /^(?:apply now|apply for this job|share this (?:job|role)|cookie preferences|manage cookies|accept cookies|powered by greenhouse|powered by lever)$/i.test(value.trim());
+  const line = value.trim();
+  return /^(?:apply now|apply for this job|share this (?:job|role)|cookie preferences|manage cookies|accept cookies|powered by greenhouse|powered by lever)$/i.test(line) ||
+    /^(?:job|requisition|req(?:uisition)?|posting|reference)\s*(?:id|number|no\.?|#)\s*[:#-]?\s*[a-z0-9][a-z0-9-]{2,}$/i.test(line) ||
+    /\b(?:is|are)\s+(?:a\s+)?remote[- ]first,?\s+but\s+not\s+remote[- ]only\b/i.test(line);
 }
 
 function sentenceSegments(value: string): string[] {
