@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWorldBankSnapshot, parseWorldBankCountryOptions, parseWorldBankIndicators } from './world-labor-market.js';
+import { buildWorldBankIndicatorUrl, buildWorldBankSnapshot, parseWorldBankCountryOptions, parseWorldBankIndicators } from './world-labor-market.js';
 
 const countryRows = [
   { iso3Code: 'CAN', name: 'Canada', region: { id: 'NAC' } },
@@ -20,6 +20,16 @@ const observations = [
 ];
 
 describe('World Bank labor-market data', () => {
+  it('queries the WDI source for world and country series', () => {
+    const worldUrl = new URL(buildWorldBankIndicatorUrl('world', 'CAN'));
+    const countryUrl = new URL(buildWorldBankIndicatorUrl('country', 'CAN'));
+    expect(worldUrl.pathname).toContain('/country/wld/indicator/');
+    expect(countryUrl.pathname).toContain('/country/can/indicator/');
+    expect(worldUrl.searchParams.get('source')).toBe('2');
+    expect(worldUrl.searchParams.get('mrv')).toBe('10');
+    expect(worldUrl.pathname.split(';')).toHaveLength(7);
+  });
+
   it('filters aggregate rows and returns selectable country codes', () => {
     expect(parseWorldBankCountryOptions([{}, countryRows])).toEqual([
       { code: 'CAN', name: 'Canada' },
