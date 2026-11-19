@@ -23,3 +23,5 @@ CREATE TABLE career_assessments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX career_assessments_created_idx ON career_assessments(created_at);
+
+UPDATE labor_market_cache SET next_refresh_at='1970-01-01T00:00:00.000Z' WHERE id=1;
