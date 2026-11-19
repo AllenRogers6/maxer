@@ -99,9 +99,12 @@ export function saveApplicationAdapter(input: {
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = input.id
-    ? client.prepare('SELECT id FROM application_adapters WHERE id = ?').get(input.id) as { id: string } | undefined
+    ? client.prepare('SELECT id, platform_id, host, employer_name FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string } | undefined
     : client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string } | undefined;
   if (input.id && !existing) throw new Error('The employer permission record no longer exists. Refresh the page and try again.');
+  if (input.id && existing && (existing.platform_id !== input.platformId || existing.host !== host || existing.employer_name !== employerName)) {
+    throw new Error('An existing permission record cannot be moved to another platform, employer, or host. Create a separate record for a different board.');
+  }
   const duplicate = client.prepare('SELECT id FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ? AND id != ?').get(input.platformId, host, employerName, input.id ?? existing?.id ?? '') as { id: string } | undefined;
   if (duplicate) throw new Error('Another permission record already uses this employer and application host.');
   const id = existing?.id ?? randomUUID();
