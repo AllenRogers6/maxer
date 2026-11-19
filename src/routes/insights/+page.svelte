@@ -385,26 +385,6 @@
             </div>
             <button class="secondary" type="button" onclick={() => openMarketList('openings')}>Browse all annual openings</button>
           </Card>
-          <Card padding="lg">
-            <div class="projection-subheading">
-              <div><h3>Less obvious high-opening roles</h3><p class="fine-print">Above-quartile annual openings, excluding the 30 fastest-growing occupations. This reveals steady replacement-demand pathways beyond headline growth rates.</p></div>
-              <Badge tone="info">Opportunity</Badge>
-            </div>
-            {#if data.marketData.underRadar.length}
-              <div class="projection-list">
-                {#each data.marketData.underRadar.slice(0, 15) as occupation, index}
-                  <article class="projection-row">
-                    <span class="projection-rank">{index + 1}</span>
-                    <div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {formatWage(occupation.medianAnnualWage)}</small></div>
-                    <div class="projection-stat"><strong>{formatEmployment(occupation.annualOpenings)}</strong><small>{occupation.growthPercent?.toFixed(1)}% growth</small></div>
-                  </article>
-                {/each}
-              </div>
-              <button class="secondary" type="button" onclick={() => openMarketList('underRadar')}>Browse all overlooked high-opening roles</button>
-            {:else}
-              <p class="empty-hint">No occupations meet the current high-opening and growth filters.</p>
-            {/if}
-          </Card>
         </div>
         <p class="fine-print">The refresh interval controls when Maxer rechecks BLS. Employment period: {data.marketData.employmentReferencePeriod}. Last fetched {new Date(data.marketData.fetchedAt).toLocaleString()}{data.marketData.stale ? ' · showing saved data after a refresh issue.' : ''}.</p>
         <Card padding="lg" className="outlook-disclaimer"><h3>How to interpret this forecast</h3><p>Annual openings include replacement demand as well as net growth. The projections are not live advertised vacancies.</p><p class="fine-print">Employment counts and wages use BLS May 2025 OEWS. Projected growth and openings use the BLS 2025–2035 projections.</p><a href="https://www.bls.gov/emp/documentation/data-overview.htm" target="_blank" rel="noopener noreferrer">BLS projections methodology</a> · <a href="https://www.bls.gov/oes/" target="_blank" rel="noopener noreferrer">BLS OEWS</a></Card>
