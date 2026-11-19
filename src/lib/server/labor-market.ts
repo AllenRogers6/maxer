@@ -15,6 +15,7 @@ interface HtmlNode { nodeName?:string; tagName?:string; value?:string; childNode
 export interface ProjectedOccupation {
   title:string; soc:string; employmentType:'Line item'; employment2025:number; employment2035:number;
   employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
+  typicalEducation:string|null; relatedWorkExperience:string|null; typicalOnTheJobTraining:string|null;
 }
 export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
 export function selectUnderRadarOccupations(occupations:MarketOccupation[],fastestGrowthLimit=30):MarketOccupation[]{
@@ -92,7 +93,9 @@ export function parseBlsOccupationalProjections(html:string):ProjectedOccupation
       occupations.set(soc,{
         title,soc,employmentType:'Line item',employment2025:Math.round(emp25*1000),employment2035:Math.round(emp35*1000),
         employmentChange:Math.round(change*1000),growthPercent:numericValue(cells[8]??''),
-        annualOpenings:Math.round(openings*1000),medianAnnualWage:numericValue(cells[11]??'')
+        annualOpenings:Math.round(openings*1000),medianAnnualWage:numericValue(cells[11]??''),
+        typicalEducation:cells[12]?.trim()||null,relatedWorkExperience:cells[13]?.trim()||null,
+        typicalOnTheJobTraining:cells[14]?.trim()||null
       });
     }
     if(occupations.size)return [...occupations.values()];
