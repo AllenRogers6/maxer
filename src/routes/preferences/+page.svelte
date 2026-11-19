@@ -147,7 +147,8 @@
   }
 
   function updateMatchSignalTerms(id: string, value: string) {
-    const terms = [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim()).filter((term) => term.length >= 2))].slice(0, 20);
+    const terms = [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim())
+      .filter((term) => term.length >= 2 && term.length <= 60))].slice(0, 20);
     matchScoringSignals = matchScoringSignals.map((signal) => signal.id === id ? { ...signal, terms } : signal);
   }
 
