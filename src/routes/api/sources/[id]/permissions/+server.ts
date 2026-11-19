@@ -1,15 +1,15 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { SOURCE_CAPABILITIES } from '#lib/server/source-adapter.js';
+import { SOURCE_JOB_CAPABILITIES } from '#lib/server/source-adapter.js';
 import { saveSourceCapabilityOverrides } from '#lib/server/source-access.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
   capabilities: z.array(z.object({
-    capability: z.enum(SOURCE_CAPABILITIES),
+    capability: z.enum(SOURCE_JOB_CAPABILITIES),
     usesDefault: z.boolean(),
     allowed: z.boolean()
-  }).strict()).min(1).max(SOURCE_CAPABILITIES.length)
+  }).strict()).min(1).max(SOURCE_JOB_CAPABILITIES.length)
 }).strict();
 
 export const PUT: RequestHandler = async ({ locals, params, request }) => {
