@@ -5,7 +5,8 @@
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
-  let selected = new Set<string>();
+  const requestedApplicationIds = new Set((page.url.searchParams.get('applicationIds') ?? '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 25));
+  let selected = new Set(data.applications.filter((application) => requestedApplicationIds.has(application.id)).map((application) => application.id));
   let dailyQuota = 3;
   let maxConcurrency = 1;
   let notice = '';
@@ -117,6 +118,21 @@
       location.reload();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Permission record could not be saved.'; }
     finally { busy = false; }
+  }
+
+  function editAdapter(adapter: PageData['adapters'][number]) {
+    adapterPlatform = adapter.platformId as (typeof APPLICATION_ADAPTER_IDS)[number];
+    employerName = adapter.employerName;
+    host = adapter.host;
+    evidenceUrl = adapter.evidenceUrl ?? '';
+    permissionNotes = adapter.permissionNotes ?? '';
+    capabilities = [...adapter.allowedCapabilities];
+    dailyQuota = adapter.maxDailySubmissions;
+    maxConcurrency = adapter.maxConcurrency;
+    permissionConfirmed = false;
+    notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
+    errorMessage = '';
+    document.getElementById('employer-adapter-permissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function sessionAction(id: string, action: 'pause' | 'resume' | 'stop') {
@@ -277,9 +293,9 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
-  <DisclosureSection id="sessions-employer-permissions" title="Advanced permissions" summary="Control which employer-site actions are allowed" tier="advanced" description="Permission changes affect browser automation. Review evidence and each operation separately; user approval does not override employer restrictions.">
-<section class="panel account-panel" id="employer-adapter-permissions">
-    <h2>Employer adapter permissions</h2>
+  <div id="employer-adapter-permissions">
+<section class="panel account-panel">
+    <h2>Employer board permissions</h2>
     <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
@@ -315,15 +331,16 @@
             <p>{adapter.platformId} · {adapter.host} · {adapter.permissionStatus}</p>
             <p class="fine-print">Allowed: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
             {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Permission evidence</a>{/if}
+            <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
           </article>
         {/each}
       </div>
     {/if}
   </section>
-</DisclosureSection>
+</div>
 
   <DisclosureSection id="sessions-create" title="More options" summary="Choose which tracked applications enter a preparation queue" tier="more">
-<section class="panel account-panel">
+<section class="panel account-panel" id="queue">
     <h2>Create a session</h2>
     <form class="account-form" onsubmit={createSession}>
       <p class="fine-print">Each employer submission requires a fresh review and explicit per-application approval. Manual-only employers stay in user-controlled mode.</p>
