@@ -386,18 +386,20 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
 export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalAiSettings, 'performanceMode' | 'contextTokens' | 'threads' | 'gpuLayers' | 'maxMemoryPercent' | 'reasoningEffort' | 'maxOutputTokens' | 'temperature' | 'topP' | 'repeatPenalty'> {
   const totalRam = Math.max(0, hardware.totalMemoryBytes);
   const availableRam = Math.max(0, hardware.availableMemoryBytes);
-  const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
+  const availableDedicatedGpuMemory = Math.max(0, ...hardware.gpu
     .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
-    .map((gpu) => gpu.memoryBytes ?? 0));
+    .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
   const hasAccelerator = hardware.gpu.some((gpu) => gpu.backend !== 'cpu');
   const lowMemory = totalRam < 12 * GIB || availableRam < 6 * GIB;
   const fullPower = !lowMemory && totalRam >= 32 * GIB && availableRam >= 12 * GIB;
   return {
     performanceMode: lowMemory ? 'low-memory' : fullPower ? 'full-power' : 'balanced',
-    contextTokens: totalRam >= 64 * GIB && availableRam >= 28 * GIB ? 32768 : totalRam >= 32 * GIB ? 16384 : totalRam >= 12 * GIB ? 8192 : 4096,
+    contextTokens: totalRam >= 64 * GIB && availableRam >= 28 * GIB ? 32768
+      : totalRam >= 32 * GIB && availableRam >= 12 * GIB ? 16384
+        : totalRam >= 12 * GIB && availableRam >= 6 * GIB ? 8192 : 4096,
     threads: Math.max(1, Math.min(64, lowMemory ? Math.floor(hardware.cpuThreads / 2) : fullPower ? hardware.cpuThreads : hardware.cpuThreads - 1)),
     gpuLayers: hasAccelerator ? -1 : 0,
-    maxMemoryPercent: dedicatedGpuMemory >= 12 * GIB ? 75 : 65,
+    maxMemoryPercent: availableDedicatedGpuMemory >= 12 * GIB ? 75 : 65,
     reasoningEffort: lowMemory ? 'quick' : fullPower ? 'deep' : 'balanced',
     maxOutputTokens: lowMemory ? 2048 : fullPower ? 8192 : 4096,
     temperature: 0.2,
