@@ -298,7 +298,7 @@
           {#each analytics.risingCategories as category}
             <div class="trend-role-row">
               <div><strong>{category.label}</strong><p class="fine-print">{category.currentCount} new postings · {category.previousCount} in prior period</p></div>
-              <Badge tone={category.trend === 'rising' || category.trend === 'emerging' ? 'success' : 'neutral'}>{category.trend === 'emerging' ? 'New signal' : category.changePercent === null ? '—' : (category.changePercent >= 0 ? '+' : '') + category.changePercent.toFixed(0) + '%'}</Badge>
+              <Badge tone={category.trend === 'rising' || category.trend === 'emerging' ? 'success' : category.trend === 'falling' ? 'warning' : 'neutral'}>{category.trend === 'emerging' ? 'New signal' : category.changePercent === null ? '—' : (category.changePercent >= 0 ? '+' : '') + category.changePercent.toFixed(0) + '%'}</Badge>
             </div>
           {/each}
         </div>
