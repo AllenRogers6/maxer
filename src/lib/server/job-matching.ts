@@ -367,7 +367,8 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
   const subjectTerms = subject ? experienceTerms(subject) : [];
   const intervals = entries.flatMap((entry) => {
     const start = dateMonth(entry.startDate);
-    const end = dateMonth(entry.endDate) ?? (entry.endDate ? null : null);
+    const parsedEnd = dateMonth(entry.endDate);
+    const end = parsedEnd !== null && /^\d{4}$/.test(entry.endDate?.trim() ?? '') ? parsedEnd + 11 : parsedEnd;
     if (start === null || end === null || end < start) return [];
     const roleText = [entry.title, entry.organization, entry.text].filter(Boolean).join(' ');
     if (subjectTerms.length) {
