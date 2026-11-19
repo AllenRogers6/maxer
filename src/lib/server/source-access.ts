@@ -223,6 +223,10 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
   const storedByCapability = new Map(stored.map((item) => [item.capability, item]));
   const defaults = getSourceAccessDefaults();
   const adapter = getSourceAdapter(row.kind);
+  const status: SourceAccessStatus = row.status === 'approved' && row.approvalExpiresAt && Date.parse(row.approvalExpiresAt) <= Date.now()
+    ? 'expired'
+    : row.status;
+  const permissionsRestricted = status === 'revoked' || status === 'restricted' || status === 'expired';
   return {
     id: row.id,
     sourceConfigurationId,
@@ -231,7 +235,7 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
     identifier: row.identifier,
     accessType: row.accessType,
     host: row.host,
-    status: row.status === 'approved' && row.approvalExpiresAt && Date.parse(row.approvalExpiresAt) <= Date.now() ? 'expired' : row.status,
+    status,
     evidenceUrl: row.evidenceUrl,
     termsUrl: row.termsUrl,
     attributionText: row.attributionText,
@@ -248,7 +252,7 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
       const item = storedByCapability.get(capability);
       return {
         capability,
-        allowed: item?.usesDefault === 1 ? defaults[capability] : item?.allowed === 1,
+        allowed: !permissionsRestricted && (item?.usesDefault === 1 ? defaults[capability] : item?.allowed === 1),
         usesDefault: item?.usesDefault === 1,
         permissionBasis: item?.permissionBasis ?? null,
         evidenceUrl: item?.evidenceUrl ?? null
