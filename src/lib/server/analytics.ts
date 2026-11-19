@@ -251,20 +251,28 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   }).sort((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
 
   const newEmployerRows=client.prepare(`
-    SELECT employer_name AS employerName,COUNT(*) AS postingCount,
-      COUNT(DISTINCT lower(trim(title))) AS roleCount,MAX(first_seen_at) AS latestSeenAt,
-      GROUP_CONCAT(DISTINCT title) AS roleTitles
+    SELECT employer_name AS employerName,lower(trim(employer_name)) AS employerKey,
+      SUM(CASE WHEN status IN ('active','unknown') THEN 1 ELSE 0 END) AS postingCount,
+      COUNT(DISTINCT CASE WHEN status IN ('active','unknown') THEN lower(trim(title)) END) AS roleCount,
+      MAX(CASE WHEN status IN ('active','unknown') THEN first_seen_at END) AS latestSeenAt
     FROM job_postings
-    WHERE status IN ('active','unknown') AND trim(employer_name)<>''
+    WHERE trim(employer_name)<>''
     GROUP BY lower(trim(employer_name))
-    HAVING COUNT(*)>=2 AND MIN(first_seen_at)>=?
+    HAVING SUM(CASE WHEN status IN ('active','unknown') THEN 1 ELSE 0 END)>=2
+      AND MIN(first_seen_at)>=?
     ORDER BY postingCount DESC,latestSeenAt DESC LIMIT 8
   `).all(currentStart) as Array<{
-    employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roleTitles:string|null;
+    employerName:string;employerKey:string;postingCount:number;roleCount:number;latestSeenAt:string;
   }>;
+  const employerRoles=client.prepare(`
+    SELECT DISTINCT title FROM job_postings
+    WHERE lower(trim(employer_name))=? AND status IN ('active','unknown') AND first_seen_at>=?
+    ORDER BY title COLLATE NOCASE LIMIT 4
+  `);
   const newEmployers:NewEmployerSignal[]=newEmployerRows.map(row=>({
     employerName:row.employerName,postingCount:Number(row.postingCount),roleCount:Number(row.roleCount),
-    latestSeenAt:row.latestSeenAt,roles:(row.roleTitles??'').split(',').map(title=>title.trim()).filter(Boolean).slice(0,4)
+    latestSeenAt:row.latestSeenAt,
+    roles:(employerRoles.all(row.employerKey,currentStart) as Array<{title:string}>).map(item=>item.title)
   }));
 
   const skillCatalog=[
