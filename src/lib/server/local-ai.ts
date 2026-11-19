@@ -682,16 +682,26 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
   if (next.threads !== null && (!Number.isInteger(next.threads) || next.threads < 1 || next.threads > 64)) throw new Error('CPU threads must be between 1 and 64, or automatic.');
   if (!Number.isInteger(next.gpuLayers) || next.gpuLayers < -1 || next.gpuLayers > 999) throw new Error('GPU layers must be automatic or between 0 and 999.');
   if (!Number.isInteger(next.maxMemoryPercent) || next.maxMemoryPercent < 25 || next.maxMemoryPercent > 90) throw new Error('Memory usage must be between 25% and 90%.');
+  if (!['quick', 'balanced', 'deep'].includes(next.reasoningEffort)) throw new Error('Choose a supported reasoning effort.');
+  if (![1024, 2048, 4096, 8192, 12000].includes(next.maxOutputTokens)) throw new Error('Choose a supported maximum output length.');
+  if (!Number.isFinite(next.temperature) || next.temperature < 0 || next.temperature > 1) throw new Error('Temperature must be between 0 and 1.');
+  if (!Number.isFinite(next.topP) || next.topP < 0.1 || next.topP > 1) throw new Error('Top-p must be between 0.1 and 1.');
+  if (!Number.isFinite(next.repeatPenalty) || next.repeatPenalty < 1 || next.repeatPenalty > 1.5) throw new Error('Repeat penalty must be between 1 and 1.5.');
+  const accessFlags = [next.includeJobDescription, next.includeExperience, next.includeSkills, next.includeEducation, next.includeCertifications, next.includeProjects, next.includeVolunteerExperience, next.includeAwards, next.includeLanguages, next.abliteratedSearchEnabled];
+  if (accessFlags.some((value) => typeof value !== 'boolean')) throw new Error('AI data-access and model-search permissions must be enabled or disabled explicitly.');
   const endpoint = validateLocalSearchEndpoint(next.searchEndpoint);
   if (next.searchEnabled && !endpoint) throw new Error('Local search must use a loopback SearXNG URL such as http://127.0.0.1:8080.');
   if (!endpoint) next.searchEndpoint = 'http://127.0.0.1:8080';
 
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
+    'UPDATE local_ai_settings SET provider = ?, enabled = ?, model_id = ?, custom_model_path = ?, custom_model_name = ?, runtime_path = ?, performance_mode = ?, context_tokens = ?, threads = ?, gpu_layers = ?, max_memory_percent = ?, reasoning_effort = ?, max_output_tokens = ?, temperature = ?, top_p = ?, repeat_penalty = ?, include_job_description = ?, include_experience = ?, include_skills = ?, include_education = ?, include_certifications = ?, include_projects = ?, include_volunteer_experience = ?, include_awards = ?, include_languages = ?, abliterated_search_enabled = ?, search_enabled = ?, search_endpoint = ?, setup_completed_at = ?, updated_at = ? WHERE id = 1'
   ).run(next.provider, Number(next.enabled), next.modelId, next.customModelPath || null, next.customModelName.trim().slice(0, 80) || null,
     next.runtimePath || null, next.performanceMode, next.contextTokens, next.threads, next.gpuLayers, next.maxMemoryPercent,
-    Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
+    next.reasoningEffort, next.maxOutputTokens, next.temperature, next.topP, next.repeatPenalty,
+    Number(next.includeJobDescription), Number(next.includeExperience), Number(next.includeSkills), Number(next.includeEducation),
+    Number(next.includeCertifications), Number(next.includeProjects), Number(next.includeVolunteerExperience), Number(next.includeAwards),
+    Number(next.includeLanguages), Number(next.abliteratedSearchEnabled), Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
   if (!next.enabled || next.provider !== 'local' || next.modelId !== current.modelId || next.customModelPath !== current.customModelPath ||
       next.runtimePath !== current.runtimePath || next.contextTokens !== current.contextTokens || next.performanceMode !== current.performanceMode ||
       next.threads !== current.threads || next.gpuLayers !== current.gpuLayers) stopLocalAiServer();
@@ -752,6 +762,9 @@ export async function getLocalAiOverview() {
     hardware,
     models: getLocalAiModels(),
     recommendation,
+    recommendationDiskRequiredBytes: getModelDiskRequirement(recommendation.sizeBytes),
+    recommendationDiskEnough: hasSufficientDiskSpace(hardware.storage.availableBytes, getModelDiskRequirement(recommendation.sizeBytes)),
+    storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
     runtimePath: runtime,
     modelInstalled: Boolean(selectedModelPath) && (!selectedModel?.adapterFilename || Boolean(selectedModelAdapterPath)),
@@ -886,6 +899,7 @@ async function installRuntime(): Promise<void> {
   const asset = release.assets.find((item) => pattern.test(item.name) && item.digest?.startsWith('sha256:'));
   if (!asset) throw new Error('A verified llama.cpp runtime is not published for the detected hardware. Choose a custom llama-server executable in Settings.');
   if (asset.size > MAX_RUNTIME_BYTES) throw new Error('The selected runtime archive is larger than Maxer allows.');
+  assertDiskSpace(asset.size * 2 + 256 * 1024 * 1024, 'the llama.cpp runtime');
   const tempRoot = privateDirectory('tmp');
   const archive = join(tempRoot, randomUUID() + (asset.name.endsWith('.zip') ? '.zip' : '.tar.gz'));
   const extraction = join(tempRoot, randomUUID());
@@ -952,16 +966,25 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   };
 }
 
-async function installModel(modelId: string): Promise<void> {
+async function resolveModelArtifacts(model: LocalAiModel): Promise<Array<{ revision: string; filename: string; url: string; sha256: string; size: number }>> {
+  const artifacts = [
+    { filename: model.filename },
+    ...(model.adapterFilename ? [{ filename: model.adapterFilename }] : [])
+  ];
+  return Promise.all(artifacts.map((artifact) => resolveModelFile(model, artifact.filename)));
+}
+
+async function installModel(modelId: string, preResolved?: Array<{ revision: string; filename: string; url: string; sha256: string; size: number }>): Promise<void> {
   const model = MODELS.find((item) => item.id === modelId);
   if (!model) throw new Error('Choose one of Maxer’s recommended models.');
   const artifacts = [
     { filename: model.filename, label: 'model' },
     ...(model.adapterFilename ? [{ filename: model.adapterFilename, label: 'writing adapter' }] : [])
   ];
-  const resolvedFiles = await Promise.all(artifacts.map((artifact) => resolveModelFile(model, artifact.filename)));
+  const resolvedFiles = preResolved ?? await resolveModelArtifacts(model);
   const directory = privateDirectory('models', model.id);
   const totalBytes = resolvedFiles.reduce((total, item) => total + item.size, 0);
+  assertDiskSpace(getModelDiskRequirement(totalBytes), model.name);
   let completedBytes = 0;
 
   for (let index = 0; index < resolvedFiles.length; index += 1) {
@@ -1004,8 +1027,15 @@ export async function startLocalAiInstall(kind: 'recommended' | 'runtime' | 'mod
   };
   void (async () => {
     try {
+      let resolvedModelFiles: Awaited<ReturnType<typeof resolveModelArtifacts>> | undefined;
+      if (kind === 'recommended' || kind === 'model') {
+        const model = MODELS.find((item) => item.id === chosen)!;
+        resolvedModelFiles = await resolveModelArtifacts(model);
+        const totalBytes = resolvedModelFiles.reduce((total, item) => total + item.size, 0);
+        assertDiskSpace(getModelDiskRequirement(totalBytes) + (kind === 'recommended' ? 1024 * 1024 * 1024 : 0), model.name);
+      }
       if (kind === 'recommended' || kind === 'runtime') await installRuntime();
-      if (kind === 'recommended' || kind === 'model') await installModel(chosen);
+      if (kind === 'recommended' || kind === 'model') await installModel(chosen, resolvedModelFiles);
       if (kind === 'recommended') {
         saveSettings({ provider: 'local', enabled: true, modelId: chosen, setupCompletedAt: new Date().toISOString() });
       } else if (kind === 'model') {
