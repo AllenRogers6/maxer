@@ -1101,12 +1101,23 @@ async function installRuntime(): Promise<void> {
   }
 }
 
+function parseHubSha256(value: string | null | undefined): string | null {
+  const normalized = value?.trim().replace(/^W\//i, '').replace(/^"|"$/g, '').replace(/^sha256:/i, '');
+  return normalized && /^[a-f0-9]{64}$/i.test(normalized) ? normalized.toLowerCase() : null;
+}
+
 async function resolveModelFile(model: LocalAiModel, requestedFilename = model.filename): Promise<{ revision: string; filename: string; url: string; sha256: string; size: number }> {
   const metadataResponse = await fetch('https://huggingface.co/api/models/' + model.repository, {
     headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000)
   });
   if (!metadataResponse.ok) throw new Error('The model repository could not be verified on Hugging Face.');
-  const metadata = await metadataResponse.json() as { sha?: string; cardData?: { license?: string }; tags?: string[]; gated?: boolean };
+  const metadata = await metadataResponse.json() as {
+    sha?: string;
+    cardData?: { license?: string };
+    tags?: string[];
+    gated?: boolean;
+    siblings?: Array<{ rfilename?: string }>;
+  };
   if (!metadata.sha || metadata.gated) throw new Error('The selected model is gated or has no immutable revision.');
   const declaredLicense = (metadata.cardData?.license ?? metadata.tags?.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '').toLowerCase();
   if (declaredLicense !== 'apache-2.0' || model.license.toLowerCase() !== 'apache-2.0') throw new Error('The model license could not be verified as Apache 2.0.');
@@ -1115,19 +1126,41 @@ async function resolveModelFile(model: LocalAiModel, requestedFilename = model.f
   });
   if (!treeResponse.ok) throw new Error('The model file metadata could not be verified.');
   const files = await treeResponse.json() as Array<{ type?: string; path?: string; size?: number; lfs?: { oid?: string; size?: number } }>;
-  const file = files.find((item) => item.type === 'file' && (
-    item.path === requestedFilename ||
-    (requestedFilename === model.filename && model.filePattern && new RegExp(model.filePattern).test(item.path ?? ''))
-  ));
-  if (!file?.path || !file.lfs?.oid?.startsWith('sha256:')) throw new Error('The selected GGUF file has no verifiable SHA-256 metadata.');
-  const size = file.lfs.size ?? file.size ?? 0;
-  if (!Number.isSafeInteger(size) || size < 1024 * 1024 || size > MAX_MODEL_BYTES) throw new Error('The selected GGUF file is outside Maxer’s size limits.');
+  const matchesRequestedFile = (path: string) => path === requestedFilename ||
+    (requestedFilename === model.filename && Boolean(model.filePattern && new RegExp(model.filePattern).test(path)));
+  const file = files.find((item) => item.type === 'file' && item.path && matchesRequestedFile(item.path));
+  const siblingPath = metadata.siblings?.find((item) => typeof item.rfilename === 'string' && matchesRequestedFile(item.rfilename))?.rfilename;
+  const filePath = file?.path ?? siblingPath ?? requestedFilename;
+  const url = 'https://huggingface.co/' + model.repository + '/resolve/' + metadata.sha + '/' +
+    filePath.split('/').map((part) => encodeURIComponent(part)).join('/');
+  let sha256 = parseHubSha256(file?.lfs?.oid);
+  let size = file?.lfs?.size ?? file?.size ?? null;
+
+  if (!sha256 || !Number.isSafeInteger(size) || !size) {
+    const headResponse = await fetch(url, {
+      method: 'HEAD',
+      headers: { accept: 'application/octet-stream' },
+      signal: AbortSignal.timeout(20_000),
+      redirect: 'manual'
+    });
+    if (!headResponse.ok && ![301, 302, 303, 307, 308].includes(headResponse.status)) {
+      throw new Error('The selected GGUF file metadata could not be verified on Hugging Face.');
+    }
+    sha256 ??= parseHubSha256(headResponse.headers.get('x-linked-etag'));
+    const linkedSize = Number(headResponse.headers.get('x-linked-size'));
+    if (Number.isSafeInteger(linkedSize) && linkedSize > 0) size = linkedSize;
+  }
+
+  if (!sha256) throw new Error('The selected GGUF file has no verifiable SHA-256 metadata.');
+  if (!Number.isSafeInteger(size) || (size ?? 0) < 1024 * 1024 || (size ?? 0) > MAX_MODEL_BYTES) {
+    throw new Error('The selected GGUF file is outside Maxer’s size limits.');
+  }
   return {
     revision: metadata.sha,
-    filename: basename(file.path),
-    url: 'https://huggingface.co/' + model.repository + '/resolve/' + metadata.sha + '/' + encodeURIComponent(basename(file.path)),
-    sha256: file.lfs.oid.slice('sha256:'.length),
-    size
+    filename: basename(filePath),
+    url,
+    sha256,
+    size: size!
   };
 }
 

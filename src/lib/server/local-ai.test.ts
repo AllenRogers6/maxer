@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiInstallState, getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, startLocalAiInstall, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -263,5 +264,96 @@ describe('local AI managed file cleanup', () => {
     expect(existsSync(modelDirectory)).toBe(false);
     expect(existsSync(join(root, 'runtime'))).toBe(false);
     expect(existsSync(customModel)).toBe(true);
+  });
+});
+
+describe('Hugging Face GGUF integrity metadata', () => {
+  it('resolves Xet-backed model SHA-256 from the pinned file response headers', async () => {
+    const model = getLocalAiModels().find((item) => item.id === 'qwen35-general-0.8b')!;
+    const revision = 'a'.repeat(40);
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('GGUF', 0, 'ascii');
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const size = String(bytes.length);
+    let headRequests = 0;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl);
+      if (url.pathname === '/api/models/' + model.repository) {
+        return new Response(JSON.stringify({
+          sha: revision,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0'],
+          siblings: [{ rfilename: model.filename }]
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/' + model.repository + '/tree/' + revision) {
+        return new Response(JSON.stringify([
+          { type: 'file', path: model.filename, size: 128 }
+        ]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (init?.method === 'HEAD') {
+        headRequests += 1;
+        expect(init.redirect).toBe('manual');
+        return new Response(null, {
+          status: 302,
+          headers: { 'x-linked-etag': '"' + sha256 + '"', 'x-linked-size': size }
+        });
+      }
+      if (url.pathname.includes('/resolve/' + revision + '/')) {
+        const response = new Response(bytes, {
+          status: 200,
+          headers: { 'content-length': size, 'content-type': 'application/octet-stream' }
+        });
+        Object.defineProperty(response, 'url', { value: requestUrl });
+        return response;
+      }
+      throw new Error('Unexpected Hugging Face request: ' + requestUrl);
+    });
+    try {
+      await startLocalAiInstall('model', model.id);
+      await vi.waitFor(() => expect(getLocalAiInstallState()?.status).toBe('completed'), { timeout: 5000 });
+      expect(headRequests).toBe(1);
+      const installedPath = join(getDataDirectory(), 'local-ai', 'models', model.id, model.filename);
+      expect(existsSync(installedPath)).toBe(true);
+      const installedBytes = await import('node:fs/promises').then((fs) => fs.readFile(installedPath));
+      expect(createHash('sha256').update(installedBytes).digest('hex')).toBe(sha256);
+    } finally {
+      fetchMock.mockRestore();
+      removeManagedLocalAiFiles();
+    }
+  });
+
+  it('rejects malformed Xet checksum metadata instead of skipping verification', async () => {
+    const model = getLocalAiModels().find((item) => item.id === 'qwen35-general-0.8b')!;
+    const revision = 'b'.repeat(40);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const requestUrl = input instanceof Request ? input.url : String(input);
+      const url = new URL(requestUrl);
+      if (url.pathname === '/api/models/' + model.repository) {
+        return new Response(JSON.stringify({
+          sha: revision,
+          cardData: { license: 'apache-2.0' },
+          tags: ['gguf', 'license:apache-2.0']
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.pathname === '/api/models/' + model.repository + '/tree/' + revision) {
+        return new Response(JSON.stringify([{ type: 'file', path: model.filename, size: 1024 * 1024 }]), {
+          status: 200, headers: { 'content-type': 'application/json' }
+        });
+      }
+      if (init?.method === 'HEAD') {
+        return new Response(null, { status: 302, headers: { 'x-linked-etag': 'not-a-sha256', 'x-linked-size': String(1024 * 1024) } });
+      }
+      throw new Error('The model should be rejected before downloading.');
+    });
+    try {
+      await startLocalAiInstall('model', model.id);
+      await vi.waitFor(() => expect(getLocalAiInstallState()?.status).toBe('failed'), { timeout: 5000 });
+      expect(getLocalAiInstallState()?.error).toContain('no verifiable SHA-256 metadata');
+    } finally {
+      fetchMock.mockRestore();
+      removeManagedLocalAiFiles();
+    }
   });
 });
