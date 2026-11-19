@@ -552,7 +552,7 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
       instructions: activeInstructions,
       input: requestInput,
       text: { format: { type: 'json_schema', name: requestOptions.schemaName ?? 'job_document', strict: true, schema: activeSchema } },
-      max_output_tokens: 16000
+      max_output_tokens: settings.maxOutputTokens
     });
     requestPayloadHashes.push(createHash('sha256').update(outbound).digest('hex'));
     let response: Response;
