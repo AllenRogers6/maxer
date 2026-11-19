@@ -70,9 +70,7 @@ describe('source access policy registry', () => {
       'jobs.discover': true,
       'jobs.fetch_details': true,
       'jobs.store': true,
-      'jobs.display': true,
-      'applications.open': false,
-      'applications.submit': false
+      'jobs.display': true
     });
     const source = addSource({
       kind: 'greenhouse',
