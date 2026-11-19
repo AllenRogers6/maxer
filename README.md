@@ -135,6 +135,7 @@ The Insights page adds local workspace analytics:
 - Most searched keywords, inferred search categories, the most common job categories, and recommendation engagement and match-score calibration.
 - Under-the-radar opportunities ranked using match quality, title rarity, recency, and multi-source evidence.
 - Category momentum across consecutive 30-day periods, newly discovered employers with multiple openings, and skill frequency/fit signals from job descriptions across consecutive 90-day periods.
+- BLS-based overlooked U.S. occupations with high annual openings outside the 30 fastest-growing roles, highlighting replacement-demand opportunities.
 
 These popularity metrics are private to this local workspace. They are not global Maxer rankings. Job counts describe postings retained in the current database; deleting the workspace clears the related activity.
 
