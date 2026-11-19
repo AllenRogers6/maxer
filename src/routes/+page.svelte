@@ -576,11 +576,24 @@
     working = true;
     try {
       const response = await fetch(data.initialized ? '/api/auth/login' : '/api/auth/setup', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password })
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password })
       });
-      const result = await response.json();
+      const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Authentication failed.');
-      location.reload();
+
+      const sessionResponse = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+      const session = await sessionResponse.json() as { authenticated?: boolean };
+      if (!sessionResponse.ok || session.authenticated !== true) {
+        throw new Error('The password was accepted, but Maxer could not confirm the session. Check the local session cookie and try again.');
+      }
+
+      password = '';
+      await invalidateAll();
+      if (!data.authenticated) throw new Error('The session was created, but the workspace did not unlock. Refresh Maxer and try again.');
     } catch (error) {
       authError = error instanceof Error ? error.message : 'Authentication failed.';
     } finally { working = false; }
