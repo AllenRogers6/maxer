@@ -92,7 +92,6 @@ export function updateApplicationReview(applicationId: string, action: 'edit' | 
   } else if (action === 'approve') {
     const review = getApplicationPreparationReview(applicationId);
     if (review.missing.length) throw new Error('Complete the required information first: ' + review.missing.join('; '));
-    if (!review.checklistComplete) throw new Error('Complete every preparation checklist item before approval.');
     updateApplication(applicationId, { finalReview: true });
   } else {
     const client = getDatabase().sqlite;
