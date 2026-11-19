@@ -99,6 +99,10 @@ export interface MatchScoringSignal {
 
 export const DEFAULT_MATCH_SCORING_SIGNALS: MatchScoringSignal[] = [
   { id: 'qualification', label: 'Qualification fit', type: 'builtin', enabled: true, weight: 40 },
+  { id: 'experience', label: 'Relevant work experience', type: 'builtin', enabled: false, weight: 0 },
+  { id: 'education', label: 'Education requirements', type: 'builtin', enabled: false, weight: 0 },
+  { id: 'skills', label: 'Required skills', type: 'builtin', enabled: false, weight: 0 },
+  { id: 'certifications', label: 'Certifications and licenses', type: 'builtin', enabled: false, weight: 0 },
   { id: 'role', label: 'Role relevance', type: 'builtin', enabled: true, weight: 20 },
   { id: 'location', label: 'Location fit', type: 'builtin', enabled: true, weight: 12 },
   { id: 'compensation', label: 'Compensation', type: 'builtin', enabled: true, weight: 8 },
@@ -1089,8 +1093,8 @@ export function scoreStructuredJobMatch(input: {
   const signals = sanitizeMatchScoringSignals(preferences.matchScoringSignals);
   const signalScores = new Map<string, number | null>([
     ['qualification', coverage === null ? null : coverage.score * 100],
-    ['experience', categoryCoverage(parsedRequirements, ['experience', 'required']) === null
-      ? null : categoryCoverage(parsedRequirements, ['experience', 'required'])! * 100],
+    ['experience', categoryCoverage(parsedRequirements, ['experience']) === null
+      ? null : categoryCoverage(parsedRequirements, ['experience'])! * 100],
     ['education', categoryCoverage(parsedRequirements, ['education']) === null
       ? null : categoryCoverage(parsedRequirements, ['education'])! * 100],
     ['skills', categoryCoverage(parsedRequirements, ['skills']) === null
@@ -1113,7 +1117,7 @@ export function scoreStructuredJobMatch(input: {
     ['industry', normalizedFactor(breakdown, 'industry', 5)],
     ['schedule', normalizedFactor(breakdown, 'schedule', 5)],
     ['behavior', normalizedFactor(breakdown, 'behavior', 6)],
-    ['plugins', pluginAdjustment === 0 ? null : 50 + pluginAdjustment * 10]
+    ['plugins', 50 + pluginAdjustment * 10]
   ]);
 
   let totalWeight = 0;
