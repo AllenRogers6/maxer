@@ -34,10 +34,12 @@ describe('structured resume evidence', () => {
         'Product Designer',
         'Northstar Labs',
         '2017 - 2019',
-        '• Built product prototypes.'
+        '• Built product prototypes.',
+        'Operations Analyst | 2020-01 to 2023-06',
+        '• Produced operational reports.'
       ].join('\n')
     }).filter((entry) => entry.entryType === 'experience');
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     expect(entries[0]).toMatchObject({
       title: 'Senior Visual Designer',
       organization: 'Acme Studio',
@@ -49,6 +51,12 @@ describe('structured resume evidence', () => {
       organization: 'Northstar Labs',
       startDate: '2017',
       endDate: '2019'
+    });
+    expect(entries[2]).toMatchObject({
+      title: 'Operations Analyst',
+      organization: null,
+      startDate: '2020-01',
+      endDate: '2023-06'
     });
   });
 
