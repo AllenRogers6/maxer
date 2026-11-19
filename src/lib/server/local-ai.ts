@@ -569,7 +569,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, Math.ceil(quota / period)));
       }
       const cpusetCount = cpuSet.trim().split(',').filter(Boolean).reduce((total, range) => {
-        const [first, last] = range.split('-').map(Number);
+        const [first = Number.NaN, last = Number.NaN] = range.split('-').map(Number);
         return total + (Number.isFinite(first) ? Math.max(1, Number.isFinite(last) ? last - first + 1 : 1) : 0);
       }, 0);
       if (cpusetCount > 0) detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, cpusetCount));
