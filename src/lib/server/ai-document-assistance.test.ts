@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAiAccessContext, validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText, validateBulletRewrite, verifiableDocumentClaims, validateIndependentClaimVerification } from './ai-document-assistance.js';
+import { buildAiAccessContext, getAiDocumentPermissions, validateCoverLetterRewrite, validateFactPreservingRewrite, validateResumeExperienceRewrite, validateSkillListRewrite, isValidOpenAiApiKey, getOpenAiRetryDelay, sanitizeUntrustedSourceText, validateBulletRewrite, verifiableDocumentClaims, validateIndependentClaimVerification } from './ai-document-assistance.js';
 import type { LocalAiSettings } from './local-ai.js';
 
 
@@ -13,7 +13,11 @@ describe('AI data access permissions', () => {
     includeProjects: true,
     includeVolunteerExperience: false,
     includeAwards: false,
-    includeLanguages: true
+    includeLanguages: true,
+    allowResumeSummaryEditing: true,
+    allowResumeExperienceEditing: true,
+    allowResumeSkillsEditing: true,
+    allowCoverLetterEditing: true
   } as LocalAiSettings;
 
   it('omits disabled profile categories and all job details from outbound AI context', () => {
@@ -51,6 +55,12 @@ describe('AI data access permissions', () => {
       'confirmed_languages',
       'current_document_draft'
     ]);
+  });
+
+  it('enforces individual editing actions and requires work-history access for experience bullets', () => {
+    expect(getAiDocumentPermissions('resume', settings)).toEqual({ summary: true, experience: true, skills: true, coverLetter: false });
+    expect(getAiDocumentPermissions('resume', { ...settings, includeExperience: false, allowResumeSummaryEditing: false, allowResumeSkillsEditing: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: true, coverLetter: false });
+    expect(getAiDocumentPermissions('cover_letter', { ...settings, allowCoverLetterEditing: false } as LocalAiSettings)).toEqual({ summary: false, experience: false, skills: false, coverLetter: false });
   });
 
   it('includes job context and only enabled profile fields', () => {
