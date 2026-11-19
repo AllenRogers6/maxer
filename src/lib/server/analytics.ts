@@ -206,7 +206,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     ) employerFrequency ON employerFrequency.employer_key=lower(trim(j.employer_name))
     LEFT JOIN (SELECT job_posting_id,COUNT(DISTINCT source_configuration_id) AS count FROM job_source_records GROUP BY job_posting_id) sourceFrequency
       ON sourceFrequency.job_posting_id=j.id
-    WHERE COALESCE(m.score,0)>=45 AND j.status IN ('active','unknown')
+    WHERE COALESCE(m.score,0)>=45 AND COALESCE(m.excluded,0)=0 AND j.status IN ('active','unknown')
       AND COALESCE(frequency.count,1)<=8 AND COALESCE(j.description_text,'')<>''
       AND COALESCE(d.state,'')<>'hidden' AND j.first_seen_at>=?
     ORDER BY COALESCE(m.score,0) DESC,j.first_seen_at DESC LIMIT 500
@@ -285,18 +285,19 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     {label:'Skilled trades',pattern:/\b(hvac|welding|electrical installation|plumbing)\b/i},
     {label:'Forklift & equipment',pattern:/\b(forklift|heavy equipment|powered industrial truck)\b/i}
   ];
+  type SkillPostingRow={descriptionText:string;firstSeenAt:string;score:number};
   const skillRowsFor=(start:string,end:string)=>client.prepare(`
     SELECT j.description_text AS descriptionText,j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
     WHERE j.status IN ('active','unknown') AND j.first_seen_at>=? AND j.first_seen_at<?
       AND COALESCE(j.description_text,'')<>''
     ORDER BY j.first_seen_at DESC LIMIT 3000
-  `).all(start,end) as Array<{descriptionText:string;firstSeenAt:string;score:number}>;
+  `).all(start,end) as SkillPostingRow[];
   const recentSkills=skillRowsFor(currentStart,iso(now+DAY));
   const priorSkills=skillRowsFor(iso(now-180*DAY),currentStart);
   const currentHighMatch=recentSkills.filter(row=>Number(row.score)>=70);
   const skillSignals:SkillSignal[]=skillCatalog.map(skill=>{
-    const countIn=(rows:typeof skillRows)=>rows.reduce((count,row)=>count+(skill.pattern.test(row.descriptionText)?1:0),0);
+    const countIn=(rows:SkillPostingRow[])=>rows.reduce((count,row)=>count+(skill.pattern.test(row.descriptionText)?1:0),0);
     const jobsMentioning=countIn(recentSkills),previousCount=countIn(priorSkills);
     const sharePercent=recentSkills.length?Number((jobsMentioning/recentSkills.length*100).toFixed(1)):0;
     const previousSharePercent=priorSkills.length?Number((previousCount/priorSkills.length*100).toFixed(1)):null;
