@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import type { RequestHandler } from './$types.js';
 import { createUserPlugin, deleteUserPlugin } from '#lib/server/plugins.js';
-import { inspectPluginPackage, saveInstalledPluginPackage } from '#lib/server/plugin-packages.js';
+import { consumePluginPackageInspectionTicket, inspectPluginPackage, saveInstalledPluginPackage } from '#lib/server/plugin-packages.js';
 import { PLUGIN_PERMISSION_IDS } from '#lib/plugins/types.js';
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -29,9 +29,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const parsedGrants = grantsSchema.safeParse(grants);
   if (!parsedGrants.success) return json({ error: 'Plugin permissions are invalid.' }, { status: 400 });
 
-  let inspected;
+  let inspected: ReturnType<typeof inspectPluginPackage>;
   try { inspected = inspectPluginPackage(Buffer.from(await candidate.arrayBuffer())); }
   catch (error) { return json({ error: error instanceof Error ? error.message : 'The plugin package could not be inspected.' }, { status: 400 }); }
+
+  const inspectionToken = String(form.get('inspectionToken') ?? '');
+  if (!inspectionToken || !consumePluginPackageInspectionTicket(inspectionToken, locals.ownerId, inspected.sha256)) {
+    return json({ error: 'Inspect this exact package again before installing it.' }, { status: 409 });
+  }
 
   if (!inspected.compatibility.compatible) {
     return json({ error: inspected.compatibility.message }, { status: 409 });
