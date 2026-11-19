@@ -4,6 +4,7 @@ import {
   createBehaviorProfile,
   DEFAULT_MATCH_SCORING_SIGNALS,
   scoreStructuredJobMatch,
+  sanitizeMatchScoringSignals,
   type BehaviorProfile,
   type CandidateEvidence,
   type MatchingJob,
@@ -72,6 +73,29 @@ function score(
     exchangeRatesToUsd: options.rates ?? { USD: 1 }
   });
 }
+
+describe('match scoring signal preferences', () => {
+  it('sanitizes built-in and custom signals and rejects duplicate names', () => {
+    const signals = sanitizeMatchScoringSignals([
+      { id: 'qualification', enabled: false, weight: 0 },
+      { id: 'custom-12345678', label: 'Portfolio work', type: 'custom', enabled: true, weight: 150, terms: ['portfolio', 'case study'] },
+      { id: 'custom-abcdefgh', label: 'portfolio WORK', type: 'custom', enabled: true, weight: 20, terms: ['projects'] },
+      { id: 'custom-invalid', label: 'Invalid', type: 'custom', enabled: true, weight: 10, terms: ['term'] }
+    ]);
+    expect(signals.find((signal) => signal.id === 'qualification')).toMatchObject({
+      enabled: false, weight: 0
+    });
+    expect(signals.filter((signal) => signal.type === 'custom')).toEqual([
+      expect.objectContaining({
+        id: 'custom-12345678',
+        label: 'Portfolio work',
+        enabled: true,
+        weight: 100,
+        terms: ['portfolio', 'case study']
+      })
+    ]);
+  });
+});
 
 describe('advanced job matching preferences', () => {
   it('keeps soft requirements and soft exclusions as ranking factors, not hard filters', () => {
