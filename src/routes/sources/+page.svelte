@@ -63,6 +63,13 @@
   let feedNotice = '';
   let feedTested: { feedUrl: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
   let savedFeedPreview: { id: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
+  type FeedPermission = PageData['customFeeds'][number]['permissions'][number];
+  let feedPermissionDrafts = Object.fromEntries(data.customFeeds.map((feed) => [
+    feed.id, feed.permissions.map((item) => ({ ...item }))
+  ])) as Record<string, FeedPermission[]>;
+  let feedPermissionSavingId = '';
+  let feedPermissionNotice = '';
+
   let previewingFeedId = '';
   type PublicPagePreviewItem = { title: string; employerName: string; locationText: string | null; employmentType: string | null; workArrangement: string | null; postedAt: string | null; sourceUrl: string | null };
   type PublicPageTestResult = { count: number; pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean; timeLimitReached: boolean; preview: PublicPagePreviewItem[] };
@@ -553,6 +560,29 @@
       feedNotice = error instanceof Error ? error.message : 'Unable to save this feed.';
     } finally {
       feedBusy = false;
+    }
+  }
+
+  async function saveFeedPermissions(id: string, event: SubmitEvent) {
+    event.preventDefault();
+    const permissions = feedPermissionDrafts[id];
+    if (!permissions) return;
+    feedPermissionSavingId = id;
+    feedPermissionNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds/' + id + '/permissions', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ permissions })
+      });
+      const result = await response.json() as { error?: string; permissions?: FeedPermission[] };
+      if (!response.ok || !result.permissions) throw new Error(result.error ?? 'Custom feed permissions could not be saved.');
+      feedPermissionDrafts[id] = result.permissions.map((item) => ({ ...item }));
+      feedPermissionNotice = 'Permissions saved for this feed.';
+    } catch (error) {
+      feedPermissionNotice = error instanceof Error ? error.message : 'Custom feed permissions could not be saved.';
+    } finally {
+      feedPermissionSavingId = '';
     }
   }
 
@@ -1078,6 +1108,24 @@
                 <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => requestDelete('feed', feed.id, feed.displayName)}>Remove</button>
               </div>
             </div>
+            <details class="source-permission-details">
+              <summary>Source permissions</summary>
+              <p class="fine-print">Each operation inherits the Settings default unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>
+              <form class="compact-form" onsubmit={(event) => saveFeedPermissions(feed.id, event)}>
+                {#each feedPermissionDrafts[feed.id] ?? [] as permission}
+                  <div class="compact-form">
+                    <label class="check-option"><input type="checkbox" bind:checked={permission.usesDefault} /> Use global default · {permission.capability}</label>
+                    {#if permission.usesDefault}
+                      <p class="fine-print">Current default: {permission.allowed ? 'Allowed' : 'Denied'}.</p>
+                    {:else}
+                      <label class="check-option"><input type="checkbox" bind:checked={permission.allowed} /> Allow this operation for this feed</label>
+                    {/if}
+                  </div>
+                {/each}
+                <button class="secondary" type="submit" disabled={feedPermissionSavingId === feed.id}>{feedPermissionSavingId === feed.id ? 'Saving…' : 'Save feed permissions'}</button>
+              </form>
+              {#if feedPermissionNotice}<p class="fine-print" role="status">{feedPermissionNotice}</p>{/if}
+            </details>
             {#if savedFeedPreview?.id === feed.id}
               <div class="source-feed-preview">
                 <strong>{savedFeedPreview.detectedFormat.toUpperCase()} · {savedFeedPreview.count} available jobs</strong>
