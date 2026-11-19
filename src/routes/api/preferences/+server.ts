@@ -51,7 +51,10 @@ const schema = z.object({
   recommendationSemanticEnabled: z.boolean().default(true),
   recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
   autoTailorApplications: z.boolean().optional(),
-  marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24)
+  marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24),
+  marketDataProvider: z.enum(['bls','world-bank']).default('bls'),
+  marketDataScope: z.enum(['world','country']).default('world'),
+  marketDataCountryCode: z.string().regex(/^[A-Za-z]{3}$/).transform((value) => value.toUpperCase()).default('USA')
 });
 
 export const GET: RequestHandler = ({ locals }) => {
