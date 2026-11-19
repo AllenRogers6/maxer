@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 import { getDataDirectory } from './db/index.js';
@@ -36,7 +35,7 @@ const manifestSchema = z.object({
   homepage: z.string().url().refine((value) => new URL(value).protocol === 'https:').optional(),
   repository: z.string().url().refine((value) => new URL(value).protocol === 'https:').optional(),
   compatibility: z.object({
-    maxerApiVersion: z.literal(1).optional(),
+    maxerApiVersion: z.number().int().min(1).max(1000).optional(),
     minVersion: versionSchema.optional(),
     maxVersion: versionSchema.optional()
   }).strict().optional(),
@@ -110,7 +109,7 @@ function validatePackagePath(name: string, directory = false): string {
   if (!clean || segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
     throw new Error('The plugin package contains an unsafe file path.');
   }
-  if (clean !== 'manifest.json' && clean !== 'plugin.js' && !clean.startsWith('assets/')) {
+  if (clean !== 'manifest.json' && clean !== 'plugin.js' && !(directory && clean === 'assets') && !clean.startsWith('assets/')) {
     throw new Error('Plugin packages may contain only manifest.json, plugin.js, and assets/.');
   }
   if (clean.startsWith('assets/') && !/\.(?:css|gif|ico|jpe?g|otf|png|svg|ttf|webp|woff2?)$/i.test(clean)) {
