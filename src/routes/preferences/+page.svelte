@@ -511,6 +511,10 @@
       return;
     }
     if (selectedLocalAiModelInstalled) {
+      if (!localAiOverview.runtimeInstalled) {
+        await startLocalAiInstall('runtime');
+        return;
+      }
       if (await saveLocalAiSettings()) localAiNotice = 'Selected installed model is now configured.';
       return;
     }
@@ -934,7 +938,7 @@
         {/if}
       {/if}
       <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!selectedLocalAiModelInstalled && selectedModelDiskEnough !== true)}>
-        {localAiInstallRunning ? 'Installing…' : selectedLocalAiModelInstalled ? 'Use selected installed model' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
+        {localAiInstallRunning ? 'Installing…' : selectedLocalAiModelInstalled && !localAiOverview.runtimeInstalled ? 'Install runtime for selected model' : selectedLocalAiModelInstalled ? 'Use selected installed model' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
       </button>
     {/if}
     <div class="form-grid">
