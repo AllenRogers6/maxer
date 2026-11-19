@@ -68,6 +68,8 @@ export const preferences = sqliteTable('preferences', {
   marketDataProvider: text('market_data_provider').notNull().default('bls'),
   marketDataScope: text('market_data_scope').notNull().default('world'),
   marketDataCountryCode: text('market_data_country_code').notNull().default('USA'),
+  sessionIdleTimeoutMinutes: integer('session_idle_timeout_minutes').notNull().default(30),
+  vaultIdleTimeoutMinutes: integer('vault_idle_timeout_minutes').notNull().default(5),
   onboardingCompletedAt: text('onboarding_completed_at'),
   progressRemindersEnabled: integer('progress_reminders_enabled', { mode: 'boolean' }).notNull().default(false),
   progressReminderFrequency: text('progress_reminder_frequency').notNull().default('weekly'),
