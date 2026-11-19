@@ -138,10 +138,10 @@ describe('authenticated API contracts and persistence', () => {
     expect(policyResponse.status).toBe(200);
     const initialPolicy = (await readJson(policyResponse)).policy as {
       status: string;
-      capabilities: Array<{ capability: string; allowed: boolean }>;
+      capabilities: Array<{ capability: string; allowed: boolean; usesDefault: boolean }>;
     };
     expect(initialPolicy.status).toBe('unreviewed');
-    expect(initialPolicy.capabilities.every((item) => !item.allowed)).toBe(true);
+    expect(initialPolicy.capabilities.every((item) => item.allowed && item.usesDefault)).toBe(true);
     const policyUpdate = await updateSourcePolicy(requestEvent('PUT', '/api/sources/' + sourceId + '/policy', {
       params: { id: sourceId },
       body: {
