@@ -11,7 +11,9 @@
       cpuThreads: number;
       totalMemoryBytes: number;
       availableMemoryBytes: number;
-      gpu: Array<{ name: string; backend: string; memoryBytes: number | null }>;
+      cpuPhysicalCores?: number;
+      storage: { path: string; totalBytes: number | null; availableBytes: number | null };
+      gpu: Array<{ name: string; backend: string; memoryBytes: number | null; memoryFreeBytes?: number | null; memoryKind?: string; driverVersion?: string | null }>;
     };
     recommendation: {
       id: string;
@@ -19,8 +21,11 @@
       description: string;
       sizeBytes: number;
       minimumMemoryBytes: number;
+      estimatedRuntimeMemoryBytes: number;
       license: string;
     };
+    recommendationDiskEnough: boolean | null;
+    recommendationDiskRequiredBytes: number;
     install: { status: string; message: string; downloadedBytes: number; totalBytes: number | null; error: string | null } | null;
   };
 
@@ -112,15 +117,23 @@
   {:else if overview}
     <section class="setup-hardware">
       <h3>Detected hardware</h3>
-      <p><strong>CPU:</strong> {overview.hardware.cpuModel} · {overview.hardware.cpuThreads} threads</p>
+      <p><strong>CPU:</strong> {overview.hardware.cpuModel} · {overview.hardware.cpuPhysicalCores ?? 'Unknown'} cores · {overview.hardware.cpuThreads} threads</p>
       <p><strong>Memory:</strong> {formatBytes(overview.hardware.totalMemoryBytes)} total · {formatBytes(overview.hardware.availableMemoryBytes)} currently available</p>
-      <p><strong>GPU:</strong> {overview.hardware.gpu.length ? overview.hardware.gpu.map((item) => item.name + ' (' + item.backend + ')').join(', ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
+      <p><strong>GPU:</strong> {overview.hardware.gpu.length ? overview.hardware.gpu.map((item) => item.name + ' (' + item.backend + ', ' + formatBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ', ' + formatBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ', driver ' + item.driverVersion : '') + ')').join(', ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
+      <p><strong>Model storage:</strong> {formatBytes(overview.hardware.storage.availableBytes)} free of {formatBytes(overview.hardware.storage.totalBytes)}</p>
     </section>
     <section class="setup-recommendation">
       <p class="eyebrow">HARDWARE-BASED RECOMMENDATION</p>
       <h3>{overview.recommendation.name}</h3>
       <p>{overview.recommendation.description}</p>
-      <p class="fine-print">Model download: approximately {formatBytes(overview.recommendation.sizeBytes)} · Model license: {overview.recommendation.license}. The model is stored in Maxer's private data directory.</p>
+      <p class="fine-print">Model download: approximately {formatBytes(overview.recommendation.sizeBytes)} · Estimated runtime memory: {formatBytes(overview.recommendation.estimatedRuntimeMemoryBytes)} · Model license: {overview.recommendation.license}. The model is stored in Maxer's private data directory.</p>
+      {#if overview.recommendationDiskEnough === false}
+        <p class="error" role="alert">Not enough free disk space. Need approximately {formatBytes(overview.recommendationDiskRequiredBytes)} free; {formatBytes(overview.hardware.storage.availableBytes)} is available. Free disk space or change the Maxer data directory in your environment before installing.</p>
+      {:else if overview.recommendationDiskEnough === true}
+        <p class="fine-print">Available disk space is sufficient. Maxer will recheck immediately before downloading.</p>
+      {:else}
+        <p class="fine-print">Free disk space could not be verified. The installer will refuse to proceed until storage can be measured.</p>
+      {/if}
     </section>
     {#if install?.status === 'running'}
       <section aria-live="polite">
@@ -140,7 +153,7 @@
     {#if install?.status === 'completed'}
       <button class="primary" type="button" onclick={() => location.reload()}>Finish setup</button>
     {:else if install?.status !== 'running'}
-      <button class="primary" type="button" onclick={installRecommended} disabled={saving || loading || !overview}>Install recommended setup</button>
+      <button class="primary" type="button" onclick={installRecommended} disabled={saving || loading || !overview || overview.recommendationDiskEnough === false}>Install recommended setup</button>
       <button class="secondary" type="button" onclick={finishSetup} disabled={saving}>Not now</button>
     {/if}
   </div>
