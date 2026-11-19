@@ -382,6 +382,29 @@ export async function searchHuggingFaceModels(query: string, includeAbliterated 
   });
 }
 
+export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalAiSettings, 'performanceMode' | 'contextTokens' | 'threads' | 'gpuLayers' | 'maxMemoryPercent' | 'reasoningEffort' | 'maxOutputTokens' | 'temperature' | 'topP' | 'repeatPenalty'> {
+  const totalRam = Math.max(0, hardware.totalMemoryBytes);
+  const availableRam = Math.max(0, hardware.availableMemoryBytes);
+  const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
+    .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
+    .map((gpu) => gpu.memoryBytes ?? 0));
+  const hasAccelerator = hardware.gpu.some((gpu) => gpu.backend !== 'cpu');
+  const lowMemory = totalRam < 12 * GIB || availableRam < 6 * GIB;
+  const fullPower = !lowMemory && totalRam >= 32 * GIB && availableRam >= 12 * GIB;
+  return {
+    performanceMode: lowMemory ? 'low-memory' : fullPower ? 'full-power' : 'balanced',
+    contextTokens: totalRam >= 64 * GIB && availableRam >= 28 * GIB ? 32768 : totalRam >= 32 * GIB ? 16384 : totalRam >= 12 * GIB ? 8192 : 4096,
+    threads: Math.max(1, Math.min(64, lowMemory ? Math.floor(hardware.cpuThreads / 2) : fullPower ? hardware.cpuThreads : hardware.cpuThreads - 1)),
+    gpuLayers: hasAccelerator ? -1 : 0,
+    maxMemoryPercent: dedicatedGpuMemory >= 12 * GIB ? 75 : 65,
+    reasoningEffort: lowMemory ? 'quick' : fullPower ? 'deep' : 'balanced',
+    maxOutputTokens: lowMemory ? 2048 : fullPower ? 8192 : 4096,
+    temperature: 0.2,
+    topP: 0.9,
+    repeatPenalty: 1.05
+  };
+}
+
 export function getModelDiskRequirement(sizeBytes: number): number {
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return Number.POSITIVE_INFINITY;
   return Math.ceil(sizeBytes + Math.max(512 * 1024 * 1024, sizeBytes * 0.08));
@@ -497,12 +520,13 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
   if (platform() === 'linux') {
     try {
       const fs = await import('node:fs/promises');
-      const [memory, memoryLimit, memoryCurrent, cpuQuota, cpuInfo] = await Promise.all([
+      const [memory, memoryLimit, memoryCurrent, cpuQuota, cpuInfo, cpuSet] = await Promise.all([
         fs.readFile('/proc/meminfo', 'utf8'),
         fs.readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
         fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
         fs.readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => ''),
-        fs.readFile('/proc/cpuinfo', 'utf8').catch(() => '')
+        fs.readFile('/proc/cpuinfo', 'utf8').catch(() => ''),
+        fs.readFile('/sys/fs/cgroup/cpuset.cpus.effective', 'utf8').catch(() => '')
       ]);
       const available = /^MemAvailable:\s+(\d+)\s+kB/m.exec(memory);
       if (available) availableMemoryBytes = Number(available[1]) * 1024;
@@ -533,6 +557,11 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       if (typeof quota === 'number' && Number.isFinite(quota) && quota > 0 && typeof period === 'number' && Number.isFinite(period) && period > 0) {
         detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, Math.ceil(quota / period)));
       }
+      const cpusetCount = cpuSet.trim().split(',').filter(Boolean).reduce((total, range) => {
+        const [first, last] = range.split('-').map(Number);
+        return total + (Number.isFinite(first) ? Math.max(1, Number.isFinite(last) ? last - first + 1 : 1) : 0);
+      }, 0);
+      if (cpusetCount > 0) detectedCpuThreads = Math.max(1, Math.min(detectedCpuThreads, cpusetCount));
     } catch { /* Fall back to the host operating-system estimates. */ }
   }
 
@@ -561,6 +590,15 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       }
     } catch { gpu.push({ name: 'Apple GPU', vendor: 'apple', memoryBytes: null, backend: 'metal' }); }
   } else {
+    if (platform() === 'win32') {
+      const cpuOutput = await commandOutput('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_Processor | Select-Object -First 1 Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json -Compress)'], 2500);
+      try {
+        const cpu = JSON.parse(cpuOutput) as { Name?: string; NumberOfCores?: number; NumberOfLogicalProcessors?: number };
+        if (cpu.Name) cpuModel = cpu.Name;
+        if (Number.isSafeInteger(cpu.NumberOfCores) && Number(cpu.NumberOfCores) > 0) detectedPhysicalCpuCores = Number(cpu.NumberOfCores);
+        if (Number.isSafeInteger(cpu.NumberOfLogicalProcessors) && Number(cpu.NumberOfLogicalProcessors) > 0) detectedCpuThreads = Math.min(detectedCpuThreads, Number(cpu.NumberOfLogicalProcessors));
+      } catch { /* Use the host Node.js CPU details when WMI is unavailable. */ }
+    }
     const nvidia = await commandOutput('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,memory.used,driver_version', '--format=csv,noheader,nounits']);
     if (nvidia) {
       for (const line of nvidia.split(/\r?\n/)) {
@@ -587,7 +625,9 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const parsed = JSON.parse(output) as Array<{ Name?: string; AdapterRAM?: number }> | { Name?: string; AdapterRAM?: number };
         for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
           const name = item.Name ?? 'Unknown GPU';
-          gpu.push({ name, vendor: parseGpuVendor(name), memoryBytes: Number(item.AdapterRAM) || null, memoryKind: Number(item.AdapterRAM) > 0 ? 'dedicated' : 'unknown', backend: 'cpu' });
+          const adapterMemory = Number(item.AdapterRAM);
+          const memoryIsTruncated = adapterMemory >= 0xffffffff;
+          gpu.push({ name, vendor: parseGpuVendor(name), memoryBytes: adapterMemory > 0 && !memoryIsTruncated ? adapterMemory : null, memoryKind: adapterMemory > 0 && !memoryIsTruncated ? 'dedicated' : 'unknown', driverVersion: item.DriverVersion ?? null, backend: 'cpu' });
         }
       } catch { /* GPU detection is optional. */ }
     }
@@ -844,12 +884,18 @@ export async function getLocalAiOverview() {
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
   const selectedModel = MODELS.find((item) => item.id === settings.modelId);
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
+  const selectedModelDownloadBytes = selectedModel ? selectedModel.sizeBytes + (selectedModel.adapterFilename ? 1_000_000_000 : 0) : null;
+  const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
     settings,
     hardware,
     models: getLocalAiModels(),
     recommendation,
+    recommendedSettings: recommendLocalAiSettings(hardware),
     recommendationDiskRequiredBytes: getModelDiskRequirement(recommendation.sizeBytes),
+    selectedModelDownloadBytes,
+    selectedModelDiskRequiredBytes,
+    selectedModelDiskEnough: selectedModelDiskRequiredBytes === null ? null : hasSufficientDiskSpace(hardware.storage.availableBytes, selectedModelDiskRequiredBytes),
     recommendationDiskEnough: hasSufficientDiskSpace(hardware.storage.availableBytes, getModelDiskRequirement(recommendation.sizeBytes)),
     storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
