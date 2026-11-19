@@ -477,7 +477,9 @@ function readInstalledAssets(pluginId: string): Map<string, Buffer> {
   const assets = new Map<string, Buffer>();
   let total = 0;
   const visit = (directory: string): void => {
+    if (assets.size >= MAX_FILE_COUNT - 2) return;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (assets.size >= MAX_FILE_COUNT - 2) return;
       if (entry.name.startsWith('.')) continue;
       const fullPath = join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
