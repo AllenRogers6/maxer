@@ -454,6 +454,12 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
   const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
     .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
     .map((gpu) => gpu.memoryBytes ?? 0));
+  const availableDedicatedGpuMemory = Math.max(0, ...hardware.gpu
+    .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
+    .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
+  const unifiedGpuMemory = Math.max(0, ...hardware.gpu
+    .filter((gpu) => gpu.memoryKind === 'unified')
+    .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
   const model = (id: string) => MODELS.find((item) => item.id === id)!;
   const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
@@ -466,16 +472,17 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
 
   const workstation = model('qwen35-general-27b');
   if (canRun(workstation, 12) &&
-    ((dedicatedGpuMemory >= 20 * GIB && totalRam >= 48 * GIB) ||
+    ((availableDedicatedGpuMemory >= 20 * GIB && totalRam >= 48 * GIB) ||
       (totalRam >= 64 * GIB && availableRam >= 28 * GIB))) return workstation;
 
   const highCapability = model('qwen35-general-9b');
   if (canRun(highCapability, 8) &&
-    ((totalRam >= 32 * GIB && availableRam >= 12 * GIB && dedicatedGpuMemory >= 8 * GIB) ||
+    ((totalRam >= 32 * GIB && availableRam >= 12 * GIB &&
+      (availableDedicatedGpuMemory >= 8 * GIB || unifiedGpuMemory >= 24 * GIB)) ||
       (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) return highCapability;
 
   const acceleratorWriting = model('qwen35-writing-4b');
-  if (dedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
+  if (availableDedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
 
   const resumeSpecialist = model('apex-resume-qwen25-3b');
   if (canRun(resumeSpecialist, 4)) return resumeSpecialist;
