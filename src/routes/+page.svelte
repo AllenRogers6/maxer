@@ -483,6 +483,7 @@
     return sections;
   }
   const MATCH_FACTORS = [
+    { key: 'qualification', label: 'Qualification fit', max: 100 },
     { key: 'entryLevel', label: 'Experience level', max: 14 },
     { key: 'stability', label: 'Employment stability', max: 10 },
     { key: 'location', label: 'Location fit', max: 10 },
@@ -493,7 +494,7 @@
     { key: 'targetRole', label: 'Target role', max: 14 },
     { key: 'resumeSkills', label: 'Resume skill alignment', max: 14 },
     { key: 'preferredKeywords', label: 'Preferred keywords', max: 6 },
-    { key: 'userPlugins', label: 'Plugin impact (5 = neutral)', max: 10 },
+    { key: 'userPlugins', label: 'Plugin adjustment (5 = neutral)', max: 10 },
     { key: 'confidence', label: 'Match confidence', max: 100 }
   ] as const;
 
@@ -541,12 +542,18 @@
       const parsed: unknown = JSON.parse(value ?? '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
       const scores = parsed as Record<string, unknown>;
-      return MATCH_FACTORS.flatMap((factor) => {
+      const standard = MATCH_FACTORS.flatMap((factor) => {
         const score = scores[factor.key];
         return typeof score === 'number' && Number.isFinite(score)
           ? [{ label: factor.label, score: Math.max(0, Math.min(factor.max, score)), max: factor.max }]
           : [];
       });
+      const custom = Object.entries(scores).flatMap(([key, score]) =>
+        key.startsWith('custom:') && typeof score === 'number' && Number.isFinite(score)
+          ? [{ label: key.slice(7), score: Math.max(0, Math.min(100, score)), max: 100 }]
+          : []
+      );
+      return [...standard, ...custom];
     } catch { return []; }
   }
 
