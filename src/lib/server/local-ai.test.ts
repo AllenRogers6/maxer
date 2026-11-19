@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, removeManagedLocalAiFiles, searchHuggingFaceModels, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -43,6 +43,10 @@ describe('local AI first-run defaults', () => {
       includeVolunteerExperience: true,
       includeAwards: true,
       includeLanguages: true,
+      allowResumeSummaryEditing: true,
+      allowResumeExperienceEditing: true,
+      allowResumeSkillsEditing: true,
+      allowCoverLetterEditing: true,
       abliteratedSearchEnabled: false,
       setupCompletedAt: null
     });
@@ -83,6 +87,13 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(workstation).id).toBe('qwen35-general-27b');
   });
 
+  it('recommends separate CPU and GPU resource profiles based on available capacity', () => {
+    const low = recommendLocalAiSettings({ ...hardware(8 * GIB, 3 * GIB), cpuThreads: 8 });
+    expect(low).toMatchObject({ performanceMode: 'low-memory', contextTokens: 4096, threads: 4, gpuLayers: 0, reasoningEffort: 'quick', maxOutputTokens: 2048 });
+    const high = recommendLocalAiSettings({ ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16 });
+    expect(high).toMatchObject({ performanceMode: 'full-power', contextTokens: 32768, threads: 16, gpuLayers: -1, reasoningEffort: 'deep', maxOutputTokens: 8192, maxMemoryPercent: 75 });
+  });
+
   it('does not recommend a model that exceeds the available model-storage budget', () => {
     const constrainedDisk = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16, storage: { path: '/models', totalBytes: 8 * GIB, availableBytes: 2 * GIB } };
     expect(recommendLocalAiModel(constrainedDisk).id).toBe('qwen35-general-2b');
@@ -100,6 +111,48 @@ describe('local AI hardware recommendations', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 4 * GIB)).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel(hardware(4 * GIB, 1 * GIB)).id).toBe('qwen35-general-0.8b');
     expect(recommendLocalAiModel({ ...hardware(32 * GIB, 16 * GIB), cpuThreads: 2 }).id).toBe('qwen35-general-2b');
+  });
+});
+
+
+describe('Hugging Face model discovery', () => {
+  const result = (id: string, tags: string[], description = '') => ({
+    id, tags, cardData: { license: 'apache-2.0', description }, downloads: 120, likes: 8, lastModified: '2026-11-18T00:00:00Z'
+  });
+
+  it('returns ordinary GGUF models without exposing abliterated models by default', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+      result('example/Qwen-GGUF', ['gguf', 'text-generation']),
+      result('example/Qwen-Abliterated-GGUF', ['gguf', 'abliterated'])
+    ]), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      const models = await searchHuggingFaceModels('qwen');
+      expect(models.map((model) => model.id)).toEqual(['example/Qwen-GGUF']);
+      expect(models[0]).toMatchObject({ license: 'apache-2.0', downloads: 120, abliterated: false });
+      const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+      expect(url.hostname).toBe('huggingface.co');
+      expect(url.searchParams.get('filter')).toBe('gguf');
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('only returns abliterated results after explicit discovery is enabled', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify([
+      result('example/Qwen-GGUF', ['gguf']),
+      result('example/Qwen-Unfiltered-GGUF', ['gguf'], 'A community unfiltered model')
+    ]), { status: 200, headers: { 'content-type': 'application/json' } }));
+    try {
+      const models = await searchHuggingFaceModels('', true);
+      expect(models.map((model) => model.id)).toEqual(['example/Qwen-Unfiltered-GGUF']);
+      expect(models[0]?.abliterated).toBe(true);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('requires a useful query unless abliterated discovery is explicitly requested', async () => {
+    await expect(searchHuggingFaceModels('')).rejects.toThrow('Enter at least two search characters');
   });
 });
 
@@ -134,12 +187,16 @@ describe('local AI managed file cleanup', () => {
       reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
       includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
       includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
-      includeAwards: true, includeLanguages: false, abliteratedSearchEnabled: true
+      includeAwards: true, includeLanguages: false, allowResumeSummaryEditing: false,
+      allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
+      abliteratedSearchEnabled: true
     })).toMatchObject({
       reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
       includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
       includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
-      includeAwards: true, includeLanguages: false, abliteratedSearchEnabled: true
+      includeAwards: true, includeLanguages: false, allowResumeSummaryEditing: false,
+      allowResumeExperienceEditing: true, allowResumeSkillsEditing: false, allowCoverLetterEditing: true,
+      abliteratedSearchEnabled: true
     });
   });
 
