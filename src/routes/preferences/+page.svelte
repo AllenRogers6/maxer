@@ -901,11 +901,11 @@
         <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeLanguages} /> Include languages</label>
       </div>
       <h3>Allowed AI operations</h3>
-      <p class="fine-print">Choose which edits the model may propose. Turning an operation off prevents that field from being sent as an editing target and leaves it unchanged in the saved draft.</p>
+      <p class="fine-print">Choose which edits the model may propose. Each operation also requires its matching data-access category: summaries and experience require work-history access, while skills reordering requires skills access. Turning off either layer prevents that field from being sent as an editing target and leaves it unchanged in the saved draft.</p>
       <div class="form-grid">
-        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeSummaryEditing} /> Rewrite resume professional summaries</label>
-        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeExperienceEditing} /> Rewrite existing resume experience bullets</label>
-        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeSkillsEditing} /> Reorder existing resume skills (cannot add or rename skills)</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeSummaryEditing} disabled={!localAiSettings.includeExperience} /> Rewrite resume professional summaries</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeExperienceEditing} disabled={!localAiSettings.includeExperience} /> Rewrite existing resume experience bullets</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowResumeSkillsEditing} disabled={!localAiSettings.includeSkills} /> Reorder existing resume skills (cannot add or rename skills)</label>
         <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.allowCoverLetterEditing} /> Edit cover-letter drafts</label>
       </div>
       <p class="fine-print">Maxer does not give the model direct access to your filesystem, shell, browser, employer accounts, email, application submission, or arbitrary tools. The model returns a proposed document edit; Maxer validates claims and requires you to review and accept the result. Custom model code and the llama.cpp runtime still run with Maxer's operating-system permissions.</p>
