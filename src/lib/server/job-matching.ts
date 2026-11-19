@@ -355,7 +355,7 @@ function dateMonth(value: string | null): number | null {
     const now = new Date();
     return now.getFullYear() * 12 + now.getMonth();
   }
-  let match = text.match(/^(\d{4})-(\d{1,2})$/);
+  let match = text.match(/^(\d{4})[-/](\d{1,2})$/);
   if (match) return Number(match[1]) * 12 + Number(match[2]) - 1;
   match = text.match(/^(\d{1,2})[/-](\d{4})$/);
   if (match) return Number(match[2]) * 12 + Number(match[1]) - 1;
