@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, getLocalAiSettings, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, removeManagedLocalAiFiles, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -29,6 +29,21 @@ describe('local AI first-run defaults', () => {
       performanceMode: 'low-memory',
       contextTokens: 4096,
       searchEnabled: false,
+      reasoningEffort: 'balanced',
+      maxOutputTokens: 4096,
+      temperature: 0.2,
+      topP: 0.9,
+      repeatPenalty: 1.05,
+      includeJobDescription: true,
+      includeExperience: true,
+      includeSkills: true,
+      includeEducation: true,
+      includeCertifications: true,
+      includeProjects: true,
+      includeVolunteerExperience: true,
+      includeAwards: true,
+      includeLanguages: true,
+      abliteratedSearchEnabled: false,
       setupCompletedAt: null
     });
   });
@@ -42,7 +57,8 @@ describe('local AI hardware recommendations', () => {
     cpuThreads: 8,
     totalMemoryBytes: total,
     availableMemoryBytes: available,
-    gpu: gpuMemory === null ? [] : [{ name: 'Test GPU', vendor: 'nvidia' as const, memoryBytes: gpuMemory, backend: 'cuda' as const }]
+    storage: { path: testDirectory ?? tmpdir(), totalBytes: 200 * GIB, availableBytes: 100 * GIB },
+    gpu: gpuMemory === null ? [] : [{ name: 'Test GPU', vendor: 'nvidia' as const, memoryBytes: gpuMemory, backend: 'cuda' as const, memoryKind: 'dedicated' as const }]
   });
 
   it('recommends the resume-tailoring fine-tune for capable CPU-only systems', () => {
@@ -60,6 +76,24 @@ describe('local AI hardware recommendations', () => {
 
   it('does not recommend a model that fits VRAM but exceeds available host memory', () => {
     expect(recommendLocalAiModel(hardware(8 * GIB, 3 * GIB, 8 * GIB)).id).toBe('qwen35-general-0.8b');
+  });
+
+  it('recommends the workstation model when RAM, VRAM, CPU, and storage allow it', () => {
+    const workstation = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16 };
+    expect(recommendLocalAiModel(workstation).id).toBe('qwen35-general-27b');
+  });
+
+  it('does not recommend a model that exceeds the available model-storage budget', () => {
+    const constrainedDisk = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16, storage: { path: '/models', totalBytes: 8 * GIB, availableBytes: 2 * GIB } };
+    expect(recommendLocalAiModel(constrainedDisk).id).toBe('qwen35-general-2b');
+    expect(recommendLocalAiModel({ ...constrainedDisk, storage: { ...constrainedDisk.storage, availableBytes: GIB } }).id).toBe('qwen35-general-0.8b');
+  });
+
+  it('calculates a temporary-download safety margin and handles unknown space conservatively', () => {
+    expect(getModelDiskRequirement(1024 * 1024 * 1024)).toBe(1024 * 1024 * 1024 + 512 * 1024 * 1024);
+    expect(hasSufficientDiskSpace(2 * GIB, GIB)).toBe(true);
+    expect(hasSufficientDiskSpace(512 * 1024 * 1024, GIB)).toBe(false);
+    expect(hasSufficientDiskSpace(null, GIB)).toBe(null);
   });
 
   it('falls back to smaller models when system memory or CPU capacity is constrained', () => {
@@ -88,6 +122,25 @@ describe('local AI managed file cleanup', () => {
     rmSync(adapterPath);
     expect(isLocalAiReady()).toBe(false);
     writeFileSync(adapterPath, 'writing-adapter');
+  });
+
+  it('catalogues multiple model sizes with explicit quantization choices', () => {
+    expect(getLocalAiModels().map((model) => model.id)).toEqual(expect.arrayContaining(['qwen35-general-0.8b', 'qwen35-general-2b', 'qwen35-general-4b', 'qwen35-general-9b', 'qwen35-general-27b']));
+    expect(getLocalAiModels().find((model) => model.id === 'qwen35-general-27b')).toMatchObject({ minimumMemoryBytes: 48 * GIB, recommendedGpuMemoryBytes: 20 * GIB, quantization: 'Q4_K_M' });
+  });
+
+  it('persists reasoning, sampling, privacy, and discovery settings', () => {
+    expect(updateLocalAiSettings({
+      reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
+      includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
+      includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
+      includeAwards: true, includeLanguages: false, abliteratedSearchEnabled: true
+    })).toMatchObject({
+      reasoningEffort: 'deep', maxOutputTokens: 8192, temperature: 0.35, topP: 0.85, repeatPenalty: 1.1,
+      includeJobDescription: false, includeExperience: false, includeSkills: true, includeEducation: false,
+      includeCertifications: true, includeProjects: false, includeVolunteerExperience: false,
+      includeAwards: true, includeLanguages: false, abliteratedSearchEnabled: true
+    });
   });
 
   it('catalogues the writing model as a base model and separate adapter', () => {
