@@ -383,12 +383,23 @@ export function saveSourceCapabilityOverrides(
     const upsert = client.prepare(`
       INSERT INTO source_access_capabilities (
         policy_id, capability, allowed, uses_default, permission_basis, evidence_url, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(policy_id, capability) DO UPDATE SET
-        allowed = excluded.allowed, uses_default = excluded.uses_default, updated_at = excluded.updated_at
+        allowed = excluded.allowed, uses_default = excluded.uses_default,
+        permission_basis = excluded.permission_basis, evidence_url = excluded.evidence_url, updated_at = excluded.updated_at
     `);
     for (const item of capabilities) {
-      upsert.run(policy.id, item.capability, item.usesDefault ? 0 : item.allowed ? 1 : 0, item.usesDefault ? 1 : 0, time, time);
+      const explicitlyAllowed = !item.usesDefault && item.allowed;
+      upsert.run(
+        policy.id,
+        item.capability,
+        explicitlyAllowed ? 1 : 0,
+        item.usesDefault ? 1 : 0,
+        explicitlyAllowed ? 'api_documentation' : null,
+        explicitlyAllowed ? adapter.documentationUrl : null,
+        time,
+        time
+      );
     }
     client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(randomUUID(), 'source_access_overrides.updated', 'source_access_policy', policy.id, time);
