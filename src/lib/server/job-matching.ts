@@ -869,6 +869,11 @@ export function scoreStructuredJobMatch(input: {
   const breakdown: Record<string, number> = {};
   const reasons: string[] = [];
   const parsedRequirements = requirementMatches(parsed, candidate);
+  const candidateProfileText = [
+    candidate.skills.join('\n'), candidate.certifications.join('\n'), candidate.experience,
+    ...(candidate.experienceEntries ?? []).map((entry) => [entry.title, entry.organization, entry.text].filter(Boolean).join('\n')),
+    candidate.summary, candidate.projects, candidate.volunteerExperience, candidate.awards, candidate.education, candidate.languages
+  ].filter(Boolean).join('\n');
 
   if (missingRequired.length) reasons.push('Missing required keywords: ' + missingRequired.join(', '));
   if (matchedExcluded.length) reasons.push('Excluded keywords found: ' + matchedExcluded.join(', '));
@@ -1127,7 +1132,11 @@ export function scoreStructuredJobMatch(input: {
     if (!signal.enabled || signal.weight <= 0) continue;
     totalWeight += signal.weight;
     let signalScore = signal.type === 'custom'
-      ? averageAvailable((signal.terms ?? []).map((term) => keywordMatchWeight(title, parsed, term) * 100))
+      ? averageAvailable((signal.terms ?? []).flatMap((term) => {
+        const jobHasTerm = keywordMatchWeight(title, parsed, term) > 0;
+        if (!jobHasTerm || !candidateProfileText.trim()) return [];
+        return [containsPhrase(candidateProfileText, term) ? 100 : 0];
+      }))
       : signalScores.get(signal.id) ?? null;
     if (signalScore === null) continue;
     signalScore = Math.max(0, Math.min(100, signalScore));
