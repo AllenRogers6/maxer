@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { getDatabase, getDataDirectory } from './db/index.js';
-import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, removeManagedLocalAiFiles, searchHuggingFaceModels, updateLocalAiSettings } from './local-ai.js';
+import { getLocalAiModels, getLocalAiSettings, getModelDiskRequirement, hasSufficientDiskSpace, isLocalAiReady, recommendLocalAiModel, recommendLocalAiSettings, getLocalAiRuntimeAssetPattern, removeManagedLocalAiFiles, searchHuggingFaceModels, updateLocalAiSettings } from './local-ai.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -105,6 +105,28 @@ describe('local AI hardware recommendations', () => {
     const constrainedDisk = { ...hardware(64 * GIB, 35 * GIB, 24 * GIB), cpuThreads: 16, storage: { path: '/models', totalBytes: 8 * GIB, availableBytes: 2 * GIB } };
     expect(recommendLocalAiModel(constrainedDisk).id).toBe('qwen35-general-2b');
     expect(recommendLocalAiModel({ ...constrainedDisk, storage: { ...constrainedDisk.storage, availableBytes: GIB } }).id).toBe('qwen35-general-0.8b');
+  });
+
+  it('selects a compatible discrete-GPU runtime on hybrid graphics systems', () => {
+    const hybrid = {
+      ...hardware(32 * GIB, 16 * GIB),
+      gpu: [
+        { name: 'Intel UHD', vendor: 'intel' as const, memoryBytes: null, backend: 'vulkan' as const, memoryKind: 'shared' as const },
+        { name: 'AMD Radeon', vendor: 'amd' as const, memoryBytes: 8 * GIB, memoryFreeBytes: 6 * GIB, backend: 'rocm' as const, memoryKind: 'dedicated' as const }
+      ]
+    };
+    const amdPattern = getLocalAiRuntimeAssetPattern(hybrid);
+    expect(amdPattern.test('llama-1-bin-ubuntu-rocm-10.0-x64.tar.gz')).toBe(true);
+    expect(amdPattern.test('llama-1-bin-ubuntu-vulkan-x64.tar.gz')).toBe(false);
+
+    const nvidiaHybrid = {
+      ...hybrid,
+      gpu: [
+        hybrid.gpu[0]!,
+        { name: 'NVIDIA RTX', vendor: 'nvidia' as const, memoryBytes: 8 * GIB, memoryFreeBytes: 7 * GIB, backend: 'cuda' as const, memoryKind: 'dedicated' as const }
+      ]
+    };
+    expect(getLocalAiRuntimeAssetPattern(nvidiaHybrid).test('llama-1-bin-ubuntu-cuda-12.8-x64.tar.gz')).toBe(true);
   });
 
   it('calculates a temporary-download safety margin and handles unknown space conservatively', () => {
