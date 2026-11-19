@@ -755,6 +755,7 @@ export async function installRecommendationEmbeddingModel(): Promise<string> {
   const existing = getRecommendationEmbeddingModelPath();
   if (existing) return existing;
   const resolved = await resolveModelFile(RECOMMENDATION_EMBEDDING_MODEL);
+  assertDiskSpace(getModelDiskRequirement(resolved.size), 'the recommendation embedding model');
   const directory = privateDirectory('models', 'recommendation-embeddings');
   const destination = join(directory, resolved.filename);
   const temporary = join(directory, randomUUID() + '.download');
