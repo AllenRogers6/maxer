@@ -15,7 +15,7 @@ interface HtmlNode { nodeName?:string; tagName?:string; value?:string; childNode
 export interface ProjectedOccupation {
   title:string; soc:string; employmentType:'Line item'; employment2025:number; employment2035:number;
   employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
-  typicalEducation:string|null; relatedWorkExperience:string|null; typicalOnTheJobTraining:string|null;
+  typicalEducation?:string|null; relatedWorkExperience?:string|null; typicalOnTheJobTraining?:string|null;
 }
 export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
 export function selectUnderRadarOccupations(occupations:MarketOccupation[],fastestGrowthLimit=30):MarketOccupation[]{
