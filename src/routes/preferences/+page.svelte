@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
@@ -216,6 +217,7 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
+      await invalidateAll();
       notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Preferences could not be saved.';
