@@ -67,6 +67,8 @@
 
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
+  let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
+  let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
   let marketDataProvider = data.preferences.marketDataProvider ?? 'bls';
   let marketDataScope = data.preferences.marketDataScope ?? 'world';
@@ -204,6 +206,8 @@
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
           autoTailorApplications,
+          sessionIdleTimeoutMinutes,
+          vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
           marketDataProvider,
           marketDataScope,
@@ -1070,6 +1074,25 @@
   </section>
 </DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
+    <section class="panel" id="security-lock-settings">
+      <h2>Automatic locking</h2>
+      <p class="muted">Choose how long Maxer and the credential vault may remain idle before locking. Set either to Never to disable its inactivity timer.</p>
+      <div class="form-grid">
+        <label for="session-idle-timeout">Maxer workspace lock
+          <select id="session-idle-timeout" bind:value={sessionIdleTimeoutMinutes}>
+            <option value={0}>Never · until logout or 12-hour session expiry</option>
+            <option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes · default</option><option value={60}>1 hour</option><option value={120}>2 hours</option>
+          </select>
+        </label>
+        <label for="vault-idle-timeout">Credential vault lock
+          <select id="vault-idle-timeout" bind:value={vaultIdleTimeoutMinutes}>
+            <option value={0}>Never · until logout or manual lock</option>
+            <option value={5}>5 minutes · default</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={120}>2 hours</option>
+          </select>
+        </label>
+      </div>
+      <p class="fine-print">Maxer sessions still expire after 12 hours even when idle locking is disabled. The vault still locks on logout and continues to require recent master-password or recovery-key authentication for sensitive credential actions.</p>
+    </section>
     <section class="panel" id="market-data-refresh-setting">
       <h2>National labor-market data</h2>
       <p class="muted">Choose the national or global dataset used by Insights. U.S. BLS provides detailed occupation-level projections. World Bank / ILO indicators cover the world or a selected country.</p>
