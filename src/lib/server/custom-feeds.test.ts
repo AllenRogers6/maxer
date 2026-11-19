@@ -3,12 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { getSourceAccessDefaults, saveSourceAccessDefaults } from './source-access.js';
 import {
   addCustomFeed,
+  fetchCustomFeedJobs,
   listCustomFeeds,
   parseCustomFeedContent,
   removeCustomFeed,
   recordCustomFeedCheck,
+  saveCustomFeedPermissions,
   updateCustomFeed
 } from './custom-feeds.js';
 
@@ -145,6 +148,43 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()[0]?.enabled).toBe(true);
     expect(removeCustomFeed(feed.id)).toBe(true);
     expect(listCustomFeeds()).toHaveLength(0);
+  });
+
+  it('inherits workspace source defaults and supports custom per-feed overrides', async () => {
+    const defaults = getSourceAccessDefaults();
+    const feed = addCustomFeed({
+      displayName: 'Permission Defaults Feed',
+      feedUrl: 'https://feeds.example.net/permissions.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    expect(feed.permissions.every((item) => item.usesDefault && item.allowed)).toBe(true);
+
+    saveSourceAccessDefaults({ ...defaults, 'jobs.fetch_details': false });
+    const inherited = listCustomFeeds().find((item) => item.id === feed.id)!;
+    expect(inherited.permissions.find((item) => item.capability === 'jobs.fetch_details')).toMatchObject({
+      usesDefault: true,
+      allowed: false
+    });
+
+    const permissions = inherited.permissions.map((item) => item.capability === 'jobs.discover'
+      ? { ...item, usesDefault: false, allowed: true }
+      : item);
+    const saved = saveCustomFeedPermissions(feed.id, permissions);
+    expect(saved.permissions.find((item) => item.capability === 'jobs.discover')).toMatchObject({
+      usesDefault: false,
+      allowed: true
+    });
+    expect(saved.permissions.find((item) => item.capability === 'jobs.fetch_details')).toMatchObject({
+      usesDefault: true,
+      allowed: false
+    });
+
+    getDatabase().sqlite.prepare('UPDATE custom_feeds SET enabled = 1 WHERE id = ?').run(feed.id);
+    await expect(fetchCustomFeedJobs(feed)).rejects.toThrow(/jobs.fetch_details/);
+    saveSourceAccessDefaults(defaults);
   });
 
   it('requires explicit access confirmation and public HTTPS URLs', () => {
