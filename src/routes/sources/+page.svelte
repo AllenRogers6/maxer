@@ -1192,7 +1192,7 @@
               <div class="source-policy-dialog">
                 <h3>Access policy · {source.accessPolicy.status}</h3>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
-              <DisclosureSection id={'source-access-policy-' + source.id} title="Board access permissions" summary="Review evidence, request limits, and permitted operations" tier="more" description="Changes determine what Maxer may collect or automate. Every operation starts denied and requires documented permission.">
+              <div class="source-board-permissions">
                             <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)} oninput={(event) => invalidatePolicyConfirmation(source.id, event)} onchange={(event) => invalidatePolicyConfirmation(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
                 <select id={'policy-status-' + source.id} bind:value={draft.status}>
@@ -1239,7 +1239,6 @@
                 <button class="secondary" type="submit" disabled={policySavingId === source.id || !confirmedPolicySourceIds.includes(source.id)}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
-              </DisclosureSection>
               </div>
             {:else}
               <p class="fine-print">This source uses a trusted API or feed configuration and does not have a manual access-policy editor.</p>
