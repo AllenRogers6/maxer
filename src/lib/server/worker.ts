@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ownerExists } from './auth.js';
-import { getSearchSuggestions, runSearch } from './jobs.js';
+import { getSearchSuggestions, rescoreStaleJobMatches, runSearch } from './jobs.js';
 import { getDatabase } from './db/index.js';
 import { runJobAvailabilityChecks } from './job-availability.js';
 import { refreshEmployerBoardDirectory } from './employer-board-refresh.js';
@@ -184,9 +184,14 @@ async function poll(): Promise<void> {
           if (status.enabled && status.runtimeInstalled && status.modelInstalled) await embedRecommendationProfile();
           break;
         }
-        case 'recommendation_precompute':
-          getSearchSuggestions();
+        case 'recommendation_precompute': {
+          const rescored = rescoreStaleJobMatches(50);
+          getSearchSuggestions({ allowCompute: true });
+          if (rescored === 50) {
+            enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:rescore:' + randomUUID(), {}, 1, 1000);
+          }
           break;
+        }
         case 'model_training':
           trainRecommendationRankingModel();
           break;
