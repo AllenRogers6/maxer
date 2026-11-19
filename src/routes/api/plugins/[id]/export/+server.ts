@@ -34,8 +34,8 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
     const id = typeof extras.id === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(extras.id) ? extras.id : undefined;
     const storedCompatibility = extras.compatibility && typeof extras.compatibility === 'object'
       ? extras.compatibility as Record<string, unknown> : {};
-    const minVersion = typeof storedCompatibility.minVersion === 'string' && /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.test(storedCompatibility.minVersion) ? storedCompatibility.minVersion : undefined;
-    const maxVersion = typeof storedCompatibility.maxVersion === 'string' && /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.test(storedCompatibility.maxVersion) ? storedCompatibility.maxVersion : undefined;
+    const minVersion = typeof storedCompatibility.minVersion === 'string' && /^(0|[1-9]\d*)\\.(0|[1-9]\d*)\\.(0|[1-9]\d*)$/.test(storedCompatibility.minVersion) ? storedCompatibility.minVersion : undefined;
+    const maxVersion = typeof storedCompatibility.maxVersion === 'string' && /^(0|[1-9]\d*)\\.(0|[1-9]\d*)\\.(0|[1-9]\d*)$/.test(storedCompatibility.maxVersion) ? storedCompatibility.maxVersion : undefined;
     const manifest: PluginPackageManifest = {
       manifestVersion: 1,
       ...(id ? { id } : {}),
