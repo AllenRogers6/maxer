@@ -482,21 +482,24 @@
     if (!recognizedHeading && firstSection) firstSection.heading = '';
     return sections;
   }
-  const MATCH_FACTORS = [
-    { key: 'qualification', label: 'Qualification fit', max: 100 },
-    { key: 'entryLevel', label: 'Experience level', max: 14 },
-    { key: 'stability', label: 'Employment stability', max: 10 },
-    { key: 'location', label: 'Location fit', max: 10 },
-    { key: 'education', label: 'Education requirements', max: 8 },
-    { key: 'employmentType', label: 'Employment type', max: 8 },
-    { key: 'pay', label: 'Pay fit', max: 10 },
-    { key: 'freshness', label: 'Posting freshness', max: 6 },
-    { key: 'targetRole', label: 'Target role', max: 14 },
-    { key: 'resumeSkills', label: 'Resume skill alignment', max: 14 },
-    { key: 'preferredKeywords', label: 'Preferred keywords', max: 6 },
-    { key: 'userPlugins', label: 'Plugin adjustment (5 = neutral)', max: 10 },
-    { key: 'confidence', label: 'Match confidence', max: 100 }
-  ] as const;
+  const MATCH_SIGNAL_LABELS: Record<string, string> = {
+    qualification: 'Qualification fit',
+    experience: 'Relevant work experience',
+    education: 'Education requirements',
+    skills: 'Required skills',
+    certifications: 'Certifications and licenses',
+    role: 'Role relevance',
+    location: 'Location fit',
+    compensation: 'Compensation',
+    employment: 'Employment fit',
+    freshness: 'Posting freshness',
+    keywords: 'Keywords',
+    employer: 'Employer preference',
+    industry: 'Industry preference',
+    schedule: 'Schedule preference',
+    behavior: 'Job-search history',
+    plugins: 'Plugin adjustment'
+  };
 
   function matchReasons(value: string | null): string[] {
     try {
@@ -542,10 +545,11 @@
       const parsed: unknown = JSON.parse(value ?? '{}');
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
       const scores = parsed as Record<string, unknown>;
-      const standard = MATCH_FACTORS.flatMap((factor) => {
-        const score = scores[factor.key];
-        return typeof score === 'number' && Number.isFinite(score)
-          ? [{ label: factor.label, score: Math.max(0, Math.min(factor.max, score)), max: factor.max }]
+      const standard = Object.entries(scores).flatMap(([key, score]) => {
+        const signalId = key.startsWith('signal:') ? key.slice(7) : '';
+        const label = MATCH_SIGNAL_LABELS[signalId];
+        return label && typeof score === 'number' && Number.isFinite(score)
+          ? [{ label, score: Math.max(0, Math.min(100, score)), max: 100 }]
           : [];
       });
       const custom = Object.entries(scores).flatMap(([key, score]) =>
@@ -553,7 +557,10 @@
           ? [{ label: key.slice(7), score: Math.max(0, Math.min(100, score)), max: 100 }]
           : []
       );
-      return [...standard, ...custom];
+      const confidence = typeof scores.confidence === 'number' && Number.isFinite(scores.confidence)
+        ? [{ label: 'Match confidence', score: Math.max(0, Math.min(100, scores.confidence)), max: 100 }]
+        : [];
+      return [...standard, ...custom, ...confidence];
     } catch { return []; }
   }
 
