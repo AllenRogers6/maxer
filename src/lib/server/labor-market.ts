@@ -124,6 +124,9 @@ function snapshotFromCache(row:CacheRow|null):NationalLaborMarketSnapshot|null{
   try{
     const stored=JSON.parse(row.snapshot_json) as Omit<BlsLaborMarketSnapshot,'stale'|'lastError'> | Omit<WorldBankLaborMarketSnapshot,'stale'|'lastError'>;
     const normalized={...stored,kind:stored.kind??'bls'} as NationalLaborMarketSnapshot;
+    if(normalized.kind==='bls'&&!Array.isArray(normalized.mostOpenings)){
+      normalized.mostOpenings=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    }
     return {...normalized,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??normalized.nextRefreshAt),nextRefreshAt:row.next_refresh_at??normalized.nextRefreshAt,lastError:row.last_error} as NationalLaborMarketSnapshot;
   }catch{return null;}
 }
@@ -131,15 +134,15 @@ function refreshHours():number{
   const configured=getSearchPreferences().marketDataRefreshHours??24;
   return ALLOWED_REFRESH_HOURS.has(configured)?configured:24;
 }
-function claimRefreshSlot(force:boolean,intervalHours:number):boolean{
+function claimRefreshSlot(forceSchedule:boolean,intervalHours:number,ignoreRetry=false):boolean{
   const client=getDatabase().sqlite,nowMs=Date.now(),lease=new Date(nowMs+REFRESH_LEASE_MS).toISOString();
   return client.transaction(()=>{
     const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
     if(leaseUntil>nowMs)return false;
     const retryAt=row?.last_error&&row.next_refresh_at?Date.parse(row.next_refresh_at):0;
     const scheduledAt=row?.fetched_at?Date.parse(row.fetched_at)+intervalHours*60*60*1000:0;
-    if(!force&&row?.last_error&&retryAt>nowMs)return false;
-    if(!force&&row?.snapshot_json&&nowMs<scheduledAt)return false;
+    if(!ignoreRetry&&row?.last_error&&retryAt>nowMs)return false;
+    if(!forceSchedule&&row?.snapshot_json&&nowMs<scheduledAt)return false;
     client.prepare('INSERT INTO labor_market_cache (id,next_refresh_at,refresh_lease_expires_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET refresh_lease_expires_at=excluded.refresh_lease_expires_at').run(lease,lease);
     return true;
   }).immediate();
@@ -183,7 +186,7 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
-  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours))return selectionMatches?current:null;
+  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours,force))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'
