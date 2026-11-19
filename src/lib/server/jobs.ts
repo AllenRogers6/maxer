@@ -814,7 +814,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   }
 }
 
-function rescoreStaleJobMatches(limit = 100): void {
+export function rescoreStaleJobMatches(limit = 50): number {
   const client = getDatabase().sqlite;
   const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
   const refreshBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -844,7 +844,7 @@ function rescoreStaleJobMatches(limit = 100): void {
     payPeriod: string | null;
     currency: string | null;
   }>;
-  if (!postings.length) return;
+  if (!postings.length) return 0;
 
   const preferences = getSearchPreferences();
   const scoringContext = createScoringContext();
@@ -874,6 +874,8 @@ function rescoreStaleJobMatches(limit = 100): void {
     }
   });
   save();
+  invalidateRecommendationCache();
+  return postings.length;
 }
 
 export function updateSourceEnabled(id: string, enabled: boolean): boolean {
@@ -1178,7 +1180,6 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
 
 export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false): JobListItem[] {
   const client = getDatabase().sqlite;
-  rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
   const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
@@ -1230,7 +1231,6 @@ export function listHiddenJobs(limit = 50): JobListItem[] {
 }
 
 export function searchJobs(filters: JobSearchFilters): JobSearchResults {
-  rescoreStaleJobMatches(100);
   const client = getDatabase().sqlite;
   const preferences = getSearchPreferences();
   const query = filters.query.trim().slice(0, 120);
@@ -2029,7 +2029,6 @@ export interface SearchSuggestion {
 
 function recommendationCandidatePool(preferences: SearchPreferences): JobListItem[] {
   const client = getDatabase().sqlite;
-  rescoreStaleJobMatches(500);
   const preferredCompanies = [...new Set([
     ...(preferences.preferredCompanies ?? []),
     ...(preferences.allowedCompanies ?? [])
@@ -2313,7 +2312,7 @@ function recommendationProfile(preferences: StoredPreferences): RecommendationPr
   };
 }
 
-export function getSearchSuggestions(): {
+export function getSearchSuggestions(options: { allowCompute?: boolean } = {}): {
   searches: SearchSuggestion[];
   jobs: SuggestedJob[];
   sections: RecommendationSection[];
@@ -2346,6 +2345,10 @@ export function getSearchSuggestions(): {
   }
   if (preferences.searchQuery.trim() && !suggestionLabels.has(preferences.searchQuery.trim().toLowerCase())) {
     searchSuggestions.push({ query: preferences.searchQuery.trim(), searches: 0, reason: 'Based on your saved search preferences.' });
+  }
+
+  if (options.allowCompute === false) {
+    return { searches: searchSuggestions.slice(0, 8), jobs: [], sections: [] };
   }
 
   const profile = recommendationProfile(preferences);
