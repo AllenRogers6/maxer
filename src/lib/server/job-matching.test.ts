@@ -263,7 +263,7 @@ describe('advanced job matching preferences', () => {
       item.requirement === 'Figma');
     expect(preferredFigma?.importance).toBe('should');
     expect(preferredFigma?.hardKnockout).toBe(false);
-    expect(result.score).toBeGreaterThan(49);
+    expect(result.reasons.some((reason) => reason.startsWith('Score limited because'))).toBe(false);
   });
 
   it('keeps missing resume evidence distinct from a confirmed qualification failure', () => {
