@@ -977,7 +977,7 @@ function findRuntimeExecutable(directory: string): string | null {
   return null;
 }
 
-function runtimeAssetPattern(hardware: LocalAiHardware): RegExp {
+export function getLocalAiRuntimeAssetPattern(hardware: LocalAiHardware): RegExp {
   if (hardware.architecture !== 'arm64' && hardware.architecture !== 'x64') throw new Error('Local AI requires a supported 64-bit CPU architecture.');
   const suffix = hardware.architecture === 'arm64' ? 'arm64' : 'x64';
   if (hardware.platform === 'darwin') return new RegExp('^llama-.*-bin-macos-' + suffix + '\\.tar\\.gz$');
@@ -1060,7 +1060,7 @@ async function installRuntime(): Promise<void> {
   const releases = await releaseResponse.json() as Array<{ tag_name: string; draft: boolean; assets: Array<{ name: string; browser_download_url: string; size: number; digest?: string | null }> }>;
   const release = releases.find((item) => !item.draft && item.assets?.length);
   if (!release) throw new Error('No official llama.cpp release is currently available.');
-  const pattern = runtimeAssetPattern(hardware);
+  const pattern = getLocalAiRuntimeAssetPattern(hardware);
   const asset = release.assets.find((item) => pattern.test(item.name) && item.digest?.startsWith('sha256:'));
   if (!asset) throw new Error('A verified llama.cpp runtime is not published for the detected hardware. Choose a custom llama-server executable in Settings.');
   if (asset.size > MAX_RUNTIME_BYTES) throw new Error('The selected runtime archive is larger than Maxer allows.');
