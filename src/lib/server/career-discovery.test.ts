@@ -49,8 +49,10 @@ beforeAll(() => {
   const addRelated = client.prepare('INSERT INTO onet_related_occupations(occupation_code,related_code,related_title,relatedness_tier,position) VALUES(?,?,?,?,?)');
   const codes = ['R', 'I', 'A', 'S', 'E', 'C'];
   client.transaction(() => {
-    for (const [index, occupation] of occupations.entries()) {
+    for (const occupation of occupations) {
       addOccupation.run(occupation.code, occupation.title, occupation.description);
+    }
+    for (const [index, occupation] of occupations.entries()) {
       codes.forEach((interest, position) => {
         addInterest.run(occupation.code, interest, 1 + ((index * (position + 2) + position * 3) % 7));
       });
