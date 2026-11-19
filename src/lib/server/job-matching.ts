@@ -1139,6 +1139,8 @@ export function scoreStructuredJobMatch(input: {
     if (signal.type === 'custom') {
       breakdown['custom:' + signal.label] = Math.round(signalScore * 100) / 100;
       reasons.push('Custom signal "' + signal.label + '": ' + Math.round(signalScore) + '%');
+    } else {
+      breakdown['signal:' + signal.id] = Math.round(signalScore * 100) / 100;
     }
   }
 
