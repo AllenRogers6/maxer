@@ -156,10 +156,11 @@ async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarke
   const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
   const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+  const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
   if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
     kind:'bls',
-    occupations,fastestGrowing,largestGains,mostEmployed,
+    occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,
     projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
     projectionsPublishedAt:dateFromBlsFooter(projectionHtml,'2026-08-27'),
     oewsPublishedAt:dateFromBlsFooter(oewsHtml,'2026-05-15'),
@@ -181,7 +182,8 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const intervalHours=refreshHours();
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
-  if(!claimRefreshSlot(force||!selectionMatches,intervalHours))return selectionMatches?current:null;
+  const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
+  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'
