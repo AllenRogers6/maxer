@@ -48,6 +48,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (inspected.sourceCode.trim() && parsedGrants.data.length === 0) {
     return json({ error: 'Grant at least one capability to install an executable plugin.' }, { status: 400 });
   }
+  if (!inspected.sourceCode.trim() && parsedGrants.data.length > 0) {
+    return json({ error: 'A rule-only plugin cannot receive code runtime capabilities.' }, { status: 400 });
+  }
 
   let pluginId = '';
   try {
