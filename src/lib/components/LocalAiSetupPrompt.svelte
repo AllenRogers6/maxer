@@ -153,7 +153,7 @@
     {#if install?.status === 'completed'}
       <button class="primary" type="button" onclick={() => location.reload()}>Finish setup</button>
     {:else if install?.status !== 'running'}
-      <button class="primary" type="button" onclick={installRecommended} disabled={saving || loading || !overview || overview.recommendationDiskEnough === false}>Install recommended setup</button>
+      <button class="primary" type="button" onclick={installRecommended} disabled={saving || loading || !overview || overview.recommendationDiskEnough !== true}>Install recommended setup</button>
       <button class="secondary" type="button" onclick={finishSetup} disabled={saving}>Not now</button>
     {/if}
   </div>
