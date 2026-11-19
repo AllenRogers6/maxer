@@ -26,7 +26,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     if ('jobIds' in parsed.data) {
       const created = createApplications(parsed.data.jobIds);
       const autoTailor = getSearchPreferences().autoTailorApplications;
-      const applications = [];
+      const applications: Array<{
+        id: string; jobId: string; existing: boolean;
+        autoTailoring?: { id: string; status: string; generated: boolean };
+        autoTailoringError?: string;
+      }> = [];
       for (const application of created) {
         if (!application.existing) trackAnalyticsEvent('job_application_created', application.jobId, { origin: 'bulk-job-tracker' });
         let autoTailoring: { id: string; status: string; generated: boolean } | undefined;
