@@ -106,6 +106,22 @@ describe('source access policy registry', () => {
     saveSourceAccessDefaults(defaults);
   });
 
+  it('creates trusted sources disabled when a required global permission is denied', () => {
+    const defaults = getSourceAccessDefaults();
+    saveSourceAccessDefaults({ ...defaults, 'jobs.store': false });
+    const source = addSource({
+      kind: 'greenhouse',
+      displayName: 'Globally Restricted Feed',
+      identifier: 'globally-restricted-feed'
+    });
+    const configured = getDatabase().sqlite.prepare('SELECT enabled FROM source_configurations WHERE id = ?')
+      .get(source.id) as { enabled: number };
+    expect(configured.enabled).toBe(0);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.store')).toBe(false);
+    expect(() => updateSourceEnabled(source.id, true)).toThrow();
+    saveSourceAccessDefaults(defaults);
+  });
+
   it('uses global defaults only after evidence-backed sources are approved', () => {
     const defaults = getSourceAccessDefaults();
     const source = addSource({
