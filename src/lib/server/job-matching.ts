@@ -372,22 +372,27 @@ function dateMonth(value: string | null): number | null {
   return match ? Number(match[1]) * 12 : null;
 }
 
+function roleMatchesSubject(entry: CandidateExperienceEntry, subjectTerms: string[]): boolean {
+  if (!subjectTerms.length) return true;
+  const roleText = [entry.title, entry.organization, entry.text].filter(Boolean).join(' ');
+  const roleTerms = new Set(experienceTerms(roleText));
+  const overlap = subjectTerms.filter((term) => roleTerms.has(term)).length;
+  const requiredOverlap = subjectTerms.length <= 2 ? 1 : Math.max(2, Math.ceil(subjectTerms.length * 0.25));
+  return overlap >= requiredOverlap;
+}
+
 function experienceMonths(candidate: CandidateEvidence, subject: string | null = null): number | null {
   const entries = candidate.experienceEntries ?? [];
   const subjectTerms = subject ? experienceTerms(subject) : [];
-  const intervals = entries.flatMap((entry) => {
+  const relevantEntries = entries.filter((entry) => roleMatchesSubject(entry, subjectTerms));
+  if (relevantEntries.some((entry) =>
+    dateMonth(entry.startDate) === null || dateMonth(entry.endDate) === null
+  )) return null;
+  const intervals = relevantEntries.flatMap((entry) => {
     const start = dateMonth(entry.startDate);
     const parsedEnd = dateMonth(entry.endDate);
     const end = parsedEnd !== null && /^\d{4}$/.test(entry.endDate?.trim() ?? '') ? parsedEnd + 11 : parsedEnd;
-    if (start === null || end === null || end < start) return [];
-    const roleText = [entry.title, entry.organization, entry.text].filter(Boolean).join(' ');
-    if (subjectTerms.length) {
-      const roleTerms = new Set(experienceTerms(roleText));
-      const overlap = subjectTerms.filter((term) => roleTerms.has(term)).length;
-      const requiredOverlap = subjectTerms.length <= 2 ? 1 : Math.max(2, Math.ceil(subjectTerms.length * 0.25));
-      if (overlap < requiredOverlap) return [];
-    }
-    return [{ start, end }];
+    return start !== null && end !== null && end >= start ? [{ start, end }] : [];
   });
   if (intervals.length) {
     intervals.sort((left, right) => left.start - right.start || left.end - right.end);
@@ -417,19 +422,16 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
   const reportedYears = candidateExperienceYears(candidate.experience);
   return reportedYears === null ? null : Math.round(reportedYears * 12);
 }
-
 function subjectRelevantExperience(candidate: CandidateEvidence, subject: string | null): boolean | null {
   if (!subject?.trim() || !(candidate.experienceEntries?.length)) return null;
   const subjectTerms = experienceTerms(subject);
   if (!subjectTerms.length) return null;
-  const dated = candidate.experienceEntries.filter((entry) => dateMonth(entry.startDate) !== null);
-  if (!dated.length) return null;
-  return dated.some((entry) => {
-    const roleTerms = new Set(experienceTerms([entry.title, entry.organization, entry.text].filter(Boolean).join(' ')));
-    const overlap = subjectTerms.filter((term) => roleTerms.has(term)).length;
-    const requiredOverlap = subjectTerms.length <= 2 ? 1 : Math.max(2, Math.ceil(subjectTerms.length * 0.25));
-    return overlap >= requiredOverlap;
-  });
+  const relevant = candidate.experienceEntries.filter((entry) => roleMatchesSubject(entry, subjectTerms));
+  if (relevant.some((entry) =>
+    dateMonth(entry.startDate) === null || dateMonth(entry.endDate) === null
+  )) return null;
+  if (relevant.length) return true;
+  return candidate.experienceEntries.some((entry) => dateMonth(entry.startDate) !== null) ? false : null;
 }
 
 function hoursPerPeriod(period: string): number | null {
