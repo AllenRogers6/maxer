@@ -1,6 +1,7 @@
 import { getDatabase } from './db/index.js';
 import { lockVault } from './vault.js';
 import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
+import { resetSourceAccessDefaults } from './source-access.js';
 
 const EXPORT_TABLES = [
   'preferences',
@@ -17,6 +18,7 @@ const EXPORT_TABLES = [
   'source_configurations',
   'source_access_policies',
   'source_access_capabilities',
+  'source_access_defaults',
   'custom_boards',
   'connected_accounts',
   'credential_provider_links',
@@ -71,6 +73,7 @@ const DELETE_TABLES = [
   'browser_profiles',
   'source_access_capabilities',
   'source_access_policies',
+  'source_access_defaults',
   'credential_provider_links',
   'vault_credentials',
   'vault_config',
@@ -109,7 +112,7 @@ const DELETE_TABLES = [
 
 export interface MaxerDataExport {
   format: 'maxer-data-export';
-  version: 20;
+  version: 21;
   generatedAt: string;
   excludedTables: string[];
   data: Record<string, unknown[]>;
@@ -126,7 +129,7 @@ export function exportWorkspaceData(): MaxerDataExport {
   }
   return {
     format: 'maxer-data-export',
-    version: 20,
+    version: 21,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'schema_migrations'],
     data,
@@ -146,6 +149,7 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
     }
     return counts;
   }).immediate();
+  resetSourceAccessDefaults();
 
   let storageCompacted = false;
   try {
