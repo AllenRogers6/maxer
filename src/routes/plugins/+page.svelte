@@ -172,7 +172,7 @@ Maxer.on('jobs.decorate', (job) => ({
   <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
     <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
-  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Install a ZIP-based .maxer-plugin package after reviewing its source and requested capabilities. Legacy JSON manifests remain supported.">
+  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Import an existing JSON plugin manifest. New plugins should use Install from file.">
     <label class="secondary import-plugin-control">{importing?'Importing…':'Import legacy JSON'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label>
   </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
@@ -235,12 +235,16 @@ Maxer.on('jobs.decorate', (job) => ({
         {#if packageInspection.manifest.homepage}<p class="fine-print">Homepage: {packageInspection.manifest.homepage}</p>{/if}
         {#if packageInspection.manifest.repository}<p class="fine-print">Source repository: {packageInspection.manifest.repository}</p>{/if}
         <section><h3>Requested capabilities</h3>
-          {#if packageInspection.manifest.permissions.length}
-            {#each permissionOptions.filter((item)=>packageInspection?.manifest.permissions.includes(item.id)) as permission}
-              <label class="check-option"><input type="checkbox" checked={grantedPermissions.includes(permission.id)} onchange={(event)=>toggleGrant(permission.id,event.currentTarget.checked)}/><span><strong>{permission.label}</strong><small>{permission.description}</small></span></label>
-            {/each}
+          {#if packageInspection.sourceCode.trim()}
+            {#if packageInspection.manifest.permissions.length}
+              {#each permissionOptions.filter((item)=>packageInspection?.manifest.permissions.includes(item.id)) as permission}
+                <label class="check-option"><input type="checkbox" checked={grantedPermissions.includes(permission.id)} onchange={(event)=>toggleGrant(permission.id,event.currentTarget.checked)}/><span><strong>{permission.label}</strong><small>{permission.description}</small></span></label>
+              {/each}
+            {:else}
+              <p class="fine-print">This plugin requests no Maxer API capabilities. Executable plugins must have at least one capability to install.</p>
+            {/if}
           {:else}
-            <p class="fine-print">This plugin requests no Maxer API capabilities.</p>
+            <p class="fine-print">This package has no executable JavaScript. It will be installed as a rule plugin without runtime capabilities.</p>
           {/if}
         </section>
         <section><h3>Package contents</h3><p class="fine-print">Entry point: {packageInspection.manifest.entryPoint} · {packageInspection.assetNames.length} assets · {(packageInspection.packageBytes/1024).toFixed(1)} KB</p>
