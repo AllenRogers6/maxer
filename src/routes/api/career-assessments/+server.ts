@@ -8,17 +8,20 @@ const answerSchema = z.custom<CareerAssessmentAnswers>(validateCareerAssessmentA
 
 export const GET: RequestHandler = ({ locals }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  return json({ assessment: getLatestCareerAssessment(), dataStatus: getCareerDataStatus() });
+  return json({ assessment: getLatestCareerAssessment(), dataStatus: getCareerDataStatus() }, { headers: { 'cache-control': 'no-store' } });
 };
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   let body: unknown;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  let rawBody: string;
+  try { rawBody = await request.text(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  if (rawBody.length > 32768) return json({ error: 'Assessment request is too large.' }, { status: 413 });
+  try { body = JSON.parse(rawBody) as unknown; } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete all 24 ratings and review the career preferences.' }, { status: 400 });
   try {
-    return json({ assessment: saveCareerAssessment(parsed.data) });
+    return json({ assessment: saveCareerAssessment(parsed.data) }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';
     if (message.startsWith('Career interest data is still being prepared')) {
