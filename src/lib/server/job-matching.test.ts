@@ -270,6 +270,29 @@ describe('advanced job matching preferences', () => {
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
   });
 
+  it('keeps relevant but undated work history unknown instead of assuming an experience gap', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
+    }, {}, {
+      candidate: {
+        skills: [],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: '',
+        experienceEntries: [
+          { title: 'Software Engineer', organization: 'Studio A', startDate: 'Jan 2015', endDate: 'Present', text: 'Software engineering.' },
+          { title: 'Visual Designer', organization: 'Studio B', startDate: null, endDate: null, text: 'Visual design for consumer products.' }
+        ]
+      }
+    });
+    expect(result.requirementMatches.some((item) =>
+      item.category === 'experience' && item.status === 'unknown' && !item.hardKnockout
+    )).toBe(true);
+    expect(result.reasons.some((reason) => reason.startsWith('Score limited because'))).toBe(false);
+  });
+
   it('extracts role-specific experience and creative qualifications from full job descriptions', () => {
     const parsed = parseJobContent([
       'About the role',
