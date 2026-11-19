@@ -74,7 +74,8 @@ describe('downloadable Maxer plugin packages', () => {
     const archive = Buffer.from(createPluginPackage({ manifest: manifest(), sourceCode: 'void 0;' }));
     const nameLength = archive.readUInt16LE(26);
     const extraLength = archive.readUInt16LE(28);
-    archive[30 + nameLength + extraLength + 2] ^= 0xff;
+    const dataOffset = 30 + nameLength + extraLength + 2;
+    archive.writeUInt8(archive.readUInt8(dataOffset) ^ 0xff, dataOffset);
     expect(() => inspectPluginPackage(archive)).toThrow();
   });
 
