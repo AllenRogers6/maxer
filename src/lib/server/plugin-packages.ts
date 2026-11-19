@@ -44,6 +44,34 @@ const manifestSchema = z.object({
 }).strict();
 
 export type PluginPackageManifest = z.infer<typeof manifestSchema>;
+const inspectionTickets = new Map<string, { ownerId: string; sha256: string; expiresAt: number }>();
+
+export function createPluginPackageInspectionTicket(ownerId: string | number, sha256: string): string {
+  const now = Date.now();
+  for (const [token, ticket] of inspectionTickets) {
+    if (ticket.expiresAt <= now) inspectionTickets.delete(token);
+  }
+  while (inspectionTickets.size >= 100) {
+    const oldest = inspectionTickets.keys().next().value;
+    if (!oldest) break;
+    inspectionTickets.delete(oldest);
+  }
+  const token = randomUUID();
+  inspectionTickets.set(token, { ownerId: String(ownerId), sha256, expiresAt: now + 5 * 60_000 });
+  return token;
+}
+
+export function consumePluginPackageInspectionTicket(
+  token: string,
+  ownerId: string | number,
+  sha256: string
+): boolean {
+  const ticket = inspectionTickets.get(token);
+  inspectionTickets.delete(token);
+  return Boolean(ticket && ticket.expiresAt > Date.now() &&
+    ticket.ownerId === String(ownerId) && ticket.sha256 === sha256);
+}
+
 export interface InspectedPluginPackage {
   manifest: PluginPackageManifest;
   sourceCode: string;
@@ -241,7 +269,10 @@ function normalizeManifest(value: unknown): PluginPackageManifest {
   }
   return {
     ...parsed.data,
-    compatibility: parsed.data.compatibility ?? { maxerApiVersion: 1 },
+    compatibility: {
+      ...parsed.data.compatibility,
+      maxerApiVersion: parsed.data.compatibility?.maxerApiVersion ?? 1
+    },
     permissions: parsed.data.permissions ?? [],
     rules: parsed.data.rules ?? EMPTY_RULES
   };
