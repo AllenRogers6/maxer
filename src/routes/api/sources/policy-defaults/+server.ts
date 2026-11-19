@@ -8,13 +8,7 @@ const schema = z.object({
     'jobs.discover': z.boolean(),
     'jobs.fetch_details': z.boolean(),
     'jobs.store': z.boolean(),
-    'jobs.display': z.boolean(),
-    'applications.open': z.boolean(),
-    'applications.browser_assist': z.boolean(),
-    'applications.autofill': z.boolean(),
-    'applications.attach_documents': z.boolean(),
-    'applications.screening_assist': z.boolean(),
-    'applications.submit': z.boolean()
+    'jobs.display': z.boolean()
   }).strict()
 }).strict();
 
