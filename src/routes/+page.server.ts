@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     hasDescription: hasDescriptionValue,
     categoryIds: requestedCategoryIds
   };
-  if (authenticated) await syncFederatedJobs(searchFilters);
+  if (authenticated) void syncFederatedJobs(searchFilters).catch(() => undefined);
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
   const searchSources = [
@@ -56,7 +56,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       lastErrorCode: feed.lastError ? 'CUSTOM_FEED_FAILED' : null
     }))
   ];
-  const searchResults = authenticated ? searchJobs(searchFilters) : {
+  const searchResults = authenticated ? searchJobs(searchFilters, false) : {
     jobs: [],
     total: 0,
     page: 1,
@@ -72,7 +72,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     preferences: authenticated ? getSearchPreferences() : null,
     categories,
     presets: authenticated ? listSearchPresets() : [],
-    suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [], sections: [] },
+    suggestions: authenticated ? getSearchSuggestions({ allowCompute: false }) : { searches: [], jobs: [], sections: [] },
     jobs: searchResults.jobs,
     searchResults: {
       total: searchResults.total,
@@ -90,7 +90,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       unscoredPostings: 0,
       exclusionReasons: []
     },
-    hiddenJobs: authenticated ? listHiddenJobs(100) : [],
+    hiddenJobs: authenticated ? listHiddenJobs(100, false) : [],
     applications: authenticated ? listApplications() : []
   };
 };
