@@ -29,6 +29,10 @@ const settingsSchema = z.object({
   includeVolunteerExperience: z.boolean().optional(),
   includeAwards: z.boolean().optional(),
   includeLanguages: z.boolean().optional(),
+  allowResumeSummaryEditing: z.boolean().optional(),
+  allowResumeExperienceEditing: z.boolean().optional(),
+  allowResumeSkillsEditing: z.boolean().optional(),
+  allowCoverLetterEditing: z.boolean().optional(),
   abliteratedSearchEnabled: z.boolean().optional(),
   searchEnabled: z.boolean().optional(),
   searchEndpoint: z.string().max(2048).optional()
