@@ -925,7 +925,7 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   const source = client.prepare('SELECT kind, last_tested_at AS lastTestedAt, last_test_error AS lastTestError FROM source_configurations WHERE id = ?')
     .get(id) as { kind: SourceConfig['kind']; lastTestedAt: string | null; lastTestError: string | null } | undefined;
   if (!source) return false;
-  if (enabled && requiresSourceAccessPolicy(source.kind)) {
+  if (enabled) {
     if (source.kind === 'public_page') {
       const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
       if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
