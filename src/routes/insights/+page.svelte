@@ -269,6 +269,24 @@
       <button class="secondary" type="button" onclick={() => openMarketList('employment')}>Browse all occupations by employment</button>
       <p class="fine-print">Employment estimates describe people employed, not advertised vacancies.</p>
     </Card>
+    <Card padding="lg">
+      <div class="insight-card-heading">
+        <div><h2>Less obvious occupations with strong openings</h2><p class="fine-print">Roles in the top quarter for annual openings, with non-negative projected growth, outside the 30 fastest-growing occupations. Annual openings include replacement demand.</p></div>
+        <Badge tone="info">BLS · U.S.</Badge>
+      </div>
+      {#if data.marketData.underRadar.length}
+        <div class="compact-job-list">
+          {#each data.marketData.underRadar.slice(0,15) as occupation,index}
+            <div class="compact-job-row">
+              <span><strong>{index+1}. {occupation.title}</strong><small>{formatEmployment(occupation.annualOpenings)} annual openings · +{occupation.growthPercent?.toFixed(1)}% projected growth · {formatWage(occupation.medianAnnualWage)}</small></span>
+            </div>
+          {/each}
+        </div>
+        <button class="secondary" type="button" onclick={() => openMarketList('underRadar')}>Browse overlooked occupations</button>
+      {:else}
+        <p class="empty-hint">No roles met the current opening-volume and growth criteria in the latest BLS projection release.</p>
+      {/if}
+    </Card>
   {:else}
     <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a data source in Preferences to load occupation forecasts or global and country labor-market indicators.</p><a class="secondary" href="/preferences#market-data-refresh-setting">Configure labor-market data</a></Card>
   {/if}
@@ -417,7 +435,7 @@
           <Badge>{formatEmployment(occupation.currentEmployment)} employed</Badge>
         {:else if marketListKind === 'gains'}
           <Badge>{formatEmployment(occupation.employmentChange)} projected job gains</Badge>
-        {:else if marketListKind === 'openings'}
+        {:else if marketListKind === 'openings' || marketListKind === 'underRadar'}
           <Badge>{formatEmployment(occupation.annualOpenings)} annual openings</Badge>
         {:else}
           <Badge tone="success">+{occupation.growthPercent?.toFixed(1) ?? '—'}%</Badge>
