@@ -215,26 +215,26 @@
   .career-description { line-height: 1.7; }
   .career-task-list { margin-bottom: 1.2rem; }
   .career-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.2rem 0; }
-  .career-entry-grid > div { display: grid; gap: .45rem; padding: .9rem; border: 1px solid var(--border); border-radius: .75rem; }
+  .career-entry-grid > div { display: grid; gap: .45rem; padding: .9rem; border: 1px solid var(--mx-border); border-radius: .75rem; }
   .career-entry-grid strong { line-height: 1.45; }
-  .career-education-note { border-left: 3px solid var(--accent, #0d9488); padding: .2rem 0 .2rem 1rem; margin-top: 1.2rem; }
+  .career-education-note { border-left: 3px solid var(--mx-accent); padding: .2rem 0 .2rem 1rem; margin-top: 1.2rem; }
   .career-education-note h3 { margin-top: 0; }
   .career-outlook-list, .career-roi-results { display: grid; gap: .75rem; margin: 1rem 0; }
-  .career-outlook-list > div, .career-roi-results > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: .65rem; }
-  .career-outlook-list span, .career-roi-results span { color: var(--text-muted); }
+  .career-outlook-list > div, .career-roi-results > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border-bottom: 1px solid var(--mx-border); padding-bottom: .65rem; }
+  .career-outlook-list span, .career-roi-results span { color: var(--mx-muted); }
   .career-outlook-list strong, .career-roi-results strong { text-align: right; font-variant-numeric: tabular-nums; }
   .career-roi-inputs { display: grid; gap: .8rem; margin: 1rem 0; }
   .career-roi-inputs label { display: grid; gap: .45rem; font-weight: 600; }
   .career-roi-prefix { position: relative; display: flex; align-items: center; }
-  .career-roi-prefix > span { position: absolute; left: .8rem; color: var(--text-muted); }
-  .career-roi-prefix input { width: 100%; padding: .75rem .75rem .75rem 1.7rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); color: var(--text); }
-  .career-roi-results { padding: 1rem; border-radius: .75rem; background: var(--surface-secondary); }
-  .career-roi-prompt, .career-data-notice { color: var(--text-muted); }
+  .career-roi-prefix > span { position: absolute; left: .8rem; color: var(--mx-muted); }
+  .career-roi-prefix input { width: 100%; padding: .75rem .75rem .75rem 1.7rem; border: 1px solid var(--mx-border); border-radius: .65rem; background: var(--mx-surface); color: var(--mx-text); }
+  .career-roi-results { padding: 1rem; border-radius: .75rem; background: var(--mx-surface-muted); }
+  .career-roi-prompt, .career-data-notice { color: var(--mx-muted); }
   .career-related-list { display: grid; gap: .5rem; }
-  .career-related-list > a { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .85rem; border: 1px solid var(--border); border-radius: .7rem; color: inherit; text-decoration: none; }
-  .career-related-list > a:hover { border-color: var(--accent, #0d9488); }
-  .career-related-list small { display: block; margin-top: .15rem; color: var(--text-muted); }
-  .career-related-metrics { color: var(--text-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
+  .career-related-list > a { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .85rem; border: 1px solid var(--mx-border); border-radius: .7rem; color: inherit; text-decoration: none; }
+  .career-related-list > a:hover { border-color: var(--mx-accent); }
+  .career-related-list small { display: block; margin-top: .15rem; color: var(--mx-muted); }
+  .career-related-metrics { color: var(--mx-muted); text-align: right; font-size: .85rem; white-space: nowrap; }
   .career-data-notice { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
   @media (max-width: 850px) { .career-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .career-detail-grid { grid-template-columns: 1fr; } }
   @media (max-width: 600px) { .career-entry-grid { grid-template-columns: 1fr; } .career-fit-heading { flex-direction: column; } .career-related-list > a { align-items: flex-start; flex-direction: column; } .career-related-metrics { white-space: normal; text-align: left; } }
