@@ -330,6 +330,17 @@
   let localAiOverview = data.localAi;
   let localAiSettings = { ...data.localAi.settings };
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
+  $: selectedModelDownloadBytes = selectedLocalAiModel
+    ? selectedLocalAiModel.sizeBytes + (selectedLocalAiModel.adapterFilename ? 1_000_000_000 : 0)
+    : null;
+  $: selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null
+    ? null
+    : Math.ceil(selectedModelDownloadBytes + Math.max(512 * 1024 * 1024, selectedModelDownloadBytes * 0.08));
+  $: selectedModelDiskEnough = selectedModelDiskRequiredBytes === null
+    ? null
+    : localAiOverview.storage.availableBytes === null
+      ? null
+      : localAiOverview.storage.availableBytes >= selectedModelDiskRequiredBytes;
   let localAiNotice = '';
   let localAiError = '';
   let localAiSaving = false;
@@ -909,15 +920,15 @@
         <p class="notice" role="status">Selected model is installed.</p>
       {:else}
         <p class="fine-print">Selected model is not installed. Maxer verifies its Apache 2.0 license, immutable repository revision, file checksum, and GGUF signature before enabling it.</p>
-        {#if localAiOverview.selectedModelDiskEnough === false}
-          <p class="error" role="alert">Not enough disk space for this model. Need approximately {formatLocalAiBytes(localAiOverview.selectedModelDiskRequiredBytes)} free; only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. The installer will not start the download.</p>
-        {:else if localAiOverview.selectedModelDiskEnough === null}
+        {#if selectedModelDiskEnough === false}
+          <p class="error" role="alert">Not enough disk space for this model. Need approximately {formatLocalAiBytes(selectedModelDiskRequiredBytes)} free; only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. The installer will not start the download.</p>
+        {:else if selectedModelDiskEnough === null}
           <p class="fine-print">Free disk space could not be verified; installation will be blocked until Maxer can measure it.</p>
         {:else}
-          <p class="fine-print">Estimated free space required: {formatLocalAiBytes(localAiOverview.selectedModelDiskRequiredBytes)}.</p>
+          <p class="fine-print">Estimated free space required: {formatLocalAiBytes(selectedModelDiskRequiredBytes)}.</p>
         {/if}
       {/if}
-      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!localAiOverview.modelInstalled && localAiOverview.selectedModelDiskEnough !== true)}>
+      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!localAiOverview.modelInstalled && selectedModelDiskEnough !== true)}>
         {localAiInstallRunning ? 'Installing…' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
       </button>
     {/if}
