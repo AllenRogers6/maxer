@@ -422,7 +422,7 @@ export function isSourceCapabilityAllowed(sourceConfigurationId: string, capabil
   if (!source || !policy) return false;
   const item = policy.capabilities.find((candidate) => candidate.capability === capability);
   if (!item?.allowed) return false;
-  if (!requiresSourceAccessPolicy(source.kind)) return true;
+  if (!requiresSourceAccessPolicy(source.kind)) return policy.status !== 'revoked' && policy.status !== 'restricted' && policy.status !== 'expired';
   return policy.status === 'approved' && Boolean(item.permissionBasis && (item.evidenceUrl || policy.evidenceUrl || policy.termsUrl));
 }
 
