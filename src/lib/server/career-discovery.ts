@@ -116,11 +116,12 @@ function educationFit(answers: CareerAssessmentAnswers, requirement: string | nu
   return Math.max(15, 55 - (required - allowed) * 12);
 }
 
-function priorityScore(priority: CareerAssessmentAnswers['priority'], occupation: MarketOccupation | undefined, maximumOpenings: number, targetPay: number): number {
+function priorityScore(answers: CareerAssessmentAnswers, occupation: MarketOccupation | undefined, maximumOpenings: number): number {
+  const { priority, minimumAnnualPay } = answers;
   if (!occupation) return 50;
   if (priority === 'pay') {
-    if (occupation.medianAnnualWage === null || targetPay <= 0) return 50;
-    return Math.max(0, Math.min(100, Math.round((occupation.medianAnnualWage / targetPay) * 75)));
+    if (occupation.medianAnnualWage === null || minimumAnnualPay <= 0) return 50;
+    return Math.max(0, Math.min(100, Math.round((occupation.medianAnnualWage / minimumAnnualPay) * 75)));
   }
   if (priority === 'growth') {
     if (occupation.growthPercent === null) return 50;
@@ -132,7 +133,8 @@ function priorityScore(priority: CareerAssessmentAnswers['priority'], occupation
   }
   if (priority === 'shorter-training') {
     const required = educationRequirementLevel(occupation.typicalEducation);
-    return required === null ? 50 : Math.max(0, 100 - required * 15);
+    const additionalLevels = required === null ? null : Math.max(0, required - educationLevelValue(answers.educationLevel));
+    return additionalLevels === null ? 50 : Math.max(0, 100 - additionalLevels * 22);
   }
   return 50;
 }
@@ -165,7 +167,7 @@ function rankCareerMatches(answers: CareerAssessmentAnswers, limit = 20): Career
     const occupationMarket = market.get(profile.soc);
     const interestScore = pearsonInterestMatch(person, profile.interests);
     const fit = educationFit(answers, occupationMarket?.typicalEducation);
-    const priority = priorityScore(answers.priority, occupationMarket, maximumOpenings, answers.minimumAnnualPay);
+    const priority = priorityScore(answers, occupationMarket, maximumOpenings);
     const interestWeight = answers.priority === 'interest' ? 0.78 : answers.priority === 'shorter-training' ? 0.55 : 0.63;
     const educationWeight = answers.priority === 'shorter-training' ? 0.2 : 0.1;
     const priorityWeight = 1 - interestWeight - educationWeight;
