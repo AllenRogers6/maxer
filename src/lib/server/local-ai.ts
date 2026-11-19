@@ -405,6 +405,10 @@ export function recommendLocalAiSettings(hardware: LocalAiHardware): Pick<LocalA
   };
 }
 
+export function getLocalAiModelDownloadBytes(model: LocalAiModel): number {
+  return model.sizeBytes + (model.adapterFilename ? 1_000_000_000 : 0);
+}
+
 export function getModelDiskRequirement(sizeBytes: number): number {
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return Number.POSITIVE_INFINITY;
   return Math.ceil(sizeBytes + Math.max(512 * 1024 * 1024, sizeBytes * 0.08));
@@ -463,7 +467,7 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     const memoryFits = totalRam >= candidate.minimumMemoryBytes &&
       availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
     const cpuFits = cpuThreads >= minimumThreads;
-    const diskFits = storageAvailable === null || storageAvailable >= getModelDiskRequirement(candidate.sizeBytes);
+    const diskFits = storageAvailable === null || storageAvailable >= getModelDiskRequirement(getLocalAiModelDownloadBytes(candidate));
     return memoryFits && cpuFits && diskFits;
   };
 
@@ -891,7 +895,7 @@ export async function getLocalAiOverview() {
   const selectedModelPath = modelFilePath(settings.modelId, settings.customModelPath);
   const selectedModel = MODELS.find((item) => item.id === settings.modelId);
   const selectedModelAdapterPath = modelAdapterFilePath(settings.modelId);
-  const selectedModelDownloadBytes = selectedModel ? selectedModel.sizeBytes + (selectedModel.adapterFilename ? 1_000_000_000 : 0) : null;
+  const selectedModelDownloadBytes = selectedModel ? getLocalAiModelDownloadBytes(selectedModel) : null;
   const selectedModelDiskRequiredBytes = selectedModelDownloadBytes === null ? null : getModelDiskRequirement(selectedModelDownloadBytes);
   return {
     settings,
@@ -899,11 +903,11 @@ export async function getLocalAiOverview() {
     models: getLocalAiModels(),
     recommendation,
     recommendedSettings: recommendLocalAiSettings(hardware),
-    recommendationDiskRequiredBytes: getModelDiskRequirement(recommendation.sizeBytes),
+    recommendationDiskRequiredBytes: getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)),
     selectedModelDownloadBytes,
     selectedModelDiskRequiredBytes,
     selectedModelDiskEnough: selectedModelDiskRequiredBytes === null ? null : hasSufficientDiskSpace(hardware.storage.availableBytes, selectedModelDiskRequiredBytes),
-    recommendationDiskEnough: hasSufficientDiskSpace(hardware.storage.availableBytes, getModelDiskRequirement(recommendation.sizeBytes)),
+    recommendationDiskEnough: hasSufficientDiskSpace(hardware.storage.availableBytes, getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation))),
     storage: hardware.storage,
     runtimeInstalled: Boolean(runtime),
     runtimePath: runtime,
