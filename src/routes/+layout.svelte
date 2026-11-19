@@ -114,7 +114,7 @@
 
 <a class="skip-link" href="#main-content">Skip to content</a>
 <ToastHost />
-{#if data.authenticated}
+{#if data.authenticated && data.onboardingComplete}
   <NotificationBridge data={data} />
   <LocalAiSetupPrompt setupPending={data.localAiSetupPending} />
   <header class="global-nav">
@@ -159,7 +159,7 @@
   </nav>
 {/if}
 
-{#if data.authenticated && page.url.pathname === '/' && data.onboarding}
+{#if data.authenticated && data.onboardingComplete && page.url.pathname === '/' && data.onboarding}
   <OnboardingChecklist progress={data.onboarding} hasSearched={firstSearchComplete} />
 {/if}
 {#if data.authenticated && page.url.pathname === '/applications'}
@@ -175,7 +175,7 @@
 <p class="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
 <div id="main-content" class="route-transition" tabindex="-1">
   <slot />
-  {#if data.authenticated}
+  {#if data.authenticated && data.onboardingComplete}
     <PluginRuntime plugins={data.plugins} activePluginId={activePluginId} currentPageId={activePluginPageId} />
   {/if}
 </div>
