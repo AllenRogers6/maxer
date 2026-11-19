@@ -56,7 +56,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       lastErrorCode: feed.lastError ? 'CUSTOM_FEED_FAILED' : null
     }))
   ];
-  const searchResults = authenticated ? searchJobs(searchFilters) : {
+  const searchResults = authenticated ? searchJobs(searchFilters, false) : {
     jobs: [],
     total: 0,
     page: 1,
@@ -90,7 +90,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       unscoredPostings: 0,
       exclusionReasons: []
     },
-    hiddenJobs: authenticated ? listHiddenJobs(100) : [],
+    hiddenJobs: authenticated ? listHiddenJobs(100, false) : [],
     applications: authenticated ? listApplications() : []
   };
 };
