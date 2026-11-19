@@ -1,9 +1,9 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { getDatabase } from './db/index.js';
+import { getSessionIdleTimeoutMs } from './security-settings.js';
 
 const PASSWORD_PARAMS = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 const SESSION_SECONDS = 12 * 60 * 60;
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const COOKIE_NAME = 'maxer_session';
 
 function deriveKey(password: string, salt: Buffer, keyLength: number): Promise<Buffer> {
@@ -96,7 +96,8 @@ export function getSessionOwner(token: string | undefined): number | null {
   const row = getDatabase().sqlite.prepare('SELECT owner_id, expires_at, last_seen_at FROM sessions WHERE token_hash = ?').get(hash) as { owner_id: number; expires_at: string; last_seen_at: string } | undefined;
   if (!row) return null;
 
-  if (row.expires_at <= now || Date.now() - Date.parse(row.last_seen_at) > IDLE_TIMEOUT_MS) {
+  const idleTimeoutMs = getSessionIdleTimeoutMs();
+  if (row.expires_at <= now || (idleTimeoutMs > 0 && Date.now() - Date.parse(row.last_seen_at) > idleTimeoutMs)) {
     getDatabase().sqlite.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
     return null;
   }

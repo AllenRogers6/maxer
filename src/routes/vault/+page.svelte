@@ -491,7 +491,7 @@
     <div class="vault-heading">
       <div>
         <h2>Vault status</h2>
-        <p class="fine-print">{#if !configured}Not initialized{:else if unlocked}Unlocked · auto-locks after {Math.round(idleTimeoutSeconds / 60)} minutes of inactivity{:else}Locked · credentials remain encrypted{/if}</p>
+        <p class="fine-print">{#if !configured}Not initialized{:else if unlocked}{idleTimeoutSeconds === 0 ? 'Unlocked · inactivity locking disabled' : 'Unlocked · auto-locks after ' + Math.round(idleTimeoutSeconds / 60) + ' minutes of inactivity'}{:else}Locked · credentials remain encrypted{/if}</p>
       </div>
       {#if unlocked}<button class="secondary" type="button" onclick={lock}>Lock vault</button>{/if}
     </div>
@@ -721,7 +721,7 @@
 </DisclosureSection>
   {/if}
 
-  <p class="fine-print vault-security-note">The vault auto-locks after inactivity and when you log out. Clipboard clearing is best-effort because browser permissions vary. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace.</p>
+  <p class="fine-print vault-security-note">The vault locks after your configured inactivity period, or when you log out. Set its inactivity period to Never in Settings to disable the timer. Clipboard clearing is best-effort because browser permissions vary. Use full-disk encryption; this vault does not encrypt the rest of the SQLite workspace.</p>
   <Dialog bind:open={providerUnlinkDialogOpen} title="Unlink password-manager login?" description="This removes the local reference between the saved Maxer account and the external password-manager item. It does not delete the item from that password manager.">
     {#if pendingProviderUnlink}
       <p>Unlink <strong>{pendingProviderUnlink.itemTitle}</strong> from {pendingProviderUnlink.accountName}?</p>

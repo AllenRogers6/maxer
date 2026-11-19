@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
@@ -67,6 +68,8 @@
 
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
+  let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
+  let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
   let marketDataProvider = data.preferences.marketDataProvider ?? 'bls';
   let marketDataScope = data.preferences.marketDataScope ?? 'world';
@@ -204,6 +207,8 @@
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
           autoTailorApplications,
+          sessionIdleTimeoutMinutes,
+          vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
           marketDataProvider,
           marketDataScope,
@@ -212,6 +217,7 @@
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
+      await invalidateAll();
       notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Preferences could not be saved.';
@@ -689,6 +695,7 @@
     <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
     <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
     <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
+    <a href="#security-lock-settings"><strong>Automatic locking</strong><span>Set workspace and vault inactivity timers, including Never.</span></a>
     <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
   </section>
   <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
@@ -712,7 +719,7 @@
   </section>
 </DisclosureSection>
   <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance">Appearance</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
+    <a href="#appearance">Appearance</a><a href="#security-lock-settings">Automatic locking</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
   </nav>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
@@ -1070,6 +1077,25 @@
   </section>
 </DisclosureSection>
   <form class="preferences-form" id="search-settings" onsubmit={save}>
+    <section class="panel" id="security-lock-settings">
+      <h2>Automatic locking</h2>
+      <p class="muted">Choose how long Maxer and the credential vault may remain idle before locking. Set either to Never to disable its inactivity timer.</p>
+      <div class="form-grid">
+        <label for="session-idle-timeout">Maxer workspace lock
+          <select id="session-idle-timeout" bind:value={sessionIdleTimeoutMinutes}>
+            <option value={0}>Never · until logout or 12-hour session expiry</option>
+            <option value={5}>5 minutes</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes · default</option><option value={60}>1 hour</option><option value={120}>2 hours</option>
+          </select>
+        </label>
+        <label for="vault-idle-timeout">Credential vault lock
+          <select id="vault-idle-timeout" bind:value={vaultIdleTimeoutMinutes}>
+            <option value={0}>Never · until logout or manual lock</option>
+            <option value={5}>5 minutes · default</option><option value={10}>10 minutes</option><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={120}>2 hours</option>
+          </select>
+        </label>
+      </div>
+      <p class="fine-print">Maxer sessions still expire after 12 hours even when idle locking is disabled. The vault still locks on logout and continues to require recent master-password or recovery-key authentication for sensitive credential actions.</p>
+    </section>
     <section class="panel" id="market-data-refresh-setting">
       <h2>National labor-market data</h2>
       <p class="muted">Choose the national or global dataset used by Insights. U.S. BLS provides detailed occupation-level projections. World Bank / ILO indicators cover the world or a selected country.</p>

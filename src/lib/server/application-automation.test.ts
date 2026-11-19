@@ -84,6 +84,25 @@ describe('employer application permission registry', () => {
     expect(adapter.allowedCapabilities).toContain('submit');
   });
 
+  it('updates an existing permission record without changing its identity', () => {
+    const created = saveApplicationAdapter({
+      platformId: 'greenhouse', employerName: 'Editable Employer', host: 'boards.greenhouse.io',
+      capabilities: ['open'], permissionConfirmed: false
+    });
+    const updated = saveApplicationAdapter({
+      id: created.id, platformId: 'greenhouse', employerName: 'Editable Employer', host: 'boards.greenhouse.io',
+      evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written employer authorization.',
+      capabilities: ['open', 'autofill'], permissionConfirmed: true, maxDailySubmissions: 8, maxConcurrency: 2
+    });
+    expect(updated).toMatchObject({ id: created.id, permissionStatus: 'approved', allowedCapabilities: ['open', 'autofill'], maxDailySubmissions: 8, maxConcurrency: 2 });
+    expect(listApplicationAdapters()).toHaveLength(1);
+    expect(() => saveApplicationAdapter({
+      id: created.id, platformId: 'greenhouse', employerName: 'Other Employer', host: 'boards.greenhouse.io',
+      evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written employer authorization.',
+      capabilities: ['open'], permissionConfirmed: true
+    })).toThrow('cannot be moved');
+  });
+
   it('keeps automatic submission disabled in the default capability set', () => {
     expect(DEFAULT_APPLICATION_ADAPTER_CAPABILITIES).toEqual(['open', 'autofill', 'screening']);
     expect(DEFAULT_APPLICATION_ADAPTER_CAPABILITIES).not.toContain('submit');

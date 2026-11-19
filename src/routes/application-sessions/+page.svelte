@@ -5,10 +5,19 @@
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   export let data: PageData;
-  let selected = new Set<string>();
+  const requestedApplicationIds = new Set((page.url.searchParams.get('applicationIds') ?? '').split(',').filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 25));
+  let selected = new Set(data.applications.filter((application) => requestedApplicationIds.has(application.id)).map((application) => application.id));
   let dailyQuota = 3;
   let maxConcurrency = 1;
-  let notice = '';
+  let adapterDailyQuota = 3;
+  let adapterMaxConcurrency = 1;
+  const tailoringFailures = Number(page.url.searchParams.get('tailoringFailures') ?? 0);
+  let notice = Number(page.url.searchParams.get('sessionCreated')) > 0
+    ? page.url.searchParams.get('sessionCreated') + ' application(s) added to the preparation queue.'
+    : '';
+  if (tailoringFailures > 0 && Number.isSafeInteger(tailoringFailures)) {
+    notice = (notice ? notice + ' ' : '') + tailoringFailures + ' tailored resume(s) could not be created automatically. Review each application and select or create its resume manually.';
+  }
   let errorMessage = '';
   let sessionSearch = '';
   let sessionStatusFilter = 'all';
@@ -43,6 +52,8 @@
   let evidenceUrl = '';
   let permissionNotes = '';
   let permissionConfirmed = false;
+  let editingAdapter = false;
+  let editingAdapterId: string | null = null;
   let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
@@ -95,7 +106,8 @@
       });
       const result = await response.json() as { session?: { id: string }; error?: string };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Session could not be created.');
-      location.reload();
+      const statusQuery = '?sessionCreated=' + selected.size + (tailoringFailures > 0 ? '&tailoringFailures=' + tailoringFailures : '');
+      location.assign('/application-sessions' + statusQuery);
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Session could not be created.'; }
     finally { busy = false; }
   }
@@ -104,19 +116,36 @@
     event.preventDefault();
     busy = true; notice = ''; errorMessage = '';
     try {
-      const response = await fetch('/api/application-adapters', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+      const response = await fetch(editingAdapterId ? '/api/application-adapters/' + encodeURIComponent(editingAdapterId) : '/api/application-adapters', {
+        method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
           permissionNotes: permissionNotes || null, capabilities, permissionConfirmed,
-          maxDailySubmissions: dailyQuota, maxConcurrency
+          maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
       const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Permission record could not be saved.');
+      if (!response.ok) throw new Error(result.error ?? (editingAdapterId ? 'Permission record could not be updated.' : 'Permission record could not be saved.'));
       location.reload();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Permission record could not be saved.'; }
     finally { busy = false; }
+  }
+
+  function editAdapter(adapter: PageData['adapters'][number]) {
+    editingAdapter = true;
+    editingAdapterId = adapter.id;
+    adapterPlatform = adapter.platformId as (typeof APPLICATION_ADAPTER_IDS)[number];
+    employerName = adapter.employerName;
+    host = adapter.host;
+    evidenceUrl = adapter.evidenceUrl ?? '';
+    permissionNotes = adapter.permissionNotes ?? '';
+    capabilities = [...adapter.allowedCapabilities];
+    adapterDailyQuota = adapter.maxDailySubmissions;
+    adapterMaxConcurrency = adapter.maxConcurrency;
+    permissionConfirmed = false;
+    notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
+    errorMessage = '';
+    document.getElementById('employer-adapter-permissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function sessionAction(id: string, action: 'pause' | 'resume' | 'stop') {
@@ -277,13 +306,13 @@
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
   {#if errorMessage}<p class="error" role="alert">{errorMessage}</p>{/if}
 
-  <DisclosureSection id="sessions-employer-permissions" title="Advanced permissions" summary="Control which employer-site actions are allowed" tier="advanced" description="Permission changes affect browser automation. Review evidence and each operation separately; user approval does not override employer restrictions.">
-<section class="panel account-panel" id="employer-adapter-permissions">
-    <h2>Employer adapter permissions</h2>
-    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
+  <div id="employer-adapter-permissions">
+<section class="panel account-panel">
+    <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
+    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control. When editing, the employer, platform, and host are fixed; create a separate record for a new host and revoke the old grant if it is no longer valid.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
-        <select bind:value={adapterPlatform} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
+        <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
           <option value="greenhouse">Greenhouse</option>
           <option value="lever">Lever</option>
           <option value="ashby">Ashby</option>
@@ -292,8 +321,8 @@
           <option value="smartrecruiters">SmartRecruiters</option>
         </select>
       </label>
-      <label>Employer name<input bind:value={employerName} maxlength="160" required /></label>
-      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} /></label>
+      <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
+      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} disabled={editingAdapter} /></label>
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
       <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
@@ -303,9 +332,16 @@
           <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
         {/each}
       </fieldset>
+      <div class="form-grid">
+        <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
+        <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
+      </div>
       <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
-      <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>Save employer permission</button>
+      <div class="account-card-actions">
+        <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
+        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
+      </div>
     </form>
     {#if data.adapters.length}
       <div class="account-list">
@@ -315,15 +351,15 @@
             <p>{adapter.platformId} · {adapter.host} · {adapter.permissionStatus}</p>
             <p class="fine-print">Allowed: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
             {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Permission evidence</a>{/if}
+            <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
           </article>
         {/each}
       </div>
     {/if}
   </section>
-</DisclosureSection>
+</div>
 
-  <DisclosureSection id="sessions-create" title="More options" summary="Choose which tracked applications enter a preparation queue" tier="more">
-<section class="panel account-panel">
+  <section class="panel account-panel" id="queue">
     <h2>Create a session</h2>
     <form class="account-form" onsubmit={createSession}>
       <p class="fine-print">Each employer submission requires a fresh review and explicit per-application approval. Manual-only employers stay in user-controlled mode.</p>
@@ -350,7 +386,6 @@
       <button class="primary" type="submit" disabled={busy || selected.size === 0}>Create preparation session</button>
     </form>
   </section>
-</DisclosureSection>
 
   <section class="panel account-panel">
     <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>

@@ -21,6 +21,7 @@ export const load: LayoutServerLoad = ({ locals, url }) => {
   return {
     authenticated,
     onboardingComplete,
+    sessionIdleTimeoutMinutes: authenticated ? preferences!.sessionIdleTimeoutMinutes : 30,
     plugins: authenticated && onboardingComplete ? listEnabledCodePlugins() : [],
     browserNotificationsEnabled: authenticated && onboardingComplete && getNotificationSettings().browserEnabled,
     localAiSetupPending: authenticated && onboardingComplete && isLocalAiSetupPending(),

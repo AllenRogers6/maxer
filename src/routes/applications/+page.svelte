@@ -292,16 +292,8 @@
     return preparationItems.filter((item) => checklist[item.key] === true).length;
   }
 
-  function preparationComplete(checklist: PreparationChecklist): boolean {
-    return completedPreparationCount(checklist) === preparationItems.length;
-  }
-
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
     const blockers = [...application.preparation.missing];
-    const checklist = preparationInputs[application.id] ?? {};
-    for (const item of preparationItems) {
-      if (!checklist[item.key]) blockers.push(item.label + '. ' + item.help);
-    }
     if (application.browserAssistanceSupported) {
       if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
@@ -935,7 +927,7 @@
 <section class="application-preparation" aria-label="Application review">
               <div class="preparation-heading">
                 <h4>Application review</h4>
-                <span>{application.preparation.missing.length ? application.preparation.missing.length + ' missing item(s)' : !application.preparation.checklistComplete ? 'Checklist incomplete' : 'Ready for approval'}</span>
+                <span>{application.preparation.missing.length ? application.preparation.missing.length + ' required item(s) missing' : 'Required information ready'}</span>
               </div>
               <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
               {#if applicationErrors[application.id]}
@@ -990,7 +982,7 @@
                 <ul class="preparation-list">{#each application.preparation.missing as missing}<li class="error">{missing}</li>{/each}</ul>
               {/if}
               {#if !application.preparation.checklistComplete}
-                <h5>Checklist items still to complete</h5>
+                <h5>Reminder items to review</h5>
                 <ul class="preparation-list">{#each preparationItems.filter((item) => !preparationInputs[application.id]?.[item.key]) as item}<li>{item.label}</li>{/each}</ul>
               {/if}
               <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
@@ -1009,7 +1001,7 @@
                 <h4>Preparation checklist</h4>
                 <span>{completedPreparationCount(preparationInputs[application.id] ?? {})} of {preparationItems.length} complete</span>
               </div>
-              <p class="fine-print">Read the instruction under each item. Check the box only after you have verified it. For a cover letter, attachment, or screening question that is not required, check the item after confirming the employer does not request it. Saving a changed item clears any previous final review.</p>
+              <p class="fine-print">Reminder only. Check items as you verify them, but unchecked items never block approval or applying. Actual missing required information, unreviewed screening answers, and employer permissions remain separate readiness checks.</p>
               <div class="preparation-list">
                 {#each preparationItems as item}
                   <label class="check-option">

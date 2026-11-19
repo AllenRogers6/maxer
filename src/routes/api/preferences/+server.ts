@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
+import { refreshVaultAutoLock } from '#lib/server/vault.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -51,6 +52,8 @@ const schema = z.object({
   recommendationSemanticEnabled: z.boolean().default(true),
   recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
   autoTailorApplications: z.boolean().optional(),
+  sessionIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
+  vaultIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
   marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24),
   marketDataProvider: z.enum(['bls','world-bank']).default('bls'),
   marketDataScope: z.enum(['world','country']).default('world'),
@@ -69,10 +72,19 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
   try {
-    const { autoTailorApplications, ...preferences } = parsed.data;
-    updateSearchPreferences(autoTailorApplications === undefined
-      ? preferences
-      : { ...preferences, autoTailorApplications });
+    const {
+      autoTailorApplications,
+      sessionIdleTimeoutMinutes,
+      vaultIdleTimeoutMinutes,
+      ...preferences
+    } = parsed.data;
+    updateSearchPreferences({
+      ...preferences,
+      ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
+      ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
+      ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
+    });
+    refreshVaultAutoLock();
     return json({ ok: true, preferences: getSearchPreferences() });
   } catch {
     return json({ error: 'Preferences could not be saved.' }, { status: 500 });

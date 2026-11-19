@@ -1165,7 +1165,7 @@
                   <button class="primary" type="button" disabled={publicSearchBusyId === source.id} onclick={() => searchPublicPage(source.id)}>{publicSearchBusyId === source.id ? 'Searching…' : 'Search this source'}</button>
                 {/if}
               {/if}
-              <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>View / manage</button>
+              <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>Edit board permissions</button>
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
@@ -1187,12 +1187,12 @@
               </div>
             {/if}
           {/if}
-          <Dialog open={policyDialogSourceId === source.id} title={'Manage ' + source.displayName} description="Review source health and configure its documented access permissions." onclose={() => policyDialogSourceId = ''}>
+          <Dialog open={policyDialogSourceId === source.id} title={'Board permissions · ' + source.displayName} description="Edit the documented board permissions and allowed discovery operations." onclose={() => policyDialogSourceId = ''}>
             {#if source.accessPolicy && draft}
               <div class="source-policy-dialog">
                 <h3>Access policy · {source.accessPolicy.status}</h3>
               <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
-              <DisclosureSection id={'source-access-policy-' + source.id} title="Advanced access policy" summary="Review evidence, request limits, and permitted operations" tier="advanced" description="Changes determine what Maxer may collect or automate. Every operation starts denied and requires documented permission.">
+              <div class="source-board-permissions">
                             <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)} oninput={(event) => invalidatePolicyConfirmation(source.id, event)} onchange={(event) => invalidatePolicyConfirmation(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
                 <select id={'policy-status-' + source.id} bind:value={draft.status}>
@@ -1239,7 +1239,7 @@
                 <button class="secondary" type="submit" disabled={policySavingId === source.id || !confirmedPolicySourceIds.includes(source.id)}>{policySavingId === source.id ? 'Saving…' : 'Save access policy'}</button>
                 <p class="fine-print">Approval requires HTTPS evidence and a permission basis for every granted operation. Restricted or revoked policies disable all grants. Application-form permissions are separate from job-feed permissions.</p>
               </form>
-              </DisclosureSection>
+              </div>
               </div>
             {:else}
               <p class="fine-print">This source uses a trusted API or feed configuration and does not have a manual access-policy editor.</p>

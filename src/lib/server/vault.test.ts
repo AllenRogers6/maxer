@@ -15,6 +15,7 @@ import {
   revealVaultCredentialDetails,
   restoreVaultBackup,
   reauthenticateVault,
+  refreshVaultAutoLock,
   saveVaultCredential,
   unlockVault,
   unlockVaultWithRecovery,
@@ -28,12 +29,14 @@ beforeAll(() => {
   testDirectory = mkdtempSync(join(tmpdir(), 'maxer-vault-'));
   process.env.MAXER_DATA_DIR = testDirectory;
   getDatabase();
+  const now = new Date().toISOString();
+  getDatabase().sqlite.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
 });
 
 afterEach(async () => {
   await lockVault();
   const client = getDatabase().sqlite;
-  client.exec('DELETE FROM vault_credentials; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts; DELETE FROM connected_accounts; DELETE FROM audit_events;');
+  client.exec('DELETE FROM vault_credentials; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts; DELETE FROM connected_accounts; DELETE FROM audit_events; UPDATE preferences SET vault_idle_timeout_minutes = 5 WHERE id = 1;');
 });
 
 afterAll(async () => {
@@ -79,6 +82,20 @@ describe('local credential vault', () => {
       vi.useRealTimers();
     }
     expect(getVaultStatus().credentials).toHaveLength(0);
+  });
+
+  it('keeps the vault unlocked when inactivity locking is disabled', async () => {
+    await createVault('never lock test master password');
+    vi.useFakeTimers();
+    try {
+      getDatabase().sqlite.prepare('UPDATE preferences SET vault_idle_timeout_minutes = 0 WHERE id = 1').run();
+      refreshVaultAutoLock();
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      expect(isVaultUnlocked()).toBe(true);
+      expect(getVaultStatus().idleTimeoutSeconds).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('requires recent vault authentication before account deletion removes a saved password', async () => {

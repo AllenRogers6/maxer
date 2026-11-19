@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,8 @@ import { GET as listJobs, POST as createJob } from '../../routes/api/jobs/+serve
 import { PATCH as updateDisposition } from '../../routes/api/jobs/[id]/disposition/+server.js';
 import { GET as listApplications, POST as createApplication } from '../../routes/api/applications/+server.js';
 import { PATCH as updateApplication } from '../../routes/api/applications/[id]/+server.js';
+import { POST as createApplicationAdapter } from '../../routes/api/application-adapters/+server.js';
+import { PATCH as updateApplicationAdapter } from '../../routes/api/application-adapters/[id]/+server.js';
 import { POST as runSearch } from '../../routes/api/searches/+server.js';
 import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
@@ -114,6 +117,9 @@ describe('authenticated API contracts and persistence', () => {
     expect(sessionToken).not.toBe(previousSession);
     expect(getSessionOwner(previousSession)).toBeNull();
     expect(getSessionOwner(sessionToken)).toBe(1);
+    const sessionHash = createHash('sha256').update(sessionToken!).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 31 * 60 * 1000).toISOString(), sessionHash);
+    expect(getSessionOwner(sessionToken)).toBeNull();
 
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
@@ -160,6 +166,23 @@ describe('authenticated API contracts and persistence', () => {
       status: 'approved',
       capabilities: initialPolicy.capabilities.map((item) => expect.objectContaining({ capability: item.capability, allowed: true }))
     });
+    const adapterCreated = await createApplicationAdapter(requestEvent('POST', '/api/application-adapters', { body: {
+      platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
+      evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written permission to test employer application assistance.',
+      capabilities: ['open'], permissionConfirmed: true, maxDailySubmissions: 4, maxConcurrency: 1
+    } }).event);
+    expect(adapterCreated.status).toBe(201);
+    const createdAdapterBody = await readJson(adapterCreated);
+    const adapterId = String((createdAdapterBody.adapter as { id: string }).id);
+    const adapterUpdated = await updateApplicationAdapter(requestEvent('PATCH', '/api/application-adapters/' + adapterId, {
+      params: { id: adapterId }, body: {
+        platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
+        evidenceUrl: 'https://example.com/terms', permissionNotes: 'Reconfirmed written permission for application assistance.',
+        capabilities: ['open', 'autofill'], permissionConfirmed: true, maxDailySubmissions: 6, maxConcurrency: 2
+      }
+    }).event);
+    expect(adapterUpdated.status).toBe(200);
+    expect(await readJson(adapterUpdated)).toMatchObject({ adapter: { id: adapterId, employerName: 'API Permission Employer', permissionStatus: 'approved', allowedCapabilities: ['open', 'autofill'], maxDailySubmissions: 6, maxConcurrency: 2 } });
     const duplicateSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'Duplicate Employer', identifier: 'API-TEST-EMPLOYER' } }).event);
     expect(duplicateSource.status).toBe(409);
     expect((await updateSource(requestEvent('PATCH', '/api/sources/' + sourceId, { body: { enabled: false }, params: { id: sourceId } }).event)).status).toBe(200);
@@ -180,6 +203,8 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
     const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
     expect(defaultPreferences.autoTailorApplications).toBe(false);
+    expect(defaultPreferences.sessionIdleTimeoutMinutes).toBe(30);
+    expect(defaultPreferences.vaultIdleTimeoutMinutes).toBe(5);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'saved' } }).event)).status).toBe(200);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/missing/disposition', { params: { id: 'missing' }, body: { state: 'hidden' } }).event)).status).toBe(404);
@@ -193,6 +218,17 @@ describe('authenticated API contracts and persistence', () => {
     const duplicateApplicationResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobId } }).event);
     expect(duplicateApplicationResponse.status).toBe(200);
     expect(await readJson(duplicateApplicationResponse)).toMatchObject({ id: applicationId, existing: true });
+    const batchJobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: {
+      title: 'Batch Integration Analyst', employerName: 'Batch Test Employer', locationText: 'Remote', url: 'https://example.com/jobs/batch-integration'
+    } }).event);
+    expect(batchJobResponse.status).toBe(201);
+    const batchJobId = String((await readJson(batchJobResponse)).id);
+    const batchResponse = await createApplication(requestEvent('POST', '/api/applications', { body: { jobIds: [jobId, batchJobId] } }).event);
+    expect(batchResponse.status).toBe(201);
+    expect(await readJson(batchResponse)).toMatchObject({ createdCount: 1, existingCount: 1, applications: expect.arrayContaining([
+      expect.objectContaining({ id: applicationId, jobId, existing: true }),
+      expect.objectContaining({ jobId: batchJobId, existing: false })
+    ]) });
     const resume = saveResumeDocument(
       'integration-resume.pdf',
       'application/pdf',
@@ -203,10 +239,18 @@ describe('authenticated API contracts and persistence', () => {
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
     const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
-      body: { ...defaultPreferences, autoTailorApplications: true }
+      body: { ...defaultPreferences, autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
-    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true });
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
+    const idleDisabledToken = createSession();
+    const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
+    expect(getSessionOwner(idleDisabledToken)).toBe(1);
+    const absoluteExpiryToken = createSession();
+    const absoluteExpiryHash = createHash('sha256').update(absoluteExpiryToken).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 1).toISOString(), absoluteExpiryHash);
+    expect(getSessionOwner(absoluteExpiryToken)).toBeNull();
     const autoTailorJobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: { title: 'Auto Tailoring Associate', employerName: 'Auto Tailoring Employer', locationText: 'Minneapolis, MN', url: 'https://example.com/jobs/auto-tailoring' } }).event);
     expect(autoTailorJobResponse.status).toBe(201);
     const autoTailorJobId = String((await readJson(autoTailorJobResponse)).id);
@@ -244,7 +288,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event)).status).toBe(409);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId }, body: { preparationChecklist: incompleteChecklist, finalReview: true }
-    }).event)).status).toBe(409);
+    }).event)).status).toBe(200);
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId }, body: { preparationChecklist: completeChecklist, finalReview: true }
     }).event)).status).toBe(200);
@@ -258,7 +302,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event)).status).toBe(200);
     applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
     expect(applicationList.applications).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: applicationId, status: 'preparing', finalReviewedAt: null, preparationChecklist: revisedChecklist })
+      expect.objectContaining({ id: applicationId, status: 'ready', finalReviewedAt: expect.any(String), preparationChecklist: revisedChecklist })
     ]));
     expect((await updateApplication(requestEvent('PATCH', '/api/applications/' + applicationId, {
       params: { id: applicationId },
@@ -266,7 +310,7 @@ describe('authenticated API contracts and persistence', () => {
     }).event)).status).toBe(200);
     applicationList = await readJson(await listApplications(requestEvent('GET', '/api/applications').event));
     expect(applicationList.applications).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: applicationId, status: 'applied', notes: 'API integration note.', finalReviewedAt: null })
+      expect.objectContaining({ id: applicationId, status: 'applied', notes: 'API integration note.', finalReviewedAt: expect.any(String) })
     ]));
 
     expect((await getPreferences(requestEvent('GET', '/api/preferences').event)).status).toBe(200);
