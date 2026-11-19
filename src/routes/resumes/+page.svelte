@@ -51,6 +51,12 @@
   let reviewStage: 'edit' | 'confirm' = 'edit';
   let reviewAcknowledged = false;
   let extractionLabel = '';
+  let experienceTitle = '';
+  let experienceOrganization = '';
+  let experienceStart = '';
+  let experienceEnd = '';
+  let experienceCurrent = true;
+  let experienceHighlights = '';
 
   function editConfirmedProfile() {
     if (!confirmedProfile) {
@@ -65,6 +71,41 @@
     reviewAcknowledged = false;
     errorMessage = '';
     notice = '';
+  }
+
+  function monthLabel(value: string): string {
+    const [year, month] = value.split('-').map(Number);
+    return new Date(year ?? 0, (month ?? 1) - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  }
+
+  function appendWorkExperience() {
+    if (!profileDraft) return;
+    errorMessage = '';
+    if (!experienceTitle.trim() || !experienceStart || (!experienceCurrent && !experienceEnd)) {
+      errorMessage = 'Enter the role title and its start and end dates.';
+      return;
+    }
+    if (!experienceCurrent && experienceEnd < experienceStart) {
+      errorMessage = 'The end date must be after the start date.';
+      return;
+    }
+    const title = experienceTitle.trim() + (experienceOrganization.trim() ? ' — ' + experienceOrganization.trim() : '');
+    const dates = monthLabel(experienceStart) + ' – ' + (experienceCurrent ? 'Present' : monthLabel(experienceEnd));
+    const highlights = experienceHighlights.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      .map((line) => /^[-•*]/.test(line) ? line : '- ' + line);
+    const entry = [title, dates, ...highlights].join('\n');
+    const combined = [profileDraft.experience.trim(), entry].filter(Boolean).join('\n\n');
+    if (combined.length > 12000) {
+      errorMessage = 'This work history would exceed the 12,000-character limit.';
+      return;
+    }
+    profileDraft = { ...profileDraft, experience: combined };
+    experienceTitle = '';
+    experienceOrganization = '';
+    experienceStart = '';
+    experienceEnd = '';
+    experienceCurrent = true;
+    experienceHighlights = '';
   }
 
   function selectFile(event: Event) {
@@ -299,6 +340,21 @@
         <textarea id="profile-skills" bind:value={profileDraft.skills} rows="5" maxlength="5000"></textarea>
         <label for="profile-experience">Work history</label>
         <textarea id="profile-experience" bind:value={profileDraft.experience} rows="7" maxlength="12000"></textarea>
+        <details class="requirement-accordion">
+          <summary>Add a dated work experience</summary>
+          <p class="muted">Add each role with its dates. Maxer uses date ranges to calculate relevant experience without double-counting overlapping jobs.</p>
+          <div class="form-grid">
+            <label>Job title<input bind:value={experienceTitle} maxlength="120" placeholder="Visual Designer" /></label>
+            <label>Employer<input bind:value={experienceOrganization} maxlength="120" placeholder="Company name" /></label>
+            <label>Start date<input type="month" bind:value={experienceStart} /></label>
+            <label>End date<input type="month" bind:value={experienceEnd} disabled={experienceCurrent} /></label>
+          </div>
+          <label class="check-option"><input type="checkbox" bind:checked={experienceCurrent} /> I currently work here</label>
+          <label>Responsibilities and achievements (one per line)
+            <textarea bind:value={experienceHighlights} rows="3" maxlength="3000" placeholder="Led product design across multiple surfaces&#10;Collaborated with product and engineering teams"></textarea>
+          </label>
+          <button class="secondary" type="button" onclick={appendWorkExperience}>Add to work history</button>
+        </details>
         <label for="profile-education">Education</label>
         <textarea id="profile-education" bind:value={profileDraft.education} rows="5" maxlength="8000"></textarea>
         <label for="profile-certifications">Certifications and licenses</label>
