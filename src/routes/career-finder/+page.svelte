@@ -41,7 +41,13 @@
   }
 
   function beginAssessment() {
-    ratings = {};
+    ratings = assessment ? { ...assessment.answers.ratings } : {};
+    if (assessment) {
+      educationLevel = assessment.answers.educationLevel;
+      trainingCommitment = assessment.answers.trainingCommitment;
+      minimumAnnualPay = assessment.answers.minimumAnnualPay;
+      priority = assessment.answers.priority;
+    }
     step = 0;
     started = true;
     errorMessage = '';
