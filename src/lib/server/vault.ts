@@ -9,9 +9,9 @@ import {
 } from 'node:crypto';
 import { z } from 'zod';
 import { getDatabase } from './db/index.js';
+import { getVaultIdleTimeoutMs } from './security-settings.js';
 
 const KDF = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
-const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const REAUTH_TIMEOUT_MS = 60 * 1000;
 const MAX_UNLOCK_ATTEMPTS = 5;
 const UNLOCK_WINDOW_MS = 15 * 60 * 1000;
@@ -141,7 +141,10 @@ function audit(eventType: string, entityId?: string): void {
 
 function armAutoLock(): void {
   if (autoLockTimer) clearTimeout(autoLockTimer);
-  autoLockTimer = setTimeout(() => { void lockVault(); }, IDLE_TIMEOUT_MS);
+  autoLockTimer = undefined;
+  const timeoutMs = getVaultIdleTimeoutMs();
+  if (timeoutMs === 0) return;
+  autoLockTimer = setTimeout(() => { void lockVault(); }, timeoutMs);
   autoLockTimer.unref?.();
 }
 
@@ -164,7 +167,8 @@ function setUnlockedKey(key: Buffer): void {
 
 function activeKey(): Buffer {
   if (!dataKey) throw new Error('Vault is locked.');
-  if (Date.now() - lastActivity >= IDLE_TIMEOUT_MS) {
+  const timeoutMs = getVaultIdleTimeoutMs();
+  if (timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) {
     lastActivity = Date.now();
     void lockVault();
     throw new Error('Vault is locked.');
@@ -214,8 +218,19 @@ export function isVaultConfigured(): boolean {
 }
 
 export function isVaultUnlocked(): boolean {
-  if (dataKey && Date.now() - lastActivity >= IDLE_TIMEOUT_MS) lockVault();
+  const timeoutMs = getVaultIdleTimeoutMs();
+  if (dataKey && timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) void lockVault();
   return Boolean(dataKey);
+}
+
+export function refreshVaultAutoLock(): void {
+  if (!dataKey) return;
+  const timeoutMs = getVaultIdleTimeoutMs();
+  if (timeoutMs > 0 && Date.now() - lastActivity >= timeoutMs) {
+    void lockVault();
+    return;
+  }
+  armAutoLock();
 }
 
 export function getVaultStatus(): {
@@ -228,7 +243,7 @@ export function getVaultStatus(): {
   const credentials = client.prepare(
     'SELECT vc.id, vc.account_id AS accountId, ca.display_name AS accountName, ap.display_name AS platformName, vc.updated_at AS updatedAt FROM vault_credentials vc JOIN connected_accounts ca ON ca.id = vc.account_id JOIN application_platforms ap ON ap.id = ca.platform_id ORDER BY ca.display_name COLLATE NOCASE'
   ).all() as Array<{ id: string; accountId: string; accountName: string; platformName: string; updatedAt: string }>;
-  return { configured: isVaultConfigured(), unlocked: isVaultUnlocked(), idleTimeoutSeconds: IDLE_TIMEOUT_MS / 1000, credentials };
+  return { configured: isVaultConfigured(), unlocked: isVaultUnlocked(), idleTimeoutSeconds: getVaultIdleTimeoutMs() / 1000, credentials };
 }
 
 export async function createVault(masterPassword: string): Promise<string> {
