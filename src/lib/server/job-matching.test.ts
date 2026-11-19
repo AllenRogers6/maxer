@@ -270,6 +270,25 @@ describe('advanced job matching preferences', () => {
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
   });
 
+  it('caps a match when confirmed education is below an explicit required level', () => {
+    const result = score({
+      title: 'Accounting Manager',
+      descriptionText: 'Required Qualifications\n- Bachelor\'s degree in accounting is required.'
+    }, {}, {
+      candidate: {
+        skills: ['Excel'],
+        certifications: [],
+        education: 'High School Diploma',
+        experience: '',
+        languages: ''
+      }
+    });
+    expect(result.requirementMatches.some((item) =>
+      item.category === 'education' && item.status === 'not_matched' && item.hardKnockout
+    )).toBe(true);
+    expect(result.score).toBeLessThanOrEqual(49);
+  });
+
   it('keeps relevant but undated work history unknown instead of assuming an experience gap', () => {
     const result = score({
       title: 'Visual Designer',
