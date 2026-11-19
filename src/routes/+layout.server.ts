@@ -1,18 +1,29 @@
+import { redirect } from '@sveltejs/kit';
 import { getNotificationSettings } from '#lib/server/notifications.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { getSearchPreferences, listSources } from '#lib/server/jobs.js';
+import { isOnboardingComplete } from '#lib/server/onboarding.js';
 import { isLocalAiSetupPending } from '#lib/server/local-ai.js';
 import { listEnabledCodePlugins } from '#lib/server/plugins.js';
 import type { LayoutServerLoad } from './$types.js';
 
-export const load: LayoutServerLoad = ({ locals }) => {
+export const load: LayoutServerLoad = ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
+  const onboardingComplete = authenticated ? isOnboardingComplete() : false;
+  if (authenticated && !onboardingComplete && url.pathname !== '/onboarding' && !url.pathname.startsWith('/api/')) {
+    throw redirect(303, '/onboarding');
+  }
+  if (authenticated && onboardingComplete && url.pathname === '/onboarding') {
+    throw redirect(303, '/');
+  }
+
   const preferences = authenticated ? getSearchPreferences() : null;
   return {
     authenticated,
-    plugins: authenticated ? listEnabledCodePlugins() : [],
-    browserNotificationsEnabled: authenticated && getNotificationSettings().browserEnabled,
-    localAiSetupPending: authenticated && isLocalAiSetupPending(),
+    onboardingComplete,
+    plugins: authenticated && onboardingComplete ? listEnabledCodePlugins() : [],
+    browserNotificationsEnabled: authenticated && onboardingComplete && getNotificationSettings().browserEnabled,
+    localAiSetupPending: authenticated && onboardingComplete && isLocalAiSetupPending(),
     onboarding: authenticated ? {
       resumeReady: getConfirmedResumeProfile() !== null,
       preferencesReady: Boolean(
@@ -23,7 +34,7 @@ export const load: LayoutServerLoad = ({ locals }) => {
         preferences!.requiredKeywords.length ||
         preferences!.preferredKeywords.length
       ),
-      sourcesReady: listSources().some((source) => source.enabled)
+      sourcesReady: onboardingComplete && listSources().some((source) => source.enabled)
     } : null
   };
 };
