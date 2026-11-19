@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
+import { sanitizeMatchScoringSignals } from '#lib/server/job-matching.js';
 import { refreshVaultAutoLock } from '#lib/server/vault.js';
 import type { RequestHandler } from './$types.js';
 
@@ -102,7 +103,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     } = parsed.data;
     updateSearchPreferences({
       ...preferences,
-      matchScoringSignals: preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals,
+      matchScoringSignals: sanitizeMatchScoringSignals(preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals),
       ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
       ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
       ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
