@@ -171,6 +171,7 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
   const files = new Map<string, Buffer>();
   const seenPaths = new Set<string>();
   const seenLocalOffsets = new Set<number>();
+  const localRanges: Array<{ start: number; end: number }> = [];
   let cursor = centralOffset;
   let totalBytes = 0;
   let assetBytes = 0;
@@ -242,9 +243,11 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
       const localName = decodeZipName(archive.subarray(localOffset + 30, localOffset + 30 + localNameLength));
       const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
       const dataEnd = dataOffset + compressedSize;
-      if (localName !== name || dataOffset > centralOffset || dataEnd > centralOffset) {
-        throw new Error('The plugin package contains inconsistent ZIP records.');
+      if (localName !== name || dataOffset > centralOffset || dataEnd > centralOffset ||
+          localRanges.some((range) => localOffset < range.end && dataEnd > range.start)) {
+        throw new Error('The plugin package contains inconsistent or overlapping ZIP records.');
       }
+      localRanges.push({ start: localOffset, end: dataEnd });
       const compressed = archive.subarray(dataOffset, dataEnd);
       let contents: Buffer;
       try {
