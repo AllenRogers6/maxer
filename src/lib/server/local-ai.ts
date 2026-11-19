@@ -89,6 +89,7 @@ export interface LocalAiModel {
   minimumCpuThreads?: number;
   recommendedGpuMemoryBytes?: number;
   quantization?: string;
+  installed?: boolean;
   filePattern?: string;
 }
 
@@ -900,7 +901,10 @@ export async function getLocalAiOverview() {
   return {
     settings,
     hardware,
-    models: getLocalAiModels(),
+    models: getLocalAiModels().map((model) => ({
+      ...model,
+      installed: Boolean(modelFilePath(model.id)) && (!model.adapterFilename || Boolean(modelAdapterFilePath(model.id)))
+    })),
     recommendation,
     recommendedSettings: recommendLocalAiSettings(hardware),
     recommendationDiskRequiredBytes: getModelDiskRequirement(getLocalAiModelDownloadBytes(recommendation)),
