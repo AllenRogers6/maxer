@@ -42,15 +42,16 @@ type StoredFeed = Omit<CustomFeed, 'accessConfirmed' | 'enabled' | 'permissions'
 };
 
 function mapFeed(row: StoredFeed): CustomFeed {
+  const { permissionsJson, ...feed } = row;
   let stored: Array<{ capability?: string; usesDefault?: boolean; allowed?: boolean }> = [];
   try {
-    const parsed: unknown = JSON.parse(row.permissionsJson);
+    const parsed: unknown = JSON.parse(permissionsJson);
     if (Array.isArray(parsed)) stored = parsed.filter((item): item is { capability?: string; usesDefault?: boolean; allowed?: boolean } => Boolean(item) && typeof item === 'object');
   } catch { /* Existing feeds inherit the workspace defaults. */ }
   const byCapability = new Map(stored.map((item) => [item.capability, item]));
   const defaults = getSourceAccessDefaults();
   return {
-    ...row,
+    ...feed,
     accessConfirmed: row.accessConfirmed === 1,
     enabled: row.enabled === 1,
     permissions: CUSTOM_FEED_CAPABILITIES.map((capability) => {
