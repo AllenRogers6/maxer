@@ -1124,7 +1124,9 @@
                   {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
                   {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
                   <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
-                    <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
+                    {#if data.authenticated}
+                      <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
+                    {/if}
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div class="job-select-copy"><h3>{job.title}</h3><p>{job.employerName}</p></div>
