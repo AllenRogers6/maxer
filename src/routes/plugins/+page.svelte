@@ -170,10 +170,10 @@ Maxer.on('jobs.decorate', (job) => ({
 <svelte:head><title>User plugins · Maxer</title></svelte:head>
 <main class="content standalone plugins-page">
   <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
-    <svelte:fragment slot="actions"><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
+    <svelte:fragment slot="actions"><label class="secondary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
   <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Install a ZIP-based .maxer-plugin package after reviewing its source and requested capabilities. Legacy JSON manifests remain supported.">
-    <div class="plugin-install-actions"><label class="primary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><label class="secondary import-plugin-control">{importing?'Importing…':'Import legacy JSON'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label></div>
+    <label class="secondary import-plugin-control">{importing?'Importing…':'Import legacy JSON'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label>
   </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
     <div class="section-heading"><div><h2>Permission-based extensions</h2><p>Code runs in an isolated browser sandbox, not inside the Maxer server process.</p></div><Badge tone="success">Sandboxed runtime</Badge></div>
@@ -187,7 +187,7 @@ Maxer.on('jobs.decorate', (job) => ({
         <Card padding="md" className="plugin-card">
           <div class="plugin-card-heading"><div><strong>{plugin.name}</strong><small>v{plugin.version} · {plugin.description||'No description'}</small></div><Badge tone={plugin.enabled?'success':'neutral'}>{plugin.enabled?'Enabled':'Disabled'}</Badge></div>
           <div class="chip-list">{#if plugin.sourceCode}<Badge tone="info">JavaScript plugin</Badge>{/if}{#if plugin.permissions.length}<Badge>{plugin.permissions.length} permissions</Badge>{/if}{#if plugin.rules.matchTerms.length}<Badge>{plugin.rules.matchTerms.length} match terms</Badge>{/if}{#if plugin.rules.excludeTerms.length}<Badge>{plugin.rules.excludeTerms.length} exclusions</Badge>{/if}{#if plugin.rules.scoreAdjustment!==0}<Badge tone="info">{plugin.rules.scoreAdjustment>0?'+':''}{plugin.rules.scoreAdjustment} score</Badge>{/if}{#if plugin.rules.badge}<Badge>{plugin.rules.badge}</Badge>{/if}</div>
-          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download="maxer-plugin.maxer-plugin">Export package</a><DisclosureSection id={'plugin-behavior-' + plugin.id} title="Advanced" summary={plugin.enabled ? 'Enabled · change scoring behavior or delete this plugin' : 'Disabled · enable or delete this plugin'} tier="advanced" description="Enabling or disabling changes how jobs are scored and labeled. Deleting removes this plugin's rules.">
+          <div class="plugin-card-actions"><button class="primary" type="button" onclick={()=>openPlugin(plugin)}>Configure</button><a class="secondary" href={'/api/plugins/'+plugin.id+'/export'} download={(plugin.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'maxer-plugin')+'.maxer-plugin'}>Export package</a><DisclosureSection id={'plugin-behavior-' + plugin.id} title="Advanced" summary={plugin.enabled ? 'Enabled · change scoring behavior or delete this plugin' : 'Disabled · enable or delete this plugin'} tier="advanced" description="Enabling or disabling changes how jobs are scored and labeled. Deleting removes this plugin's rules.">
             <div class="plugin-card-actions-advanced"><button class="secondary" type="button" onclick={()=>toggle(plugin)}>{plugin.enabled?'Disable':'Enable'}</button><button class="quiet-button" type="button" onclick={()=>remove(plugin)}>Delete</button></div>
           </DisclosureSection></div>
         </Card>
@@ -247,6 +247,7 @@ Maxer.on('jobs.decorate', (job) => ({
           {#if packageInspection.assetNames.length}<ul>{#each packageInspection.assetNames as asset}<li>{asset}</li>{/each}</ul>{/if}
         </section>
         <details class="plugin-source-review"><summary>Review plugin.js source ({packageInspection.sourceCode.length.toLocaleString()} characters)</summary><pre>{packageInspection.sourceCode||'(empty entry point)'}</pre></details>
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
         <p class="fine-print">SHA-256: {packageInspection.sha256}</p>
         <p class="fine-print">Installation does not enable the plugin. You must enable it separately after installation. Review code carefully; iframe sandboxing is not a complete network-egress boundary.</p>
         <div class="job-actions"><button class="primary" type="button" onclick={installPackage} disabled={packageImporting||!packageInspection.compatibility.compatible||(packageInspection.sourceCode.trim().length>0&&grantedPermissions.length===0)}>{packageImporting?'Installing…':'Install plugin'}</button><button class="quiet-button" type="button" onclick={()=>{packageDialogOpen=false;packageFile=null;packageInspection=null;}}>Cancel</button></div>
@@ -262,7 +263,6 @@ Maxer.on('jobs.decorate', (job) => ({
 </main>
 
 <style>
-  .plugin-install-actions{display:flex;flex-wrap:wrap;gap:8px}
   .plugin-package-review{display:grid;gap:14px;min-width:0}
   .plugin-package-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .plugin-package-heading>div{display:grid;gap:4px;min-width:0}
