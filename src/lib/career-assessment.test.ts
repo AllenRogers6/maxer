@@ -48,6 +48,7 @@ describe('Find My Career assessment', () => {
     expect(pearsonInterestMatch(person, person)).toBe(100);
     expect(pearsonInterestMatch(person, { R: 1, I: 2, A: 4, S: 5, E: 4, C: 2 })).toBe(0);
     expect(pearsonInterestMatch(person, { R: 1, I: 2, A: 4, S: 5, E: 4 })).toBe(0);
+    expect(pearsonInterestMatch({ R: 3, I: 3, A: 3, S: 3, E: 3, C: 3 }, person)).toBe(50);
   });
 
   it('maps common education-entry terms to an explainable training level', () => {
