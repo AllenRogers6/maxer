@@ -200,6 +200,16 @@
       errorMessage = 'Enable at least one match signal with a positive weight.';
       return;
     }
+    const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
+    if (new Set(signalLabels).size !== signalLabels.length) {
+      errorMessage = 'Match signal names must be unique.';
+      return;
+    }
+    if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
+      (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
+      errorMessage = 'Each custom signal needs at least one valid term.';
+      return;
+    }
     saving = true;
     try {
       const response = await fetch('/api/preferences', {
