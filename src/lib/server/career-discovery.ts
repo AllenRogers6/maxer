@@ -77,11 +77,12 @@ function readMarketSnapshot(): MarketSnapshot | null {
     const parsed = JSON.parse(row.snapshot_json) as MarketSnapshot;
     if (parsed.kind === 'world-bank' || !Array.isArray(parsed.occupations)) return null;
     const nextRefreshAt = row.next_refresh_at ?? parsed.nextRefreshAt;
+    const fetchedAt = row.fetched_at ?? parsed.fetchedAt;
     const refreshAt = nextRefreshAt ? Date.parse(nextRefreshAt) : Number.NaN;
     return {
       ...parsed,
-      fetchedAt: row.fetched_at ?? parsed.fetchedAt,
-      nextRefreshAt,
+      ...(fetchedAt === undefined ? {} : { fetchedAt }),
+      ...(nextRefreshAt === undefined ? {} : { nextRefreshAt }),
       stale: Boolean(row.last_error) || !Number.isFinite(refreshAt) || Date.now() > refreshAt
     };
   } catch {
