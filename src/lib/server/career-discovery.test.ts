@@ -1,0 +1,141 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CAREER_QUESTION_GROUPS, type CareerAssessmentAnswers } from '#lib/career-assessment.js';
+import { getCareerDataStatus, getCareerDetail } from './career-discovery.js';
+import { getDatabase } from './db/index.js';
+import { GET as getCareerAssessment, POST as createCareerAssessment } from '../../routes/api/career-assessments/+server.js';
+
+const originalDataDirectory = process.env.MAXER_DATA_DIR;
+let testDirectory: string | undefined;
+
+function requestEvent(method: string, path: string, body?: unknown, ownerId: number | null = 1) {
+  const url = new URL(path, 'http://127.0.0.1:4173');
+  const request = new Request(url, {
+    method,
+    ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  });
+  return { locals: { ownerId }, request, url } as never;
+}
+
+function answers(): CareerAssessmentAnswers {
+  return {
+    ratings: Object.fromEntries(CAREER_QUESTION_GROUPS.flatMap((group) =>
+      group.questions.map((question) => [question.id, group.code === 'R' || group.code === 'I' ? 5 : 2])
+    )),
+    educationLevel: 'high-school',
+    trainingCommitment: 'four-years',
+    minimumAnnualPay: 65000,
+    priority: 'growth'
+  };
+}
+
+beforeAll(() => {
+  testDirectory = mkdtempSync(join(tmpdir(), 'maxer-career-discovery-'));
+  process.env.MAXER_DATA_DIR = testDirectory;
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  const occupationCount = 801;
+  const occupations = Array.from({ length: occupationCount }, (_, index) => {
+    const soc = '10-' + String(1000 + index);
+    const code = soc + '.00';
+    const title = 'Career Test Occupation ' + String(index + 1).padStart(3, '0');
+    return { soc, code, title, description: title + ' uses practical knowledge to complete specialized work.' };
+  });
+  const addOccupation = client.prepare('INSERT INTO onet_occupations(code,title,description) VALUES(?,?,?)');
+  const addInterest = client.prepare('INSERT INTO onet_career_interests(occupation_code,interest_code,interest_score) VALUES(?,?,?)');
+  const addTask = client.prepare('INSERT INTO onet_occupation_tasks(occupation_code,task_id,task_text,task_type) VALUES(?,?,?,?)');
+  const addRelated = client.prepare('INSERT INTO onet_related_occupations(occupation_code,related_code,related_title,relatedness_tier,position) VALUES(?,?,?,?,?)');
+  const codes = ['R', 'I', 'A', 'S', 'E', 'C'];
+  client.transaction(() => {
+    for (const [index, occupation] of occupations.entries()) {
+      addOccupation.run(occupation.code, occupation.title, occupation.description);
+      codes.forEach((interest, position) => {
+        addInterest.run(occupation.code, interest, 1 + ((index * (position + 2) + position * 3) % 7));
+      });
+      addTask.run(occupation.code, '1', 'Review records, analyze the information, and prepare a work plan.', 'Core');
+      const related = occupations[index + 1];
+      if (related) addRelated.run(occupation.code, related.code, related.title, 'primary-short', 1);
+    }
+  })();
+  const marketSnapshot = {
+    kind: 'bls',
+    occupations: occupations.map((occupation, index) => ({
+      title: occupation.title,
+      soc: occupation.soc,
+      growthPercent: 4 + (index % 15),
+      annualOpenings: 1000 + index * 10,
+      medianAnnualWage: 55000 + index * 100,
+      typicalEducation: index % 2 ? "Bachelor's degree" : "Associate's degree",
+      relatedWorkExperience: 'None',
+      typicalOnTheJobTraining: 'Moderate-term on-the-job training'
+    })),
+    projectionsSourceUrl: 'https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm',
+    projectionsPublishedAt: '2026-08-27',
+    employmentReferencePeriod: 'May 2025',
+    fetchedAt: now,
+    nextRefreshAt: new Date(Date.now() + 86400000).toISOString(),
+    stale: false
+  };
+  client.prepare('INSERT INTO labor_market_cache(id,snapshot_json,fetched_at,next_refresh_at) VALUES(1,?,?,?)')
+    .run(JSON.stringify(marketSnapshot), now, new Date(Date.now() + 86400000).toISOString());
+});
+
+afterAll(() => {
+  getDatabase().sqlite.close();
+  if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+  else process.env.MAXER_DATA_DIR = originalDataDirectory;
+  if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('Find My Career data and API', () => {
+  it('waits for complete occupation-interest data before enabling the assessment', () => {
+    expect(getCareerDataStatus()).toMatchObject({
+      ready: true,
+      occupations: 801,
+      interestProfiles: 4806,
+      tasks: 801,
+      marketDataAvailable: true,
+      marketDataStale: false
+    });
+  });
+
+  it('requires authentication and rejects incomplete questionnaire responses', async () => {
+    expect((await getCareerAssessment(requestEvent('GET', '/api/career-assessments', undefined, null))).status).toBe(401);
+    expect((await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers(), null))).status).toBe(401);
+    const incomplete = answers();
+    delete incomplete.ratings.i1;
+    expect((await createCareerAssessment(requestEvent('POST', '/api/career-assessments', incomplete))).status).toBe(400);
+  });
+
+  it('ranks occupations, persists results, and serves detailed career guides', async () => {
+    const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { assessment: { id: string; matches: Array<{ soc: string; title: string; matchScore: number; medianAnnualWage: number | null }> } };
+    expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(payload.assessment.matches).toHaveLength(20);
+    expect(payload.assessment.matches.every((match) => match.matchScore >= 0 && match.matchScore <= 100)).toBe(true);
+    expect(payload.assessment.matches.every((match) => match.medianAnnualWage !== null)).toBe(true);
+
+    const stored = await getCareerAssessment(requestEvent('GET', '/api/career-assessments'));
+    expect(stored.status).toBe(200);
+    const saved = await stored.json() as { assessment: { id: string; answers: CareerAssessmentAnswers; matches: Array<{ soc: string }> } };
+    expect(saved.assessment.id).toBe(payload.assessment.id);
+    expect(saved.assessment.answers).toEqual(answers());
+
+    const firstMatch = payload.assessment.matches[0]!;
+    const detail = getCareerDetail(firstMatch.soc);
+    expect(detail).toMatchObject({
+      soc: firstMatch.soc,
+      title: firstMatch.title,
+      matchScore: firstMatch.matchScore,
+      description: expect.stringContaining('uses practical knowledge'),
+      typicalEducation: expect.any(String),
+      medianAnnualWage: expect.any(Number),
+      tasks: [expect.objectContaining({ type: 'Core' })],
+      assessmentMatch: expect.objectContaining({ matchScore: firstMatch.matchScore })
+    });
+    expect(detail?.relatedCareers.length).toBeGreaterThan(0);
+  });
+});
