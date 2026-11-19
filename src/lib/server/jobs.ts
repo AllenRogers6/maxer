@@ -765,6 +765,12 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
   const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
   const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '') ? input.marketDataCountryCode! : /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
+  const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+  const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
+  const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
+  const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
+    (marketDataProvider === 'world-bank' &&
+      (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
   client.prepare(
     'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, updated_at = ? WHERE id = 1'
   ).run(
@@ -794,6 +800,9 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, now
   );
   client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
+  if (marketDataSelectionChanged) {
+    client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
+  }
   client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   invalidateRecommendationCache();
   enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:preferences', {}, 8);
