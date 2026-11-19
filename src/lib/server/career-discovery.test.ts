@@ -101,6 +101,16 @@ describe('Find My Career data and API', () => {
     });
   });
 
+  it('marks BLS occupation data stale after its scheduled refresh time or a refresh error', () => {
+    const client = getDatabase().sqlite;
+    const nextRefreshAt = (client.prepare('SELECT next_refresh_at FROM labor_market_cache WHERE id=1').get() as { next_refresh_at: string }).next_refresh_at;
+    client.prepare('UPDATE labor_market_cache SET next_refresh_at=? WHERE id=1').run('2000-01-01T00:00:00.000Z');
+    expect(getCareerDataStatus().marketDataStale).toBe(true);
+    client.prepare('UPDATE labor_market_cache SET next_refresh_at=?,last_error=? WHERE id=1').run(nextRefreshAt, 'BLS refresh failed');
+    expect(getCareerDataStatus().marketDataStale).toBe(true);
+    client.prepare('UPDATE labor_market_cache SET last_error=NULL WHERE id=1').run();
+  });
+
   it('requires authentication and rejects incomplete questionnaire responses', async () => {
     expect((await getCareerAssessment(requestEvent('GET', '/api/career-assessments', undefined, null))).status).toBe(401);
     expect((await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers(), null))).status).toBe(401);
