@@ -68,6 +68,7 @@ Maxer.on('jobs.decorate', (job) => ({
     sha256: string;
     compatibility: { compatible: boolean; message: string };
     packageBytes: number;
+    inspectionToken: string;
   };
   let packageFile:File|null=null;
   let packageInspection:PackageInspection|null=null;
@@ -138,7 +139,7 @@ Maxer.on('jobs.decorate', (job) => ({
     if(!packageFile||!packageInspection)return;
     packageImporting=true;error='';
     try{
-      const form=new FormData();form.append('package',packageFile,packageFile.name);form.append('permissions',JSON.stringify(grantedPermissions));
+      const form=new FormData();form.append('package',packageFile,packageFile.name);form.append('permissions',JSON.stringify(grantedPermissions));form.append('inspectionToken',packageInspection.inspectionToken);
       const response=await fetch('/api/plugins/install',{method:'POST',body:form});
       const result=await response.json() as {error?:string};
       if(!response.ok)throw new Error(result.error??'Plugin package could not be installed.');
