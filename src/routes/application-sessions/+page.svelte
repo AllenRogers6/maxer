@@ -12,9 +12,12 @@
   let adapterDailyQuota = 3;
   let adapterMaxConcurrency = 1;
   const tailoringFailures = Number(page.url.searchParams.get('tailoringFailures') ?? 0);
-  let notice = tailoringFailures > 0 && Number.isSafeInteger(tailoringFailures)
-    ? tailoringFailures + ' tailored resume(s) could not be created automatically. Review each application and select or create its resume manually.'
+  let notice = Number(page.url.searchParams.get('sessionCreated')) > 0
+    ? page.url.searchParams.get('sessionCreated') + ' application(s) added to the preparation queue.'
     : '';
+  if (tailoringFailures > 0 && Number.isSafeInteger(tailoringFailures)) {
+    notice = (notice ? notice + ' ' : '') + tailoringFailures + ' tailored resume(s) could not be created automatically. Review each application and select or create its resume manually.';
+  }
   let errorMessage = '';
   let sessionSearch = '';
   let sessionStatusFilter = 'all';
@@ -49,6 +52,7 @@
   let evidenceUrl = '';
   let permissionNotes = '';
   let permissionConfirmed = false;
+  let editingAdapter = false;
   let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
@@ -101,7 +105,8 @@
       });
       const result = await response.json() as { session?: { id: string }; error?: string };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Session could not be created.');
-      location.reload();
+      const statusQuery = '?sessionCreated=' + selected.size + (tailoringFailures > 0 ? '&tailoringFailures=' + tailoringFailures : '');
+      location.assign('/application-sessions' + statusQuery);
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Session could not be created.'; }
     finally { busy = false; }
   }
@@ -126,6 +131,7 @@
   }
 
   function editAdapter(adapter: PageData['adapters'][number]) {
+    editingAdapter = true;
     adapterPlatform = adapter.platformId as (typeof APPLICATION_ADAPTER_IDS)[number];
     employerName = adapter.employerName;
     host = adapter.host;
@@ -300,7 +306,7 @@
 
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
-    <h2>Employer board permissions</h2>
+    <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
     <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
@@ -330,7 +336,10 @@
       </div>
       <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
-      <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>Save employer permission</button>
+      <div class="account-card-actions">
+        <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
+        {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
+      </div>
     </form>
     {#if data.adapters.length}
       <div class="account-list">
