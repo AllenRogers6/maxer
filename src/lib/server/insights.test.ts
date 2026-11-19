@@ -140,10 +140,18 @@ describe('personal job-search analytics',()=>{
 describe('national occupational outlook',()=>{
   it('persists the selected country or global labor-market dataset',()=>{
     const preferences=getSearchPreferences();
+    const client=getDatabase().sqlite;
+    const retryAt=new Date(Date.now()+60*60*1000).toISOString();
+    client.prepare('INSERT INTO labor_market_cache(id,next_refresh_at,last_error) VALUES(1,?,?)')
+      .run(retryAt,'Previous source failed.');
     updateSearchPreferences({...preferences,marketDataProvider:'world-bank',marketDataScope:'country',marketDataCountryCode:'CAN'});
     expect(getSearchPreferences()).toMatchObject({
       marketDataProvider:'world-bank',marketDataScope:'country',marketDataCountryCode:'CAN'
     });
+    expect(client.prepare('SELECT last_error,next_refresh_at FROM labor_market_cache WHERE id=1').get())
+      .toMatchObject({last_error:null});
+    expect(Date.parse((client.prepare('SELECT next_refresh_at FROM labor_market_cache WHERE id=1').get() as {next_refresh_at:string}).next_refresh_at))
+      .toBeLessThanOrEqual(Date.now()+1000);
     updateSearchPreferences({...getSearchPreferences(),marketDataProvider:'bls'});
     expect(getSearchPreferences().marketDataProvider).toBe('bls');
   });
