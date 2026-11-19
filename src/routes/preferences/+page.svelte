@@ -157,17 +157,6 @@
         { capability: 'jobs.store', label: 'Store job records' },
         { capability: 'jobs.display', label: 'Display collected jobs' }
       ]
-    },
-    {
-      label: 'Application operations (where supported)',
-      permissions: [
-        { capability: 'applications.open', label: 'Open application pages' },
-        { capability: 'applications.browser_assist', label: 'Use browser assistance' },
-        { capability: 'applications.autofill', label: 'Autofill application fields' },
-        { capability: 'applications.attach_documents', label: 'Attach resumes and documents' },
-        { capability: 'applications.screening_assist', label: 'Assist with screening questions' },
-        { capability: 'applications.submit', label: 'Submit applications' }
-      ]
     }
   ] as const;
   let matchPresetSaving = false;
@@ -1363,7 +1352,7 @@
         </select>
       </label>
       <h3>Source permission defaults</h3>
-      <p class="muted">Set the workspace defaults for ATS boards, public career pages, and custom RSS, Atom, or JSON feeds. Each source can inherit these choices or use its own overrides on the Sources page. Defaults never approve a protected source or replace its required permission evidence and review. Application submission stays off by default.</p>
+      <p class="muted">Set the workspace defaults for ATS boards, public career pages, and custom RSS, Atom, or JSON feeds. Each source can inherit these choices or use its own overrides on the Sources page. Defaults never approve a protected source or replace its required permission evidence and review. Employer-specific browser and application permissions remain separately controlled under Application Sessions.</p>
       <div class="form-grid">
         {#each sourcePermissionGroups as group}
           <fieldset class="panel">
