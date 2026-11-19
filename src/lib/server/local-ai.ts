@@ -596,8 +596,10 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const memoryBytes = memoryMatch
           ? Number(memoryMatch[1]) * (memoryMatch[2]!.toUpperCase() === 'GB' ? GIB : 1024 * 1024)
           : null;
-        const unifiedMemory = memoryBytes ?? (/dynamic|shared|unified/i.test(memoryText) ? detectedTotalMemory : null);
-        gpu.push({ name, vendor: parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name), memoryBytes: unifiedMemory, memoryFreeBytes: memoryBytes ? null : availableMemoryBytes, memoryKind: unifiedMemory ? 'unified' : 'unknown', backend: 'metal' });
+        const vendor = parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name);
+        const unified = vendor === 'apple' || /dynamic|shared|unified/i.test(memoryText);
+        const detectedMemory = memoryBytes ?? (unified ? detectedTotalMemory : null);
+        gpu.push({ name, vendor, memoryBytes: detectedMemory, memoryFreeBytes: unified ? availableMemoryBytes : null, memoryKind: unified ? 'unified' : detectedMemory ? 'dedicated' : 'unknown', backend: 'metal' });
       }
     } catch { gpu.push({ name: 'Apple GPU', vendor: 'apple', memoryBytes: null, backend: 'metal' }); }
   } else {
@@ -621,24 +623,29 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: mib(memory), memoryFreeBytes: mib(free), memoryUsedBytes: mib(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
       }
     }
-    if (gpu.length === 0 && platform() === 'linux') {
+    if (platform() === 'linux') {
       const pci = await commandOutput('lspci', ['-nn'], 1800);
       const displayLines = pci.split(/\r?\n/).filter((line) => /vga compatible controller|3d controller|display controller/i.test(line));
       for (const line of displayLines) {
         const name = line.split(': ').slice(1).join(': ').replace(/\s*\[[0-9a-f]{4}:[0-9a-f]{4}\].*$/i, '').trim() || line;
         const vendor = parseGpuVendor(name);
+        if (vendor === 'nvidia' && gpu.some((device) => device.vendor === 'nvidia')) continue;
+        if (gpu.some((device) => device.name.toLowerCase() === name.toLowerCase())) continue;
         gpu.push({ name, vendor, memoryBytes: null, memoryKind: vendor === 'intel' ? 'shared' : 'unknown', backend: 'cpu' });
       }
     }
-    if (gpu.length === 0 && platform() === 'win32') {
+    if (platform() === 'win32') {
       const output = await commandOutput('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM | ConvertTo-Json -Compress)'], 2500);
       try {
         const parsed = JSON.parse(output) as Array<{ Name?: string; AdapterRAM?: number; DriverVersion?: string }> | { Name?: string; AdapterRAM?: number; DriverVersion?: string };
         for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
           const name = item.Name ?? 'Unknown GPU';
+          const vendor = parseGpuVendor(name);
+          if (vendor === 'nvidia' && gpu.some((device) => device.vendor === 'nvidia')) continue;
+          if (gpu.some((device) => device.name.toLowerCase() === name.toLowerCase())) continue;
           const adapterMemory = Number(item.AdapterRAM);
           const memoryIsTruncated = adapterMemory >= 0xffffffff;
-          gpu.push({ name, vendor: parseGpuVendor(name), memoryBytes: adapterMemory > 0 && !memoryIsTruncated ? adapterMemory : null, memoryKind: adapterMemory > 0 && !memoryIsTruncated ? 'dedicated' : 'unknown', driverVersion: item.DriverVersion ?? null, backend: 'cpu' });
+          gpu.push({ name, vendor, memoryBytes: adapterMemory > 0 && !memoryIsTruncated ? adapterMemory : null, memoryKind: adapterMemory > 0 && !memoryIsTruncated ? 'dedicated' : 'unknown', driverVersion: item.DriverVersion ?? null, backend: 'cpu' });
         }
       } catch { /* GPU detection is optional. */ }
     }
@@ -666,10 +673,10 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         }
       }
     }
-    if (gpu.length && gpu.every((device) => device.backend === 'cpu')) {
+    if (gpu.some((device) => device.backend === 'cpu')) {
       const vulkan = await commandOutput(platform() === 'win32' ? 'vulkaninfo.exe' : 'vulkaninfo', ['--summary'], 2200);
       if (vulkan) {
-        for (const device of gpu) device.backend = 'vulkan';
+        for (const device of gpu.filter((item) => item.backend === 'cpu' && item.vendor !== 'unknown')) device.backend = 'vulkan';
       }
     }
   }
