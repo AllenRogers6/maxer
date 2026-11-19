@@ -419,8 +419,8 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   const rawDescription = sanitizeUntrustedSourceText(normalizeJobDescription(row.description_text ?? '') ?? '');
   const access = buildAiAccessContext(profile, job, settings.includeJobDescription ? rawDescription : '', settings.includeJobDescription ? parseJobRequirements(rawDescription) : [], settings);
   const { profileEvidence, targetJob, dataCategories } = access;
-  if (documentType === 'resume' && !settings.includeExperience && !settings.includeSkills) {
-    throw new AiAssistanceError('Enable experience or skills access to use AI resume editing.', 400);
+  if (documentType === 'resume' && !Object.values(profileEvidence).some(Boolean)) {
+    throw new AiAssistanceError('Enable at least one confirmed profile category so resume edits can be fact-checked.', 400);
   }
   if (documentType === 'cover_letter' && !Object.values(profileEvidence).some(Boolean)) {
     throw new AiAssistanceError('Enable at least one confirmed profile category so cover-letter claims can be fact-checked.', 400);
