@@ -40,7 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     hasDescription: hasDescriptionValue,
     categoryIds: requestedCategoryIds
   };
-  if (authenticated) await syncFederatedJobs(searchFilters);
+  if (authenticated) void syncFederatedJobs(searchFilters).catch(() => undefined);
   const sources = authenticated ? listSources() : [];
   const customFeeds = authenticated ? listCustomFeeds() : [];
   const searchSources = [
@@ -72,7 +72,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     preferences: authenticated ? getSearchPreferences() : null,
     categories,
     presets: authenticated ? listSearchPresets() : [],
-    suggestions: authenticated ? getSearchSuggestions() : { searches: [], jobs: [], sections: [] },
+    suggestions: authenticated ? getSearchSuggestions({ allowCompute: false }) : { searches: [], jobs: [], sections: [] },
     jobs: searchResults.jobs,
     searchResults: {
       total: searchResults.total,
