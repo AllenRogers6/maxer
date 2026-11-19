@@ -68,6 +68,9 @@
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
+  let marketDataProvider = data.preferences.marketDataProvider ?? 'bls';
+  let marketDataScope = data.preferences.marketDataScope ?? 'world';
+  let marketDataCountryCode = data.preferences.marketDataCountryCode ?? 'USA';
   let postalCode = data.preferences.postalCode ?? '';
   let radiusMiles = data.preferences.radiusMiles;
   let employmentTypes = [...data.preferences.employmentTypes];
@@ -201,7 +204,10 @@
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
           autoTailorApplications,
-          marketDataRefreshHours
+          marketDataRefreshHours,
+          marketDataProvider,
+          marketDataScope,
+          marketDataCountryCode
         })
       });
       const result = await response.json();
@@ -900,13 +906,39 @@
   <form class="preferences-form" id="search-settings" onsubmit={save}>
     <section class="panel" id="market-data-refresh-setting">
       <h2>National labor-market data</h2>
-      <p class="muted">Automatically refresh national employment estimates and occupational projections from the U.S. Bureau of Labor Statistics using the background worker.</p>
+      <p class="muted">Choose the national or global dataset used by Insights. U.S. BLS provides detailed occupation-level projections. World Bank / ILO indicators cover the world or a selected country.</p>
+      <label>Data source
+        <select bind:value={marketDataProvider}>
+          <option value="bls">United States · BLS occupation projections</option>
+          <option value="world-bank">World Bank / ILO · world and country indicators</option>
+        </select>
+      </label>
+      {#if marketDataProvider === 'world-bank'}
+        <label>Geographic dataset
+          <select bind:value={marketDataScope}>
+            <option value="world">World aggregate</option>
+            <option value="country">Select a country</option>
+          </select>
+        </label>
+        {#if marketDataScope === 'country'}
+          <label>Country
+            <select bind:value={marketDataCountryCode}>
+              {#each data.marketCountries as country}
+                <option value={country.code}>{country.name} ({country.code})</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+        <p class="fine-print">World Bank labor indicators include unemployment, youth unemployment, labor-force participation, employment-to-population ratio, and employment by broad sector. Most are ILO modelled estimates. They are not vacancy counts or occupation-specific forecasts.</p>
+      {:else}
+        <p class="fine-print">BLS provides detailed U.S. occupation projections, annual openings, employment estimates, and wages. It does not represent job listings or labor markets outside the United States.</p>
+      {/if}
       <label>Refresh interval
         <select bind:value={marketDataRefreshHours}>
           <option value={6}>Every 6 hours</option><option value={12}>Every 12 hours</option><option value={24}>Every 24 hours</option><option value={168}>Every week</option><option value={720}>Every month</option>
         </select>
       </label>
-      <p class="fine-print">The interval controls when Maxer checks the source again. BLS updates employment and projection datasets on its own release calendar; more frequent checks do not make the underlying statistics newer. The Maxer worker must be running for background refreshes.</p>
+      <p class="fine-print">The interval controls when Maxer rechecks the selected source. These datasets update on their own release calendars; checking more frequently does not make the underlying statistics newer. The Maxer worker must be running for background refreshes.</p>
     </section>
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
