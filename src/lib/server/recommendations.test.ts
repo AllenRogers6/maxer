@@ -130,6 +130,37 @@ describe('recommendation ranking', () => {
     expect(sections.find((section) => section.id === 'stretch-roles')?.jobs.length).toBeGreaterThan(0);
   });
 
+  it('uses the configured qualification signal in recommendation fit and respects disabling it', () => {
+    const enabled = rankRecommendations([job({
+      id: 'qualification-enabled',
+      breakdownJson: JSON.stringify({
+        qualification: 20,
+        qualificationConfidence: 0,
+        'signal:qualification': 20,
+        'signal:role': 90,
+        confidence: 40
+      }),
+      requirementMatchesJson: JSON.stringify([
+        { category: 'experience', importance: 'must', status: 'unknown' }
+      ])
+    })], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    const disabled = rankRecommendations([job({
+      id: 'qualification-disabled',
+      breakdownJson: JSON.stringify({
+        qualification: 20,
+        'signal:role': 90,
+        confidence: 40
+      }),
+      requirementMatchesJson: JSON.stringify([
+        { category: 'experience', importance: 'must', status: 'unknown' }
+      ])
+    })], profile, Date.parse('2026-11-13T18:00:00.000Z'));
+    const find = (sections: ReturnType<typeof rankRecommendations>, id: string) =>
+      sections.flatMap((section) => section.jobs).find((item) => item.job.id === id);
+    expect(find(enabled, 'qualification-enabled')?.qualificationScore).toBe(0.2);
+    expect(find(disabled, 'qualification-disabled')?.qualificationScore).toBeNull();
+  });
+
   it('diversifies repeated employers while preserving score order when options are independent', () => {
     const make = (id: string, employerName: string, score: number): RankedRecommendation => ({
       job: job({ id, employerName }),
