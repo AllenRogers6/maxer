@@ -15,7 +15,7 @@ The refresh interval controls when Maxer rechecks a source; it does not change t
 
 ## Workspace-derived insights
 
-These signals use job postings stored by the current Maxer workspace, not national statistics:
+These signals use job postings stored by the current Maxer workspace, not national statistics. The U.S. BLS view also adds a separate overlooked-occupation ranking: roles in the upper quartile of annual openings that are not among the 30 fastest-growing occupations. It is intended to expose steady replacement-demand pathways beyond headline growth rates:
 
 - **Under-the-radar discovery score**: match score (65%), exact-title rarity in the active collection (20%), and recency (15%). The list can include up to 20 opportunities with match, rarity, recency, and multi-source evidence labels.
 - **Category momentum**: active postings first seen in the most recent 30 days compared with the preceding 30 days.
