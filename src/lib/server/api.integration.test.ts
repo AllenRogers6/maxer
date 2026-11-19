@@ -17,6 +17,8 @@ import { GET as listJobs, POST as createJob } from '../../routes/api/jobs/+serve
 import { PATCH as updateDisposition } from '../../routes/api/jobs/[id]/disposition/+server.js';
 import { GET as listApplications, POST as createApplication } from '../../routes/api/applications/+server.js';
 import { PATCH as updateApplication } from '../../routes/api/applications/[id]/+server.js';
+import { POST as createApplicationAdapter } from '../../routes/api/application-adapters/+server.js';
+import { PATCH as updateApplicationAdapter } from '../../routes/api/application-adapters/[id]/+server.js';
 import { POST as runSearch } from '../../routes/api/searches/+server.js';
 import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
@@ -160,6 +162,23 @@ describe('authenticated API contracts and persistence', () => {
       status: 'approved',
       capabilities: initialPolicy.capabilities.map((item) => expect.objectContaining({ capability: item.capability, allowed: true }))
     });
+    const adapterCreated = await createApplicationAdapter(requestEvent('POST', '/api/application-adapters', { body: {
+      platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
+      evidenceUrl: 'https://www.example.com/terms', permissionNotes: 'Written permission to test employer application assistance.',
+      capabilities: ['open'], permissionConfirmed: true, maxDailySubmissions: 4, maxConcurrency: 1
+    } }).event);
+    expect(adapterCreated.status).toBe(201);
+    const createdAdapterBody = await readJson(adapterCreated);
+    const adapterId = String((createdAdapterBody.adapter as { id: string }).id);
+    const adapterUpdated = await updateApplicationAdapter(requestEvent('PATCH', '/api/application-adapters/' + adapterId, {
+      params: { id: adapterId }, body: {
+        platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
+        evidenceUrl: 'https://www.example.com/terms', permissionNotes: 'Reconfirmed written permission for application assistance.',
+        capabilities: ['open', 'autofill'], permissionConfirmed: true, maxDailySubmissions: 6, maxConcurrency: 2
+      }
+    }).event);
+    expect(adapterUpdated.status).toBe(200);
+    expect(await readJson(adapterUpdated)).toMatchObject({ adapter: { id: adapterId, employerName: 'API Permission Employer', permissionStatus: 'approved', allowedCapabilities: ['open', 'autofill'], maxDailySubmissions: 6, maxConcurrency: 2 } });
     const duplicateSource = await createSource(requestEvent('POST', '/api/sources', { body: { kind: 'greenhouse', displayName: 'Duplicate Employer', identifier: 'API-TEST-EMPLOYER' } }).event);
     expect(duplicateSource.status).toBe(409);
     expect((await updateSource(requestEvent('PATCH', '/api/sources/' + sourceId, { body: { enabled: false }, params: { id: sourceId } }).event)).status).toBe(200);
