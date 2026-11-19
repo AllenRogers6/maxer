@@ -61,7 +61,7 @@ describe('first-run onboarding', () => {
         phone: '555-0100',
         location: 'Minneapolis, MN',
         summary: 'Early-career software developer.',
-        skills: 'TypeScript, SQL, Linux',
+        skills: 'TypeScript\nSQL\nLinux',
         experience: 'Support technician · 2024–2026',
         education: 'Associate degree',
         certifications: '',
