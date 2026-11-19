@@ -29,7 +29,7 @@
   let priority: CareerPriority = 'interest';
   let saving = false;
   let errorMessage = '';
-  $: currentGroup = CAREER_QUESTION_GROUPS[step];
+  $: currentGroup = CAREER_QUESTION_GROUPS[Math.min(step, CAREER_QUESTION_GROUPS.length - 1)]!;
   $: answeredCount = Object.keys(ratings).length;
   $: currentStepComplete = step < CAREER_QUESTION_GROUPS.length
     ? currentGroup.questions.every((question) => ratings[question.id] !== undefined)
@@ -145,7 +145,7 @@
       {:else}
         <div class="career-context-grid">
           <label>
-            **What is your highest completed education?**
+            <strong>What is your highest completed education?</strong>
             <select bind:value={educationLevel}>
               {#each CAREER_EDUCATION_OPTIONS as option (option.value)}
                 <option value={option.value}>{option.label}</option>
@@ -153,7 +153,7 @@
             </select>
           </label>
           <label>
-            **How much additional training would you consider?**
+            <strong>How much additional training would you consider?</strong>
             <select bind:value={trainingCommitment}>
               {#each CAREER_TRAINING_OPTIONS as option (option.value)}
                 <option value={option.value}>{option.label}</option>
@@ -161,12 +161,12 @@
             </select>
           </label>
           <label>
-            **What annual pay would you ideally like to reach?**
+            <strong>What annual pay would you ideally like to reach?</strong>
             <span class="career-input-prefix"><span>$</span><input type="number" min="0" max="400000" step="1000" bind:value={minimumAnnualPay} /></span>
             <small>Enter 0 if you do not have a salary target yet. This is a preference, not a promise.</small>
           </label>
           <label>
-            **What matters most in your next career?**
+            <strong>What matters most in your next career?</strong>
             <select bind:value={priority}>
               {#each CAREER_PRIORITY_OPTIONS as option (option.value)}
                 <option value={option.value}>{option.label}</option>
