@@ -686,6 +686,10 @@ function requirementMatches(
   const genericRequirementItems = parsed.items.filter((item) =>
     item.section === 'required' && item.text.length >= 36 &&
     !parsed.experienceRequirements.some((requirement) => containsPhrase(item.text, requirement.raw)) &&
+    !parsed.educationRequirements.some((requirement) => containsPhrase(item.text, requirement.raw)) &&
+    !parsed.items.some((other) => other !== item &&
+      ['skills', 'certifications', 'education', 'experience'].includes(other.category) &&
+      other.startOffset >= item.startOffset && other.endOffset <= item.endOffset) &&
     !['experience', 'education', 'certifications', 'clearance', 'visaSponsorship', 'languages',
       'workArrangement', 'travel', 'schedule', 'location', 'compensation', 'benefits', 'responsibilities'].includes(item.category)
   );
