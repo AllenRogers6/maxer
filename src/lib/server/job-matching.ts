@@ -15,6 +15,10 @@ export interface CandidateEvidence {
   education: string;
   experience: string;
   languages: string;
+  summary?: string;
+  projects?: string;
+  volunteerExperience?: string;
+  awards?: string;
   experienceEntries?: CandidateExperienceEntry[];
 }
 
@@ -564,8 +568,8 @@ function requirementMatches(
   const candidateProfileText = [
     candidate.skills.join('\n'), candidate.certifications.join('\n'), candidate.experience,
     ...(candidate.experienceEntries ?? []).map((entry) => [entry.title, entry.organization, entry.text].filter(Boolean).join('\n')),
-    candidate.education
-  ].join('\n');
+    candidate.summary, candidate.projects, candidate.volunteerExperience, candidate.awards, candidate.education
+  ].filter(Boolean).join('\n');
   const candidateCertificationText = [candidate.certifications.join('\n'), candidateProfileText].join('\n');
   const candidateEducation = candidateEducationLevel(candidate.education);
   const matches: RequirementMatch[] = [];
@@ -655,7 +659,9 @@ function requirementMatches(
     'to', 'on', 'as', 'an', 'a', 'by', 'or', 'be', 'is', 'it', 'all', 'other', 'related'
   ]);
   const genericRequirementItems = parsed.items.filter((item) =>
-    item.category === 'required' && item.section === 'required'
+    item.section === 'required' && item.text.length >= 36 &&
+    !['experience', 'education', 'certifications', 'clearance', 'visaSponsorship', 'languages',
+      'workArrangement', 'travel', 'schedule', 'location', 'compensation', 'benefits', 'responsibilities'].includes(item.category)
   );
   for (const item of genericRequirementItems) {
     const terms = [...new Set(tokens(item.text).filter((term) => term.length > 2 && !genericStopWords.has(term)))];
