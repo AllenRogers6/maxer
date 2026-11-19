@@ -724,10 +724,11 @@ function qualificationCoverage(matches: RequirementMatch[]): { score: number; co
   const known = relevant.filter((item) => item.status !== 'unknown');
   const knownWeight = known.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
   if (!total || !knownWeight) return null;
-  const earned = known.reduce((sum, item) => {
-    return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * (item.status === 'matched' ? 1 : 0);
+  const earned = relevant.reduce((sum, item) => {
+    const evidence = item.status === 'matched' ? 1 : item.status === 'unknown' ? 0.2 : 0;
+    return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * evidence;
   }, 0);
-  return { score: earned / knownWeight, confidence: knownWeight / total };
+  return { score: earned / total, confidence: knownWeight / total };
 }
 
 function categoryCoverage(matches: RequirementMatch[], categories: string[]): number | null {
@@ -1130,7 +1131,8 @@ export function scoreStructuredJobMatch(input: {
   ]);
 
   let totalWeight = 0;
-  let availableWeight = 0;
+  let scoredWeight = 0;
+  let evidenceWeight = 0;
   let weightedScore = 0;
   for (const signal of signals) {
     if (!signal.enabled || signal.weight <= 0) continue;
@@ -1145,10 +1147,9 @@ export function scoreStructuredJobMatch(input: {
     if (signalScore === null) continue;
     signalScore = Math.max(0, Math.min(100, signalScore));
     const evidenceConfidence = signal.id === 'qualification' ? coverage?.confidence ?? 0 : 1;
-    const effectiveWeight = signal.weight * evidenceConfidence;
-    if (effectiveWeight <= 0) continue;
-    availableWeight += effectiveWeight;
-    weightedScore += signalScore * effectiveWeight;
+    scoredWeight += signal.weight;
+    evidenceWeight += signal.weight * evidenceConfidence;
+    weightedScore += signalScore * signal.weight;
     if (signal.type === 'custom') {
       breakdown['custom:' + signal.label] = Math.round(signalScore * 100) / 100;
       reasons.push('Custom signal "' + signal.label + '": ' + Math.round(signalScore) + '%');
@@ -1157,7 +1158,7 @@ export function scoreStructuredJobMatch(input: {
     }
   }
 
-  const baseScore = availableWeight > 0 ? weightedScore / availableWeight : 0;
+  const baseScore = scoredWeight > 0 ? weightedScore / scoredWeight : 0;
   const failedHardQualifications = parsedRequirements.filter((item) =>
     item.hardKnockout && item.importance === 'must' && item.status === 'not_matched' && item.confidence >= 0.8
   );
@@ -1171,8 +1172,8 @@ export function scoreStructuredJobMatch(input: {
     reasons.push('Score limited because confirmed evidence does not meet required qualifications: ' +
       failedHardQualifications.map((item) => item.requirement).slice(0, 3).join(', '));
   }
-  breakdown.confidence = totalWeight > 0 ? Math.round(availableWeight / totalWeight * 100) : 0;
-  breakdown.weightedSignals = availableWeight;
+  breakdown.confidence = totalWeight > 0 ? Math.round(evidenceWeight / totalWeight * 100) : 0;
+  breakdown.weightedSignals = scoredWeight;
   const score = Math.max(0, Math.min(100, Math.round(cappedScore)));
 
   return {
