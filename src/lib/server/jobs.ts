@@ -840,6 +840,22 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   }
 }
 
+export function updateMatchScoringSignals(value: unknown): MatchScoringSignal[] {
+  const signals = sanitizeMatchScoringSignals(value);
+  if (!signals.some((signal) => signal.enabled && signal.weight > 0)) {
+    throw new Error('Enable at least one match signal with a positive weight.');
+  }
+  const client = getDatabase().sqlite;
+  const now = nowIso();
+  client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+  client.prepare('UPDATE preferences SET match_signals_json = ?, updated_at = ? WHERE id = 1')
+    .run(JSON.stringify(signals), now);
+  client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  invalidateRecommendationCache();
+  enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:match-signals', {}, 8);
+  return signals;
+}
+
 export function rescoreStaleJobMatches(limit = 50): number {
   const client = getDatabase().sqlite;
   const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
