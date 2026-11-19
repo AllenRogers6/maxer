@@ -141,6 +141,29 @@ describe('source access policy registry', () => {
 
     saveSourceAccessDefaults({ ...defaults, 'jobs.discover': false });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    const savedWhileDisabled = saveSourceAccessPolicy(source.id, {
+      status: 'approved',
+      evidenceUrl,
+      termsUrl: evidenceUrl,
+      attributionText: null,
+      retentionDays: null,
+      requestsPerMinute: 4,
+      maxPages: 8,
+      reviewNotes: 'Keep the approved source evidence while inheriting a disabled global default.',
+      capabilities: approved.capabilities.map((item) => ({
+        capability: item.capability,
+        allowed: item.allowed,
+        usesDefault: true,
+        permissionBasis: 'terms_of_service',
+        evidenceUrl: null
+      }))
+    });
+    expect(savedWhileDisabled.capabilities.every((item) => item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
+    saveSourceAccessDefaults(defaults);
+    expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
+
+    saveSourceAccessDefaults({ ...defaults, 'jobs.discover': false });
     const overridden = saveSourceAccessPolicy(source.id, {
       status: 'approved',
       evidenceUrl,
