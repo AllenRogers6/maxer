@@ -168,7 +168,7 @@ describe('authenticated API contracts and persistence', () => {
     });
     const adapterCreated = await createApplicationAdapter(requestEvent('POST', '/api/application-adapters', { body: {
       platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
-      evidenceUrl: 'https://www.example.com/terms', permissionNotes: 'Written permission to test employer application assistance.',
+      evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written permission to test employer application assistance.',
       capabilities: ['open'], permissionConfirmed: true, maxDailySubmissions: 4, maxConcurrency: 1
     } }).event);
     expect(adapterCreated.status).toBe(201);
@@ -177,7 +177,7 @@ describe('authenticated API contracts and persistence', () => {
     const adapterUpdated = await updateApplicationAdapter(requestEvent('PATCH', '/api/application-adapters/' + adapterId, {
       params: { id: adapterId }, body: {
         platformId: 'greenhouse', employerName: 'API Permission Employer', host: 'job-boards.greenhouse.io',
-        evidenceUrl: 'https://www.example.com/terms', permissionNotes: 'Reconfirmed written permission for application assistance.',
+        evidenceUrl: 'https://example.com/terms', permissionNotes: 'Reconfirmed written permission for application assistance.',
         capabilities: ['open', 'autofill'], permissionConfirmed: true, maxDailySubmissions: 6, maxConcurrency: 2
       }
     }).event);
