@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createPluginPackage, inspectPluginPackage, type PluginPackageManifest } from './plugin-packages.js';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createPluginPackage, createPluginPackageInspectionTicket, consumePluginPackageInspectionTicket, inspectPluginPackage, loadPluginRuntimeAssets, readInstalledPluginPackage, removeInstalledPluginPackage, saveInstalledPluginPackage, syncInstalledPluginPackage, type PluginPackageManifest } from './plugin-packages.js';
 
 const rules = {
   matchTerms: ['entry level'],
@@ -104,4 +107,61 @@ describe('downloadable Maxer plugin packages', () => {
       sourceCode: 'x'.repeat(32 * 1024 + 1)
     })).toThrow('32 KB or smaller');
   });
+
+  it('persists package files in the application data directory and syncs later edits', () => {
+    const originalDataDirectory = process.env.MAXER_DATA_DIR;
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'maxer-package-test-'));
+    const pluginId = '123e4567-e89b-12d3-a456-426614174000';
+    const sourceCode = "Maxer.on('jobs.decorate', () => ({ badges: ['Original'] }));";
+    const logo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    process.env.MAXER_DATA_DIR = dataDirectory;
+    try {
+      const inspected = inspectPluginPackage(createPluginPackage({
+        manifest: manifest(),
+        sourceCode,
+        assets: new Map([['assets/logo.svg', logo]])
+      }));
+      saveInstalledPluginPackage(pluginId, inspected);
+      const packagePath = join(dataDirectory, 'plugins', pluginId);
+      expect(readFileSync(join(packagePath, 'plugin.js'), 'utf8')).toBe(sourceCode);
+      expect(readInstalledPluginPackage(pluginId).assets.get('assets/logo.svg')).toEqual(logo);
+      expect(loadPluginRuntimeAssets(pluginId)['assets/logo.svg']).toMatch(/^data:image\/svg\+xml;base64,/);
+
+      const updatedSource = "Maxer.on('jobs.decorate', () => ({ badges: ['Updated'] }));";
+      syncInstalledPluginPackage(pluginId, {
+        name: 'Renamed Helper',
+        version: '1.1.0',
+        description: 'Updated description',
+        rules,
+        sourceCode: updatedSource,
+        permissions: ['jobs.read', 'jobs.decorate']
+      });
+      expect(readFileSync(join(packagePath, 'plugin.js'), 'utf8')).toBe(updatedSource);
+      expect(readInstalledPluginPackage(pluginId).manifest).toMatchObject({
+        name: 'Renamed Helper',
+        version: '1.1.0',
+        author: 'Maxer example',
+        description: 'Updated description'
+      });
+      expect(readInstalledPluginPackage(pluginId).assets.get('assets/logo.svg')).toEqual(logo);
+
+      removeInstalledPluginPackage(pluginId);
+      expect(existsSync(packagePath)).toBe(false);
+    } finally {
+      if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = originalDataDirectory;
+      rmSync(dataDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('requires an unexpired one-time inspection ticket for the same owner and package digest', () => {
+    const token = createPluginPackageInspectionTicket('owner-1', 'a'.repeat(64));
+    expect(consumePluginPackageInspectionTicket(token, 'owner-2', 'a'.repeat(64))).toBe(false);
+    const validToken = createPluginPackageInspectionTicket('owner-1', 'b'.repeat(64));
+    expect(consumePluginPackageInspectionTicket(validToken, 'owner-1', 'c'.repeat(64))).toBe(false);
+    const nextToken = createPluginPackageInspectionTicket('owner-1', 'd'.repeat(64));
+    expect(consumePluginPackageInspectionTicket(nextToken, 'owner-1', 'd'.repeat(64))).toBe(true);
+    expect(consumePluginPackageInspectionTicket(nextToken, 'owner-1', 'd'.repeat(64))).toBe(false);
+  });
+
 });
