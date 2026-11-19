@@ -307,10 +307,10 @@
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
-    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control.</p>
+    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control. When editing, the employer, platform, and host are fixed; create a separate record for a new host and revoke the old grant if it is no longer valid.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
-        <select bind:value={adapterPlatform} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
+        <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
           <option value="greenhouse">Greenhouse</option>
           <option value="lever">Lever</option>
           <option value="ashby">Ashby</option>
@@ -319,8 +319,8 @@
           <option value="smartrecruiters">SmartRecruiters</option>
         </select>
       </label>
-      <label>Employer name<input bind:value={employerName} maxlength="160" required /></label>
-      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} /></label>
+      <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
+      <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} disabled={editingAdapter} /></label>
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
       <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
