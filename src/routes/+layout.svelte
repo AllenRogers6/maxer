@@ -131,6 +131,10 @@
     };
     const recordActivity = () => {
       if (!sessionAuthenticated || locking) return;
+      if (sessionTimeoutMs > 0 && Date.now() - readActivity() >= sessionTimeoutMs) {
+        void enforceSessionLock();
+        return;
+      }
       lastActivityAt = Date.now();
       if (lastActivityAt - lastStoredAt >= 1000) {
         lastStoredAt = lastActivityAt;
