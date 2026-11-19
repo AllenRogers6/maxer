@@ -255,8 +255,10 @@ describe('advanced job matching preferences', () => {
     });
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'unknown')).toBe(true);
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.hardKnockout && item.status === 'not_matched')).toBe(false);
-    expect(result.breakdown.qualification).toBeUndefined();
+    expect(result.breakdown.qualification).toBe(20);
+    expect(result.breakdown.qualificationConfidence).toBe(0);
     expect(result.breakdown.confidence).toBeLessThan(100);
+    expect(result.score).toBeLessThan(75);
   });
 
   it('lets users disable qualification scoring and give a custom signal priority', () => {
