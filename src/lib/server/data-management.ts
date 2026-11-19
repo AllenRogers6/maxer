@@ -50,8 +50,7 @@ const EXPORT_TABLES = [
   'cover_letters',
   'resume_tailoring_revisions',
   'cover_letter_revisions',
-  'ai_consent_events',
-  'career_assessments'
+  'ai_consent_events'
 ] as const;
 
 const DELETE_TABLES = [
@@ -77,6 +76,7 @@ const DELETE_TABLES = [
   'vault_config',
   'vault_unlock_attempts',
   'ai_consent_events',
+  'career_assessments',
   'worker_heartbeats',
   'scheduled_tasks',
   'application_document_exports',
