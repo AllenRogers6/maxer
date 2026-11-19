@@ -246,6 +246,26 @@ describe('advanced job matching preferences', () => {
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
   });
 
+  it('does not treat preferred skills as hard qualification failures', () => {
+    const result = score({
+      title: 'Product Designer',
+      descriptionText: 'Preferred Qualifications\n- Familiarity with Figma and Adobe Creative Suite.'
+    }, {}, {
+      candidate: {
+        skills: ['JavaScript'],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: ''
+      }
+    });
+    const preferredFigma = result.requirementMatches.find((item) => item.category === 'skills' &&
+      item.requirement === 'Figma');
+    expect(preferredFigma?.importance).toBe('should');
+    expect(preferredFigma?.hardKnockout).toBe(false);
+    expect(result.score).toBeGreaterThan(49);
+  });
+
   it('keeps missing resume evidence distinct from a confirmed qualification failure', () => {
     const result = score({
       title: 'Visual Designer',
