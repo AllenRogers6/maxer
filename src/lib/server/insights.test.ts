@@ -7,11 +7,13 @@ import { getDatabase } from './db/index.js';
 import { classifyStoredJobs, createCategory, getJobCategoryIds, listCategories, setUserJobCategories } from './categories.js';
 import { applyPluginsToStoredJobs, createUserPlugin, evaluateJobPlugins, updateUserPlugin } from './plugins.js';
 import { getAnalyticsSnapshot, trackAnalyticsEvent } from './analytics.js';
+import { getSearchPreferences, updateSearchPreferences } from './jobs.js';
 import { getFastestGrowingOccupations, getLargestProjectedGains } from './occupational-projections.js';
 
 const originalDirectory=process.env.MAXER_DATA_DIR;
 let directory:string|undefined;
 let jobId='';
+let secondJobId='';
 let timestamp='';
 
 beforeAll(()=>{
@@ -21,8 +23,14 @@ beforeAll(()=>{
   timestamp=new Date().toISOString();
   client.prepare('INSERT INTO preferences(id,created_at,updated_at) VALUES(1,?,?)').run(timestamp,timestamp);
   jobId=randomUUID();
-  client.prepare(`INSERT INTO job_postings(id,canonical_key,title,employer_name,location_text,status,first_seen_at,last_seen_at)
-    VALUES(?,?,?,?,?,'active',?,?)`).run(jobId,randomUUID(),'Junior IT Support Analyst','Example Systems','Minneapolis, MN',timestamp,timestamp);
+  secondJobId=randomUUID();
+  const insertJob=client.prepare(`INSERT INTO job_postings(id,canonical_key,title,employer_name,location_text,description_text,status,first_seen_at,last_seen_at)
+    VALUES(?,?,?,?,?,?,'active',?,?)`);
+  insertJob.run(jobId,randomUUID(),'Junior IT Support Analyst','Example Systems','Minneapolis, MN','Provide IT support, troubleshoot Linux desktops, write SQL queries, and maintain Excel reports.',timestamp,timestamp);
+  insertJob.run(secondJobId,randomUUID(),'IT Support Associate','Example Systems','Minneapolis, MN','Deliver technical customer support, manage Linux devices, use SQL databases and Excel spreadsheets.',timestamp,timestamp);
+  const insertMatch=client.prepare('INSERT INTO job_matches(id,job_posting_id,score,breakdown_json,reasons_json,scoring_version,evaluated_at) VALUES(?,?,?,?,?,?,?)');
+  insertMatch.run(randomUUID(),jobId,86,'{}','[]',1,timestamp);
+  insertMatch.run(randomUUID(),secondJobId,78,'{}','[]',1,timestamp);
 });
 
 afterAll(()=>{
@@ -73,6 +81,9 @@ describe('constrained user plugins',()=>{
 
 describe('personal job-search analytics',()=>{
   it('reports jobs, searches, viewed roles, and applications submitted in the last 30 days',()=>{
+    const pulseCategory=createCategory({name:'Technical Support Pulse',color:'#0D9488'});
+    setUserJobCategories(jobId,[pulseCategory.id]);
+    setUserJobCategories(secondJobId,[pulseCategory.id]);
     trackAnalyticsEvent('job_view',jobId,{origin:'test'});
     trackAnalyticsEvent('job_saved',jobId,{origin:'test'});
     trackAnalyticsEvent('job_apply_opened',jobId,{origin:'test'});
@@ -103,7 +114,7 @@ describe('personal job-search analytics',()=>{
     expect(report.recommendationEngagement.sections[0]).toMatchObject({
       section:'top-picks',impressions:1,clicks:1,feedback:1
     });
-    expect(report.metrics.totalJobs).toBe(1);
+    expect(report.metrics.totalJobs).toBe(2);
     expect(report.metrics.totalSearches).toBe(1);
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applyOpens30).toBe(1);
@@ -112,12 +123,39 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.applied30).toBe(1);
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
     expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
+    expect(report.nicheJobs).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:jobId,score:86,discoveryScore:expect.any(Number),ageDays:0,signals:expect.arrayContaining(['Rare title','Strong match'])})
+    ]));
+    expect(report.newEmployers).toEqual(expect.arrayContaining([
+      expect.objectContaining({employerName:'Example Systems',postingCount:2,roleCount:2})
+    ]));
+    expect(report.skillSignals).toEqual(expect.arrayContaining([
+      expect.objectContaining({label:'SQL & databases',jobsMentioning:2,trend:'new'})
+    ]));
+    expect(report.risingCategories.length).toBeGreaterThan(0);
     expect(report).not.toHaveProperty('popularJobs');
-    expect(report).not.toHaveProperty('risingCategories');
   });
 });
 
 describe('national occupational outlook',()=>{
+  it('persists the selected country or global labor-market dataset',()=>{
+    const preferences=getSearchPreferences();
+    const client=getDatabase().sqlite;
+    const retryAt=new Date(Date.now()+60*60*1000).toISOString();
+    client.prepare('INSERT INTO labor_market_cache(id,next_refresh_at,last_error) VALUES(1,?,?)')
+      .run(retryAt,'Previous source failed.');
+    updateSearchPreferences({...preferences,marketDataProvider:'world-bank',marketDataScope:'country',marketDataCountryCode:'CAN'});
+    expect(getSearchPreferences()).toMatchObject({
+      marketDataProvider:'world-bank',marketDataScope:'country',marketDataCountryCode:'CAN'
+    });
+    expect(client.prepare('SELECT last_error,next_refresh_at FROM labor_market_cache WHERE id=1').get())
+      .toMatchObject({last_error:null});
+    expect(Date.parse((client.prepare('SELECT next_refresh_at FROM labor_market_cache WHERE id=1').get() as {next_refresh_at:string}).next_refresh_at))
+      .toBeLessThanOrEqual(Date.now()+1000);
+    updateSearchPreferences({...getSearchPreferences(),marketDataProvider:'bls'});
+    expect(getSearchPreferences().marketDataProvider).toBe('bls');
+  });
+
   it('exposes the current BLS high-growth and largest-job-gains rankings',()=>{
     expect(getFastestGrowingOccupations(1)[0]).toMatchObject({title:'Nurse practitioners',growthPercent:41.0});
     expect(getLargestProjectedGains(1)[0]).toMatchObject({title:'Home health and personal care aides',employmentChangeThousands:847.3});

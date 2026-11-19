@@ -132,16 +132,18 @@ The Insights page adds local workspace analytics:
 - Jobs in the local database, including all-time totals and postings first seen in the last 30 days.
 - Applications tracked and applications moved to the applied stage in the last 30 days.
 - Daily 30-day charts for new postings and applications submitted.
-- Most searched keywords, inferred search categories, the most common job categories, and the roles with the most recorded views/saves/application starts.
-- Rising categories based on the previous 30-day period, plus high-match, less frequently collected job titles as under-the-radar opportunities.
+- Most searched keywords, inferred search categories, the most common job categories, and recommendation engagement and match-score calibration.
+- Under-the-radar opportunities ranked using match quality, title rarity, recency, and multi-source evidence.
+- Category momentum across consecutive 30-day periods, newly discovered employers with multiple openings, and skill frequency/fit signals from job descriptions across consecutive 90-day periods.
+- BLS-based overlooked U.S. occupations with high annual openings outside the 30 fastest-growing roles, highlighting replacement-demand opportunities.
 
 These popularity metrics are private to this local workspace. They are not global Maxer rankings. Job counts describe postings retained in the current database; deleting the workspace clears the related activity.
 
-### Career outlook source
+### Career outlook sources
 
-The national outlook panels use the U.S. Bureau of Labor Statistics' 2025–2035 occupational projections, released August 27, 2026. The app separates fastest percentage growth from occupations with the largest projected numeric job gains and shows 2025 median annual wages. The BLS data is national, not a local hiring guarantee or personal suitability assessment. The app's short-term category trends are calculated separately from postings captured by the user's enabled sources. The BLS describes projections as inputs to career decisions, not the sole basis for choosing a career.
+In Preferences, users choose either U.S. BLS occupation projections or World Bank / ILO labor indicators for the world aggregate or a selected country. BLS projections distinguish fastest percentage growth, largest numeric job gains, and annual openings (including replacement demand); May 2025 OEWS data provides employment and wage estimates. World Bank / ILO indicators add country-comparable unemployment, participation, employment-to-population, and broad sector context. They are not occupation-level forecasts or live vacancy counts. See [Labor-market insights and methodology](docs/labor-market-insights.md).
 
-Sources: [BLS fastest-growing occupations](https://www.bls.gov/emp/tables/fastest-growing-occupations.htm), [BLS occupations with the most job growth](https://www.bls.gov/emp/tables/occupations-most-job-growth.htm), and [BLS projection methodology and definitions](https://www.bls.gov/emp/documentation/data-overview.htm).
+Sources: [BLS fastest-growing occupations](https://www.bls.gov/emp/tables/fastest-growing-occupations.htm), [BLS occupations with the most job growth](https://www.bls.gov/emp/tables/occupations-most-job-growth.htm), [BLS projection methodology](https://www.bls.gov/emp/documentation/data-overview.htm), and [World Bank Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392).
 
 ### Categories
 

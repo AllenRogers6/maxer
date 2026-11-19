@@ -2,6 +2,7 @@ import { parse } from 'parse5';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
 import { recordSourceHttpHostResponse, waitForSourceHttpHost } from './source-http-cache.js';
+import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } from './world-labor-market.js';
 
 export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
 export const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
@@ -16,12 +17,27 @@ export interface ProjectedOccupation {
   employmentChange:number; growthPercent:number|null; annualOpenings:number; medianAnnualWage:number|null;
 }
 export interface MarketOccupation extends ProjectedOccupation { currentEmployment:number|null; annualMeanWage:number|null; }
-export interface NationalLaborMarketSnapshot {
+export function selectUnderRadarOccupations(occupations:MarketOccupation[],fastestGrowthLimit=30):MarketOccupation[]{
+  if(!occupations.length)return [];
+  const fastestCodes=new Set(occupations
+    .filter(item=>item.growthPercent!==null)
+    .sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity))
+    .slice(0,Math.max(0,Math.floor(fastestGrowthLimit)))
+    .map(item=>item.soc));
+  const byOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const openingThreshold=byOpenings[Math.floor(occupations.length*.25)]?.annualOpenings??0;
+  return occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&
+    item.annualOpenings>=openingThreshold&&!fastestCodes.has(item.soc))
+    .sort((a,b)=>b.annualOpenings-a.annualOpenings);
+}
+export interface BlsLaborMarketSnapshot {
+  kind: 'bls';
   occupations:MarketOccupation[]; fastestGrowing:MarketOccupation[]; largestGains:MarketOccupation[];
-  mostEmployed:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
+  mostEmployed:MarketOccupation[]; mostOpenings:MarketOccupation[]; underRadar:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
   projectionsPublishedAt:string; oewsPublishedAt:string; employmentReferencePeriod:string;
   fetchedAt:string; nextRefreshAt:string; refreshHours:number; stale:boolean; lastError:string|null;
 }
+export type NationalLaborMarketSnapshot = BlsLaborMarketSnapshot | WorldBankLaborMarketSnapshot;
 interface CacheRow { snapshot_json:string|null; fetched_at:string|null; next_refresh_at:string|null; refresh_lease_expires_at:string|null; last_error:string|null; }
 let inFlight:Promise<void>|null=null;
 
@@ -119,28 +135,37 @@ function readCache():CacheRow|null{
 function snapshotFromCache(row:CacheRow|null):NationalLaborMarketSnapshot|null{
   if(!row?.snapshot_json||!row.fetched_at)return null;
   try{
-    const stored=JSON.parse(row.snapshot_json) as Omit<NationalLaborMarketSnapshot,'stale'|'lastError'>;
-    return {...stored,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??stored.nextRefreshAt),nextRefreshAt:row.next_refresh_at??stored.nextRefreshAt,lastError:row.last_error};
+    const stored=JSON.parse(row.snapshot_json) as Omit<BlsLaborMarketSnapshot,'stale'|'lastError'> | Omit<WorldBankLaborMarketSnapshot,'stale'|'lastError'>;
+    const normalized={...stored,kind:stored.kind??'bls'} as NationalLaborMarketSnapshot;
+    if(normalized.kind==='bls'&&!Array.isArray(normalized.mostOpenings)){
+      normalized.mostOpenings=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    }
+    if(normalized.kind==='bls'&&!Array.isArray(normalized.underRadar)){
+      const threshold=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings)[Math.floor(normalized.occupations.length*.25)]?.annualOpenings??0;
+      const fastestCodes=new Set(normalized.fastestGrowing.slice(0,30).map(item=>item.soc));
+      normalized.underRadar=normalized.occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&item.annualOpenings>=threshold&&!fastestCodes.has(item.soc)).sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    }
+    return {...normalized,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??normalized.nextRefreshAt),nextRefreshAt:row.next_refresh_at??normalized.nextRefreshAt,lastError:row.last_error} as NationalLaborMarketSnapshot;
   }catch{return null;}
 }
 function refreshHours():number{
   const configured=getSearchPreferences().marketDataRefreshHours??24;
   return ALLOWED_REFRESH_HOURS.has(configured)?configured:24;
 }
-function claimRefreshSlot(force:boolean,intervalHours:number):boolean{
+function claimRefreshSlot(forceSchedule:boolean,intervalHours:number,ignoreRetry=false):boolean{
   const client=getDatabase().sqlite,nowMs=Date.now(),lease=new Date(nowMs+REFRESH_LEASE_MS).toISOString();
   return client.transaction(()=>{
     const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
     if(leaseUntil>nowMs)return false;
     const retryAt=row?.last_error&&row.next_refresh_at?Date.parse(row.next_refresh_at):0;
     const scheduledAt=row?.fetched_at?Date.parse(row.fetched_at)+intervalHours*60*60*1000:0;
-    if(!force&&row?.last_error&&retryAt>nowMs)return false;
-    if(!force&&row?.snapshot_json&&nowMs<scheduledAt)return false;
+    if(!ignoreRetry&&row?.last_error&&retryAt>nowMs)return false;
+    if(!forceSchedule&&row?.snapshot_json&&nowMs<scheduledAt)return false;
     client.prepare('INSERT INTO labor_market_cache (id,next_refresh_at,refresh_lease_expires_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET refresh_lease_expires_at=excluded.refresh_lease_expires_at').run(lease,lease);
     return true;
   }).immediate();
 }
-async function fetchNationalSnapshot(intervalHours:number):Promise<NationalLaborMarketSnapshot>{
+async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarketSnapshot>{
   const [projectionHtml,oewsHtml]=await Promise.all([fetchBlsHtml(BLS_OCCUPATIONAL_PROJECTIONS_URL),fetchBlsHtml(BLS_OEWS_NATIONAL_URL)]);
   const projections=parseBlsOccupationalProjections(projectionHtml),employment=parseBlsOewsEmployment(oewsHtml,projections);
   if(projections.length<100||employment.size<100)throw new Error('BLS market data returned an incomplete occupation ranking.');
@@ -152,34 +177,55 @@ async function fetchNationalSnapshot(intervalHours:number):Promise<NationalLabor
   const fastestGrowing=occupations.filter(item=>item.growthPercent!==null).sort((a,b)=>(b.growthPercent??-Infinity)-(a.growthPercent??-Infinity));
   const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
+  const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const underRadar=selectUnderRadarOccupations(occupations,30);
   if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
-    occupations,fastestGrowing,largestGains,mostEmployed,
+    kind:'bls',
+    occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,underRadar,
     projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
     projectionsPublishedAt:dateFromBlsFooter(projectionHtml,'2026-08-27'),
     oewsPublishedAt:dateFromBlsFooter(oewsHtml,'2026-05-15'),
     employmentReferencePeriod:'May 2025',fetchedAt,nextRefreshAt,refreshHours:intervalHours,stale:false,lastError:null
   };
 }
+function snapshotMatchesSelection(snapshot:NationalLaborMarketSnapshot|null):boolean {
+  if(!snapshot)return false;
+  const preferences=getSearchPreferences();
+  if(preferences.marketDataProvider==='world-bank'){
+    const expectedCode=preferences.marketDataScope==='world'?'WLD':preferences.marketDataCountryCode??'USA';
+    return snapshot.kind==='world-bank'&&snapshot.countryCode===expectedCode;
+  }
+  return snapshot.kind==='bls';
+}
 export async function refreshNationalLaborMarketData(force=false):Promise<NationalLaborMarketSnapshot|null>{
-  if(inFlight){await inFlight;return snapshotFromCache(readCache());}
+  if(inFlight){await inFlight;const latest=snapshotFromCache(readCache());return snapshotMatchesSelection(latest)?latest:null;}
+  const preferences=getSearchPreferences();
   const intervalHours=refreshHours();
-  if(!claimRefreshSlot(force,intervalHours))return snapshotFromCache(readCache());
+  const current=snapshotFromCache(readCache());
+  const selectionMatches=snapshotMatchesSelection(current);
+  const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
+  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours,force))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
-      const snapshot=await fetchNationalSnapshot(intervalHours);
-      getDatabase().sqlite.prepare('UPDATE labor_market_cache SET snapshot_json=?,fetched_at=?,next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=NULL WHERE id=1').run(JSON.stringify(snapshot),snapshot.fetchedAt,snapshot.nextRefreshAt);
+      const snapshot=preferences.marketDataProvider==='world-bank'
+        ? await fetchWorldBankLaborMarketSnapshot(preferences.marketDataScope??'world',preferences.marketDataCountryCode??'USA',intervalHours)
+        : await fetchNationalSnapshot(intervalHours);
+      const cached={...snapshot,stale:false,lastError:null};
+      getDatabase().sqlite.prepare('UPDATE labor_market_cache SET snapshot_json=?,fetched_at=?,next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=NULL WHERE id=1').run(JSON.stringify(cached),snapshot.fetchedAt,snapshot.nextRefreshAt);
     }catch(error){
-      const message=error instanceof Error?error.message.slice(0,500):'BLS market data refresh failed.';
+      const message=error instanceof Error?error.message.slice(0,500):'Labor-market data refresh failed.';
       const retryAt=new Date(Date.now()+FAILURE_RETRY_MS).toISOString();
       getDatabase().sqlite.prepare('UPDATE labor_market_cache SET next_refresh_at=?,refresh_lease_expires_at=NULL,last_error=? WHERE id=1').run(retryAt,message);
     }
   })();
   await inFlight;inFlight=null;
-  return snapshotFromCache(readCache());
+  const updated=snapshotFromCache(readCache());
+  return snapshotMatchesSelection(updated)?updated:null;
 }
 export async function getNationalLaborMarketData():Promise<NationalLaborMarketSnapshot|null>{
   const current=snapshotFromCache(readCache());
   const refreshed=await refreshNationalLaborMarketData();
-  return refreshed??current;
+  const selected=refreshed??current;
+  return snapshotMatchesSelection(selected)?selected:null;
 }

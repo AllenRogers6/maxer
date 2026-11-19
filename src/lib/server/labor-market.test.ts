@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBlsOccupationalProjections, parseBlsOewsEmployment } from './labor-market.js';
+import { parseBlsOccupationalProjections, parseBlsOewsEmployment, selectUnderRadarOccupations, type MarketOccupation } from './labor-market.js';
 
 const projectionsPage = [
   '<table><thead><tr>',
@@ -34,6 +34,17 @@ describe('BLS national labor-market feeds',()=>{
     const employment=parseBlsOewsEmployment(oewsPage,projections);
     expect(employment.get('11-1021')).toEqual({currentEmployment:3503020,annualMeanWage:134940});
     expect(employment.get('29-1141')).toEqual({currentEmployment:3391450,annualMeanWage:97550});
+  });
+  it('surfaces high-opening occupations outside the fastest-growth shortlist',()=>{
+    const occupations=Array.from({length:8},(_,index):MarketOccupation=>({
+      title:'Occupation '+(index+1),soc:'11-'+String(1000+index).slice(-4),employmentType:'Line item',
+      employment2025:100000,employment2035:100000+index*1000,employmentChange:index*1000,
+      growthPercent:40-index*5,annualOpenings:100000-index*10000,medianAnnualWage:50000,
+      currentEmployment:100000,annualMeanWage:50000
+    }));
+    const selected=selectUnderRadarOccupations(occupations,2);
+    expect(selected.map(item=>item.title)).toEqual(['Occupation 3']);
+    expect(selected.every(item=>item.annualOpenings>=80000)).toBe(true);
   });
   it('rejects pages without the expected projections table',()=>{
     expect(()=>parseBlsOccupationalProjections('<html><body>No data</body></html>')).toThrow('BLS occupational projections did not contain the expected detailed occupation matrix.');
