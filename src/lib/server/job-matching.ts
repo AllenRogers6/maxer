@@ -1016,6 +1016,8 @@ export function scoreStructuredJobMatch(input: {
 
   const coverage = qualificationCoverage(parsedRequirements);
   if (coverage !== null) {
+    const skillCoverage = categoryCoverage(parsedRequirements, ['skills']);
+    if (skillCoverage !== null) addFactor(breakdown, 'resumeSkills', skillCoverage * 14);
     breakdown.qualification = Math.round(coverage.score * 100);
     breakdown.qualificationConfidence = Math.round(coverage.confidence * 100);
     const matched = parsedRequirements.filter((item) =>
