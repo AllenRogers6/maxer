@@ -161,7 +161,7 @@ function claimRefreshSlot(forceSchedule:boolean,intervalHours:number,ignoreRetry
     const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
     if(leaseUntil>nowMs)return false;
     const retryAt=row?.last_error&&row.next_refresh_at?Date.parse(row.next_refresh_at):0;
-    const scheduledAt=row?.fetched_at?Date.parse(row.fetched_at)+intervalHours*60*60*1000:0;
+    const scheduledAt=row?.next_refresh_at?Date.parse(row.next_refresh_at):0;
     if(!ignoreRetry&&row?.last_error&&retryAt>nowMs)return false;
     if(!forceSchedule&&row?.snapshot_json&&nowMs<scheduledAt)return false;
     client.prepare('INSERT INTO labor_market_cache (id,next_refresh_at,refresh_lease_expires_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET refresh_lease_expires_at=excluded.refresh_lease_expires_at').run(lease,lease);
