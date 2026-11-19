@@ -32,8 +32,8 @@ const manifestSchema = z.object({
   author: z.string().trim().max(100).optional(),
   description: z.string().trim().max(500),
   entryPoint: z.literal('plugin.js'),
-  homepage: z.string().url().refine((value) => new URL(value).protocol === 'https:').optional(),
-  repository: z.string().url().refine((value) => new URL(value).protocol === 'https:').optional(),
+  homepage: z.string().max(2048).url().refine((value) => new URL(value).protocol === 'https:').optional(),
+  repository: z.string().max(2048).url().refine((value) => new URL(value).protocol === 'https:').optional(),
   compatibility: z.object({
     maxerApiVersion: z.number().int().min(1).max(1000).optional(),
     minVersion: versionSchema.optional(),
@@ -192,7 +192,7 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
     const localOffset = archive.readUInt32LE(cursor + 42);
     const recordEnd = cursor + 46 + nameLength + extraLength + commentLength;
     if (recordEnd > centralOffset + centralSize || startDisk !== 0 || compressedSize === 0xffffffff ||
-        uncompressedSize === 0xffffffff || localOffset === 0xffffffff || (flags & (1 | 0x20 | 0x40 | 0x2000)) !== 0 ||
+        uncompressedSize === 0xffffffff || localOffset === 0xffffffff || (flags & ~0x800) !== 0 ||
         (method !== 0 && method !== 8)) {
       throw new Error('The plugin package uses unsupported ZIP features.');
     }
@@ -229,9 +229,14 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
       seenLocalOffsets.add(localOffset);
       const localFlags = archive.readUInt16LE(localOffset + 6);
       const localMethod = archive.readUInt16LE(localOffset + 8);
+      const localCrc = archive.readUInt32LE(localOffset + 14);
+      const localCompressedSize = archive.readUInt32LE(localOffset + 18);
+      const localUncompressedSize = archive.readUInt32LE(localOffset + 22);
       const localNameLength = archive.readUInt16LE(localOffset + 26);
       const localExtraLength = archive.readUInt16LE(localOffset + 28);
-      if (localFlags !== flags || localMethod !== method || localOffset + 30 + localNameLength + localExtraLength > centralOffset) {
+      if (localFlags !== flags || localMethod !== method || localCrc !== expectedCrc ||
+          localCompressedSize !== compressedSize || localUncompressedSize !== uncompressedSize ||
+          localOffset + 30 + localNameLength + localExtraLength > centralOffset) {
         throw new Error('The plugin package contains inconsistent local ZIP headers.');
       }
       const localName = decodeZipName(archive.subarray(localOffset + 30, localOffset + 30 + localNameLength));
