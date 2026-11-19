@@ -160,6 +160,10 @@
       matchSignalError = 'Enter a signal name and at least one matching term.';
       return;
     }
+    if (matchScoringSignals.some((signal) => signal.label.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      matchSignalError = 'Signal names must be unique.';
+      return;
+    }
     if (matchScoringSignals.filter((signal) => signal.type === 'custom').length >= 12) {
       matchSignalError = 'You can add up to 12 custom signals.';
       return;
