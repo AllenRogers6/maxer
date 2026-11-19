@@ -301,6 +301,8 @@ function stripBoilerplate(lines: ParsedLine[]): ParsedLine[] {
   for (const line of lines) {
     const normalized = line.text.trim().toLowerCase();
     if (/^(?:apply now|apply for this job|share this (?:job|role)|save this job|cookie preferences|manage cookies|accept cookies|privacy settings)$/.test(normalized)) continue;
+    if (/^(?:job|requisition|req(?:uisition)?|posting|reference)\s*(?:id|number|no\.?|#)\s*[:#-]?\s*[a-z0-9][a-z0-9-]{2,}$/i.test(normalized)) continue;
+    if (/^(?:job|requisition|posting)\s*(?:id|number)\s*[:#-]?\s*/i.test(normalized)) continue;
     if (/^(?:equal opportunity employer|equal employment opportunity|eeo statement|diversity and inclusion statement|for information about your personal data)/.test(normalized)) break;
     if (/^we are an equal opportunity employer\b/.test(normalized) || /^we welcome applicants regardless of\b/.test(normalized)) continue;
     if (/^(?:powered by|jobs powered by|recruitment software by)\b/.test(normalized)) continue;
