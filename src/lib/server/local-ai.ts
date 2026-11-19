@@ -1325,7 +1325,7 @@ export async function completeLocalAi(
     const settings = getLocalAiSettings();
     const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096)
       : settings.performanceMode === 'balanced' ? Math.min(settings.contextTokens, 8192) : settings.contextTokens;
-    const effortLimit = settings.reasoningEffort === 'quick' ? 2048 : settings.reasoningEffort === 'balanced' ? 4096 : 8192;
+    const effortLimit = settings.reasoningEffort === 'quick' ? 2048 : settings.reasoningEffort === 'balanced' ? 4096 : 12000;
     const performanceLimit = settings.performanceMode === 'low-memory' ? 1800 : settings.performanceMode === 'balanced' ? 6500 : 12000;
     const maxTokens = Math.min(settings.maxOutputTokens, effortLimit, performanceLimit, Math.max(512, context - 2048));
     const response = await fetch(baseUrl + '/chat/completions', {
@@ -1340,7 +1340,7 @@ export async function completeLocalAi(
         repeat_penalty: settings.repeatPenalty,
         max_tokens: maxTokens,
         response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } },
-        ...(settings.modelId.startsWith('qwen35-') ? { chat_template_kwargs: { enable_thinking: settings.reasoningEffort === 'deep' } } : {}),
+        ...(settings.modelId.startsWith('qwen35-') ? { chat_template_kwargs: { enable_thinking: settings.reasoningEffort !== 'quick' } } : {}),
         ...(options.writingTask && settings.modelId === 'qwen35-writing-4b' ? { lora: [{ id: 0, scale: 1.0 }] } : {})
       })
     });
