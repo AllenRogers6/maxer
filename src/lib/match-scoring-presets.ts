@@ -55,7 +55,7 @@ export const MATCH_SCORING_PRESETS: MatchPreset[] = [
     label: 'Location and schedule',
     description: 'Favor practical commute, work arrangement, and schedule fit.',
     weights: {
-      qualification: 25, experience: 5, education: 2, skills: 3, certifications: 0,
+      qualification: 20, experience: 5, education: 2, skills: 3, certifications: 0,
       role: 15, location: 22, compensation: 8, employment: 10, freshness: 4,
       keywords: 4, employer: 2, industry: 2, schedule: 6, behavior: 2, plugins: 0
     }
