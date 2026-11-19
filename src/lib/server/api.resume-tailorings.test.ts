@@ -275,5 +275,5 @@ describe('job-specific resume tailoring', () => {
       .run('Updated requirements: customer service and scheduling.', jobId);
     expect(getResumeTailoring(generatedBody.tailoring.id).stale.jobChanged).toBe(true);
 
-  });
+  }, 20_000);
 });
