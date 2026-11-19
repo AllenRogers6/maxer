@@ -955,6 +955,34 @@ export const onetRelatedOccupations = sqliteTable('onet_related_occupations', {
   index('onet_related_reverse_idx').on(table.relatedCode, table.occupationCode)
 ]);
 
+export const onetCareerInterests = sqliteTable('onet_career_interests', {
+  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  interestCode: text('interest_code').notNull(),
+  interestScore: real('interest_score').notNull()
+}, (table) => [
+  primaryKey({ columns: [table.occupationCode, table.interestCode] }),
+  check('onet_career_interest_code_check', sql.raw("interest_code in ('R','I','A','S','E','C')")),
+  check('onet_career_interest_score_check', sql`${table.interestScore} between 0 and 100`),
+  index('onet_career_interests_lookup_idx').on(table.interestCode, table.occupationCode)
+]);
+
+export const onetOccupationTasks = sqliteTable('onet_occupation_tasks', {
+  occupationCode: text('occupation_code').notNull().references(() => onetOccupations.code, { onDelete: 'cascade' }),
+  taskId: text('task_id').notNull(),
+  taskText: text('task_text').notNull(),
+  taskType: text('task_type').notNull().default('Core')
+}, (table) => [
+  primaryKey({ columns: [table.occupationCode, table.taskId] }),
+  index('onet_occupation_tasks_lookup_idx').on(table.occupationCode, table.taskType)
+]);
+
+export const careerAssessments = sqliteTable('career_assessments', {
+  id: text('id').primaryKey(),
+  answersJson: text('answers_json').notNull(),
+  interestProfileJson: text('interest_profile_json').notNull(),
+  matchesJson: text('matches_json').notNull(),
+  createdAt: text('created_at').notNull()
+}, (table) => [index('career_assessments_created_idx').on(table.createdAt)]);
 export const recommendationJobEmbeddings = sqliteTable('recommendation_job_embeddings', {
   jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
   modelId: text('model_id').notNull(), dimensions: integer('dimensions').notNull(),
@@ -1161,4 +1189,4 @@ export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   createdAt: text('created_at').notNull()
 }, (table) => [index('cluster_request_nonces_expiry_idx').on(table.expiresAt)]);
 
-export const schema = { owners, sessions, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
