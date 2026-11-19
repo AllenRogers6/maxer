@@ -212,15 +212,20 @@ export function buildWorldBankSnapshot(
   };
 }
 
+export function buildWorldBankIndicatorUrl(scope: 'world' | 'country', requestedCountryCode: string): string {
+  const countryCode = scope === 'world' ? 'WLD' : /^[A-Z]{3}$/.test(requestedCountryCode) ? requestedCountryCode : 'USA';
+  const indicatorIds = INDICATORS.map((item) => item.id).join(';');
+  return WORLD_BANK_API + '/country/' + countryCode.toLowerCase() + '/indicator/' + indicatorIds +
+    '?format=json&per_page=1000&mrv=10&source=2';
+}
+
 export async function fetchWorldBankLaborMarketSnapshot(
   scope: 'world' | 'country',
   requestedCountryCode: string,
   refreshHours: number
 ): Promise<Omit<WorldBankLaborMarketSnapshot, 'stale' | 'lastError'>> {
   const countryCode = scope === 'world' ? 'WLD' : /^[A-Z]{3}$/.test(requestedCountryCode) ? requestedCountryCode : 'USA';
-  const indicatorIds = INDICATORS.map((item) => item.id).join(';');
-  const url = WORLD_BANK_API + '/country/' + countryCode + '/indicator/' + indicatorIds +
-    '?format=json&per_page=1000&mrv=10';
+  const url = buildWorldBankIndicatorUrl(scope, requestedCountryCode);
   const payload = await fetchJson(url);
   const rows = responseRows(payload);
   const countryName = scope === 'world'
