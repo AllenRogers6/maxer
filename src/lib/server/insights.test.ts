@@ -12,6 +12,7 @@ import { getFastestGrowingOccupations, getLargestProjectedGains } from './occupa
 const originalDirectory=process.env.MAXER_DATA_DIR;
 let directory:string|undefined;
 let jobId='';
+let secondJobId='';
 let timestamp='';
 
 beforeAll(()=>{
@@ -21,8 +22,14 @@ beforeAll(()=>{
   timestamp=new Date().toISOString();
   client.prepare('INSERT INTO preferences(id,created_at,updated_at) VALUES(1,?,?)').run(timestamp,timestamp);
   jobId=randomUUID();
-  client.prepare(`INSERT INTO job_postings(id,canonical_key,title,employer_name,location_text,status,first_seen_at,last_seen_at)
-    VALUES(?,?,?,?,?,'active',?,?)`).run(jobId,randomUUID(),'Junior IT Support Analyst','Example Systems','Minneapolis, MN',timestamp,timestamp);
+  secondJobId=randomUUID();
+  const insertJob=client.prepare(`INSERT INTO job_postings(id,canonical_key,title,employer_name,location_text,description_text,status,first_seen_at,last_seen_at)
+    VALUES(?,?,?,?,?,?,'active',?,?)`);
+  insertJob.run(jobId,randomUUID(),'Junior IT Support Analyst','Example Systems','Minneapolis, MN','Provide IT support, troubleshoot Linux desktops, write SQL queries, and maintain Excel reports.',timestamp,timestamp);
+  insertJob.run(secondJobId,randomUUID(),'IT Support Associate','Example Systems','Minneapolis, MN','Deliver technical customer support, manage Linux devices, use SQL databases and Excel spreadsheets.',timestamp,timestamp);
+  const insertMatch=client.prepare('INSERT INTO job_matches(id,job_posting_id,score,breakdown_json,reasons_json,scoring_version,evaluated_at) VALUES(?,?,?,?,?,?,?)');
+  insertMatch.run(randomUUID(),jobId,86,'{}','[]',1,timestamp);
+  insertMatch.run(randomUUID(),secondJobId,78,'{}','[]',1,timestamp);
 });
 
 afterAll(()=>{
@@ -103,7 +110,7 @@ describe('personal job-search analytics',()=>{
     expect(report.recommendationEngagement.sections[0]).toMatchObject({
       section:'top-picks',impressions:1,clicks:1,feedback:1
     });
-    expect(report.metrics.totalJobs).toBe(1);
+    expect(report.metrics.totalJobs).toBe(2);
     expect(report.metrics.totalSearches).toBe(1);
     expect(report.metrics.views30).toBe(1);
     expect(report.metrics.applyOpens30).toBe(1);
@@ -112,6 +119,16 @@ describe('personal job-search analytics',()=>{
     expect(report.metrics.applied30).toBe(1);
     expect(report.topSearches[0]).toMatchObject({label:'junior IT support',count:1});
     expect(report.topSearchCategories).toContainEqual({label:'IT & Technical Support',count:1});
+    expect(report.nicheJobs).toEqual(expect.arrayContaining([
+      expect.objectContaining({id:jobId,score:86,discoveryScore:expect.any(Number),ageDays:0,signals:expect.arrayContaining(['Rare title','Strong match'])})
+    ]));
+    expect(report.newEmployers).toEqual(expect.arrayContaining([
+      expect.objectContaining({employerName:'Example Systems',postingCount:2,roleCount:2})
+    ]));
+    expect(report.skillSignals).toEqual(expect.arrayContaining([
+      expect.objectContaining({label:'SQL & databases',jobsMentioning:2,trend:'new'})
+    ]));
+    expect(report.risingCategories.length).toBeGreaterThan(0);
     expect(report).not.toHaveProperty('popularJobs');
     expect(report).not.toHaveProperty('risingCategories');
   });
