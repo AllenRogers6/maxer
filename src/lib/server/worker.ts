@@ -186,9 +186,10 @@ async function poll(): Promise<void> {
         }
         case 'recommendation_precompute': {
           const rescored = rescoreStaleJobMatches(50);
-          getSearchSuggestions({ allowCompute: true });
           if (rescored === 50) {
             enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:rescore:' + randomUUID(), {}, 1, 1000);
+          } else {
+            getSearchSuggestions({ allowCompute: true });
           }
           break;
         }
