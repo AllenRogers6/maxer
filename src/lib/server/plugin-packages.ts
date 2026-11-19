@@ -112,7 +112,7 @@ function validatePackagePath(name: string, directory = false): string {
   if (clean !== 'manifest.json' && clean !== 'plugin.js' && !(directory && clean === 'assets') && !clean.startsWith('assets/')) {
     throw new Error('Plugin packages may contain only manifest.json, plugin.js, and assets/.');
   }
-  if (clean.startsWith('assets/') && !/\.(?:css|gif|ico|jpe?g|otf|png|svg|ttf|webp|woff2?)$/i.test(clean)) {
+  if (!directory && clean.startsWith('assets/') && !/\.(?:css|gif|ico|jpe?g|otf|png|svg|ttf|webp|woff2?)$/i.test(clean)) {
     throw new Error('Plugin assets must be styles, images, or font files.');
   }
   return clean;
@@ -194,8 +194,13 @@ function readZipEntries(archive: Buffer): Map<string, Buffer> {
       if (localOffset + 30 > centralOffset || archive.readUInt32LE(localOffset) !== 0x04034b50) {
         throw new Error('The plugin package contains an invalid local ZIP record.');
       }
+      const localFlags = archive.readUInt16LE(localOffset + 6);
+      const localMethod = archive.readUInt16LE(localOffset + 8);
       const localNameLength = archive.readUInt16LE(localOffset + 26);
       const localExtraLength = archive.readUInt16LE(localOffset + 28);
+      if (localFlags !== flags || localMethod !== method || localOffset + 30 + localNameLength + localExtraLength > centralOffset) {
+        throw new Error('The plugin package contains inconsistent local ZIP headers.');
+      }
       const localName = decodeZipName(archive.subarray(localOffset + 30, localOffset + 30 + localNameLength));
       const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
       const dataEnd = dataOffset + compressedSize;
