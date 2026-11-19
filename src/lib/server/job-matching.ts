@@ -705,7 +705,7 @@ function requirementMatches(
   }
   return matches;
 } 
-function qualificationCoverage(matches: RequirementMatch[]): number | null {
+function qualificationCoverage(matches: RequirementMatch[]): { score: number; confidence: number } | null {
   const relevant = matches.filter((item) =>
     ['required', 'skills', 'certifications', 'education', 'experience', 'languages', 'clearance', 'visaSponsorship', 'physicalRequirements'].includes(item.category)
   );
@@ -713,12 +713,22 @@ function qualificationCoverage(matches: RequirementMatch[]): number | null {
   const importanceWeight = (importance: RequirementImportance) =>
     importance === 'must' ? 3 : importance === 'should' ? 2 : 1;
   const total = relevant.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
-  if (!total) return null;
-  const earned = relevant.reduce((sum, item) => {
-    const evidence = item.status === 'matched' ? 1 : item.status === 'unknown' ? 0.2 : 0;
-    return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * evidence;
+  const known = relevant.filter((item) => item.status !== 'unknown');
+  const knownWeight = known.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
+  if (!total || !knownWeight) return null;
+  const earned = known.reduce((sum, item) => {
+    return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * (item.status === 'matched' ? 1 : 0);
   }, 0);
-  return earned / total;
+  return { score: earned / knownWeight, confidence: knownWeight / total };
+}
+
+function categoryCoverage(matches: RequirementMatch[], categories: string[]): number | null {
+  const selected = matches.filter((item) => categories.includes(item.category) && item.status !== 'unknown');
+  if (!selected.length) return null;
+  const weight = (item: RequirementMatch) =>
+    (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1) * Math.max(0.5, item.confidence);
+  const total = selected.reduce((sum, item) => sum + weight(item), 0);
+  return total ? selected.reduce((sum, item) => sum + weight(item) * (item.status === 'matched' ? 1 : 0), 0) / total : null;
 }
 
 function normalizedFactor(breakdown: Record<string, number>, key: string, maximum: number): number | null {
@@ -995,8 +1005,9 @@ export function scoreStructuredJobMatch(input: {
 
   const coverage = qualificationCoverage(parsedRequirements);
   if (coverage !== null) {
-    addFactor(breakdown, 'resumeSkills', coverage * 14);
-    breakdown.qualification = Math.round(coverage * 100);
+    addFactor(breakdown, 'resumeSkills', coverage.score * 14);
+    breakdown.qualification = Math.round(coverage.score * 100);
+    breakdown.qualificationConfidence = Math.round(coverage.confidence * 100);
     const matched = parsedRequirements.filter((item) =>
       ['skills', 'certifications', 'education', 'experience'].includes(item.category) && item.status === 'matched');
     const missing = parsedRequirements.filter((item) =>
@@ -1077,7 +1088,15 @@ export function scoreStructuredJobMatch(input: {
 
   const signals = sanitizeMatchScoringSignals(preferences.matchScoringSignals);
   const signalScores = new Map<string, number | null>([
-    ['qualification', coverage === null ? null : coverage * 100],
+    ['qualification', coverage === null ? null : coverage.score * 100],
+    ['experience', categoryCoverage(parsedRequirements, ['experience', 'required']) === null
+      ? null : categoryCoverage(parsedRequirements, ['experience', 'required'])! * 100],
+    ['education', categoryCoverage(parsedRequirements, ['education']) === null
+      ? null : categoryCoverage(parsedRequirements, ['education'])! * 100],
+    ['skills', categoryCoverage(parsedRequirements, ['skills']) === null
+      ? null : categoryCoverage(parsedRequirements, ['skills'])! * 100],
+    ['certifications', categoryCoverage(parsedRequirements, ['certifications']) === null
+      ? null : categoryCoverage(parsedRequirements, ['certifications'])! * 100],
     ['role', normalizedFactor(breakdown, 'targetRole', 14)],
     ['location', normalizedFactor(breakdown, 'location', 10)],
     ['compensation', normalizedFactor(breakdown, 'pay', 10)],
@@ -1108,8 +1127,11 @@ export function scoreStructuredJobMatch(input: {
       : signalScores.get(signal.id) ?? null;
     if (signalScore === null) continue;
     signalScore = Math.max(0, Math.min(100, signalScore));
-    availableWeight += signal.weight;
-    weightedScore += signalScore * signal.weight;
+    const evidenceConfidence = signal.id === 'qualification' ? coverage?.confidence ?? 0 : 1;
+    const effectiveWeight = signal.weight * evidenceConfidence;
+    if (effectiveWeight <= 0) continue;
+    availableWeight += effectiveWeight;
+    weightedScore += signalScore * effectiveWeight;
     if (signal.type === 'custom') {
       breakdown['custom:' + signal.label] = Math.round(signalScore * 100) / 100;
       reasons.push('Custom signal "' + signal.label + '": ' + Math.round(signalScore) + '%');
