@@ -26,7 +26,7 @@ export interface AnalyticsDay {
 export interface AnalyticsCount { label:string;count:number; }
 export interface AnalyticsJob {
   id:string;title:string;employerName:string;score:number;locationText:string|null;count:number;
-  discoveryScore:number;ageDays:number;signals:string[];
+  discoveryScore:number;ageDays:number;sourceCount:number;signals:string[];
 }
 export interface RisingCategory {
   label:string;currentCount:number;previousCount:number;changePercent:number|null;trend:'emerging'|'rising'|'steady';
@@ -36,7 +36,7 @@ export interface NewEmployerSignal {
 }
 export interface SkillSignal {
   label:string;jobsMentioning:number;sharePercent:number;previousSharePercent:number|null;
-  changePercentagePoints:number|null;trend:'rising'|'falling'|'steady'|'new';
+  changePercentagePoints:number|null;highMatchSharePercent:number|null;fitLiftPercentagePoints:number|null;trend:'rising'|'falling'|'steady'|'new';
 }
 export interface CalibrationAtK {
   k: number;
@@ -192,7 +192,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const nicheCandidates=client.prepare(`
     SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
       j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score,
-      COALESCE(frequency.count,1) AS count,COALESCE(employerFrequency.count,1) AS employerCount
+      COALESCE(frequency.count,1) AS count,COALESCE(employerFrequency.count,1) AS employerCount,COALESCE(sourceFrequency.count,0) AS sourceCount
     FROM job_postings j
     LEFT JOIN job_matches m ON m.job_posting_id=j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id=j.id
@@ -204,16 +204,18 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
       SELECT lower(trim(employer_name)) AS employer_key,COUNT(*) AS count FROM job_postings
       WHERE status IN ('active','unknown') GROUP BY lower(trim(employer_name))
     ) employerFrequency ON employerFrequency.employer_key=lower(trim(j.employer_name))
+    LEFT JOIN (SELECT job_posting_id,COUNT(DISTINCT source_configuration_id) AS count FROM job_source_records GROUP BY job_posting_id) sourceFrequency
+      ON sourceFrequency.job_posting_id=j.id
     WHERE COALESCE(m.score,0)>=45 AND j.status IN ('active','unknown')
       AND COALESCE(frequency.count,1)<=8 AND COALESCE(j.description_text,'')<>''
       AND COALESCE(d.state,'')<>'hidden' AND j.first_seen_at>=?
     ORDER BY COALESCE(m.score,0) DESC,j.first_seen_at DESC LIMIT 500
   `).all(iso(now-180*DAY)) as Array<{
     id:string;title:string;employerName:string;locationText:string|null;firstSeenAt:string;
-    score:number;count:number;employerCount:number;
+    score:number;count:number;employerCount:number;sourceCount:number;
   }>;
   const nicheJobs:AnalyticsJob[]=nicheCandidates.map(row=>{
-    const score=Number(row.score),count=Number(row.count),employerCount=Number(row.employerCount);
+    const score=Number(row.score),count=Number(row.count),employerCount=Number(row.employerCount),sourceCount=Number(row.sourceCount);
     const ageDays=Math.max(0,Math.floor((now-Date.parse(row.firstSeenAt))/DAY));
     const rarityScore=Math.max(0,100-(Math.log(Math.max(1,count))/Math.log(9))*100);
     const freshnessScore=Math.max(0,100-(ageDays/180)*100);
@@ -223,7 +225,8 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     if(ageDays<=7)signals.push('Newly discovered');
     if(score>=75)signals.push('Strong match');
     if(employerCount<=3)signals.push('Few roles from employer');
-    return {...row,score,count,ageDays,discoveryScore,signals};
+    if(sourceCount>1)signals.push('Seen across multiple sources');
+    return {...row,score,count,sourceCount,ageDays,discoveryScore,signals};
   }).sort((a,b)=>b.discoveryScore-a.discoveryScore||b.score-a.score).slice(0,20);
 
   const currentStart=iso(now-30*DAY),previousStart=iso(now-60*DAY);
@@ -252,9 +255,9 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
       COUNT(DISTINCT lower(trim(title))) AS roleCount,MAX(first_seen_at) AS latestSeenAt,
       GROUP_CONCAT(DISTINCT title) AS roleTitles
     FROM job_postings
-    WHERE first_seen_at>=? AND status IN ('active','unknown') AND trim(employer_name)<>''
+    WHERE status IN ('active','unknown') AND trim(employer_name)<>''
     GROUP BY lower(trim(employer_name))
-    HAVING COUNT(*)>=2
+    HAVING COUNT(*)>=2 AND MIN(first_seen_at)>=?
     ORDER BY postingCount DESC,latestSeenAt DESC LIMIT 8
   `).all(currentStart) as Array<{
     employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roleTitles:string|null;
@@ -282,23 +285,27 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     {label:'Skilled trades',pattern:/\b(hvac|welding|electrical installation|plumbing)\b/i},
     {label:'Forklift & equipment',pattern:/\b(forklift|heavy equipment|powered industrial truck)\b/i}
   ];
-  const skillRows=client.prepare(`
+  const skillRowsFor=(start:string,end:string)=>client.prepare(`
     SELECT j.description_text AS descriptionText,j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
-    WHERE j.status IN ('active','unknown') AND j.first_seen_at>=?
+    WHERE j.status IN ('active','unknown') AND j.first_seen_at>=? AND j.first_seen_at<?
       AND COALESCE(j.description_text,'')<>''
-    ORDER BY j.first_seen_at DESC LIMIT 6000
-  `).all(iso(now-180*DAY)) as Array<{descriptionText:string;firstSeenAt:string;score:number}>;
-  const recentSkills=skillRows.filter(row=>Date.parse(row.firstSeenAt)>=now-90*DAY);
-  const priorSkills=skillRows.filter(row=>Date.parse(row.firstSeenAt)<now-90*DAY);
+    ORDER BY j.first_seen_at DESC LIMIT 3000
+  `).all(start,end) as Array<{descriptionText:string;firstSeenAt:string;score:number}>;
+  const recentSkills=skillRowsFor(currentStart,iso(now+DAY));
+  const priorSkills=skillRowsFor(iso(now-180*DAY),currentStart);
+  const currentHighMatch=recentSkills.filter(row=>Number(row.score)>=70);
   const skillSignals:SkillSignal[]=skillCatalog.map(skill=>{
     const countIn=(rows:typeof skillRows)=>rows.reduce((count,row)=>count+(skill.pattern.test(row.descriptionText)?1:0),0);
     const jobsMentioning=countIn(recentSkills),previousCount=countIn(priorSkills);
     const sharePercent=recentSkills.length?Number((jobsMentioning/recentSkills.length*100).toFixed(1)):0;
     const previousSharePercent=priorSkills.length?Number((previousCount/priorSkills.length*100).toFixed(1)):null;
     const changePercentagePoints=previousSharePercent===null?null:Number((sharePercent-previousSharePercent).toFixed(1));
+    const highMatchCount=countIn(currentHighMatch);
+    const highMatchSharePercent=currentHighMatch.length?Number((highMatchCount/currentHighMatch.length*100).toFixed(1)):null;
+    const fitLiftPercentagePoints=highMatchSharePercent===null?null:Number((highMatchSharePercent-sharePercent).toFixed(1));
     const trend:SkillSignal['trend']=previousSharePercent===null?'new':changePercentagePoints!>0.5?'rising':changePercentagePoints!<-.5?'falling':'steady';
-    return {label:skill.label,jobsMentioning,sharePercent,previousSharePercent,changePercentagePoints,trend};
+    return {label:skill.label,jobsMentioning,sharePercent,previousSharePercent,changePercentagePoints,highMatchSharePercent,fitLiftPercentagePoints,trend};
   }).filter(item=>item.jobsMentioning>=2).sort((a,b)=>b.jobsMentioning-a.jobsMentioning).slice(0,10);
 
   return {
