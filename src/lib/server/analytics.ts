@@ -24,7 +24,20 @@ export interface AnalyticsDay {
   applicationsApplied:number;
 }
 export interface AnalyticsCount { label:string;count:number; }
-export interface AnalyticsJob { id:string;title:string;employerName:string;score:number;locationText:string|null;count:number; }
+export interface AnalyticsJob {
+  id:string;title:string;employerName:string;score:number;locationText:string|null;count:number;
+  discoveryScore:number;ageDays:number;signals:string[];
+}
+export interface RisingCategory {
+  label:string;currentCount:number;previousCount:number;changePercent:number|null;trend:'emerging'|'rising'|'steady';
+}
+export interface NewEmployerSignal {
+  employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roles:string[];
+}
+export interface SkillSignal {
+  label:string;jobsMentioning:number;sharePercent:number;previousSharePercent:number|null;
+  changePercentagePoints:number|null;trend:'rising'|'falling'|'steady'|'new';
+}
 export interface CalibrationAtK {
   k: number;
   positive: number;
@@ -64,6 +77,9 @@ export interface AnalyticsSnapshot {
   topSearchCategories:AnalyticsCount[];
   activeCategories:AnalyticsCount[];
   nicheJobs:AnalyticsJob[];
+  risingCategories:RisingCategory[];
+  newEmployers:NewEmployerSignal[];
+  skillSignals:SkillSignal[];
   matchingCalibration:MatchingCalibration;
   recommendationEngagement:RecommendationEngagement;
   outlookNote:string;
@@ -173,20 +189,122 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
     }))
   };
 
-  const nicheJobs=client.prepare(`SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
-    COALESCE(m.score,0) AS score,COALESCE(frequency.count,1) AS count
+  const nicheCandidates=client.prepare(`
+    SELECT j.id,j.title,j.employer_name AS employerName,j.location_text AS locationText,
+      j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score,
+      COALESCE(frequency.count,1) AS count,COALESCE(employerFrequency.count,1) AS employerCount
+    FROM job_postings j
+    LEFT JOIN job_matches m ON m.job_posting_id=j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id=j.id
+    LEFT JOIN (
+      SELECT lower(trim(title)) AS title_key,COUNT(*) AS count FROM job_postings
+      WHERE status IN ('active','unknown') GROUP BY lower(trim(title))
+    ) frequency ON frequency.title_key=lower(trim(j.title))
+    LEFT JOIN (
+      SELECT lower(trim(employer_name)) AS employer_key,COUNT(*) AS count FROM job_postings
+      WHERE status IN ('active','unknown') GROUP BY lower(trim(employer_name))
+    ) employerFrequency ON employerFrequency.employer_key=lower(trim(j.employer_name))
+    WHERE COALESCE(m.score,0)>=45 AND j.status IN ('active','unknown')
+      AND COALESCE(frequency.count,1)<=8 AND COALESCE(j.description_text,'')<>''
+      AND COALESCE(d.state,'')<>'hidden' AND j.first_seen_at>=?
+    ORDER BY COALESCE(m.score,0) DESC,j.first_seen_at DESC LIMIT 500
+  `).all(iso(now-180*DAY)) as Array<{
+    id:string;title:string;employerName:string;locationText:string|null;firstSeenAt:string;
+    score:number;count:number;employerCount:number;
+  }>;
+  const nicheJobs:AnalyticsJob[]=nicheCandidates.map(row=>{
+    const score=Number(row.score),count=Number(row.count),employerCount=Number(row.employerCount);
+    const ageDays=Math.max(0,Math.floor((now-Date.parse(row.firstSeenAt))/DAY));
+    const rarityScore=Math.max(0,100-(Math.log(Math.max(1,count))/Math.log(9))*100);
+    const freshnessScore=Math.max(0,100-(ageDays/180)*100);
+    const discoveryScore=Math.round(score*.65+rarityScore*.2+freshnessScore*.15);
+    const signals:string[]=[];
+    if(count<=2)signals.push('Rare title');
+    if(ageDays<=7)signals.push('Newly discovered');
+    if(score>=75)signals.push('Strong match');
+    if(employerCount<=3)signals.push('Few roles from employer');
+    return {...row,score,count,ageDays,discoveryScore,signals};
+  }).sort((a,b)=>b.discoveryScore-a.discoveryScore||b.score-a.score).slice(0,20);
+
+  const currentStart=iso(now-30*DAY),previousStart=iso(now-60*DAY);
+  const risingCategoryRows=client.prepare(`
+    SELECT c.name AS label,
+      SUM(CASE WHEN j.first_seen_at>=? THEN 1 ELSE 0 END) AS currentCount,
+      SUM(CASE WHEN j.first_seen_at>=? AND j.first_seen_at<? THEN 1 ELSE 0 END) AS previousCount
+    FROM job_postings j
+    JOIN job_category_assignments a ON a.job_posting_id=j.id
+    JOIN job_categories c ON c.id=a.category_id
+    WHERE j.first_seen_at>=? AND j.status IN ('active','unknown')
+    GROUP BY c.id
+    HAVING SUM(CASE WHEN j.first_seen_at>=? THEN 1 ELSE 0 END)>=2
+    ORDER BY currentCount DESC,c.name COLLATE NOCASE LIMIT 10
+  `).all(currentStart,previousStart,currentStart,previousStart,currentStart) as Array<{
+    label:string;currentCount:number;previousCount:number;
+  }>;
+  const risingCategories:RisingCategory[]=risingCategoryRows.map(row=>{
+    const currentCount=Number(row.currentCount),previousCount=Number(row.previousCount);
+    const changePercent=previousCount?Number(((currentCount-previousCount)/previousCount*100).toFixed(1)):null;
+    return {label:row.label,currentCount,previousCount,changePercent,trend:previousCount===0?'emerging':currentCount>previousCount?'rising':'steady'};
+  }).sort((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
+
+  const newEmployerRows=client.prepare(`
+    SELECT employer_name AS employerName,COUNT(*) AS postingCount,
+      COUNT(DISTINCT lower(trim(title))) AS roleCount,MAX(first_seen_at) AS latestSeenAt,
+      GROUP_CONCAT(DISTINCT title) AS roleTitles
+    FROM job_postings
+    WHERE first_seen_at>=? AND status IN ('active','unknown') AND trim(employer_name)<>''
+    GROUP BY lower(trim(employer_name))
+    HAVING COUNT(*)>=2
+    ORDER BY postingCount DESC,latestSeenAt DESC LIMIT 8
+  `).all(currentStart) as Array<{
+    employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roleTitles:string|null;
+  }>;
+  const newEmployers:NewEmployerSignal[]=newEmployerRows.map(row=>({
+    employerName:row.employerName,postingCount:Number(row.postingCount),roleCount:Number(row.roleCount),
+    latestSeenAt:row.latestSeenAt,roles:(row.roleTitles??'').split(',').map(title=>title.trim()).filter(Boolean).slice(0,4)
+  }));
+
+  const skillCatalog=[
+    {label:'Data analysis',pattern:/\\b(data analysis|data analytics|analytical skills)\\b/i},
+    {label:'SQL & databases',pattern:/\\b(sql|mysql|postgres(?:ql)?|database queries)\\b/i},
+    {label:'Excel & spreadsheets',pattern:/\\b(excel|spreadsheets|pivot tables)\\b/i},
+    {label:'Python',pattern:/\\bpython\\b/i},
+    {label:'Cloud platforms',pattern:/\\b(aws|azure|google cloud|gcp)\\b/i},
+    {label:'Cybersecurity',pattern:/\\b(cybersecurity|information security|siem|vulnerability management)\\b/i},
+    {label:'Linux',pattern:/\\blinux\\b/i},
+    {label:'Customer support',pattern:/\\b(customer service|customer support|client support)\\b/i},
+    {label:'Project management',pattern:/\\b(project management|project coordination|agile)\\b/i},
+    {label:'CRM platforms',pattern:/\\b(salesforce|hubspot|crm)\\b/i},
+    {label:'Power BI & Tableau',pattern:/\\b(power bi|tableau)\\b/i},
+    {label:'Inventory & logistics',pattern:/\\b(inventory management|warehouse management|supply chain)\\b/i},
+    {label:'Bookkeeping & payroll',pattern:/\\b(bookkeeping|payroll|accounts payable|accounts receivable)\\b/i},
+    {label:'Healthcare compliance',pattern:/\\b(hipaa|patient records|medical coding)\\b/i},
+    {label:'Skilled trades',pattern:/\\b(hvac|welding|electrical installation|plumbing)\\b/i},
+    {label:'Forklift & equipment',pattern:/\\b(forklift|heavy equipment|powered industrial truck)\\b/i}
+  ];
+  const skillRows=client.prepare(`
+    SELECT j.description_text AS descriptionText,j.first_seen_at AS firstSeenAt,COALESCE(m.score,0) AS score
     FROM job_postings j LEFT JOIN job_matches m ON m.job_posting_id=j.id
-    LEFT JOIN (SELECT lower(trim(title)) AS title_key,COUNT(*) AS count FROM job_postings GROUP BY lower(trim(title))) frequency
-      ON frequency.title_key=lower(trim(j.title))
-    WHERE COALESCE(m.score,0)>=55 AND j.status IN ('active','unknown') AND COALESCE(frequency.count,1)<=2
+    WHERE j.status IN ('active','unknown') AND j.first_seen_at>=?
       AND COALESCE(j.description_text,'')<>''
-    ORDER BY COALESCE(m.score,0) DESC,j.first_seen_at DESC LIMIT 10`).all() as AnalyticsJob[];
+    ORDER BY j.first_seen_at DESC LIMIT 6000
+  `).all(iso(now-180*DAY)) as Array<{descriptionText:string;firstSeenAt:string;score:number}>;
+  const recentSkills=skillRows.filter(row=>Date.parse(row.firstSeenAt)>=now-90*DAY);
+  const priorSkills=skillRows.filter(row=>Date.parse(row.firstSeenAt)<now-90*DAY);
+  const skillSignals:SkillSignal[]=skillCatalog.map(skill=>{
+    const countIn=(rows:typeof skillRows)=>rows.reduce((count,row)=>count+(skill.pattern.test(row.descriptionText)?1:0),0);
+    const jobsMentioning=countIn(recentSkills),previousCount=countIn(priorSkills);
+    const sharePercent=recentSkills.length?Number((jobsMentioning/recentSkills.length*100).toFixed(1)):0;
+    const previousSharePercent=priorSkills.length?Number((previousCount/priorSkills.length*100).toFixed(1)):null;
+    const changePercentagePoints=previousSharePercent===null?null:Number((sharePercent-previousSharePercent).toFixed(1));
+    const trend:SkillSignal['trend']=previousSharePercent===null?'new':changePercentagePoints!>0.5?'rising':changePercentagePoints!<-.5?'falling':'steady';
+    return {label:skill.label,jobsMentioning,sharePercent,previousSharePercent,changePercentagePoints,trend};
+  }).filter(item=>item.jobsMentioning>=2).sort((a,b)=>b.jobsMentioning-a.jobsMentioning).slice(0,10);
 
   return {
     generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,
     topSearches:topSearches.map(row=>({label:row.label,count:Number(row.count)})),
-    topSearchCategories,activeCategories,
-    nicheJobs:nicheJobs.map(row=>({...row,score:Number(row.score),count:Number(row.count)})),
+    topSearchCategories,activeCategories,nicheJobs,risingCategories,newEmployers,skillSignals,
     matchingCalibration,recommendationEngagement,
     outlookNote:'These trends describe postings captured by your enabled sources in this local Maxer workspace. They are not national labor-market forecasts. Long-term outlooks require a separately configured and dated source such as official occupational projections.'
   };
