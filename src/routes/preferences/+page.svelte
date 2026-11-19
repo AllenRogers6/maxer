@@ -1363,7 +1363,7 @@
         </select>
       </label>
       <h3>Source permission defaults</h3>
-      <p class="muted">Set the starting permissions shared by all job sources. A source can inherit these choices or use its own overrides on the Sources page. Defaults never approve a source or replace its required permission evidence and review. Application submission stays off by default.</p>
+      <p class="muted">Set the workspace defaults for ATS boards, public career pages, and custom RSS, Atom, or JSON feeds. Each source can inherit these choices or use its own overrides on the Sources page. Defaults never approve a protected source or replace its required permission evidence and review. Application submission stays off by default.</p>
       <div class="form-grid">
         {#each sourcePermissionGroups as group}
           <fieldset class="panel">
