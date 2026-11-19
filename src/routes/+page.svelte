@@ -762,7 +762,7 @@
   }
 
   async function createBulkApplications() {
-    const jobIds = [...selectedBulkJobIds].filter((id) => selectableJobIds.includes(id));
+    const jobIds = [...selectedBulkJobIds];
     if (!jobIds.length || bulkApplying) return;
     bulkApplying = true;
     bulkApplicationError = '';
@@ -1106,7 +1106,7 @@
             {:else}
               {#if data.authenticated}
                 <section class="panel bulk-application-toolbar" aria-label="Apply to multiple jobs">
-                  <div><strong>{selectedBulkJobIds.size} selected</strong><p class="fine-print">Select up to 25 openings to create their application trackers and prepare them together in one review queue. Maxer will not submit employer forms in bulk.</p></div>
+                  <div><strong>{selectedBulkJobIds.size} selected</strong><p class="fine-print">Select up to 25 openings across search pages to create their application trackers and prepare them together in one review queue. Maxer will not submit employer forms in bulk.</p></div>
                   <div class="job-actions">
                     <button class="secondary" type="button" onclick={selectBulkJobs} disabled={bulkApplying || selectableJobIds.length === 0}>Select eligible on this page</button>
                     <button class="quiet-button" type="button" onclick={() => { selectedBulkJobIds = new Set(); bulkApplicationError = ''; }} disabled={bulkApplying || selectedBulkJobIds.size === 0}>Clear selection</button>
