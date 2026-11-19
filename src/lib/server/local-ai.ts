@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from 'node:fs';
 import { cpus, freemem, platform, totalmem, arch } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -12,10 +12,17 @@ import { getDataDirectory, getDatabase } from './db/index.js';
 const execFileAsync = promisify(execFile);
 const GIB = 1024 ** 3;
 const MAX_RUNTIME_BYTES = 650 * 1024 * 1024;
-const MAX_MODEL_BYTES = 12 * 1024 * 1024 * 1024;
+const MAX_MODEL_BYTES = 24 * 1024 * 1024 * 1024;
 
 export type LocalAiProvider = 'local' | 'openai';
 export type LocalAiPerformanceMode = 'low-memory' | 'balanced' | 'full-power';
+export type LocalAiReasoningEffort = 'quick' | 'balanced' | 'deep';
+
+export interface LocalAiStorage {
+  path: string;
+  totalBytes: number | null;
+  availableBytes: number | null;
+}
 
 export interface LocalAiSettings {
   provider: LocalAiProvider;
@@ -29,6 +36,21 @@ export interface LocalAiSettings {
   threads: number | null;
   gpuLayers: number;
   maxMemoryPercent: number;
+  reasoningEffort: LocalAiReasoningEffort;
+  maxOutputTokens: number;
+  temperature: number;
+  topP: number;
+  repeatPenalty: number;
+  includeJobDescription: boolean;
+  includeExperience: boolean;
+  includeSkills: boolean;
+  includeEducation: boolean;
+  includeCertifications: boolean;
+  includeProjects: boolean;
+  includeVolunteerExperience: boolean;
+  includeAwards: boolean;
+  includeLanguages: boolean;
+  abliteratedSearchEnabled: boolean;
   searchEnabled: boolean;
   searchEndpoint: string;
   setupCompletedAt: string | null;
@@ -41,7 +63,10 @@ export interface LocalAiHardware {
   cpuThreads: number;
   totalMemoryBytes: number;
   availableMemoryBytes: number;
-  gpu: { name: string; vendor: 'nvidia' | 'amd' | 'intel' | 'apple' | 'unknown'; memoryBytes: number | null; backend: 'cuda' | 'rocm' | 'vulkan' | 'metal' | 'cpu' }[];
+  cpuPhysicalCores?: number;
+  cpuFeatures?: string[];
+  storage: LocalAiStorage;
+  gpu: { name: string; vendor: 'nvidia' | 'amd' | 'intel' | 'apple' | 'unknown'; memoryBytes: number | null; memoryFreeBytes?: number | null; memoryUsedBytes?: number | null; memoryKind?: 'dedicated' | 'shared' | 'unified' | 'unknown'; driverVersion?: string | null; backend: 'cuda' | 'rocm' | 'vulkan' | 'metal' | 'cpu' }[];
 }
 
 export interface LocalAiModel {
@@ -57,6 +82,9 @@ export interface LocalAiModel {
   license: string;
   tasks: string[];
   specialist: boolean;
+  minimumCpuThreads?: number;
+  recommendedGpuMemoryBytes?: number;
+  quantization?: string;
   filePattern?: string;
 }
 
@@ -72,6 +100,21 @@ interface LocalAiSettingsRow {
   threads: number | null;
   gpu_layers: number;
   max_memory_percent: number;
+  reasoning_effort: string;
+  max_output_tokens: number;
+  temperature: number;
+  top_p: number;
+  repeat_penalty: number;
+  include_job_description: number;
+  include_experience: number;
+  include_skills: number;
+  include_education: number;
+  include_certifications: number;
+  include_projects: number;
+  include_volunteer_experience: number;
+  include_awards: number;
+  include_languages: number;
+  abliterated_search_enabled: number;
   search_enabled: number;
   search_endpoint: string;
   setup_completed_at: string | null;
@@ -157,7 +200,41 @@ const MODELS: LocalAiModel[] = [
     minimumMemoryBytes: 12 * GIB,
     license: 'Apache-2.0',
     tasks: ['Advanced writing', 'General reasoning'],
-    specialist: false
+    specialist: false,
+    minimumCpuThreads: 8,
+    recommendedGpuMemoryBytes: 8 * GIB,
+    quantization: 'Q4_K_M'
+  },
+  {
+    id: 'qwen35-general-4b',
+    name: 'Qwen3.5 4B · General purpose',
+    description: 'General-purpose Q4 model for stronger writing and reasoning than the 2B tier, without the resource requirements of 9B and larger models.',
+    repository: 'ggml-org/Qwen3.5-4B-GGUF',
+    filename: 'Qwen3.5-4B-Q4_K_M.gguf',
+    sizeBytes: 2_900_000_000,
+    estimatedRuntimeMemoryBytes: 5_500 * 1024 * 1024,
+    minimumMemoryBytes: 8 * GIB,
+    license: 'Apache-2.0',
+    tasks: ['Resume tailoring', 'Cover letters', 'General assistance'],
+    specialist: false,
+    minimumCpuThreads: 4,
+    quantization: 'Q4_K_M'
+  },
+  {
+    id: 'qwen35-general-27b',
+    name: 'Qwen3.5 27B · High-end quality',
+    description: 'A much larger Q4 model for high-memory workstations. Requires substantial RAM or high-capacity VRAM and roughly 18 GB of model storage; not recommended for typical laptops.',
+    repository: 'bartowski/Qwen_Qwen3.5-27B-GGUF',
+    filename: 'Qwen3.5-27B-Q4_K_M.gguf',
+    sizeBytes: 17_980_000_000,
+    estimatedRuntimeMemoryBytes: 25 * GIB,
+    minimumMemoryBytes: 48 * GIB,
+    license: 'Apache-2.0',
+    tasks: ['Advanced writing', 'Deep reasoning', 'Long-form editing'],
+    specialist: false,
+    minimumCpuThreads: 12,
+    recommendedGpuMemoryBytes: 20 * GIB,
+    quantization: 'Q4_K_M'
   }
 ];
 
@@ -219,6 +296,46 @@ export function getLocalAiModels(): LocalAiModel[] {
   return MODELS.map((model) => ({ ...model }));
 }
 
+export function getModelDiskRequirement(sizeBytes: number): number {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return Number.POSITIVE_INFINITY;
+  return Math.ceil(sizeBytes + Math.max(512 * 1024 * 1024, sizeBytes * 0.08));
+}
+
+export function hasSufficientDiskSpace(availableBytes: number | null, requiredBytes: number): boolean | null {
+  if (availableBytes === null || !Number.isFinite(availableBytes) || availableBytes < 0) return null;
+  return availableBytes >= requiredBytes;
+}
+
+export function getLocalAiStorage(path = getDataDirectory()): LocalAiStorage {
+  try {
+    const stats = statfsSync(path);
+    const blockSize = Number(stats.bsize);
+    return {
+      path,
+      totalBytes: Math.max(0, Number(stats.blocks) * blockSize),
+      availableBytes: Math.max(0, Number(stats.bavail) * blockSize)
+    };
+  } catch {
+    return { path, totalBytes: null, availableBytes: null };
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'an unknown amount';
+  const gib = bytes / GIB;
+  return gib >= 1 ? gib.toFixed(1) + ' GiB' : (bytes / (1024 * 1024)).toFixed(0) + ' MiB';
+}
+
+function assertDiskSpace(requiredBytes: number, purpose: string): void {
+  const storage = getLocalAiStorage();
+  if (storage.availableBytes === null) {
+    throw new Error('Maxer could not verify free disk space for ' + purpose + '. Check that the model storage directory is accessible, then refresh hardware status.');
+  }
+  if (!hasSufficientDiskSpace(storage.availableBytes, requiredBytes)) {
+    throw new Error('Not enough disk space for ' + purpose + '. Need at least ' + formatBytes(requiredBytes) + ' free; only ' + formatBytes(storage.availableBytes) + ' is available on ' + storage.path + '. Free disk space or choose another Maxer data directory before installing.');
+  }
+}
+
 export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
   const totalRam = Math.max(0, hardware.totalMemoryBytes);
   const availableRam = hardware.availableMemoryBytes > 0
@@ -226,26 +343,36 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     : Math.floor(totalRam * 0.5);
   const cpuThreads = Math.max(1, hardware.cpuThreads || 1);
   const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
-    .filter((gpu) => gpu.vendor === 'nvidia' || gpu.vendor === 'amd')
+    .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
     .map((gpu) => gpu.memoryBytes ?? 0));
+  const storageAvailable = hardware.storage?.availableBytes ?? null;
   const model = (id: string) => MODELS.find((item) => item.id === id)!;
-  const canRun = (candidate: LocalAiModel, minimumThreads: number): boolean =>
-    totalRam >= candidate.minimumMemoryBytes &&
-    availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024 &&
-    cpuThreads >= minimumThreads;
+  const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
+    const memoryFits = totalRam >= candidate.minimumMemoryBytes &&
+      availableRam >= candidate.estimatedRuntimeMemoryBytes * 1.15 + 512 * 1024 * 1024;
+    const cpuFits = cpuThreads >= minimumThreads;
+    const diskFits = storageAvailable === null || storageAvailable >= getModelDiskRequirement(candidate.sizeBytes);
+    return memoryFits && cpuFits && diskFits;
+  };
+
+  const workstation = model('qwen35-general-27b');
+  if (canRun(workstation, 12) &&
+    ((dedicatedGpuMemory >= 20 * GIB && totalRam >= 48 * GIB) ||
+      (totalRam >= 64 * GIB && availableRam >= 28 * GIB))) return workstation;
 
   const highCapability = model('qwen35-general-9b');
   if (canRun(highCapability, 8) &&
     ((totalRam >= 32 * GIB && availableRam >= 12 * GIB && dedicatedGpuMemory >= 8 * GIB) ||
-      (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) {
-    return highCapability;
-  }
+      (totalRam >= 64 * GIB && availableRam >= 20 * GIB))) return highCapability;
 
   const acceleratorWriting = model('qwen35-writing-4b');
   if (dedicatedGpuMemory >= 6 * GIB && canRun(acceleratorWriting, 4)) return acceleratorWriting;
 
   const resumeSpecialist = model('apex-resume-qwen25-3b');
   if (canRun(resumeSpecialist, 4)) return resumeSpecialist;
+
+  const general4b = model('qwen35-general-4b');
+  if (canRun(general4b, 4)) return general4b;
 
   const balanced = model('qwen35-general-2b');
   if (canRun(balanced, 2)) return balanced;
