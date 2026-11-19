@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { homedir, platform } from 'node:os';
+import { join, resolve } from 'node:path';
 import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
 import { schema } from './schema.js';
 
@@ -13,7 +13,10 @@ let orm: MaxerDatabase | undefined;
 
 export function getDataDirectory(): string {
   const configured = process.env.MAXER_DATA_DIR?.trim();
-  return configured ? resolve(configured) : resolve(homedir(), '.local', 'share', 'maxer');
+  if (configured) return resolve(configured);
+  if (platform() === 'win32') return resolve(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Maxer');
+  if (platform() === 'darwin') return resolve(homedir(), 'Library', 'Application Support', 'Maxer');
+  return resolve(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'maxer');
 }
 
 function runMigrations(client: Database.Database): void {
