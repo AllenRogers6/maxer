@@ -212,6 +212,7 @@
       </div>
     </Card>
 
+    {#if !data.dataStatus.marketDataAvailable}<p class="fine-print">National BLS labor-market data is not available in the current data cache. Interest-based matches are still available; pay and outlook details will appear after the BLS data refresh.</p>{/if}
     <div class="career-match-section-heading">
       <div>
         <h3>Recommended career paths</h3>
