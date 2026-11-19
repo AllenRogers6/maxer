@@ -27,6 +27,7 @@ interface MarketSnapshot {
   projectionsSourceUrl?: string;
   employmentReferencePeriod?: string;
   fetchedAt?: string;
+  nextRefreshAt?: string;
   stale?: boolean;
 }
 interface OccupationProfile {
@@ -70,11 +71,19 @@ export interface CareerDataStatus {
 const interestCodes = ['R', 'I', 'A', 'S', 'E', 'C'] as const;
 
 function readMarketSnapshot(): MarketSnapshot | null {
-  const row = getDatabase().sqlite.prepare('SELECT snapshot_json FROM labor_market_cache WHERE id=1').get() as { snapshot_json: string | null } | undefined;
+  const row = getDatabase().sqlite.prepare('SELECT snapshot_json,fetched_at,next_refresh_at,last_error FROM labor_market_cache WHERE id=1').get() as { snapshot_json: string | null; fetched_at: string | null; next_refresh_at: string | null; last_error: string | null } | undefined;
   if (!row?.snapshot_json) return null;
   try {
     const parsed = JSON.parse(row.snapshot_json) as MarketSnapshot;
-    return parsed.kind === 'world-bank' || !Array.isArray(parsed.occupations) ? null : parsed;
+    if (parsed.kind === 'world-bank' || !Array.isArray(parsed.occupations)) return null;
+    const nextRefreshAt = row.next_refresh_at ?? parsed.nextRefreshAt;
+    const refreshAt = nextRefreshAt ? Date.parse(nextRefreshAt) : Number.NaN;
+    return {
+      ...parsed,
+      fetchedAt: row.fetched_at ?? parsed.fetchedAt,
+      nextRefreshAt,
+      stale: Boolean(row.last_error) || !Number.isFinite(refreshAt) || Date.now() > refreshAt
+    };
   } catch {
     return null;
   }
