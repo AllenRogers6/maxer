@@ -339,8 +339,7 @@
   </section>
 </div>
 
-  <DisclosureSection id="sessions-create" title="More options" summary="Choose which tracked applications enter a preparation queue" tier="more">
-<section class="panel account-panel" id="queue">
+  <section class="panel account-panel" id="queue">
     <h2>Create a session</h2>
     <form class="account-form" onsubmit={createSession}>
       <p class="fine-print">Each employer submission requires a fresh review and explicit per-application approval. Manual-only employers stay in user-controlled mode.</p>
@@ -367,7 +366,6 @@
       <button class="primary" type="submit" disabled={busy || selected.size === 0}>Create preparation session</button>
     </form>
   </section>
-</DisclosureSection>
 
   <section class="panel account-panel">
     <div class="section-heading"><div><h2>Saved sessions</h2><p class="fine-print">{filteredSessions.length} of {data.sessions.length} sessions</p></div></div>
