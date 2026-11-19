@@ -193,9 +193,10 @@ export function calculateCareerRoi(
   currentAnnualIncome: number,
   totalTrainingCost: number
 ): CareerRoiEstimate {
-  const wage = Math.max(0, Math.min(1_000_000, medianAnnualWage));
-  const income = Math.max(0, Math.min(1_000_000, currentAnnualIncome));
-  const cost = Math.max(0, Math.min(500_000, totalTrainingCost));
+  const safe = (value: number, maximum: number) => Number.isFinite(value) ? Math.max(0, Math.min(maximum, value)) : 0;
+  const wage = safe(medianAnnualWage, 1_000_000);
+  const income = safe(currentAnnualIncome, 1_000_000);
+  const cost = safe(totalTrainingCost, 500_000);
   const annualPayDifference = wage - income;
   return {
     annualPayDifference,
