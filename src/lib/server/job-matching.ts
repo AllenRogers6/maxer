@@ -596,7 +596,7 @@ function requirementMatches(
       requirement: skill.name,
       category: 'skills',
       importance,
-      status: profileHasEvidence ? 'matched' : candidateProfileText.trim() ? 'not_matched' : 'unknown',
+      status: profileHasEvidence ? 'matched' : candidate.skills.length ? 'not_matched' : 'unknown',
       confidence: skill.confidence,
       hardKnockout: importance === 'must' && skill.confidence >= 0.85
     });
@@ -607,9 +607,8 @@ function requirementMatches(
       requirement: item.text,
       category: 'certifications',
       importance: item.importance,
-      status: candidateProfileText.trim()
-        ? containsPhrase(candidateCertificationText, item.text) ? 'matched' : 'not_matched'
-        : 'unknown',
+      status: containsPhrase(candidateCertificationText, item.text) ? 'matched'
+        : candidate.certifications.length ? 'not_matched' : 'unknown',
       confidence: item.confidence,
       hardKnockout: item.hardKnockout || item.importance === 'must'
     });
@@ -695,7 +694,12 @@ function requirementMatches(
     if (item.category === 'languages' && candidate.languages.trim()) {
       status = containsPhrase(candidate.languages, item.text) ? 'matched' : 'not_matched';
     }
-    if (item.category === 'clearance' && candidateProfileText.trim() && containsPhrase(candidateProfileText, item.text)) {
+    if (item.category === 'clearance' &&
+      /\b(?:active\s+)?(?:secret|top secret|public trust|confidential)\s+clearance\b/i.test(candidateProfileText)) {
+      status = 'matched';
+    }
+    if (item.category === 'visaSponsorship' &&
+      /\b(?:authorized|eligible) to work\b|\bwork authorization\b|\b(?:us|u\.s\.) citizen\b/i.test(candidateProfileText)) {
       status = 'matched';
     }
     add({
