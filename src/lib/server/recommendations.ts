@@ -246,11 +246,7 @@ function featureBreakdown(job: RecommendationJob): Record<string, number> {
 }
 
 function qualificationScore(job: RecommendationJob, breakdown: Record<string, number>): number | null {
-  if (typeof breakdown.qualification === 'number') {
-    return typeof breakdown['signal:qualification'] === 'number'
-      ? clamp(breakdown.qualification / 100)
-      : null;
-  }
+  if (typeof breakdown.qualification === 'number') return clamp(breakdown.qualification / 100);
   const requirements = parseRequirements(job.requirementMatchesJson)
     .filter((item) => [
       'required', 'skills', 'certifications', 'education', 'experience', 'languages',
