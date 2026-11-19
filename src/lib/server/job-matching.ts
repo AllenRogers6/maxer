@@ -397,6 +397,12 @@ function experienceMonths(candidate: CandidateEvidence, subject: string | null =
     const hasDatedExperience = entries.some((entry) => dateMonth(entry.startDate) !== null);
     if (hasDatedExperience) return 0;
   }
+  if (subjectTerms.length && candidate.experience.trim()) {
+    const profileTerms = new Set(experienceTerms(candidate.experience));
+    const overlap = subjectTerms.filter((term) => profileTerms.has(term)).length;
+    const requiredOverlap = subjectTerms.length <= 2 ? 1 : Math.max(2, Math.ceil(subjectTerms.length * 0.25));
+    if (overlap < requiredOverlap) return 0;
+  }
   const reportedYears = candidateExperienceYears(candidate.experience);
   return reportedYears === null ? null : Math.round(reportedYears * 12);
 }
@@ -638,6 +644,38 @@ function requirementMatches(
     });
   }
 
+  const genericStopWords = new Set([
+    'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'your', 'their', 'you', 'our',
+    'are', 'have', 'has', 'will', 'can', 'able', 'ability', 'required', 'requirement', 'requirements',
+    'qualification', 'qualifications', 'experience', 'experienced', 'proven', 'demonstrated',
+    'track', 'record', 'strong', 'deep', 'command', 'work', 'working', 'years', 'year', 'plus',
+    'including', 'such', 'across', 'using', 'use', 'deliver', 'delivering', 'maintain', 'maintaining',
+    'responsibly', 'success', 'successful', 'role', 'position', 'team', 'teams', 'at', 'in', 'of',
+    'to', 'on', 'as', 'an', 'a', 'by', 'or', 'be', 'is', 'it', 'all', 'other', 'related'
+  ]);
+  const genericRequirementItems = parsed.items.filter((item) =>
+    item.category === 'required' && item.section === 'required'
+  );
+  for (const item of genericRequirementItems) {
+    const terms = [...new Set(tokens(item.text).filter((term) => term.length > 2 && !genericStopWords.has(term)))];
+    const profileTerms = new Set(tokens(candidateProfileText));
+    const overlap = terms.length
+      ? terms.filter((term) => profileTerms.has(term)).length / terms.length
+      : 0;
+    const status: RequirementMatch['status'] = !candidateProfileText.trim() ? 'unknown'
+      : overlap >= 0.4 ? 'matched'
+        : overlap >= 0.2 || candidateProfileText.length < 120 ? 'unknown'
+          : 'not_matched';
+    add({
+      requirement: item.text,
+      category: 'required',
+      importance: item.importance,
+      status,
+      confidence: item.confidence,
+      hardKnockout: item.hardKnockout
+    });
+  }
+
   const additionalCategories = new Set(['clearance', 'visaSponsorship', 'languages', 'physicalRequirements']);
   for (const item of parsed.items.filter((entry) =>
     additionalCategories.has(entry.category) || (entry.hardKnockout && ['skills','certifications','education','experience'].includes(entry.category))
@@ -662,7 +700,7 @@ function requirementMatches(
 } 
 function qualificationCoverage(matches: RequirementMatch[]): number | null {
   const relevant = matches.filter((item) =>
-    ['skills', 'certifications', 'education', 'experience', 'languages', 'clearance', 'visaSponsorship', 'physicalRequirements'].includes(item.category)
+    ['required', 'skills', 'certifications', 'education', 'experience', 'languages', 'clearance', 'visaSponsorship', 'physicalRequirements'].includes(item.category)
   );
   if (!relevant.length) return null;
   const importanceWeight = (importance: RequirementImportance) =>
