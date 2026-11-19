@@ -444,7 +444,9 @@ function writePluginDirectory(
       if (backup && !lstatSafe(root)) renameSync(backup, root);
       throw error;
     }
-    if (backup) rmSync(backup, { recursive: true, force: true });
+    if (backup) {
+      try { rmSync(backup, { recursive: true, force: true }); } catch { /* The replacement is installed; stale backup cleanup is best effort. */ }
+    }
   } catch (error) {
     rmSync(temporary, { recursive: true, force: true });
     throw error;
