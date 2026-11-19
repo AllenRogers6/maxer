@@ -762,7 +762,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const marketDataRefreshHours = [6,12,24,168,720].includes(input.marketDataRefreshHours ?? -1)
     ? input.marketDataRefreshHours!
     : Number(storedPreferences?.market_data_refresh_hours ?? 24);
-  const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+  const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
   const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
   const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '') ? input.marketDataCountryCode! : /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
   client.prepare(
