@@ -577,6 +577,7 @@ function confirmedCandidateEvidence(): CandidateEvidence {
     experience: profile?.experience ?? '',
     languages: profile?.languages ?? '',
     summary: profile?.summary ?? '',
+    portfolioUrl: profile?.portfolioUrl ?? '',
     projects: profile?.projects ?? '',
     volunteerExperience: profile?.volunteerExperience ?? '',
     awards: profile?.awards ?? '',
