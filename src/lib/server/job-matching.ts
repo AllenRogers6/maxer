@@ -157,10 +157,8 @@ export function sanitizeMatchScoringSignals(value: unknown): MatchScoringSignal[
 }
 
 const MAX_POINTS = {
-  entryLevel: 14,
   stability: 10,
   location: 10,
-  education: 8,
   employmentType: 8,
   pay: 10,
   freshness: 6,
@@ -926,22 +924,6 @@ export function scoreStructuredJobMatch(input: {
   if (hardIndustryMismatch) reasons.push('No preferred industry detected for this job');
   if (hardShiftMismatch) reasons.push('Detected schedule misses your required shift filter');
 
-  const candidateMonths = experienceMonths(candidate);
-  const jobYears = parsed.experienceRequirements.map((item) => item.unit === 'months' ? item.min / 12 : item.min);
-  if (candidateMonths !== null && jobYears.length) {
-    const candidateYears = candidateMonths / 12;
-    const requiredYears = Math.max(...jobYears);
-    const difference = candidateYears - requiredYears;
-    const experienceScore = difference < 0
-      ? 14 * Math.max(0, candidateYears / Math.max(requiredYears, 1))
-      : difference > 5 ? 14 * Math.max(0.65, 1 - (difference - 5) * 0.035) : 14;
-    addFactor(breakdown, 'entryLevel', experienceScore);
-    reasons.push(difference < 0
-      ? 'Experience gap: the role asks for about ' + requiredYears + ' years; your confirmed work history indicates ' + candidateYears.toFixed(1)
-      : difference > 5 ? 'Your confirmed work history exceeds the stated minimum by a wide margin'
-      : 'Your confirmed work history meets the stated minimum');
-  }
-
   if (job.employmentRelationship && !preferences.includeContract) {
     const relationship = job.employmentRelationship.toLowerCase();
     addFactor(breakdown, 'stability', relationship === 'permanent' ? 10
@@ -979,31 +961,6 @@ export function scoreStructuredJobMatch(input: {
   } else if (originAvailable && !remote) {
     addFactor(breakdown, 'location', 2);
     reasons.push('Location could not be verified; match confidence is lower');
-  }
-
-  const candidateEducation = candidateEducationLevel(candidate.education);
-  const levelValues: Record<string, number> = {
-    'high-school': 1, associate: 2, bachelor: 3, master: 4, doctorate: 5, professional: 5, unspecified: 0
-  };
-  const educationItems = parsed.educationRequirements.map((item) => {
-    const level = levelValues[item.level] ?? 0;
-    const importance = parsed.items.find((entry) => entry.category === 'education' &&
-      (containsPhrase(entry.text, item.raw) || containsPhrase(item.raw, entry.text)))?.importance ?? 'must';
-    return { level, importance };
-  }).filter((item) => item.level > 0);
-  const requiredEducation = educationItems.filter((item) => item.importance === 'must');
-  const educationToScore = requiredEducation.length ? requiredEducation : educationItems;
-  if (candidateEducation !== null && educationToScore.length) {
-    const highestRequirement = Math.max(...educationToScore.map((item) => item.level));
-    const difference = candidateEducation - highestRequirement;
-    const educationScore = difference < 0
-      ? 8 * Math.max(0, candidateEducation / highestRequirement)
-      : difference > 1 ? 8 * Math.max(0.6, 1 - (difference - 1) * 0.08) : 8;
-    addFactor(breakdown, 'education', educationScore);
-    reasons.push(difference < 0
-      ? 'Education may not meet the stated ' + (educationToScore.find((item) => item.level === highestRequirement)?.level ?? 'degree') + ' requirement'
-      : difference > 1 ? 'Your listed education is above the stated minimum'
-      : 'Your listed education meets the stated requirement');
   }
 
   if (jobType) {
