@@ -367,17 +367,33 @@ function writePrivateFile(path: string, contents: Buffer): void {
   try { chmodSync(path, 0o600); } catch { /* Windows does not support POSIX file modes. */ }
 }
 
-export function saveInstalledPluginPackage(pluginId: string, inspected: InspectedPluginPackage): void {
-  const root = pluginRoot(pluginId);
+function isRealDirectory(path: string): boolean {
+  try {
+    const info = lstatSync(path);
+    return info.isDirectory() && !info.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function writePluginDirectory(
+  root: string,
+  manifest: PluginPackageManifest,
+  sourceCode: string,
+  assets: Map<string, Buffer>,
+  replace: boolean
+): void {
   const parent = resolve(getDataDirectory(), 'plugins');
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   try { chmodSync(parent, 0o700); } catch { /* Windows does not support POSIX directory modes. */ }
-  if (lstatSafe(root)) throw new Error('A package is already installed for this plugin.');
-  const temporary = mkdtempSync(join(parent, '.' + pluginId + '-' + randomUUID()));
+  if (!replace && lstatSafe(root)) throw new Error('A package is already installed for this plugin.');
+
+  const temporary = mkdtempSync(join(parent, '.plugin-' + randomUUID()));
+  let backup = '';
   try {
-    writePrivateFile(join(temporary, 'manifest.json'), Buffer.from(JSON.stringify(inspected.manifest, null, 2) + '\n'));
-    writePrivateFile(join(temporary, 'plugin.js'), Buffer.from(inspected.sourceCode, 'utf8'));
-    for (const [name, contents] of inspected.assets) {
+    writePrivateFile(join(temporary, 'manifest.json'), Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
+    writePrivateFile(join(temporary, 'plugin.js'), Buffer.from(sourceCode, 'utf8'));
+    for (const [name, contents] of assets) {
       const safeName = validateAssetName(name);
       const destination = resolve(temporary, ...safeName.split('/'));
       const relativePath = relative(temporary, destination);
@@ -385,11 +401,27 @@ export function saveInstalledPluginPackage(pluginId: string, inspected: Inspecte
       mkdirSync(resolve(destination, '..'), { recursive: true, mode: 0o700 });
       writePrivateFile(destination, contents);
     }
-    renameSync(temporary, root);
+
+    if (replace) {
+      if (!isRealDirectory(root)) throw new Error('The installed plugin directory is missing or unsafe.');
+      backup = join(parent, '.plugin-backup-' + randomUUID());
+      renameSync(root, backup);
+    }
+    try {
+      renameSync(temporary, root);
+    } catch (error) {
+      if (backup && !lstatSafe(root)) renameSync(backup, root);
+      throw error;
+    }
+    if (backup) rmSync(backup, { recursive: true, force: true });
   } catch (error) {
     rmSync(temporary, { recursive: true, force: true });
     throw error;
   }
+}
+
+export function saveInstalledPluginPackage(pluginId: string, inspected: InspectedPluginPackage): void {
+  writePluginDirectory(pluginRoot(pluginId), inspected.manifest, inspected.sourceCode, inspected.assets, false);
 }
 
 function lstatSafe(path: string): boolean {
@@ -398,6 +430,7 @@ function lstatSafe(path: string): boolean {
 
 function readInstalledAssets(pluginId: string): Map<string, Buffer> {
   const root = pluginRoot(pluginId);
+  if (!isRealDirectory(root)) return new Map();
   const assetRoot = join(root, 'assets');
   if (!lstatSafe(assetRoot) || lstatSync(assetRoot).isSymbolicLink() || !lstatSync(assetRoot).isDirectory()) return new Map();
   const assets = new Map<string, Buffer>();
@@ -444,6 +477,7 @@ export function readInstalledPluginPackage(pluginId: string): {
 } {
   const root = pluginRoot(pluginId);
   let manifest: Record<string, unknown> | null = null;
+  if (!isRealDirectory(root)) return { manifest, assets: new Map() };
   const manifestPath = join(root, 'manifest.json');
   try {
     if (lstatSync(manifestPath).isFile() && !lstatSync(manifestPath).isSymbolicLink()) {
@@ -452,6 +486,51 @@ export function readInstalledPluginPackage(pluginId: string): {
     }
   } catch { /* Older plugins have no package metadata. */ }
   return { manifest, assets: readInstalledAssets(pluginId) };
+}
+
+export function syncInstalledPluginPackage(
+  pluginId: string,
+  plugin: {
+    name: string;
+    version: string;
+    description: string;
+    rules: { matchTerms: string[]; excludeTerms: string[]; scoreAdjustment: number; badge: string; categorySlugs: string[] };
+    sourceCode: string;
+    permissions: PluginPermission[];
+  }
+): void {
+  const root = pluginRoot(pluginId);
+  if (!isRealDirectory(root)) return;
+  const stored = readInstalledPluginPackage(pluginId);
+  const extras = stored.manifest ?? {};
+  const compatibility = extras.compatibility && typeof extras.compatibility === 'object'
+    ? extras.compatibility as Record<string, unknown> : {};
+  const minVersion = versionSchema.safeParse(compatibility.minVersion).success ? compatibility.minVersion as string : undefined;
+  const maxVersion = versionSchema.safeParse(compatibility.maxVersion).success ? compatibility.maxVersion as string : undefined;
+  const author = typeof extras.author === 'string' && extras.author.trim() ? extras.author.trim().slice(0, 100) : undefined;
+  const homepage = typeof extras.homepage === 'string' && safeHttps(extras.homepage) ? extras.homepage : undefined;
+  const repository = typeof extras.repository === 'string' && safeHttps(extras.repository) ? extras.repository : undefined;
+  const id = typeof extras.id === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(extras.id) ? extras.id : undefined;
+  const manifest = normalizeManifest({
+    manifestVersion: 1,
+    ...(id ? { id } : {}),
+    name: plugin.name,
+    version: plugin.version,
+    ...(author ? { author } : {}),
+    description: plugin.description,
+    entryPoint: 'plugin.js',
+    ...(homepage ? { homepage } : {}),
+    ...(repository ? { repository } : {}),
+    compatibility: { maxerApiVersion: 1, ...(minVersion ? { minVersion } : {}), ...(maxVersion ? { maxVersion } : {}) },
+    permissions: plugin.permissions,
+    rules: plugin.rules
+  });
+  writePluginDirectory(root, manifest, plugin.sourceCode, stored.assets, true);
+}
+
+function safeHttps(value: string): boolean {
+  try { return new URL(value).protocol === 'https:'; }
+  catch { return false; }
 }
 
 export function removeInstalledPluginPackage(pluginId: string): void {
