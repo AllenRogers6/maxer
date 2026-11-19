@@ -11,7 +11,10 @@
   let maxConcurrency = 1;
   let adapterDailyQuota = 3;
   let adapterMaxConcurrency = 1;
-  let notice = '';
+  const tailoringFailures = Number(page.url.searchParams.get('tailoringFailures') ?? 0);
+  let notice = tailoringFailures > 0 && Number.isSafeInteger(tailoringFailures)
+    ? tailoringFailures + ' tailored resume(s) could not be created automatically. Review each application and select or create its resume manually.'
+    : '';
   let errorMessage = '';
   let sessionSearch = '';
   let sessionStatusFilter = 'all';
