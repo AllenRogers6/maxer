@@ -247,7 +247,8 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const risingCategories:RisingCategory[]=risingCategoryRows.map(row=>{
     const currentCount=Number(row.currentCount),previousCount=Number(row.previousCount);
     const changePercent=previousCount?Number(((currentCount-previousCount)/previousCount*100).toFixed(1)):null;
-    return {label:row.label,currentCount,previousCount,changePercent,trend:previousCount===0?'emerging':currentCount>previousCount?'rising':currentCount<previousCount?'falling':'steady'};
+    const trend:RisingCategory['trend']=previousCount===0?'emerging':currentCount>previousCount?'rising':currentCount<previousCount?'falling':'steady';
+    return {label:row.label,currentCount,previousCount,changePercent,trend};
   }).sort((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
 
   const newEmployerRows=client.prepare(`
