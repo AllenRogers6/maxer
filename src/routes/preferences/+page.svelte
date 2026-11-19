@@ -351,6 +351,11 @@
     return size.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
   }
 
+  async function applyRecommendedLocalAiSettings() {
+    localAiSettings = { ...localAiSettings, ...localAiOverview.recommendedSettings };
+    await saveLocalAiSettings();
+  }
+
   async function searchLocalAiModels() {
     modelSearchBusy = true;
     modelSearchError = '';
@@ -801,6 +806,7 @@
       </label>
       {#if selectedLocalAiModel}
         <p class="fine-print">{selectedLocalAiModel.description}</p>
+        <p class="fine-print">Download: {formatLocalAiBytes(selectedLocalAiModel.sizeBytes)} · Estimated runtime memory: {formatLocalAiBytes(selectedLocalAiModel.estimatedRuntimeMemoryBytes)} · Minimum system RAM: {formatLocalAiBytes(selectedLocalAiModel.minimumMemoryBytes)} · CPU threads: {selectedLocalAiModel.minimumCpuThreads ?? '2+'} · Recommended dedicated GPU memory: {formatLocalAiBytes(selectedLocalAiModel.recommendedGpuMemoryBytes ?? null)} · Quantization: {selectedLocalAiModel.quantization ?? 'model-specific'}</p>
         {#if selectedLocalAiModel.id === 'apex-resume-qwen25-3b'}
           <p class="fine-print">This community fine-tune is focused on resume tailoring. Review the <a href="https://huggingface.co/ahmadd46/apex-resume-qwen-3b" target="_blank" rel="noreferrer">model card</a> before installing it; Maxer has not independently benchmarked it.</p>
         {/if}
@@ -855,6 +861,16 @@
       </label>
     </div>
     <section class="application-preparation">
+      <h3>Recommended resource profile</h3>
+      <p class="fine-print">Suggested from your CPU, logical threads, available RAM, accelerator memory, and storage. Applying it changes the local inference settings below; it does not change your selected model or privacy permissions.</p>
+      <div class="preparation-list">
+        <p><strong>Performance:</strong> {localAiOverview.recommendedSettings.performanceMode}</p>
+        <p><strong>Context:</strong> {localAiOverview.recommendedSettings.contextTokens.toLocaleString()} tokens · <strong>CPU threads:</strong> {localAiOverview.recommendedSettings.threads ?? 'Automatic'} · <strong>GPU layers:</strong> {localAiOverview.recommendedSettings.gpuLayers === -1 ? 'Automatic' : localAiOverview.recommendedSettings.gpuLayers}</p>
+        <p><strong>Reasoning effort:</strong> {localAiOverview.recommendedSettings.reasoningEffort} · <strong>Maximum output:</strong> {localAiOverview.recommendedSettings.maxOutputTokens.toLocaleString()} tokens · <strong>GPU memory target:</strong> {localAiOverview.recommendedSettings.maxMemoryPercent}%</p>
+      </div>
+      <button class="secondary" type="button" onclick={applyRecommendedLocalAiSettings} disabled={localAiSaving || localAiInstallRunning}>{localAiSaving ? 'Saving…' : 'Apply recommended resource settings'}</button>
+    </section>
+    <section class="application-preparation">
       <h3>AI data access permissions</h3>
       <p class="fine-print">These permissions control which confirmed profile and job fields are included in each AI request. Disabled categories are omitted from the prompt and its audit record. The current document draft is included because Maxer must give the model the text it is asked to revise.</p>
       <div class="form-grid">
@@ -893,8 +909,15 @@
         <p class="notice" role="status">Selected model is installed.</p>
       {:else}
         <p class="fine-print">Selected model is not installed. Maxer verifies its Apache 2.0 license, immutable repository revision, file checksum, and GGUF signature before enabling it.</p>
+        {#if localAiOverview.selectedModelDiskEnough === false}
+          <p class="error" role="alert">Not enough disk space for this model. Need approximately {formatLocalAiBytes(localAiOverview.selectedModelDiskRequiredBytes)} free; only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. The installer will not start the download.</p>
+        {:else if localAiOverview.selectedModelDiskEnough === null}
+          <p class="fine-print">Free disk space could not be verified; installation will be blocked until Maxer can measure it.</p>
+        {:else}
+          <p class="fine-print">Estimated free space required: {formatLocalAiBytes(localAiOverview.selectedModelDiskRequiredBytes)}.</p>
+        {/if}
       {/if}
-      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider)}>
+      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!localAiOverview.modelInstalled && localAiOverview.selectedModelDiskEnough !== true)}>
         {localAiInstallRunning ? 'Installing…' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
       </button>
     {/if}
@@ -998,7 +1021,7 @@
       <button class="secondary" type="button" onclick={() => refreshLocalAi()} disabled={localAiInstallRunning}>Refresh hardware and status</button>
       <button class="danger-button" type="button" onclick={removeManagedLocalAi} disabled={localAiInstallRunning}>Remove downloaded AI files</button>
     </div>
-    <p class="fine-print">Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
+    <p class="fine-print">The sampling and reasoning controls are applied to local inference. OpenAI API output limits are applied separately; the external provider may not support every local sampling option. Full power mode can use more CPU, GPU memory, and battery. The context and memory settings are targets rather than hard operating-system memory limits. Custom GGUF models and executable paths run with the same access rights as Maxer.</p>
   </section>
 </DisclosureSection>
   <DisclosureSection id="settings-scheduled-search" title="More options" summary={scheduleEnabled ? 'On · tiered background crawl' : 'Off · enable for automatic source updates'} tier="more">
