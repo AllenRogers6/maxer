@@ -7,13 +7,89 @@ Maxer supports two plugin forms:
 
 A plugin is local to the current Maxer workspace. There is no marketplace or remote code auto-update. Every new plugin starts disabled. Code plugins must declare at least one permission before they can be saved.
 
-## Create and install
+## Downloadable packages
 
-Open **More → Plugins → Create plugin**. Enter a name/version, write or import JavaScript, and grant only the permissions the code needs. Review the source. Enable it from the plugin's Advanced controls to run it. Import the ready-to-use [entry-level helper example](../examples/plugins/entry-level-helper.json) to try custom pages, job decorations, application labels, and plugin storage. Plugins can be exported as JSON manifests and imported by another Maxer workspace.
+A downloadable plugin is a ZIP archive with the \`.maxer-plugin\` extension. The archive root contains:
 
-A manifest has this shape:
+\`\`\`text
+entry-level-helper.maxer-plugin
+├── manifest.json
+├── plugin.js
+└── assets/
+    ├── helper.svg
+    └── plugin.css
+\`\`\`
 
-```json
+The manifest identifies the publisher, version, entry point, compatibility range, requested permissions, and optional declarative rules:
+
+\`\`\`json
+{
+  "manifestVersion": 1,
+  "id": "entry-level-helper",
+  "name": "Entry-level Helper",
+  "version": "1.0.0",
+  "author": "Example publisher",
+  "description": "Highlights entry-level opportunities.",
+  "entryPoint": "plugin.js",
+  "homepage": "https://example.com/plugins/entry-level-helper",
+  "repository": "https://github.com/example/entry-level-helper",
+  "compatibility": {
+    "maxerApiVersion": 1,
+    "minVersion": "0.1.0"
+  },
+  "permissions": ["jobs.read", "jobs.decorate", "ui.pages", "ui.navigation"],
+  "rules": {
+    "matchTerms": [],
+    "excludeTerms": [],
+    "scoreAdjustment": 0,
+    "badge": "",
+    "categorySlugs": []
+  }
+}
+\`\`\`
+
+The entry point must be `plugin.js` at the archive root. Additional files must be under \`assets/\`. Supported assets are CSS, SVG/raster images, icons, and font files. JavaScript modules and executable files are not accepted as assets; bundle executable code into \`plugin.js\`.
+
+### Install and authorize
+
+1. Download a \`.maxer-plugin\` file from a publisher, repository, or another user.
+2. Open **More → Plugins → Advanced plugin tools → Install from file**.
+3. Maxer inspects the archive without installing it and displays the author, version, description, homepage/repository, compatibility, requested permissions, asset list, SHA-256 digest, and JavaScript source.
+4. Grant only the requested capabilities the plugin needs. Unselected permissions are not saved.
+5. Install the package. It remains disabled until you explicitly enable it from the plugin's Advanced controls.
+
+The installer revalidates the archive and permission selection. It rejects ZIP path traversal, symbolic links, unsupported ZIP features, duplicate paths, corrupt checksums, unrecognized files, incompatible API versions, and oversized archives. Limits are 4 MB compressed and expanded, 32 KB for JavaScript and the manifest, 512 KB per asset, 2 MB total assets, and 64 archive entries.
+
+Plugins are local to the current Maxer workspace. There is no marketplace or remote code auto-update. Existing JSON plugin manifests remain importable for backward compatibility; new downloads should use the package format.
+
+### Create a package
+
+See [the entry-level helper example](../examples/plugins/entry-level-helper/). On systems with the \`zip\` utility, build its package with:
+
+\`\`\`sh
+cd examples/plugins/entry-level-helper
+zip -r ~/entry-level-helper.maxer-plugin manifest.json plugin.js assets/
+\`\`\`
+
+### Package storage
+
+Installed packages live in the user's Maxer application data directory. Maxer stores the manifest, entry point, and assets separately from the SQLite workspace database.
+
+| OS | Directory |
+|---|---|
+| Linux | \`~/.local/share/maxer/plugins/<plugin-id>/\` |
+| Windows | \`%LOCALAPPDATA%\\Maxer\\plugins\\<plugin-id>\\\` |
+| macOS | \`~/Library/Application Support/Maxer/plugins/<plugin-id>/\` |
+
+When \`MAXER_DATA_DIR\` is set, packages are stored under \`$MAXER_DATA_DIR/plugins/\`. Removing a plugin deletes its package directory and plugin-specific settings.
+
+### Create and import legacy plugins
+
+Open **More → Plugins → Create plugin** to author a rule plugin or edit JavaScript directly. Legacy JSON manifests can still be imported from **Import legacy JSON**. New packages should use the \`.maxer-plugin\` archive so users can inspect the publisher metadata, compatibility, entry point, assets, and permissions before installation.
+
+A legacy JSON manifest has this shape:
+
+\`\`\`json
 {
   "manifestVersion": 1,
   "name": "Junior role helper",
@@ -29,9 +105,7 @@ A manifest has this shape:
   "permissions": ["jobs.read", "jobs.decorate", "ui.pages", "ui.navigation"],
   "sourceCode": "Maxer.on('jobs.decorate', job => ({ badges: job.title.toLowerCase().includes('junior') ? ['Junior role'] : [] }));"
 }
-```
-
-The source limit is 32 KB. Plugins are disabled after import. Review the actual source code before granting permissions or enabling execution.
+\`\`\`
 
 ## JavaScript SDK
 
@@ -42,6 +116,8 @@ Maxer.version
 Maxer.info
 Maxer.currentPage
 Maxer.registerPage({ id, title, description, render })
+Maxer.assets.get('assets/helper.svg') // data URL for a packaged asset
+Maxer.assets.list() // packaged asset paths
 Maxer.on(eventName, handler)
 
 Maxer.data.jobs()
