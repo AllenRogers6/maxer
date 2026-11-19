@@ -46,6 +46,11 @@
   const exposedRecommendationImpressions = new Set<string>();
   const recommendationImpressionIds = new Map<string, string>();
   let selectedJobId = data.jobs[0]?.id ?? '';
+  let selectedBulkJobIds = new Set<string>();
+  let bulkApplying = false;
+  let bulkApplicationError = '';
+  $: trackedJobIds = new Set(data.applications.map((application) => application.jobPostingId));
+  $: selectableJobIds = data.jobs.filter((job) => !trackedJobIds.has(job.id)).map((job) => job.id);
   let mobileDetailOpen = false;
   let dismissDialogOpen = false;
   let dismissJobId = '';
@@ -738,6 +743,49 @@
     else notice = result.error ?? 'Could not create application tracker.';
   }
 
+  function toggleBulkJob(id: string, checked: boolean) {
+    const next = new Set(selectedBulkJobIds);
+    if (checked) {
+      if (next.size >= 25) {
+        bulkApplicationError = 'Select up to 25 jobs in one batch.';
+        return;
+      }
+      next.add(id);
+    } else next.delete(id);
+    selectedBulkJobIds = next;
+    bulkApplicationError = '';
+  }
+
+  function selectBulkJobs() {
+    selectedBulkJobIds = new Set([...selectedBulkJobIds, ...selectableJobIds].slice(0, 25));
+    bulkApplicationError = '';
+  }
+
+  async function createBulkApplications() {
+    const jobIds = [...selectedBulkJobIds].filter((id) => selectableJobIds.includes(id));
+    if (!jobIds.length || bulkApplying) return;
+    bulkApplying = true;
+    bulkApplicationError = '';
+    try {
+      const response = await fetch('/api/applications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jobIds })
+      });
+      const result = await response.json() as { applications?: Array<{ id: string; autoTailoringError?: string }>; error?: string };
+      if (!response.ok || !result.applications?.length) throw new Error(result.error ?? 'The selected applications could not be created.');
+      const ids = result.applications.map((application) => application.id);
+      const tailoringFailures = result.applications.filter((application) => application.autoTailoringError).length;
+      const query = encodeURIComponent(ids.join(','));
+      location.assign('/application-sessions?applicationIds=' + query + '#queue');
+      if (tailoringFailures) bulkApplicationError = tailoringFailures + ' resume(s) need manual tailoring; the applications were still added to the queue.';
+    } catch (error) {
+      bulkApplicationError = error instanceof Error ? error.message : 'The selected applications could not be created.';
+    } finally {
+      bulkApplying = false;
+    }
+  }
+
   async function relaxSearchFilters(mode: 'radius' | 'keywords') {
     const current = data.preferences;
     if (!current) return;
@@ -1056,14 +1104,27 @@
                 {/if}
               </div>
             {:else}
+              {#if data.authenticated}
+                <section class="panel bulk-application-toolbar" aria-label="Apply to multiple jobs">
+                  <div><strong>{selectedBulkJobIds.size} selected</strong><p class="fine-print">Select up to 25 openings to create their application trackers and prepare them together in one review queue. Maxer will not submit employer forms in bulk.</p></div>
+                  <div class="job-actions">
+                    <button class="secondary" type="button" onclick={selectBulkJobs} disabled={bulkApplying || selectableJobIds.length === 0}>Select eligible on this page</button>
+                    <button class="quiet-button" type="button" onclick={() => { selectedBulkJobIds = new Set(); bulkApplicationError = ''; }} disabled={bulkApplying || selectedBulkJobIds.size === 0}>Clear selection</button>
+                    <button class="primary" type="button" onclick={createBulkApplications} disabled={bulkApplying || selectedBulkJobIds.size === 0}>{bulkApplying ? 'Building batch…' : 'Prepare selected jobs'}</button>
+                  </div>
+                  {#if bulkApplicationError}<p class="error" role="alert">{bulkApplicationError}</p>{/if}
+                </section>
+              {/if}
               <div class="job-cards-list">
                 {#each data.jobs as job, index (job.id)}
+                  {@const alreadyTracked = trackedJobIds.has(job.id)}
                   {@const reasons = matchReasons(job.reasonsJson)}
                   {@const skills = qualificationChips(reasons)}
                   {@const decoration = pluginDecorations[job.id]}
                   {@const displayScore = Math.max(0, Math.min(100, (job.score ?? 0) + (decoration?.scoreAdjustment ?? 0)))}
                   {@const displayBadges = [...new Set([...pluginBadges(reasons), ...(decoration?.badges ?? [])])].slice(0, 5)}
                   <article class="job-card job-select-card" class:selected={selectedJob?.id === job.id} style={'--page-card-index:' + Math.min(index, 8)}>
+                    <label class="check-option bulk-job-select"><input type="checkbox" checked={selectedBulkJobIds.has(job.id)} disabled={alreadyTracked || bulkApplying || (!selectedBulkJobIds.has(job.id) && selectedBulkJobIds.size >= 25)} onchange={(event) => toggleBulkJob(job.id, event.currentTarget.checked)} /><span>{alreadyTracked ? 'Already tracked' : 'Add to batch'}</span></label>
                     <button type="button" class="job-select-button" aria-pressed={selectedJob?.id === job.id} onclick={() => selectJob(job.id)}>
                       <div class="job-select-heading">
                         <div class="job-select-copy"><h3>{job.title}</h3><p>{job.employerName}</p></div>
