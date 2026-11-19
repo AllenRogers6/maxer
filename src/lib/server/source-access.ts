@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getSourceAdapter } from './source-adapters.js';
-import { SOURCE_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourcePermissionBasis } from './source-adapter.js';
+import { SOURCE_CAPABILITIES, SOURCE_JOB_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourceJobCapability, type SourcePermissionBasis } from './source-adapter.js';
 import type { SourceKind } from './sources.js';
 
 export interface SourceAccessCapabilityState {
@@ -95,25 +95,19 @@ type CapabilityRow = {
 
 const nowIso = () => new Date().toISOString();
 
-export type SourceAccessDefaults = Record<SourceCapability, boolean>;
+export type SourceAccessDefaults = Record<SourceJobCapability, boolean>;
 
 export const DEFAULT_SOURCE_ACCESS_DEFAULTS: SourceAccessDefaults = {
   'jobs.discover': true,
   'jobs.fetch_details': true,
   'jobs.store': true,
   'jobs.display': true,
-  'applications.open': false,
-  'applications.browser_assist': false,
-  'applications.autofill': false,
-  'applications.attach_documents': false,
-  'applications.screening_assist': false,
-  'applications.submit': false
 };
 
 export function getSourceAccessDefaults(): SourceAccessDefaults {
   const rows = getDatabase().sqlite.prepare(
     'SELECT capability, allowed FROM source_access_defaults'
-  ).all() as Array<{ capability: SourceCapability; allowed: number }>;
+  ).all() as Array<{ capability: SourceJobCapability; allowed: number }>;
   const defaults = { ...DEFAULT_SOURCE_ACCESS_DEFAULTS };
   for (const row of rows) defaults[row.capability] = row.allowed === 1;
   return defaults;
@@ -126,14 +120,14 @@ export function resetSourceAccessDefaults(): void {
     'INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(capability) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at'
   );
   client.transaction(() => {
-    for (const capability of SOURCE_CAPABILITIES) {
+    for (const capability of SOURCE_JOB_CAPABILITIES) {
       upsert.run(capability, DEFAULT_SOURCE_ACCESS_DEFAULTS[capability] ? 1 : 0, time);
     }
   })();
 }
 
 export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): SourceAccessDefaults {
-  for (const capability of SOURCE_CAPABILITIES) {
+  for (const capability of SOURCE_JOB_CAPABILITIES) {
     if (typeof defaults[capability] !== 'boolean') throw new Error('Every source permission default must be set.');
   }
   const client = getDatabase().sqlite;
@@ -142,7 +136,7 @@ export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): Source
     const update = client.prepare(
       'INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(capability) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at'
     );
-    for (const capability of SOURCE_CAPABILITIES) {
+    for (const capability of SOURCE_JOB_CAPABILITIES) {
       update.run(capability, defaults[capability] ? 1 : 0, time);
     }
     client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -357,7 +351,7 @@ export function saveSourceAccessPolicy(
 
 export function saveSourceCapabilityOverrides(
   sourceConfigurationId: string,
-  capabilities: Array<{ capability: SourceCapability; usesDefault: boolean; allowed: boolean }>
+  capabilities: Array<{ capability: SourceJobCapability; usesDefault: boolean; allowed: boolean }>
 ): SourceAccessPolicy {
   const client = getDatabase().sqlite;
   const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?')
