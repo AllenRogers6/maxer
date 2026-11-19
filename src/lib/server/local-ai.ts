@@ -451,9 +451,6 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     ? Math.min(totalRam || hardware.availableMemoryBytes, hardware.availableMemoryBytes)
     : Math.floor(totalRam * 0.5);
   const cpuThreads = Math.max(1, hardware.cpuThreads || 1);
-  const dedicatedGpuMemory = Math.max(0, ...hardware.gpu
-    .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
-    .map((gpu) => gpu.memoryBytes ?? 0));
   const availableDedicatedGpuMemory = Math.max(0, ...hardware.gpu
     .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
     .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
@@ -651,11 +648,13 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       if (rocm) {
         const totalBytes = parseMemory('VRAM Total Memory|Total Memory|VRAM Total');
         const freeBytes = parseMemory('VRAM Free Memory|Free Memory|VRAM Free');
+        const usedBytes = parseMemory('VRAM Total Used Memory|Total Used Memory|Used Memory|VRAM Used');
+        const availableBytes = freeBytes ?? (totalBytes !== null && usedBytes !== null ? Math.max(0, totalBytes - usedBytes) : null);
         for (const device of gpu.filter((item) => item.vendor === 'amd')) {
           device.backend = 'rocm';
           device.memoryBytes = totalBytes;
-          device.memoryFreeBytes = freeBytes;
-          device.memoryUsedBytes = totalBytes !== null && freeBytes !== null ? Math.max(0, totalBytes - freeBytes) : null;
+          device.memoryFreeBytes = availableBytes;
+          device.memoryUsedBytes = usedBytes ?? (totalBytes !== null && availableBytes !== null ? Math.max(0, totalBytes - availableBytes) : null);
           device.memoryKind = 'dedicated';
         }
       }
