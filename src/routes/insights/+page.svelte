@@ -218,7 +218,7 @@
         {#each data.marketData.indicators as indicator (indicator.id)}
           <div class="insight-metric">
             <span class="metric-label">{indicator.label}</span>
-            <strong class="metric-number">{indicator.value.toFixed(1)}%</strong>
+            <strong class="metric-number">{indicator.value.toFixed(1)}{indicator.unit}</strong>
             <span class="fine-print">
               {indicator.year}
               {#if indicator.change === null}
@@ -321,7 +321,13 @@
       {#if analytics.skillSignals.length}
         <div class="trend-role-list">
           {#each analytics.skillSignals as skill}
-            <div class="trend-role-row"><div><strong>{skill.label}</strong><p class="fine-print">{skill.jobsMentioning} postings · {skill.sharePercent.toFixed(1)}% of recent descriptions</p></div><Badge tone={skill.trend === 'rising' || skill.trend === 'new' ? 'success' : skill.trend === 'falling' ? 'warning' : 'neutral'}>{skill.changePercentagePoints === null ? 'Building baseline' : (skill.changePercentagePoints >= 0 ? '+' : '') + skill.changePercentagePoints.toFixed(1) + ' pp'}</Badge></div>
+            <div class="trend-role-row">
+              <div><strong>{skill.label}</strong><p class="fine-print">{skill.jobsMentioning} postings · {skill.sharePercent.toFixed(1)}% of recent descriptions · {skill.highMatchSharePercent === null ? 'No high-match sample' : skill.highMatchSharePercent.toFixed(1) + '% of 70+ match postings'}</p></div>
+              <div class="trend-row-metrics">
+                <Badge tone={skill.trend === 'rising' || skill.trend === 'new' ? 'success' : skill.trend === 'falling' ? 'warning' : 'neutral'}>{skill.changePercentagePoints === null ? 'Building baseline' : (skill.changePercentagePoints >= 0 ? '+' : '') + skill.changePercentagePoints.toFixed(1) + ' pp trend'}</Badge>
+                {#if skill.fitLiftPercentagePoints !== null}<Badge tone={skill.fitLiftPercentagePoints > 1 ? 'success' : 'neutral'}>{skill.fitLiftPercentagePoints >= 0 ? '+' : ''}{skill.fitLiftPercentagePoints.toFixed(1)} pp fit lift</Badge>{/if}
+              </div>
+            </div>
           {/each}
         </div>
       {:else}<p class="empty-hint">Skill signals appear as job descriptions accumulate in your workspace.</p>{/if}
