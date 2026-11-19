@@ -114,6 +114,8 @@
 
   async function importResume(id: string, filename: string) {
     busy = true;
+    resumeId = null;
+    resumeLabel = '';
     errorMessage = '';
     notice = '';
     try {
