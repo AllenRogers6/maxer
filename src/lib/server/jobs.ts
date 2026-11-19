@@ -261,10 +261,6 @@ export function parseApplicationPreparationChecklist(value: string | null): Appl
   return Object.fromEntries(APPLICATION_PREPARATION_KEYS.map((key) => [key, source[key] === true])) as ApplicationPreparationChecklist;
 }
 
-function isPreparationChecklistComplete(checklist: ApplicationPreparationChecklist): boolean {
-  return APPLICATION_PREPARATION_KEYS.every((key) => checklist[key] === true);
-}
-
 const nowIso = () => new Date().toISOString();
 
 function isGovernmentEmployer(value: string): boolean {
