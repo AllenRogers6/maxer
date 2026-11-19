@@ -53,6 +53,7 @@
   let permissionNotes = '';
   let permissionConfirmed = false;
   let editingAdapter = false;
+  let editingAdapterId: string | null = null;
   let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
@@ -115,8 +116,8 @@
     event.preventDefault();
     busy = true; notice = ''; errorMessage = '';
     try {
-      const response = await fetch('/api/application-adapters', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+      const response = await fetch(editingAdapterId ? '/api/application-adapters/' + encodeURIComponent(editingAdapterId) : '/api/application-adapters', {
+        method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
           permissionNotes: permissionNotes || null, capabilities, permissionConfirmed,
@@ -124,7 +125,7 @@
         })
       });
       const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Permission record could not be saved.');
+      if (!response.ok) throw new Error(result.error ?? (editingAdapterId ? 'Permission record could not be updated.' : 'Permission record could not be saved.'));
       location.reload();
     } catch (error) { errorMessage = error instanceof Error ? error.message : 'Permission record could not be saved.'; }
     finally { busy = false; }
@@ -132,6 +133,7 @@
 
   function editAdapter(adapter: PageData['adapters'][number]) {
     editingAdapter = true;
+    editingAdapterId = adapter.id;
     adapterPlatform = adapter.platformId as (typeof APPLICATION_ADAPTER_IDS)[number];
     employerName = adapter.employerName;
     host = adapter.host;
