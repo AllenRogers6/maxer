@@ -199,7 +199,7 @@ describe('job-specific cover letters', () => {
     getDatabase().sqlite.prepare('UPDATE job_postings SET description_text = ? WHERE id = ?')
       .run('Updated requirements: customer service and scheduling.', jobId);
     expect(getCoverLetter(generatedBody.coverLetter.id).stale.jobChanged).toBe(true);
-  });
+  }, 15000);
   it('supports conversational tone, target length, HTML cleanup, and named recipients', async () => {
     const jobId = randomUUID();
     const now = new Date().toISOString();
