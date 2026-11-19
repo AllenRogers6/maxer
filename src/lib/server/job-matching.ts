@@ -605,7 +605,7 @@ function requirementMatches(
       importance,
       status: profileHasEvidence ? 'matched' : candidate.skills.length ? 'not_matched' : 'unknown',
       confidence: skill.confidence,
-      hardKnockout: importance === 'must' && skill.confidence >= 0.85
+      hardKnockout: false
     });
   }
 
@@ -617,7 +617,7 @@ function requirementMatches(
       status: containsPhrase(candidateCertificationText, item.text) ? 'matched'
         : candidate.certifications.length ? 'not_matched' : 'unknown',
       confidence: item.confidence,
-      hardKnockout: item.hardKnockout || item.importance === 'must'
+      hardKnockout: false
     });
   }
 
@@ -702,7 +702,7 @@ function requirementMatches(
       importance: item.importance,
       status,
       confidence: item.confidence,
-      hardKnockout: item.hardKnockout
+      hardKnockout: false
     });
   }
 
@@ -734,7 +734,7 @@ function requirementMatches(
       importance: item.importance,
       status,
       confidence: item.confidence,
-      hardKnockout: item.hardKnockout
+      hardKnockout: false
     });
   }
   return matches;
