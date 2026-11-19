@@ -279,6 +279,21 @@ export function getLocalAiSettings(): LocalAiSettings {
     threads: row.threads,
     gpuLayers: row.gpu_layers,
     maxMemoryPercent: row.max_memory_percent,
+    reasoningEffort: row.reasoning_effort as LocalAiReasoningEffort,
+    maxOutputTokens: row.max_output_tokens,
+    temperature: row.temperature,
+    topP: row.top_p,
+    repeatPenalty: row.repeat_penalty,
+    includeJobDescription: Boolean(row.include_job_description),
+    includeExperience: Boolean(row.include_experience),
+    includeSkills: Boolean(row.include_skills),
+    includeEducation: Boolean(row.include_education),
+    includeCertifications: Boolean(row.include_certifications),
+    includeProjects: Boolean(row.include_projects),
+    includeVolunteerExperience: Boolean(row.include_volunteer_experience),
+    includeAwards: Boolean(row.include_awards),
+    includeLanguages: Boolean(row.include_languages),
+    abliteratedSearchEnabled: Boolean(row.abliterated_search_enabled),
     searchEnabled: Boolean(row.search_enabled),
     searchEndpoint: row.search_endpoint,
     setupCompletedAt: row.setup_completed_at
@@ -401,11 +416,13 @@ function parseGpuVendor(value: string): LocalAiHardware['gpu'][number]['vendor']
 export async function detectLocalAiHardware(force = false): Promise<LocalAiHardware> {
   if (!force && hardwareCache && hardwareCache.expiresAt > Date.now()) return hardwareCache.value;
   const cpuList = cpus();
-  const cpuModel = cpuList[0]?.model?.trim() || 'Unknown CPU';
+  let cpuModel = cpuList[0]?.model?.trim() || 'Unknown CPU';
   const totalMemoryBytes = totalmem();
   let availableMemoryBytes = freemem();
   let detectedTotalMemory = totalMemoryBytes;
   let detectedCpuThreads = cpuList.length;
+  let detectedPhysicalCpuCores = Math.max(1, new Set(cpuList.map((cpu) => cpu.model + ':' + cpu.speed)).size);
+  let cpuFeatures: string[] = [];
   if (platform() === 'linux') {
     try {
       const fs = await import('node:fs/promises');
@@ -413,10 +430,21 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         fs.readFile('/proc/meminfo', 'utf8'),
         fs.readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
         fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
-        fs.readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => '')
+        fs.readFile('/sys/fs/cgroup/cpu.max', 'utf8').catch(() => ''),
+        fs.readFile('/proc/cpuinfo', 'utf8').catch(() => '')
       ]);
       const available = /^MemAvailable:\s+(\d+)\s+kB/m.exec(memory);
       if (available) availableMemoryBytes = Number(available[1]) * 1024;
+      const processorModel = /^model name\s*:\s*(.+)$/mi.exec(cpuInfo)?.[1]?.trim();
+      if (processorModel) cpuModel = processorModel;
+      const featureLine = /^(?:flags|Features)\s*:\s*(.+)$/mi.exec(cpuInfo)?.[1] ?? '';
+      const featureSet = new Set(featureLine.toLowerCase().split(/\s+/).filter(Boolean));
+      cpuFeatures = ['avx', 'avx2', 'avx512f', 'fma', 'bmi2', 'neon', 'asimd', 'sve'].filter((feature) => featureSet.has(feature));
+      const corePairs = [...cpuInfo.matchAll(/^physical id\s*:\s*(\d+)\s*\n(?:[\s\S]{0,300}?)^core id\s*:\s*(\d+)/gmi)]
+        .map((match) => match[1] + ':' + match[2]);
+      const firstCoreCount = /^cpu cores\s*:\s*(\d+)/mi.exec(cpuInfo)?.[1];
+      if (corePairs.length) detectedPhysicalCpuCores = new Set(corePairs).size;
+      else if (firstCoreCount) detectedPhysicalCpuCores = Math.max(1, Number(firstCoreCount));
       const limit = Number(memoryLimit.trim());
       const current = Number(memoryCurrent.trim());
       if (Number.isSafeInteger(limit) && limit > 0 && limit < detectedTotalMemory && Number.isSafeInteger(current) && current >= 0) {
@@ -432,7 +460,15 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
 
   const gpu: LocalAiHardware['gpu'] = [];
   if (platform() === 'darwin') {
-    const output = await commandOutput('system_profiler', ['SPDisplaysDataType', '-json'], 4000);
+    const [output, cpuBrand, cpuFeatureText, physicalCoreText] = await Promise.all([
+      commandOutput('system_profiler', ['SPDisplaysDataType', '-json'], 4000),
+      commandOutput('sysctl', ['-n', 'machdep.cpu.brand_string']),
+      commandOutput('sysctl', ['-n', 'machdep.cpu.features']),
+      commandOutput('sysctl', ['-n', 'hw.physicalcpu'])
+    ]);
+    if (cpuBrand) cpuModel = cpuBrand;
+    detectedPhysicalCpuCores = Number(physicalCoreText) || detectedPhysicalCpuCores;
+    cpuFeatures = cpuFeatureText.toLowerCase().split(/\s+/).filter((feature) => ['avx1.0', 'avx2.0', 'fma'].includes(feature));
     try {
       const parsed = JSON.parse(output) as { SPDisplaysDataType?: Array<Record<string, unknown>> };
       for (const item of parsed.SPDisplaysDataType ?? []) {
@@ -442,16 +478,19 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const memoryBytes = memoryMatch
           ? Number(memoryMatch[1]) * (memoryMatch[2]!.toUpperCase() === 'GB' ? GIB : 1024 * 1024)
           : null;
-        gpu.push({ name, vendor: parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name), memoryBytes, backend: 'metal' });
+        gpu.push({ name, vendor: parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name), memoryBytes, memoryKind: memoryBytes ? 'unified' : 'unknown', backend: 'metal' });
       }
     } catch { gpu.push({ name: 'Apple GPU', vendor: 'apple', memoryBytes: null, backend: 'metal' }); }
   } else {
-    const nvidia = await commandOutput('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits']);
+    const nvidia = await commandOutput('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,memory.used,driver_version', '--format=csv,noheader,nounits']);
     if (nvidia) {
       for (const line of nvidia.split(/\r?\n/)) {
-        const [name, memory] = line.split(',').map((part) => part.trim());
-        const mib = Number(memory);
-        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: Number.isFinite(mib) && mib > 0 ? mib * 1024 * 1024 : null, backend: 'cuda' });
+        const [name, memory, free, used, driver] = line.split(',').map((part) => part.trim());
+        const mib = (value: string | undefined) => {
+          const parsed = Number(value);
+          return Number.isFinite(parsed) && parsed >= 0 ? parsed * 1024 * 1024 : null;
+        };
+        gpu.push({ name: name || 'NVIDIA GPU', vendor: 'nvidia', memoryBytes: mib(memory), memoryFreeBytes: mib(free), memoryUsedBytes: mib(used), memoryKind: 'dedicated', driverVersion: driver || null, backend: 'cuda' });
       }
     }
     if (gpu.length === 0 && platform() === 'linux') {
@@ -460,7 +499,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       for (const line of displayLines) {
         const name = line.split(': ').slice(1).join(': ').replace(/\s*\[[0-9a-f]{4}:[0-9a-f]{4}\].*$/i, '').trim() || line;
         const vendor = parseGpuVendor(name);
-        gpu.push({ name, vendor, memoryBytes: null, backend: 'cpu' });
+        gpu.push({ name, vendor, memoryBytes: null, memoryKind: vendor === 'intel' ? 'shared' : 'unknown', backend: 'cpu' });
       }
     }
     if (gpu.length === 0 && platform() === 'win32') {
@@ -469,17 +508,22 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const parsed = JSON.parse(output) as Array<{ Name?: string; AdapterRAM?: number }> | { Name?: string; AdapterRAM?: number };
         for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
           const name = item.Name ?? 'Unknown GPU';
-          gpu.push({ name, vendor: parseGpuVendor(name), memoryBytes: Number(item.AdapterRAM) || null, backend: 'cpu' });
+          gpu.push({ name, vendor: parseGpuVendor(name), memoryBytes: Number(item.AdapterRAM) || null, memoryKind: Number(item.AdapterRAM) > 0 ? 'dedicated' : 'unknown', backend: 'cpu' });
         }
       } catch { /* GPU detection is optional. */ }
     }
     if (gpu.some((device) => device.vendor === 'amd')) {
       const rocm = await commandOutput('rocm-smi', ['--showproductname', '--showmeminfo', 'vram'], 2200);
       if (rocm) {
-        const memoryMatch = /(?:Total Memory|VRAM Total)\s*[:=]\s*(\d+)/i.exec(rocm);
+        const memoryMatch = /(?:VRAM Total Memory|Total Memory|VRAM Total)\s*[:=]\s*([\d,]+)/i.exec(rocm);
+        const freeMatch = /(?:VRAM Free Memory|Free Memory|VRAM Free)\s*[:=]\s*([\d,]+)/i.exec(rocm);
+        const parseBytes = (value: string | undefined) => value ? Number(value.replace(/,/g, '')) : null;
         for (const device of gpu.filter((item) => item.vendor === 'amd')) {
           device.backend = 'rocm';
-          device.memoryBytes = memoryMatch ? Number(memoryMatch[1]) : null;
+          device.memoryBytes = parseBytes(memoryMatch?.[1]);
+          device.memoryFreeBytes = parseBytes(freeMatch?.[1]);
+          device.memoryUsedBytes = device.memoryBytes !== null && device.memoryFreeBytes !== null ? Math.max(0, device.memoryBytes - device.memoryFreeBytes) : null;
+          device.memoryKind = 'dedicated';
         }
       }
     }
@@ -491,13 +535,17 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     }
   }
 
+  const storage = getLocalAiStorage();
   const value: LocalAiHardware = {
     platform: platform(),
     architecture: arch(),
     cpuModel,
     cpuThreads: Math.max(1, detectedCpuThreads),
+    cpuPhysicalCores: Math.max(1, detectedPhysicalCpuCores),
+    cpuFeatures,
     totalMemoryBytes: detectedTotalMemory,
     availableMemoryBytes,
+    storage,
     gpu
   };
   hardwareCache = { value, expiresAt: Date.now() + 60_000 };
