@@ -8,7 +8,7 @@ import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
-import { assertSourceCapabilities, ensureSourceAccessPolicy, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
+import { assertSourceCapabilities, ensureSourceAccessPolicy, getSourceAccessDefaults, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
@@ -1112,7 +1112,10 @@ export function addSource(input: { kind: SourceConfig['kind']; displayName: stri
   if (!identifier || input.kind !== 'public_page' && !validIdentifier) {
     throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');
   }
-  const enabled = input.enabled === undefined ? Number(!requiresSourceAccessPolicy(input.kind)) : Number(input.enabled);
+  const permissionDefaults = getSourceAccessDefaults();
+  const defaultsAllowSourceOperations = permissionDefaults['jobs.discover'] &&
+    permissionDefaults['jobs.fetch_details'] && permissionDefaults['jobs.store'] && permissionDefaults['jobs.display'];
+  const enabled = Number(!requiresSourceAccessPolicy(input.kind) && defaultsAllowSourceOperations && (input.enabled ?? true));
   const result = getDatabase().sqlite.prepare(`
     INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
     SELECT ?, ?, ?, ?, ?, ?
