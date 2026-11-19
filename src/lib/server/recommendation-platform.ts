@@ -97,6 +97,25 @@ function records(text: string): Array<Record<string, string>> {
 }
 const getField = (row: Record<string, string>, keys: string[]) => keys.map((key) => row[key]).find((value) => value?.trim())?.trim() ?? '';
 
+const ONET_INTEREST_CODE_MAP: Record<string, string> = { realistic: 'R', investigative: 'I', artistic: 'A', social: 'S', enterprising: 'E', conventional: 'C' };
+
+export function parseOnetCareerInterestRows(csv: string): Array<{ code: string; interest: string; score: number }> {
+  return records(csv).filter((row) => getField(row, ['scale id']).toUpperCase() === 'OI').map((row) => ({
+    code: getField(row, ['o*net-soc code', 'onet-soc code']),
+    interest: ONET_INTEREST_CODE_MAP[getField(row, ['element name']).toLowerCase()] ?? '',
+    score: Number(getField(row, ['data value']))
+  })).filter((row) => row.code && row.interest && Number.isFinite(row.score) && row.score >= 0 && row.score <= 100);
+}
+
+export function parseOnetTaskRows(csv: string): Array<{ code: string; id: string; text: string; type: string }> {
+  return records(csv).map((row) => ({
+    code: getField(row, ['o*net-soc code', 'onet-soc code']),
+    id: getField(row, ['task id']),
+    text: getField(row, ['task']),
+    type: getField(row, ['task type']) || 'Core'
+  })).filter((row) => row.code && row.id && row.text);
+}
+
 async function downloadOnet(url: string): Promise<string> {
   if (!ONET_FILES.includes(url as never)) throw new Error('Unknown O*NET download URL.');
   const response = await fetch(url, { headers: { accept: 'text/csv' }, signal: AbortSignal.timeout(45000), redirect: 'error' });
@@ -114,18 +133,8 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
   const occupations = records(occupationCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['title']), description: getField(row, ['description']) })).filter((row) => row.code && row.title);
   const titles = records(titleCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), title: getField(row, ['job title', 'title']), primary: getField(row, ['title']), short: getField(row, ['short title']) })).filter((row) => row.code && row.title);
   const related = records(relatedCsv).map((row) => ({ code: getField(row, ['o*net-soc code', 'onet-soc code']), related: getField(row, ['related o*net-soc code', 'related onet-soc code']), relatedTitle: getField(row, ['related title']), tier: getField(row, ['relatedness tier']).toLowerCase(), position: Number(getField(row, ['index'])) })).filter((row) => row.code && row.related);
-  const interestCodes: Record<string, string> = { realistic: 'R', investigative: 'I', artistic: 'A', social: 'S', enterprising: 'E', conventional: 'C' };
-  const interestRows = records(interestCsv).filter((row) => getField(row, ['scale id']).toUpperCase() === 'OI').map((row) => ({
-    code: getField(row, ['o*net-soc code', 'onet-soc code']),
-    interest: interestCodes[getField(row, ['element name']).toLowerCase()],
-    score: Number(getField(row, ['data value']))
-  })).filter((row) => row.code && row.interest && Number.isFinite(row.score) && row.score >= 0 && row.score <= 100);
-  const tasks = records(taskCsv).map((row) => ({
-    code: getField(row, ['o*net-soc code', 'onet-soc code']),
-    id: getField(row, ['task id']),
-    text: getField(row, ['task']),
-    type: getField(row, ['task type']) || 'Core'
-  })).filter((row) => row.code && row.id && row.text);
+  const interestRows = parseOnetCareerInterestRows(interestCsv);
+  const tasks = parseOnetTaskRows(taskCsv);
   if (occupations.length < 800 || titles.length < 10000 || related.length < 5000 || interestRows.length < 4000 || tasks.length < 15000) {
     throw new Error('O*NET row-count validation failed; existing taxonomy and career data were not changed.');
   }
