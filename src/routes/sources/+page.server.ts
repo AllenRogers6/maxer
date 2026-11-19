@@ -15,7 +15,8 @@ export const load: PageServerLoad = ({ locals }) => {
       ...source,
       healthHistory: listSourceHealthHistory(source.id, 5),
       ingestionStats: getSourceIngestionStats(source.id, 30),
-      accessPolicy: requiresSourceAccessPolicy(source.kind) ? getSourceAccessPolicy(source.id) : null
+      accessPolicy: getSourceAccessPolicy(source.id),
+      requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
     employerBoards: employerBoardDirectory.boards,
     employerBoardTotal: employerBoardDirectory.total,
