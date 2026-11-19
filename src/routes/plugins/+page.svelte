@@ -171,7 +171,7 @@ Maxer.on('jobs.decorate', (job) => ({
   <PageHeader eyebrow="EXTEND YOUR WORKSPACE" title="User plugins" description="Install rule packs or write JavaScript plugins that add custom pages, extend job cards, react to events, and store plugin-specific settings.">
     <svelte:fragment slot="actions"><button class="primary" type="button" onclick={createNew}>Create plugin</button></svelte:fragment>
   </PageHeader>
-  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Import a plugin definition from a JSON file" tier="advanced" description="Install a ZIP-based .maxer-plugin package after reviewing its source and requested capabilities. Legacy JSON manifests remain supported.">
+  <DisclosureSection id="plugin-import" title="Advanced plugin tools" summary="Install a .maxer-plugin package or import a legacy JSON manifest" tier="advanced" description="Install a ZIP-based .maxer-plugin package after reviewing its source and requested capabilities. Legacy JSON manifests remain supported.">
     <div class="plugin-install-actions"><label class="primary import-plugin-control">{packageImporting?'Inspecting…':'Install from file'}<input type="file" accept=".maxer-plugin,application/zip" onchange={inspectPluginFile} disabled={packageImporting}/></label><label class="secondary import-plugin-control">{importing?'Importing…':'Import legacy JSON'}<input type="file" accept=".json,application/json" onchange={importPluginFile} disabled={importing}/></label></div>
   </DisclosureSection>
   <Card padding="lg" className="plugin-safety">
