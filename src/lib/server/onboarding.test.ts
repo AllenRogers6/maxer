@@ -103,7 +103,7 @@ describe('first-run onboarding', () => {
     expect(getConfirmedResumeProfile()).toMatchObject({
       fullName: 'Taylor Morgan',
       email: 'taylor@example.com',
-      skills: 'TypeScript, SQL, Linux'
+      skills: 'TypeScript\nSQL\nLinux'
     });
     expect(getSearchPreferences()).toMatchObject({
       locationLabel: 'Minneapolis, MN',
