@@ -1286,7 +1286,7 @@
         </select>
       </label>
       <h3>Match score signals</h3>
-      <p class="muted">These signals calculate each job’s match score. Higher weights have more influence; disabled or zero-weight signals are ignored. Qualification fit compares required skills, education, credentials, and dated, role-relevant experience. A confirmed failure of a high-confidence required qualification caps the score at 49 while this signal is enabled.</p>
+      <p class="muted">These signals calculate each job’s match score. Higher weights have more influence; disabled or zero-weight signals are ignored. Qualification fit compares required skills, education, credentials, and dated, role-relevant experience. A confirmed shortfall in a required experience or education threshold can cap the score at 49. Missing keyword evidence lowers fit but is not treated as proof that you are unqualified; unknown evidence also lowers match confidence.</p>
       <div class="form-grid">
         {#each matchScoringSignals as signal (signal.id)}
           <div class="panel">
