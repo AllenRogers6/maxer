@@ -20,7 +20,7 @@ export interface MarketOccupation extends ProjectedOccupation { currentEmploymen
 export interface BlsLaborMarketSnapshot {
   kind: 'bls';
   occupations:MarketOccupation[]; fastestGrowing:MarketOccupation[]; largestGains:MarketOccupation[];
-  mostEmployed:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
+  mostEmployed:MarketOccupation[]; mostOpenings:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
   projectionsPublishedAt:string; oewsPublishedAt:string; employmentReferencePeriod:string;
   fetchedAt:string; nextRefreshAt:string; refreshHours:number; stale:boolean; lastError:string|null;
 }
