@@ -46,8 +46,11 @@ describe('job normalization', () => {
 });
 
 describe('job scoring', () => {
-  it('keeps qualification fit conservative when resume evidence is missing', () => {
-    const result = scoreJob(job, preferences, {
+  it('keeps qualification fit conservative when required resume evidence is missing', () => {
+    const result = scoreJob({
+      ...job,
+      descriptionText: 'Required Qualifications\n• 5+ years of warehouse operations experience.'
+    }, preferences, {
       skills: [], certifications: [], education: '', experience: '', languages: ''
     });
     expect(result.excluded).toBe(false);
