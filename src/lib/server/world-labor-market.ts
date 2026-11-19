@@ -119,6 +119,7 @@ export function parseWorldBankIndicators(payload: unknown): Map<string, Array<{ 
   for (const row of responseRows(payload)) {
     const id = typeof row.indicator?.id === 'string' ? row.indicator.id : '';
     const year = typeof row.date === 'string' ? Number(row.date) : NaN;
+    if (row.value === null || row.value === undefined) continue;
     const value = typeof row.value === 'number' ? row.value : Number(row.value);
     if (!INDICATORS.some((indicator) => indicator.id === id) || !Number.isInteger(year) ||
       !Number.isFinite(value) || !Number.isFinite(year)) continue;
@@ -219,7 +220,7 @@ export async function fetchWorldBankLaborMarketSnapshot(
   const countryCode = scope === 'world' ? 'WLD' : /^[A-Z]{3}$/.test(requestedCountryCode) ? requestedCountryCode : 'USA';
   const indicatorIds = INDICATORS.map((item) => item.id).join(';');
   const url = WORLD_BANK_API + '/country/' + countryCode + '/indicator/' + indicatorIds +
-    '?format=json&per_page=1000&mrnev=10';
+    '?format=json&per_page=1000&mrv=10';
   const payload = await fetchJson(url);
   const rows = responseRows(payload);
   const countryName = scope === 'world'
