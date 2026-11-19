@@ -7,6 +7,7 @@ const signals = [
   { id: 'role', label: 'Role relevance', type: 'builtin' as const, enabled: true, weight: 20 },
   { id: 'location', label: 'Location fit', type: 'builtin' as const, enabled: true, weight: 12 },
   { id: 'compensation', label: 'Compensation', type: 'builtin' as const, enabled: true, weight: 8 },
+  { id: 'plugins', label: 'Plugin adjustments', type: 'builtin' as const, enabled: true, weight: 7 },
   { id: 'custom-12345678', label: 'Portfolio', type: 'custom' as const, enabled: true, weight: 7, terms: ['portfolio'] }
 ];
 
@@ -26,9 +27,10 @@ describe('match scoring presets', () => {
     expect(result.find((signal) => signal.id === 'custom-12345678')).toEqual(signals.at(-1));
   });
 
-  it('disables built-in signals absent from an explicit preset weight map', () => {
+  it('disables built-in signals assigned zero weight by a preset', () => {
     const result = applyMatchScoringPreset(signals, 'pay-focused');
     expect(result.find((signal) => signal.id === 'experience')).toMatchObject({ enabled: true, weight: 5 });
     expect(result.find((signal) => signal.id === 'location')).toMatchObject({ enabled: true, weight: 8 });
+    expect(result.find((signal) => signal.id === 'plugins')).toMatchObject({ enabled: false, weight: 0 });
   });
 });
