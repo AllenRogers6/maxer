@@ -1,0 +1,182 @@
+export const CAREER_INTERESTS = [
+  { code: 'R', label: 'Realistic', description: 'Hands-on work with tools, equipment, materials, or the outdoors.' },
+  { code: 'I', label: 'Investigative', description: 'Research, analysis, science, and solving complex problems.' },
+  { code: 'A', label: 'Artistic', description: 'Design, writing, creativity, and original expression.' },
+  { code: 'S', label: 'Social', description: 'Teaching, helping, supporting, and working closely with people.' },
+  { code: 'E', label: 'Enterprising', description: 'Leading, persuading, organizing, and building initiatives.' },
+  { code: 'C', label: 'Conventional', description: 'Organizing information, working with details, and improving processes.' }
+] as const;
+
+export type CareerInterestCode = typeof CAREER_INTERESTS[number]['code'];
+export type CareerPriority = 'interest' | 'pay' | 'growth' | 'openings' | 'shorter-training';
+export type CareerEducationLevel = 'no-credential' | 'high-school' | 'some-college' | 'certificate' | 'associate' | 'bachelor' | 'graduate';
+export type CareerTrainingCommitment = 'none' | 'under-year' | 'one-two-years' | 'four-years' | 'graduate' | 'open';
+
+export const CAREER_QUESTION_GROUPS = [
+  {
+    code: 'R',
+    title: 'Practical and hands-on',
+    questions: [
+      { id: 'r1', text: 'Building, repairing, or assembling physical things sounds satisfying.' },
+      { id: 'r2', text: 'I would enjoy using tools, machines, or technical equipment.' },
+      { id: 'r3', text: 'I like work that involves moving around or being outdoors.' },
+      { id: 'r4', text: 'I would rather make, fix, or operate something than only talk about it.' }
+    ]
+  },
+  {
+    code: 'I',
+    title: 'Research and problem-solving',
+    questions: [
+      { id: 'i1', text: 'I enjoy investigating why something happens and finding evidence.' },
+      { id: 'i2', text: 'Working with data, patterns, numbers, or detailed information interests me.' },
+      { id: 'i3', text: 'I like diagnosing difficult problems and figuring out how systems work.' },
+      { id: 'i4', text: 'I would enjoy learning deeply about scientific, technical, or complex subjects.' }
+    ]
+  },
+  {
+    code: 'A',
+    title: 'Creative and expressive',
+    questions: [
+      { id: 'a1', text: 'I enjoy designing visuals, products, spaces, or experiences.' },
+      { id: 'a2', text: 'Writing, storytelling, or communicating ideas creatively appeals to me.' },
+      { id: 'a3', text: 'I like making things that are original, expressive, or visually interesting.' },
+      { id: 'a4', text: 'I prefer having room to experiment instead of following one fixed method.' }
+    ]
+  },
+  {
+    code: 'S',
+    title: 'People and helping',
+    questions: [
+      { id: 's1', text: 'I enjoy teaching, explaining, or helping someone learn a new skill.' },
+      { id: 's2', text: 'Supporting people through a difficult situation feels meaningful.' },
+      { id: 's3', text: 'I would enjoy work involving care, service, coaching, or guidance.' },
+      { id: 's4', text: 'I like listening, communicating, and working through problems with others.' }
+    ]
+  },
+  {
+    code: 'E',
+    title: 'Leadership and influence',
+    questions: [
+      { id: 'e1', text: 'I enjoy taking the lead and helping a group reach a goal.' },
+      { id: 'e2', text: 'Presenting ideas, persuading, negotiating, or selling appeals to me.' },
+      { id: 'e3', text: 'I like starting projects, businesses, or initiatives and making them happen.' },
+      { id: 'e4', text: 'I am comfortable making decisions, setting direction, and taking responsibility.' }
+    ]
+  },
+  {
+    code: 'C',
+    title: 'Structure and organization',
+    questions: [
+      { id: 'c1', text: 'I enjoy keeping records, schedules, files, or information organized.' },
+      { id: 'c2', text: 'I like careful work where accuracy and attention to detail matter.' },
+      { id: 'c3', text: 'Following clear processes and making them more efficient appeals to me.' },
+      { id: 'c4', text: 'I would enjoy working with budgets, measurements, lists, or structured data.' }
+    ]
+  }
+] as const;
+
+export const CAREER_QUESTION_COUNT = CAREER_QUESTION_GROUPS.reduce((total, group) => total + group.questions.length, 0);
+export const CAREER_RATING_LABELS = ['Not at all', 'A little', 'Not sure', 'Interested', 'Very interested'] as const;
+export const CAREER_EDUCATION_OPTIONS: Array<{ value: CareerEducationLevel; label: string }> = [
+  { value: 'no-credential', label: 'No diploma or credential yet' },
+  { value: 'high-school', label: 'High school diploma or GED' },
+  { value: 'some-college', label: 'Some college, no degree' },
+  { value: 'certificate', label: 'Trade school or certificate' },
+  { value: 'associate', label: 'Associate degree' },
+  { value: 'bachelor', label: "Bachelor's degree" },
+  { value: 'graduate', label: 'Graduate or professional degree' }
+];
+export const CAREER_TRAINING_OPTIONS: Array<{ value: CareerTrainingCommitment; label: string }> = [
+  { value: 'none', label: 'I want to start with what I know now' },
+  { value: 'under-year', label: 'A few months to about one year' },
+  { value: 'one-two-years', label: 'One to two years' },
+  { value: 'four-years', label: 'Up to four years' },
+  { value: 'graduate', label: 'Graduate or professional study is possible' },
+  { value: 'open', label: 'I am open to different paths' }
+];
+export const CAREER_PRIORITY_OPTIONS: Array<{ value: CareerPriority; label: string }> = [
+  { value: 'interest', label: 'Enjoying the day-to-day work' },
+  { value: 'pay', label: 'Higher earning potential' },
+  { value: 'growth', label: 'Strong projected growth' },
+  { value: 'openings', label: 'Many expected job openings' },
+  { value: 'shorter-training', label: 'A shorter or more affordable path into the field' }
+];
+
+export interface CareerAssessmentAnswers {
+  ratings: Record<string, number>;
+  educationLevel: CareerEducationLevel;
+  trainingCommitment: CareerTrainingCommitment;
+  minimumAnnualPay: number;
+  priority: CareerPriority;
+}
+
+export type CareerInterestProfile = Record<CareerInterestCode, number>;
+
+const validEducation = new Set(CAREER_EDUCATION_OPTIONS.map((option) => option.value));
+const validTraining = new Set(CAREER_TRAINING_OPTIONS.map((option) => option.value));
+const validPriorities = new Set(CAREER_PRIORITY_OPTIONS.map((option) => option.value));
+const questionIds = CAREER_QUESTION_GROUPS.flatMap((group) => group.questions.map((question) => question.id));
+
+export function validateCareerAssessmentAnswers(value: unknown): value is CareerAssessmentAnswers {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  if (!input.ratings || typeof input.ratings !== 'object' || Array.isArray(input.ratings)) return false;
+  const ratings = input.ratings as Record<string, unknown>;
+  if (Object.keys(ratings).length !== questionIds.length || questionIds.some((id) => !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5)) return false;
+  return validEducation.has(input.educationLevel as CareerEducationLevel) &&
+    validTraining.has(input.trainingCommitment as CareerTrainingCommitment) &&
+    validPriorities.has(input.priority as CareerPriority) &&
+    Number.isInteger(input.minimumAnnualPay) &&
+    Number(input.minimumAnnualPay) >= 0 &&
+    Number(input.minimumAnnualPay) <= 400000 &&
+    Object.keys(input).every((key) => ['ratings', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
+}
+
+export function calculateInterestProfile(ratings: Record<string, number>): CareerInterestProfile {
+  const result = {} as CareerInterestProfile;
+  for (const group of CAREER_QUESTION_GROUPS) {
+    const values = group.questions.map((question) => ratings[question.id]);
+    if (values.some((value) => !Number.isInteger(value) || value < 1 || value > 5)) throw new Error('Complete every career interest question before continuing.');
+    result[group.code] = Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
+  }
+  return result;
+}
+
+export function educationLevelValue(level: CareerEducationLevel): number {
+  return ({ 'no-credential': 0, 'high-school': 1, 'some-college': 2, certificate: 2, associate: 3, bachelor: 4, graduate: 6 })[level];
+}
+
+export function maximumEducationForTraining(commitment: CareerTrainingCommitment): number {
+  return ({ none: 1, 'under-year': 2, 'one-two-years': 3, 'four-years': 4, graduate: 6, open: 6 })[commitment];
+}
+
+export function educationRequirementLevel(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const normalized = value.toLowerCase();
+  if (/no formal educational credential/.test(normalized)) return 0;
+  if (/high school|ged/.test(normalized)) return 1;
+  if (/postsecondary nondegree|postsecondary.*award|certificate/.test(normalized)) return 2;
+  if (/some college/.test(normalized)) return 2;
+  if (/associate/.test(normalized)) return 3;
+  if (/bachelor/.test(normalized)) return 4;
+  if (/master/.test(normalized)) return 5;
+  if (/doctoral|professional degree/.test(normalized)) return 6;
+  return null;
+}
+
+export function pearsonInterestMatch(
+  person: CareerInterestProfile,
+  occupation: Partial<CareerInterestProfile>
+): number {
+  const codes = CAREER_INTERESTS.map((interest) => interest.code);
+  if (codes.some((code) => !Number.isFinite(occupation[code]))) return 0;
+  const a = codes.map((code) => person[code]);
+  const b = codes.map((code) => occupation[code]!);
+  const meanA = a.reduce((sum, value) => sum + value, 0) / a.length;
+  const meanB = b.reduce((sum, value) => sum + value, 0) / b.length;
+  const numerator = a.reduce((sum, value, index) => sum + (value - meanA) * (b[index]! - meanB), 0);
+  const denominatorA = Math.sqrt(a.reduce((sum, value) => sum + (value - meanA) ** 2, 0));
+  const denominatorB = Math.sqrt(b.reduce((sum, value) => sum + (value - meanB) ** 2, 0));
+  if (!denominatorA || !denominatorB) return 50;
+  return Math.round(Math.max(0, Math.min(100, (numerator / (denominatorA * denominatorB) + 1) * 50)));
+}
