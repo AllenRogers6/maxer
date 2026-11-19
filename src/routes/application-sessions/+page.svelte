@@ -9,6 +9,8 @@
   let selected = new Set(data.applications.filter((application) => requestedApplicationIds.has(application.id)).map((application) => application.id));
   let dailyQuota = 3;
   let maxConcurrency = 1;
+  let adapterDailyQuota = 3;
+  let adapterMaxConcurrency = 1;
   let notice = '';
   let errorMessage = '';
   let sessionSearch = '';
@@ -110,7 +112,7 @@
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
           permissionNotes: permissionNotes || null, capabilities, permissionConfirmed,
-          maxDailySubmissions: dailyQuota, maxConcurrency
+          maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
       const result = await response.json() as { error?: string };
@@ -127,8 +129,8 @@
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
     capabilities = [...adapter.allowedCapabilities];
-    dailyQuota = adapter.maxDailySubmissions;
-    maxConcurrency = adapter.maxConcurrency;
+    adapterDailyQuota = adapter.maxDailySubmissions;
+    adapterMaxConcurrency = adapter.maxConcurrency;
     permissionConfirmed = false;
     notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
     errorMessage = '';
@@ -319,6 +321,10 @@
           <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
         {/each}
       </fieldset>
+      <div class="form-grid">
+        <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
+        <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
+      </div>
       <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
       <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>Save employer permission</button>
