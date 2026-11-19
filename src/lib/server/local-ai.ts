@@ -982,14 +982,22 @@ function runtimeAssetPattern(hardware: LocalAiHardware): RegExp {
   const suffix = hardware.architecture === 'arm64' ? 'arm64' : 'x64';
   if (hardware.platform === 'darwin') return new RegExp('^llama-.*-bin-macos-' + suffix + '\\.tar\\.gz$');
   if (hardware.platform === 'win32') {
-    const vendor = hardware.gpu.find((device) => device.vendor !== 'unknown')?.vendor;
+    const vendor = hardware.gpu.find((device) => device.vendor === 'nvidia')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'amd' && device.backend === 'rocm')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'intel' && device.backend === 'vulkan')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'amd')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'intel')?.vendor;
     if (vendor === 'nvidia') return new RegExp('^llama-.*-bin-win-cuda-(?:13\\.5|12\\.4)-' + suffix + '\\.zip$');
     if (vendor === 'amd') return new RegExp('^llama-.*-bin-win-rocm-10\\.0-' + suffix + '\\.zip$');
     if (vendor === 'intel' && hardware.gpu.some((device) => device.backend === 'vulkan')) return new RegExp('^llama-.*-bin-win-vulkan-' + suffix + '\\.zip$');
     return new RegExp('^llama-.*-bin-win-cpu-' + suffix + '\\.zip$');
   }
   if (hardware.platform === 'linux') {
-    const vendor = hardware.gpu.find((device) => device.vendor !== 'unknown')?.vendor;
+    const vendor = hardware.gpu.find((device) => device.vendor === 'nvidia')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'amd' && device.backend === 'rocm')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'intel' && device.backend === 'vulkan')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'amd')?.vendor ??
+      hardware.gpu.find((device) => device.vendor === 'intel')?.vendor;
     if (vendor === 'nvidia') return new RegExp('^llama-.*-bin-ubuntu-cuda-(?:13\\.5|12\\.8)-' + suffix + '\\.tar\\.gz$');
     if (vendor === 'amd' && hardware.gpu.some((device) => device.backend === 'rocm')) return new RegExp('^llama-.*-bin-ubuntu-rocm-10\\.0-' + suffix + '\\.tar\\.gz$');
     if (hardware.gpu.some((device) => device.backend === 'vulkan')) return new RegExp('^llama-.*-bin-ubuntu-vulkan-' + suffix + '\\.tar\\.gz$');
