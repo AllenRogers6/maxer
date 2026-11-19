@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPluginPackage, inspectPluginPackage } from './plugin-packages.js';
+import { createPluginPackage, inspectPluginPackage, type PluginPackageManifest } from './plugin-packages.js';
 
 const rules = {
   matchTerms: ['entry level'],
@@ -9,7 +9,7 @@ const rules = {
   categorySlugs: []
 };
 
-function manifest(overrides: Record<string, unknown> = {}) {
+function manifest(overrides: Partial<PluginPackageManifest> = {}): PluginPackageManifest {
   return {
     manifestVersion: 1,
     id: 'entry-level-helper',
