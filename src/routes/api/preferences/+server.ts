@@ -72,10 +72,18 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return json({ error: 'Check the location, radius, employment types, and minimum pay values.' }, { status: 400 });
   try {
-    const { autoTailorApplications, ...preferences } = parsed.data;
-    updateSearchPreferences(autoTailorApplications === undefined
-      ? preferences
-      : { ...preferences, autoTailorApplications });
+    const {
+      autoTailorApplications,
+      sessionIdleTimeoutMinutes,
+      vaultIdleTimeoutMinutes,
+      ...preferences
+    } = parsed.data;
+    updateSearchPreferences({
+      ...preferences,
+      ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
+      ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
+      ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
+    });
     refreshVaultAutoLock();
     return json({ ok: true, preferences: getSearchPreferences() });
   } catch {
