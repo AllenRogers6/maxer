@@ -328,29 +328,44 @@
     </Card>
   </section>
 
-  <DisclosureSection id="insights-occupational-forecast" title="Advanced insights" summary="National occupation projections and methodology" tier="advanced" description="National employment statistics, not live vacancy counts.">
-<section class="projection-section">
-  <div class="projection-heading"><div><p class="eyebrow">NATIONAL OCCUPATIONAL FORECAST</p><h2>Roles projected to grow, 2025–2035</h2><p class="fine-print">BLS projections · published {new Date(data.marketData?.projectionsPublishedAt ?? '2026-08-27').toLocaleDateString()}</p></div><Badge tone="info">National data</Badge></div>
-  {#if data.marketData}
-    <div class="projection-grid">
-      <Card padding="lg"><div class="projection-subheading"><div><h3>Fastest percentage growth</h3><p class="fine-print">Detailed occupations ranked by projected percentage employment growth.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
-        <div class="projection-list">{#each data.marketData.fastestGrowing.slice(0,10) as occupation,index}
-          <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>+{occupation.growthPercent?.toFixed(1)}%</strong><small>{formatEmployment(occupation.employmentChange)} jobs</small></div></article>
-        {/each}</div>
-        <button class="secondary" type="button" onclick={() => openMarketList('growth')}>Show more</button>
+  <DisclosureSection id="insights-occupational-forecast" title="Advanced insights" summary={data.marketData?.kind === 'world-bank' ? 'Global and country labor indicators' : 'Occupation projections and methodology'} tier="advanced" description="National employment statistics and projections are not live vacancy counts.">
+    {#if data.marketData?.kind === 'bls'}
+      <section class="projection-section">
+        <div class="projection-heading"><div><p class="eyebrow">U.S. NATIONAL OCCUPATIONAL FORECAST</p><h2>Roles projected to grow, 2025–2035</h2><p class="fine-print">BLS projections · published {new Date(data.marketData.projectionsPublishedAt).toLocaleDateString()}</p></div><Badge tone="info">BLS · U.S.</Badge></div>
+        <div class="projection-grid">
+          <Card padding="lg"><div class="projection-subheading"><div><h3>Fastest percentage growth</h3><p class="fine-print">Detailed occupations ranked by projected percentage employment growth.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
+            <div class="projection-list">{#each data.marketData.fastestGrowing.slice(0,15) as occupation,index}
+              <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>+{occupation.growthPercent?.toFixed(1)}%</strong><small>{formatEmployment(occupation.employmentChange)} jobs</small></div></article>
+            {/each}</div>
+            <button class="secondary" type="button" onclick={() => openMarketList('growth')}>Browse all growth occupations</button>
+          </Card>
+          <Card padding="lg"><div class="projection-subheading"><div><h3>Largest projected job gains</h3><p class="fine-print">Occupations expected to add the most jobs in total.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
+            <div class="projection-list">{#each data.marketData.largestGains.slice(0,15) as occupation,index}
+              <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>{formatEmployment(occupation.employmentChange)}</strong><small>+{occupation.growthPercent?.toFixed(1)}%</small></div></article>
+            {/each}</div>
+            <button class="secondary" type="button" onclick={() => openMarketList('gains')}>Browse all projected gains</button>
+          </Card>
+          <Card padding="lg"><div class="projection-subheading"><div><h3>Most annual openings</h3><p class="fine-print">Annual average openings include both growth and replacement demand.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
+            <div class="projection-list">{#each data.marketData.mostOpenings.slice(0,15) as occupation,index}
+              <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>{formatEmployment(occupation.annualOpenings)}</strong><small>openings / year</small></div></article>
+            {/each}</div>
+            <button class="secondary" type="button" onclick={() => openMarketList('openings')}>Browse all annual openings</button>
+          </Card>
+        </div>
+        <p class="fine-print">The refresh interval controls when Maxer rechecks BLS. Employment period: {data.marketData.employmentReferencePeriod}. Last fetched {new Date(data.marketData.fetchedAt).toLocaleString()}{data.marketData.stale ? ' · showing saved data after a refresh issue.' : ''}.</p>
+        <Card padding="lg" className="outlook-disclaimer"><h3>How to interpret this forecast</h3><p>Annual openings include replacement demand as well as net growth. The projections are not live advertised vacancies.</p><p class="fine-print">Employment counts and wages use BLS May 2025 OEWS. Projected growth and openings use the BLS 2025–2035 projections.</p><a href="https://www.bls.gov/emp/documentation/data-overview.htm" target="_blank" rel="noopener noreferrer">BLS projections methodology</a> · <a href="https://www.bls.gov/oes/" target="_blank" rel="noopener noreferrer">BLS OEWS</a></Card>
+      </section>
+    {:else if data.marketData?.kind === 'world-bank'}
+      <Card padding="lg">
+        <h2>{data.marketData.countryName} labor-market indicators</h2>
+        <p>{data.marketData.referenceNote}</p>
+        <p class="fine-print">The World Bank / ILO series provide cross-country context. They do not provide occupation-specific 10-year growth projections. Use BLS for U.S. occupation forecasts or review the selected country's official statistics office for occupation-level projections.</p>
+        <a href={data.marketData.sourceUrl} target="_blank" rel="noopener noreferrer">World Bank indicator source</a>
       </Card>
-      <Card padding="lg"><div class="projection-subheading"><div><h3>Largest projected job gains</h3><p class="fine-print">Occupations expected to add the most jobs in total.</p></div><a href={data.marketData.projectionsSourceUrl} target="_blank" rel="noopener noreferrer">BLS table</a></div>
-        <div class="projection-list">{#each data.marketData.largestGains.slice(0,10) as occupation,index}
-          <article class="projection-row"><span class="projection-rank">{index+1}</span><div class="projection-main"><strong>{occupation.title}</strong><small>SOC {occupation.soc} · {occupation.medianAnnualWage === null ? 'Median wage unavailable' : '$'+occupation.medianAnnualWage.toLocaleString()+' median annual wage (2025)'}</small></div><div class="projection-stat"><strong>{formatEmployment(occupation.employmentChange)}</strong><small>+{occupation.growthPercent?.toFixed(1)}%</small></div></article>
-        {/each}</div>
-        <button class="secondary" type="button" onclick={() => openMarketList('gains')}>Show more</button>
-      </Card>
-    </div>
-    <p class="fine-print">Refresh interval controls when Maxer rechecks BLS. The underlying data changes only when BLS publishes a new release. Employment period: {data.marketData.employmentReferencePeriod}. Last fetched {new Date(data.marketData.fetchedAt).toLocaleString()}{data.marketData.stale ? ' · showing saved data after a refresh issue.' : ''}.</p>
-  {:else}<p class="empty-hint">BLS data temporarily unavailable. Local workspace activity is not used as a fallback.</p>{/if}
-  <Card padding="lg" className="outlook-disclaimer"><h3>How to interpret this forecast</h3><p>Annual openings include replacement demand as well as net growth. The projections are not live advertised vacancies.</p><p class="fine-print">Employment counts and wages use BLS May 2025 OEWS. Projected growth and openings use the BLS 2025–2035 projections.</p><a href="https://www.bls.gov/emp/documentation/data-overview.htm" target="_blank" rel="noopener noreferrer">BLS projections methodology</a> · <a href="https://www.bls.gov/oes/" target="_blank" rel="noopener noreferrer">BLS OEWS</a></Card>
-</section>
-</DisclosureSection>
+    {:else}
+      <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a source in Preferences to load official projections or international indicators.</p></Card>
+    {/if}
+  </DisclosureSection>
   <Dialog bind:open={marketDialogOpen} title={marketDialogTitle} description="Search and browse the full national occupation ranking.">
   <label>Search occupations<input type="search" bind:value={marketSearch} oninput={resetMarketPage} placeholder="Search job title or SOC code" /></label>
   {#if marketFilteredRows.length}
