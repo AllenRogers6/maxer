@@ -417,7 +417,10 @@ export async function improveDocument(documentType: 'resume' | 'cover_letter', d
   const profile = JSON.parse(row.source_profile_json) as Record<string, unknown>;
   const job = JSON.parse(row.job_snapshot_json) as Record<string, unknown>;
   const rawDescription = sanitizeUntrustedSourceText(normalizeJobDescription(row.description_text ?? '') ?? '');
-  const access = buildAiAccessContext(profile, job, settings.includeJobDescription ? rawDescription : '', settings.includeJobDescription ? parseJobRequirements(rawDescription) : [], settings);
+  const requirements = settings.includeJobDescription
+    ? [...new Set(Object.values(parseJobRequirements(rawDescription)).flat())]
+    : [];
+  const access = buildAiAccessContext(profile, job, settings.includeJobDescription ? rawDescription : '', requirements, settings);
   const { profileEvidence, targetJob, dataCategories } = access;
   if (documentType === 'resume' && !Object.values(profileEvidence).some(Boolean)) {
     throw new AiAssistanceError('Enable at least one confirmed profile category so resume edits can be fact-checked.', 400);
