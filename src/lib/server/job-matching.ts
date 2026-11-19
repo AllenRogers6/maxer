@@ -621,9 +621,19 @@ function requirementMatches(
   for (const education of parsed.educationRequirements) {
     const requiredLevel = levelValues[education.level] ?? 0;
     const candidateLevel = candidateEducation;
-    const fieldKnown = !education.field || containsPhrase(candidate.education, education.field);
-    const status = candidateLevel === null ? 'unknown'
-      : candidateLevel >= requiredLevel && fieldKnown ? 'matched' : 'not_matched';
+    const candidateFieldTerms = new Set(tokens(candidate.education));
+    const requiredFieldTerms = tokens(education.field ?? '');
+    const fieldCoverage = requiredFieldTerms.length
+      ? requiredFieldTerms.filter((term) => candidateFieldTerms.has(term)).length / requiredFieldTerms.length
+      : 1;
+    const fieldMatched = fieldCoverage >= 0.5;
+    const equivalentMonths = education.equivalency ? experienceMonths(candidate, education.field) : null;
+    const meetsExperienceEquivalency = equivalentMonths !== null && equivalentMonths >= 48;
+    const status: RequirementMatch['status'] = candidateLevel === null
+      ? meetsExperienceEquivalency ? 'matched' : 'unknown'
+      : candidateLevel >= requiredLevel
+        ? fieldMatched ? 'matched' : 'unknown'
+        : meetsExperienceEquivalency ? 'matched' : 'not_matched';
     const importance = importanceFor('education', education.raw);
     add({
       requirement: education.raw,
@@ -692,7 +702,13 @@ function requirementMatches(
   )) {
     let status: RequirementMatch['status'] = 'unknown';
     if (item.category === 'languages' && candidate.languages.trim()) {
-      status = containsPhrase(candidate.languages, item.text) ? 'matched' : 'not_matched';
+      const languageNames = ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese',
+        'Mandarin', 'Chinese', 'Japanese', 'Korean', 'Arabic', 'Hindi', 'Russian', 'Dutch',
+        'Swedish', 'Norwegian', 'Danish', 'Polish', 'Vietnamese', 'Tagalog', 'ASL'];
+      const requiredLanguages = languageNames.filter((language) => containsPhrase(item.text, language));
+      status = requiredLanguages.length
+        ? requiredLanguages.every((language) => containsPhrase(candidate.languages, language)) ? 'matched' : 'not_matched'
+        : containsPhrase(candidate.languages, item.text) ? 'matched' : 'unknown';
     }
     if (item.category === 'clearance' &&
       /\b(?:active\s+)?(?:secret|top secret|public trust|confidential)\s+clearance\b/i.test(candidateProfileText)) {
