@@ -419,7 +419,8 @@ describe('retailer employer board imports', () => {
     expect(added.sourceId).toBeTruthy();
     const policy = getSourceAccessPolicy(added.sourceId!);
     expect(policy?.status).toBe('unreviewed');
-    expect(policy?.capabilities.every((item) => !item.allowed)).toBe(true);
+    expect(policy?.capabilities.filter((item) => item.capability.startsWith('jobs.')).every((item) => item.allowed && item.usesDefault)).toBe(true);
+    expect(isSourceCapabilityAllowed(added.sourceId!, 'jobs.discover')).toBe(false);
 
     const repeated = setEmployerBoardEnabled(walmart.id, true);
     expect(repeated.sourceId).toBe(added.sourceId);
