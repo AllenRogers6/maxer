@@ -986,7 +986,7 @@
                 <ul class="preparation-list">{#each application.preparation.missing as missing}<li class="error">{missing}</li>{/each}</ul>
               {/if}
               {#if !application.preparation.checklistComplete}
-                <h5>Checklist items still to complete</h5>
+                <h5>Reminder items to review</h5>
                 <ul class="preparation-list">{#each preparationItems.filter((item) => !preparationInputs[application.id]?.[item.key]) as item}<li>{item.label}</li>{/each}</ul>
               {/if}
               <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
