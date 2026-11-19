@@ -134,7 +134,6 @@ describe('personal job-search analytics',()=>{
     ]));
     expect(report.risingCategories.length).toBeGreaterThan(0);
     expect(report).not.toHaveProperty('popularJobs');
-    expect(report).not.toHaveProperty('risingCategories');
   });
 });
 
