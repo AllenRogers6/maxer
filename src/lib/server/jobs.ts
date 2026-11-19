@@ -1178,8 +1178,9 @@ function enrichJobRows(rows: JobRow[], preferences: SearchPreferences): JobListI
   });
 }
 
-export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false): JobListItem[] {
+export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', includeFederated = true, sourceBackedOnly = false, rescoreMatches = true): JobListItem[] {
   const client = getDatabase().sqlite;
+  if (rescoreMatches) rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
   const jobs = getDatabase().sqlite.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
@@ -1226,12 +1227,13 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
   return enrichJobRows(jobs, preferences);
 }
 
-export function listHiddenJobs(limit = 50): JobListItem[] {
-  return listJobs(limit, 'hidden');
+export function listHiddenJobs(limit = 50, rescoreMatches = true): JobListItem[] {
+  return listJobs(limit, 'hidden', true, false, rescoreMatches);
 }
 
-export function searchJobs(filters: JobSearchFilters): JobSearchResults {
+export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): JobSearchResults {
   const client = getDatabase().sqlite;
+  if (rescoreMatches) rescoreStaleJobMatches(100);
   const preferences = getSearchPreferences();
   const query = filters.query.trim().slice(0, 120);
   const location = filters.location.trim().slice(0, 100);
