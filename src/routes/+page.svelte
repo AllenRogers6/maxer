@@ -777,8 +777,8 @@
       const ids = result.applications.map((application) => application.id);
       const tailoringFailures = result.applications.filter((application) => application.autoTailoringError).length;
       const query = encodeURIComponent(ids.join(','));
-      location.assign('/application-sessions?applicationIds=' + query + '#queue');
-      if (tailoringFailures) bulkApplicationError = tailoringFailures + ' resume(s) need manual tailoring; the applications were still added to the queue.';
+      const tailoringNotice = tailoringFailures ? '&tailoringFailures=' + tailoringFailures : '';
+      location.assign('/application-sessions?applicationIds=' + query + tailoringNotice + '#queue');
     } catch (error) {
       bulkApplicationError = error instanceof Error ? error.message : 'The selected applications could not be created.';
     } finally {
