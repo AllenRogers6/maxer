@@ -165,7 +165,7 @@ describe('user-authored plugins', () => {
       description: '',
       rules: pluginRulesTemplate(),
       sourceCode: 'void 0;',
-      permissions: ['ui.pages']
+      permissions: ['ui.pages', 'storage']
     });
     const plugin = listUserPlugins()[0]!;
     updateUserPlugin(id, { name: plugin.name, version: plugin.version, description: plugin.description, rules: plugin.rules, enabled: true });
