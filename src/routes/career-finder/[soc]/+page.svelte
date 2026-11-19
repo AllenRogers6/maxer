@@ -17,6 +17,7 @@
     return value === null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
   }
   function signedMoney(value: number) {
+    if (!Number.isFinite(value)) return 'Not available';
     const formatted = money(Math.abs(value));
     return (value > 0 ? '+' : value < 0 ? '−' : '') + formatted;
   }
