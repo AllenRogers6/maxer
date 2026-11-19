@@ -257,7 +257,7 @@ function qualificationScore(job: RecommendationJob, breakdown: Record<string, nu
       'clearance', 'visaSponsorship', 'physicalRequirements'
     ].includes(item.category) && item.status !== 'unknown');
   const weight = (item: ReturnType<typeof parseRequirements>[number]) =>
-    (item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1) * Math.max(0.5, item.confidence);
+    item.importance === 'must' ? 3 : item.importance === 'should' ? 2 : 1;
   const total = requirements.reduce((sum, item) => sum + weight(item), 0);
   if (!total) return null;
   const matched = requirements.filter((item) => item.status === 'matched')
