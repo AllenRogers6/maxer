@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types.js';
-import { inspectPluginPackage } from '#lib/server/plugin-packages.js';
+import { createPluginPackageInspectionTicket, inspectPluginPackage } from '#lib/server/plugin-packages.js';
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
@@ -29,7 +29,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       assetNames: inspected.assetNames,
       sha256: inspected.sha256,
       compatibility: inspected.compatibility,
-      packageBytes: candidate.size
+      packageBytes: candidate.size,
+      inspectionToken: createPluginPackageInspectionTicket(locals.ownerId, inspected.sha256)
     });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'The plugin package could not be inspected.' }, { status: 400 });
