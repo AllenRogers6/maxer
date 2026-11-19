@@ -693,6 +693,7 @@
     <a href="/sources"><strong>Job sources</strong><span>Manage employer boards, feeds, access and collection.</span></a>
     <a href="/categories"><strong>Job categories</strong><span>Browse the expanded taxonomy and manage custom labels.</span></a>
     <a href="/plugins"><strong>Plugins</strong><span>Configure rule packs, scoring and job labels.</span></a>
+    <a href="#security-lock-settings"><strong>Automatic locking</strong><span>Set workspace and vault inactivity timers, including Never.</span></a>
     <a href="/insights"><strong>Career insights</strong><span>Review search activity and occupation trends.</span></a>
   </section>
   <DisclosureSection id="settings-icons" title="More options" summary="Customize navigation and action symbols" tier="more">
