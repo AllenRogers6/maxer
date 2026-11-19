@@ -29,7 +29,7 @@ export interface AnalyticsJob {
   discoveryScore:number;ageDays:number;sourceCount:number;signals:string[];
 }
 export interface RisingCategory {
-  label:string;currentCount:number;previousCount:number;changePercent:number|null;trend:'emerging'|'rising'|'steady';
+  label:string;currentCount:number;previousCount:number;changePercent:number|null;trend:'emerging'|'rising'|'falling'|'steady';
 }
 export interface NewEmployerSignal {
   employerName:string;postingCount:number;roleCount:number;latestSeenAt:string;roles:string[];
@@ -247,7 +247,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
   const risingCategories:RisingCategory[]=risingCategoryRows.map(row=>{
     const currentCount=Number(row.currentCount),previousCount=Number(row.previousCount);
     const changePercent=previousCount?Number(((currentCount-previousCount)/previousCount*100).toFixed(1)):null;
-    return {label:row.label,currentCount,previousCount,changePercent,trend:previousCount===0?'emerging':currentCount>previousCount?'rising':'steady'};
+    return {label:row.label,currentCount,previousCount,changePercent,trend:previousCount===0?'emerging':currentCount>previousCount?'rising':currentCount<previousCount?'falling':'steady'};
   }).sort((a,b)=>(b.changePercent??(b.trend==='emerging'?100:0))-(a.changePercent??(a.trend==='emerging'?100:0)));
 
   const newEmployerRows=client.prepare(`
@@ -293,8 +293,9 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
       AND COALESCE(j.description_text,'')<>''
     ORDER BY j.first_seen_at DESC LIMIT 3000
   `).all(start,end) as SkillPostingRow[];
-  const recentSkills=skillRowsFor(currentStart,iso(now+DAY));
-  const priorSkills=skillRowsFor(iso(now-180*DAY),currentStart);
+  const skillsCurrentStart=iso(now-90*DAY);
+  const recentSkills=skillRowsFor(skillsCurrentStart,iso(now+DAY));
+  const priorSkills=skillRowsFor(iso(now-180*DAY),skillsCurrentStart);
   const currentHighMatch=recentSkills.filter(row=>Number(row.score)>=70);
   const skillSignals:SkillSignal[]=skillCatalog.map(skill=>{
     const countIn=(rows:SkillPostingRow[])=>rows.reduce((count,row)=>count+(skill.pattern.test(row.descriptionText)?1:0),0);
