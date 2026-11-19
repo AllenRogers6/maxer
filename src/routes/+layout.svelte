@@ -49,7 +49,9 @@
   let firstSearchComplete = false;
   let activePluginId = '';
   let activePluginPageId = '';
+  let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
 
+  $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
   $: pageData = page.data as unknown as Record<string, unknown>;
@@ -93,11 +95,101 @@
       if (themePreferences.mode === 'system') applyThemePreferences(themePreferences, event.matches);
     };
     const updateScroll = () => showTop = window.scrollY > 480;
+    const activityKey = 'maxer:session-last-activity';
+    let sessionAuthenticated = false;
+    let sessionTimeoutMs = 30 * 60 * 1000;
+    let lastActivityAt = Date.now();
+    let lockTimer: ReturnType<typeof setTimeout> | undefined;
+    let locking = false;
+    let lastStoredAt = 0;
+    const readActivity = () => {
+      try {
+        const stored = Number(window.localStorage.getItem(activityKey));
+        if (Number.isFinite(stored) && stored > lastActivityAt) lastActivityAt = stored;
+      } catch { /* Server-side session expiry remains authoritative when storage is unavailable. */ }
+      return lastActivityAt;
+    };
+    const scheduleLock = () => {
+      if (lockTimer) clearTimeout(lockTimer);
+      lockTimer = undefined;
+      if (!sessionAuthenticated || sessionTimeoutMs <= 0 || locking) return;
+      const remaining = sessionTimeoutMs - (Date.now() - readActivity());
+      lockTimer = setTimeout(() => { void enforceSessionLock(); }, Math.max(1, remaining));
+    };
+    const enforceSessionLock = async () => {
+      if (!sessionAuthenticated || sessionTimeoutMs <= 0 || locking) return;
+      if (Date.now() - readActivity() < sessionTimeoutMs) {
+        scheduleLock();
+        return;
+      }
+      locking = true;
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true });
+      } catch { /* The server also enforces this idle timeout on the next request. */ }
+      try { window.localStorage.removeItem(activityKey); } catch { /* Ignore unavailable storage. */ }
+      window.location.replace('/');
+    };
+    const recordActivity = () => {
+      if (!sessionAuthenticated || locking) return;
+      lastActivityAt = Date.now();
+      if (lastActivityAt - lastStoredAt >= 1000) {
+        lastStoredAt = lastActivityAt;
+        try { window.localStorage.setItem(activityKey, String(lastActivityAt)); } catch { /* In-tab timeout remains active. */ }
+      }
+      scheduleLock();
+    };
+    const syncActivity = (event: StorageEvent) => {
+      if (event.key !== activityKey) return;
+      if (event.newValue === null) {
+        sessionAuthenticated = false;
+        if (lockTimer) clearTimeout(lockTimer);
+        if (!locking) window.location.replace('/');
+        return;
+      }
+      const timestamp = Number(event.newValue);
+      if (Number.isFinite(timestamp)) lastActivityAt = Math.max(lastActivityAt, timestamp);
+      scheduleLock();
+    };
+    const checkOnReturn = () => {
+      if (document.visibilityState === 'visible') void enforceSessionLock();
+    };
+    const configureSessionLock = (authenticated: boolean, minutes: number) => {
+      const wasAuthenticated = sessionAuthenticated;
+      sessionAuthenticated = authenticated;
+      sessionTimeoutMs = Math.max(0, minutes) * 60_000;
+      if (!authenticated) {
+        if (lockTimer) clearTimeout(lockTimer);
+        lockTimer = undefined;
+        return;
+      }
+      if (!wasAuthenticated) {
+        lastActivityAt = Date.now();
+        lastStoredAt = lastActivityAt;
+        try { window.localStorage.setItem(activityKey, String(lastActivityAt)); } catch { /* In-tab timeout remains active. */ }
+      }
+      scheduleLock();
+    };
+    applySessionIdleTimeout = configureSessionLock;
+    configureSessionLock(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
+    window.addEventListener('pointerdown', recordActivity, { passive: true });
+    window.addEventListener('keydown', recordActivity);
+    window.addEventListener('touchstart', recordActivity, { passive: true });
+    window.addEventListener('scroll', recordActivity, { passive: true });
+    window.addEventListener('storage', syncActivity);
+    document.addEventListener('visibilitychange', checkOnReturn);
     window.addEventListener('maxer-ui-preferences-change', syncVisualPreferences);
     darkMode.addEventListener('change', updateTheme);
     window.addEventListener('scroll', updateScroll, { passive: true });
     updateScroll();
     return () => {
+      if (lockTimer) clearTimeout(lockTimer);
+      applySessionIdleTimeout = null;
+      window.removeEventListener('pointerdown', recordActivity);
+      window.removeEventListener('keydown', recordActivity);
+      window.removeEventListener('touchstart', recordActivity);
+      window.removeEventListener('scroll', recordActivity);
+      window.removeEventListener('storage', syncActivity);
+      document.removeEventListener('visibilitychange', checkOnReturn);
       darkMode.removeEventListener('change', updateTheme);
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('scroll', updateScroll);
