@@ -1351,7 +1351,7 @@ export async function completeLocalAi(
         repeat_penalty: settings.repeatPenalty,
         max_tokens: maxTokens,
         response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } },
-        ...(settings.modelId.startsWith('qwen35-') ? { chat_template_kwargs: { enable_thinking: settings.reasoningEffort !== 'quick' } } : {}),
+        ...(settings.modelId.startsWith('qwen35-') ? { chat_template_kwargs: { enable_thinking: settings.modelId !== 'qwen35-writing-4b' && settings.reasoningEffort !== 'quick' } } : {}),
         ...(options.writingTask && settings.modelId === 'qwen35-writing-4b' ? { lora: [{ id: 0, scale: 1.0 }] } : {})
       })
     });
