@@ -122,13 +122,14 @@ export function validateCareerAssessmentAnswers(value: unknown): value is Career
   const input = value as Record<string, unknown>;
   if (!input.ratings || typeof input.ratings !== 'object' || Array.isArray(input.ratings)) return false;
   const ratings = input.ratings as Record<string, unknown>;
-  if (Object.keys(ratings).length !== questionIds.length || questionIds.some((id) => !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5)) return false;
+  if (Object.keys(ratings).length !== questionIds.length || questionIds.some((id) => typeof ratings[id] !== 'number' || !Number.isInteger(ratings[id]) || Number(ratings[id]) < 1 || Number(ratings[id]) > 5)) return false;
   return validEducation.has(input.educationLevel as CareerEducationLevel) &&
     validTraining.has(input.trainingCommitment as CareerTrainingCommitment) &&
     validPriorities.has(input.priority as CareerPriority) &&
+    typeof input.minimumAnnualPay === 'number' &&
     Number.isInteger(input.minimumAnnualPay) &&
-    Number(input.minimumAnnualPay) >= 0 &&
-    Number(input.minimumAnnualPay) <= 400000 &&
+    input.minimumAnnualPay >= 0 &&
+    input.minimumAnnualPay <= 400000 &&
     Object.keys(input).every((key) => ['ratings', 'educationLevel', 'trainingCommitment', 'minimumAnnualPay', 'priority'].includes(key));
 }
 
