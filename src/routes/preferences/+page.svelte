@@ -717,7 +717,7 @@
   </section>
 </DisclosureSection>
   <nav class="settings-anchor-nav" aria-label="Settings sections">
-    <a href="#appearance">Appearance</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
+    <a href="#appearance">Appearance</a><a href="#security-lock-settings">Automatic locking</a><a href="#settings-local-ai">Local AI</a><a href="#search-settings">Search</a><a href="#settings-search-presets">Presets</a><a href="#settings-notifications">Notifications</a><a href="#settings-workspace-security">Data and privacy</a>
   </nav>
   <section class="panel visual-settings" id="appearance">
     <div class="section-heading"><div><p class="eyebrow">PERSONALIZE MAXER</p><h2>Appearance and accessibility</h2></div></div>
