@@ -373,9 +373,9 @@ export function getAiDocumentPermissions(
   settings: LocalAiSettings
 ): { summary: boolean; experience: boolean; skills: boolean; coverLetter: boolean } {
   return {
-    summary: documentType === 'resume' && settings.allowResumeSummaryEditing,
+    summary: documentType === 'resume' && settings.allowResumeSummaryEditing && settings.includeExperience,
     experience: documentType === 'resume' && settings.allowResumeExperienceEditing && settings.includeExperience,
-    skills: documentType === 'resume' && settings.allowResumeSkillsEditing,
+    skills: documentType === 'resume' && settings.allowResumeSkillsEditing && settings.includeSkills,
     coverLetter: documentType === 'cover_letter' && settings.allowCoverLetterEditing
   };
 }
