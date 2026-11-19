@@ -1,16 +1,17 @@
-const stylesheet = Maxer.assets.get('assets/plugin.css');
-if (stylesheet) {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = stylesheet;
-  document.head.append(link);
-}
-
 Maxer.registerPage({
   id: 'entry-level-helper',
   title: 'Entry-level helper',
   description: 'A small example tool installed from a .maxer-plugin package.',
   render({ root, data, storage, ui }) {
+    const stylesheet = Maxer.assets.get('assets/plugin.css');
+    if (stylesheet && !document.querySelector('link[data-entry-helper-style]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = stylesheet;
+      link.dataset.entryHelperStyle = 'true';
+      document.head.append(link);
+    }
+
     const logoUrl = Maxer.assets.get('assets/helper.svg');
     if (logoUrl) {
       const logo = document.createElement('img');
