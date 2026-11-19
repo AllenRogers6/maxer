@@ -1116,7 +1116,7 @@
                   <div class="compact-form">
                     <label class="check-option"><input type="checkbox" bind:checked={permission.usesDefault} /> Use global default · {permission.capability}</label>
                     {#if permission.usesDefault}
-                      <p class="fine-print">Current default: {permission.allowed ? 'Allowed' : 'Denied'}.</p>
+                      <p class="fine-print">Current default: {data.sourceAccessDefaults[permission.capability] ? 'Allowed' : 'Denied'}.</p>
                     {:else}
                       <label class="check-option"><input type="checkbox" bind:checked={permission.allowed} /> Allow this operation for this feed</label>
                     {/if}
@@ -1298,7 +1298,7 @@
                   <div class="compact-form">
                     <label class="check-option"><input type="checkbox" bind:checked={capability.usesDefault} /> Use global default · {capability.capability}</label>
                     {#if capability.usesDefault}
-                      <p class="fine-print">Global default: {capability.allowed ? 'Allowed' : 'Denied'}. Source approval and evidence still apply.</p>
+                      <p class="fine-print">Global default: {data.sourceAccessDefaults[capability.capability] ? 'Allowed' : 'Denied'}. Source approval and evidence still apply.</p>
                     {:else}
                       <label class="check-option"><input type="checkbox" bind:checked={capability.allowed} /> Allow this operation for this source</label>
                     {/if}
@@ -1331,7 +1331,7 @@
                     <div class="compact-form">
                       <label class="check-option"><input type="checkbox" bind:checked={capability.usesDefault} /> Use global default · {capability.capability}</label>
                       {#if capability.usesDefault}
-                        <p class="fine-print">Current global default: {capability.allowed ? 'Allowed' : 'Denied'}.</p>
+                        <p class="fine-print">Current global default: {data.sourceAccessDefaults[capability.capability] ? 'Allowed' : 'Denied'}.</p>
                       {:else}
                         <label class="check-option"><input type="checkbox" bind:checked={capability.allowed} /> Allow this operation for this source</label>
                       {/if}
