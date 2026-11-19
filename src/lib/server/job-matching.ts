@@ -16,6 +16,7 @@ export interface CandidateEvidence {
   experience: string;
   languages: string;
   summary?: string;
+  portfolioUrl?: string;
   projects?: string;
   volunteerExperience?: string;
   awards?: string;
@@ -572,7 +573,7 @@ function requirementMatches(
   const candidateProfileText = [
     candidate.skills.join('\n'), candidate.certifications.join('\n'), candidate.experience,
     ...(candidate.experienceEntries ?? []).map((entry) => [entry.title, entry.organization, entry.text].filter(Boolean).join('\n')),
-    candidate.summary, candidate.projects, candidate.volunteerExperience, candidate.awards, candidate.education
+    candidate.summary, candidate.portfolioUrl, candidate.projects, candidate.volunteerExperience, candidate.awards, candidate.education
   ].filter(Boolean).join('\n');
   const candidateCertificationText = [candidate.certifications.join('\n'), candidateProfileText].join('\n');
   const candidateEducation = candidateEducationLevel(candidate.education);
@@ -682,10 +683,12 @@ function requirementMatches(
     const overlap = terms.length
       ? terms.filter((term) => profileTerms.has(term)).length / terms.length
       : 0;
-    const status: RequirementMatch['status'] = !candidateProfileText.trim() ? 'unknown'
-      : overlap >= 0.4 ? 'matched'
-        : overlap >= 0.2 || candidateProfileText.length < 120 ? 'unknown'
-          : 'not_matched';
+    const portfolioEvidence = /\bportfolio\b/i.test(item.text) && Boolean(candidate.portfolioUrl || candidate.projects?.trim());
+    const status: RequirementMatch['status'] = portfolioEvidence ? 'matched'
+      : !candidateProfileText.trim() ? 'unknown'
+        : overlap >= 0.4 ? 'matched'
+          : overlap >= 0.2 || candidateProfileText.length < 120 ? 'unknown'
+            : 'not_matched';
     add({
       requirement: item.text,
       category: 'required',
