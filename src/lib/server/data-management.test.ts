@@ -146,7 +146,7 @@ describe('workspace data management', () => {
     expect(result.data.source_configurations).toHaveLength(3);
     expect(result.data.source_access_policies).toHaveLength(3);
     expect(result.data.source_access_capabilities).toHaveLength(12);
-    expect(result.data.source_access_defaults).toHaveLength(10);
+    expect(result.data.source_access_defaults).toHaveLength(4);
     expect(result.data.job_postings).toHaveLength(1);
     expect(result.data.applications).toHaveLength(1);
     expect(result.data.application_status_events).toHaveLength(1);
@@ -206,7 +206,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.progress_events).toBeGreaterThan(0);
     expect(result.deletedCounts.progress_achievements).toBe(2);
     expect(result.deletedCounts.progress_goals).toBe(9);
-    expect(result.deletedCounts.source_access_defaults).toBe(10);
+    expect(result.deletedCounts.source_access_defaults).toBe(4);
     expect(result.deletedCounts.progress_goal_completions).toBe(0);
     expect(result.deletedCounts.user_plugins).toBe(0);
     expect(result.deletedCounts.user_plugin_storage).toBe(0);
@@ -227,9 +227,8 @@ describe('workspace data management', () => {
     }
 
     const permissionDefaults = client.prepare('SELECT capability, allowed FROM source_access_defaults ORDER BY capability').all() as Array<{ capability: string; allowed: number }>;
-    expect(permissionDefaults).toHaveLength(10);
-    expect(permissionDefaults.filter((item) => item.capability.startsWith('jobs.')).every((item) => item.allowed === 1)).toBe(true);
-    expect(permissionDefaults.filter((item) => item.capability.startsWith('applications.')).every((item) => item.allowed === 0)).toBe(true);
+    expect(permissionDefaults).toHaveLength(4);
+    expect(permissionDefaults.every((item) => item.capability.startsWith('jobs.') && item.allowed === 1)).toBe(true);
 
     const migrationsAfter = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     expect(migrationsAfter.count).toBe(migrationsBefore.count);
