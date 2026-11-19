@@ -723,7 +723,7 @@ function qualificationCoverage(matches: RequirementMatch[]): { score: number; co
   const total = relevant.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
   const known = relevant.filter((item) => item.status !== 'unknown');
   const knownWeight = known.reduce((sum, item) => sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence), 0);
-  if (!total || !knownWeight) return null;
+  if (!total) return null;
   const earned = relevant.reduce((sum, item) => {
     const evidence = item.status === 'matched' ? 1 : item.status === 'unknown' ? 0.2 : 0;
     return sum + importanceWeight(item.importance) * Math.max(0.5, item.confidence) * evidence;
