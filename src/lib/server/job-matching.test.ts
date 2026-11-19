@@ -255,8 +255,8 @@ describe('advanced job matching preferences', () => {
     });
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'unknown')).toBe(true);
     expect(result.requirementMatches.some((item) => item.category === 'experience' && item.hardKnockout && item.status === 'not_matched')).toBe(false);
-    expect(result.score).toBeGreaterThanOrEqual(0);
-    expect(result.score).toBeLessThan(75);
+    expect(result.breakdown.qualification).toBeUndefined();
+    expect(result.breakdown.confidence).toBeLessThan(100);
   });
 
   it('lets users disable qualification scoring and give a custom signal priority', () => {
@@ -280,6 +280,8 @@ describe('advanced job matching preferences', () => {
         ...DEFAULT_MATCH_SCORING_SIGNALS.map((signal) => ({ ...signal, enabled: false, weight: 0 })),
         { id: 'custom-12345678', label: 'Portfolio work', type: 'custom', enabled: true, weight: 100, terms: ['portfolio', 'case studies'] }
       ]
+    }, {
+      candidate: { ...candidate, projects: 'Portfolio case studies and shipped work.' }
     });
     expect(custom.score).toBeGreaterThan(0);
     expect(custom.breakdown['custom:Portfolio work']).toBeDefined();
