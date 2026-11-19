@@ -20,7 +20,7 @@ export interface MarketOccupation extends ProjectedOccupation { currentEmploymen
 export interface BlsLaborMarketSnapshot {
   kind: 'bls';
   occupations:MarketOccupation[]; fastestGrowing:MarketOccupation[]; largestGains:MarketOccupation[];
-  mostEmployed:MarketOccupation[]; mostOpenings:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
+  mostEmployed:MarketOccupation[]; mostOpenings:MarketOccupation[]; underRadar:MarketOccupation[]; projectionsSourceUrl:string; oewsSourceUrl:string;
   projectionsPublishedAt:string; oewsPublishedAt:string; employmentReferencePeriod:string;
   fetchedAt:string; nextRefreshAt:string; refreshHours:number; stale:boolean; lastError:string|null;
 }
@@ -127,6 +127,11 @@ function snapshotFromCache(row:CacheRow|null):NationalLaborMarketSnapshot|null{
     if(normalized.kind==='bls'&&!Array.isArray(normalized.mostOpenings)){
       normalized.mostOpenings=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
     }
+    if(normalized.kind==='bls'&&!Array.isArray(normalized.underRadar)){
+      const threshold=[...normalized.occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings)[Math.floor(normalized.occupations.length*.25)]?.annualOpenings??0;
+      const fastestCodes=new Set(normalized.fastestGrowing.slice(0,30).map(item=>item.soc));
+      normalized.underRadar=normalized.occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&item.annualOpenings>=threshold&&!fastestCodes.has(item.soc)).sort((a,b)=>b.annualOpenings-a.annualOpenings);
+    }
     return {...normalized,stale:Boolean(row.last_error)||Date.now()>Date.parse(row.next_refresh_at??normalized.nextRefreshAt),nextRefreshAt:row.next_refresh_at??normalized.nextRefreshAt,lastError:row.last_error} as NationalLaborMarketSnapshot;
   }catch{return null;}
 }
@@ -160,10 +165,15 @@ async function fetchNationalSnapshot(intervalHours:number):Promise<BlsLaborMarke
   const largestGains=[...occupations].sort((a,b)=>b.employmentChange-a.employmentChange);
   const mostEmployed=occupations.filter(item=>item.currentEmployment!==null).sort((a,b)=>(b.currentEmployment??0)-(a.currentEmployment??0));
   const mostOpenings=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings);
+  const openingThreshold=[...occupations].sort((a,b)=>b.annualOpenings-a.annualOpenings)[Math.floor(occupations.length*.25)]?.annualOpenings??0;
+  const fastestGrowthCodes=new Set(fastestGrowing.slice(0,30).map(item=>item.soc));
+  const underRadar=occupations.filter(item=>item.growthPercent!==null&&item.growthPercent>=0&&
+    item.annualOpenings>=openingThreshold&&!fastestGrowthCodes.has(item.soc))
+    .sort((a,b)=>b.annualOpenings-a.annualOpenings);
   if(mostEmployed.length<100)throw new Error('BLS OEWS data did not produce a complete employment ranking.');
   return {
     kind:'bls',
-    occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,
+    occupations,fastestGrowing,largestGains,mostEmployed,mostOpenings,underRadar,
     projectionsSourceUrl:BLS_OCCUPATIONAL_PROJECTIONS_URL,oewsSourceUrl:BLS_OEWS_NATIONAL_URL,
     projectionsPublishedAt:dateFromBlsFooter(projectionHtml,'2026-08-27'),
     oewsPublishedAt:dateFromBlsFooter(oewsHtml,'2026-05-15'),
