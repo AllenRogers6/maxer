@@ -46,10 +46,14 @@ describe('job normalization', () => {
 });
 
 describe('job scoring', () => {
-  it('does not invent candidate fit when resume and target-role data are missing', () => {
-    const result = scoreJob(job, preferences);
+  it('keeps qualification fit conservative when resume evidence is missing', () => {
+    const result = scoreJob(job, preferences, {
+      skills: [], certifications: [], education: '', experience: '', languages: ''
+    });
     expect(result.excluded).toBe(false);
-    expect(result.score).toBeGreaterThanOrEqual(75);
+    expect(result.score).toBeLessThan(75);
+    expect(result.breakdown.qualification).toBe(20);
+    expect(result.breakdown.qualificationConfidence).toBe(0);
     expect(result.breakdown).not.toHaveProperty('entryLevel');
     expect(result.breakdown).not.toHaveProperty('education');
     expect(result.breakdown).not.toHaveProperty('resumeSkills');
@@ -93,7 +97,10 @@ describe('job scoring', () => {
       employmentRelationship: 'permanent',
       descriptionText: 'No experience required. High school diploma accepted. Pay range $18-$22 per hour.',
       postedAt: new Date().toISOString()
-    }, { ...preferences, includeRemote: true, preferredWorkArrangement: 'remote' });
+    }, { ...preferences, includeRemote: true, preferredWorkArrangement: 'remote' }, {
+      skills: [], certifications: [], education: 'High school diploma or GED',
+      experience: '', languages: ''
+    });
     expect(result.score).toBe(100);
     expect(result.breakdown).not.toHaveProperty('pay');
   });
