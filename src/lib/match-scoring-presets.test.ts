@@ -16,6 +16,7 @@ describe('match scoring presets', () => {
     expect(MATCH_SCORING_PRESETS.length).toBeGreaterThanOrEqual(4);
     for (const preset of MATCH_SCORING_PRESETS) {
       expect(Object.values(preset.weights).some((weight) => weight > 0)).toBe(true);
+      expect(Object.values(preset.weights).reduce((total, weight) => total + weight, 0)).toBe(100);
     }
   });
 
