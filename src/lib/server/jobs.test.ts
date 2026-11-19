@@ -288,7 +288,8 @@ describe('job scoring', () => {
       experience: '4 years of professional experience', languages: ''
     });
     expect(title.breakdown.targetRole).toBe(14);
-    expect(experience.breakdown.entryLevel).toBeCloseTo(11.2);
+    expect(experience.reasons.some((reason) => reason.includes('Required qualifications not found'))).toBe(true);
+    expect(experience.reasons.some((reason) => reason.includes('Experience gap'))).toBe(false);
   });
 
   it('keeps the exclusion reason tied to an active exclusion condition', () => {
