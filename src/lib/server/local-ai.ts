@@ -88,6 +88,18 @@ export interface LocalAiModel {
   filePattern?: string;
 }
 
+export interface LocalAiModelSearchResult {
+  id: string;
+  url: string;
+  description: string;
+  license: string;
+  downloads: number;
+  likes: number;
+  lastModified: string | null;
+  tags: string[];
+  abliterated: boolean;
+}
+
 interface LocalAiSettingsRow {
   provider: string;
   enabled: number;
@@ -309,6 +321,52 @@ function privateDirectory(...parts: string[]): string {
 
 export function getLocalAiModels(): LocalAiModel[] {
   return MODELS.map((model) => ({ ...model }));
+}
+
+export async function searchHuggingFaceModels(query: string, includeAbliterated = false): Promise<LocalAiModelSearchResult[]> {
+  const cleanQuery = query.trim().replace(/\s+/g, ' ');
+  if (cleanQuery.length > 80 || (cleanQuery.length < 2 && !includeAbliterated)) {
+    throw new Error('Enter at least two search characters, or enable abliterated model discovery.');
+  }
+  const search = [cleanQuery, includeAbliterated ? 'abliterated' : ''].filter(Boolean).join(' ');
+  const url = new URL('https://huggingface.co/api/models');
+  url.searchParams.set('search', search);
+  url.searchParams.set('filter', 'gguf');
+  url.searchParams.set('sort', 'downloads');
+  url.searchParams.set('direction', '-1');
+  url.searchParams.set('limit', '15');
+  url.searchParams.set('full', 'true');
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000), redirect: 'error' });
+  } catch {
+    throw new Error('Hugging Face model search could not be reached.');
+  }
+  if (!response.ok) throw new Error('Hugging Face model search returned HTTP ' + response.status + '.');
+  const payload = await response.json() as Array<{
+    id?: unknown; tags?: unknown; cardData?: { license?: unknown; description?: unknown };
+    downloads?: unknown; likes?: unknown; lastModified?: unknown; pipeline_tag?: unknown;
+  }>;
+  return payload.slice(0, 15).flatMap((item) => {
+    if (typeof item.id !== 'string' || !/^[A-Za-z0-9._-]{1,96}\/[A-Za-z0-9._-]{1,96}$/.test(item.id)) return [];
+    const tags = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 40) : [];
+    if (!tags.some((tag) => /gguf/i.test(tag)) && !/gguf/i.test(item.id)) return [];
+    const abliterated = /abliterat|uncensored|heretic|obliterat|unfiltered/i.test(item.id + ' ' + tags.join(' '));
+    if (includeAbliterated && !abliterated) return [];
+    const licenseTag = tags.find((tag) => tag.startsWith('license:'))?.slice(8) ?? '';
+    const license = typeof item.cardData?.license === 'string' ? item.cardData.license : licenseTag || 'Not declared';
+    return [{
+      id: item.id,
+      url: 'https://huggingface.co/' + item.id,
+      description: typeof item.cardData?.description === 'string' ? item.cardData.description.slice(0, 500) : '',
+      license: license.slice(0, 80),
+      downloads: Number.isSafeInteger(item.downloads) ? Number(item.downloads) : 0,
+      likes: Number.isSafeInteger(item.likes) ? Number(item.likes) : 0,
+      lastModified: typeof item.lastModified === 'string' ? item.lastModified : null,
+      tags,
+      abliterated
+    }];
+  });
 }
 
 export function getModelDiskRequirement(sizeBytes: number): number {
@@ -1191,10 +1249,9 @@ export async function completeLocalAi(
     const settings = getLocalAiSettings();
     const context = settings.performanceMode === 'low-memory' ? Math.min(settings.contextTokens, 4096)
       : settings.performanceMode === 'balanced' ? Math.min(settings.contextTokens, 8192) : settings.contextTokens;
-    const maxTokens = Math.min(
-      settings.performanceMode === 'low-memory' ? 1800 : settings.performanceMode === 'balanced' ? 3500 : 6500,
-      Math.max(512, context - 2048)
-    );
+    const effortLimit = settings.reasoningEffort === 'quick' ? 2048 : settings.reasoningEffort === 'balanced' ? 4096 : 8192;
+    const performanceLimit = settings.performanceMode === 'low-memory' ? 1800 : settings.performanceMode === 'balanced' ? 6500 : 12000;
+    const maxTokens = Math.min(settings.maxOutputTokens, effortLimit, performanceLimit, Math.max(512, context - 2048));
     const response = await fetch(baseUrl + '/chat/completions', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
@@ -1202,10 +1259,12 @@ export async function completeLocalAi(
       body: JSON.stringify({
         model: 'local-model',
         messages,
-        temperature: 0.2,
+        temperature: settings.temperature,
+        top_p: settings.topP,
+        repeat_penalty: settings.repeatPenalty,
         max_tokens: maxTokens,
         response_format: { type: 'json_schema', json_schema: { name: 'maxer_document', strict: true, schema: jsonSchema } },
-        ...(settings.modelId === 'qwen35-writing-4b' ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(settings.modelId.startsWith('qwen35-') ? { chat_template_kwargs: { enable_thinking: settings.reasoningEffort === 'deep' } } : {}),
         ...(options.writingTask && settings.modelId === 'qwen35-writing-4b' ? { lora: [{ id: 0, scale: 1.0 }] } : {})
       })
     });
