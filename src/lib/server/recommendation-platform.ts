@@ -142,6 +142,7 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
   const validRelated = related.filter((item) => codes.has(item.code) && codes.has(item.related));
   const validInterests = interestRows.filter((item) => codes.has(item.code));
   const validTasks = tasks.filter((item) => codes.has(item.code));
+  if (validInterests.length < 4000 || validTasks.length < 15000) throw new Error('O*NET career data did not match enough occupation records; existing data was not changed.');
   const client = getDatabase().sqlite;
   client.transaction(() => {
     client.prepare('DELETE FROM onet_related_occupations').run();
