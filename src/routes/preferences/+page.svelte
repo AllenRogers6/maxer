@@ -335,6 +335,44 @@
   let localAiSaving = false;
   let localAiTesting = false;
   let localAiTimer: ReturnType<typeof setInterval> | undefined;
+  type LocalAiCatalogResult = { id: string; url: string; description: string; license: string; downloads: number; likes: number; lastModified: string | null; tags: string[]; abliterated: boolean };
+  let modelSearchQuery = '';
+  let modelSearchResults: LocalAiCatalogResult[] = [];
+  let modelSearchBusy = false;
+  let modelSearchError = '';
+  let modelSearchNotice = '';
+
+  function formatLocalAiBytes(value: number | null | undefined): string {
+    if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return 'Unknown';
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let size = value;
+    let unit = 0;
+    while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; }
+    return size.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
+  }
+
+  async function searchLocalAiModels() {
+    modelSearchBusy = true;
+    modelSearchError = '';
+    modelSearchNotice = '';
+    modelSearchResults = [];
+    try {
+      if (localAiSettings.abliteratedSearchEnabled && !await saveLocalAiSettings()) return;
+      const response = await fetch('/api/local-ai/search', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: modelSearchQuery, includeAbliterated: localAiSettings.abliteratedSearchEnabled })
+      });
+      const result = await response.json() as { models?: LocalAiCatalogResult[]; error?: string };
+      if (!response.ok || !result.models) throw new Error(result.error ?? 'Model search could not be completed.');
+      modelSearchResults = result.models;
+      modelSearchNotice = result.models.length ? result.models.length + ' model repository/repositories found. Review licenses and model cards before downloading.' : 'No matching GGUF model repositories were found.';
+    } catch (error) {
+      modelSearchError = error instanceof Error ? error.message : 'Model search could not be completed.';
+    } finally {
+      modelSearchBusy = false;
+    }
+  }
 
   type AiConsentEvent = {
     id: string; documentType: 'resume' | 'cover_letter'; documentId: string;
@@ -407,7 +445,7 @@
     }
   }
 
-  async function saveLocalAiSettings() {
+  async function saveLocalAiSettings(): Promise<boolean> {
     localAiSaving = true;
     localAiNotice = '';
     localAiError = '';
@@ -422,8 +460,10 @@
       localAiOverview = result.overview;
       localAiSettings = { ...result.overview.settings };
       localAiNotice = 'Local AI settings saved.';
+      return true;
     } catch (error) {
       localAiError = error instanceof Error ? error.message : 'Local AI settings could not be saved.';
+      return false;
     } finally {
       localAiSaving = false;
     }
@@ -721,10 +761,19 @@
     </div>
     <p class="muted">Maxer can run language models on this computer for resume tailoring and cover letters. The runtime starts only when needed and unloads after two minutes without a request. No local model is enabled until you install it and turn it on.</p>
     <div class="preparation-list">
-      <p><strong>Hardware detected:</strong> {localAiOverview.hardware.cpuModel} · {localAiOverview.hardware.cpuThreads} CPU threads</p>
-      <p><strong>Memory:</strong> {(localAiOverview.hardware.totalMemoryBytes / 1024 / 1024 / 1024).toFixed(1)} GB total · {(localAiOverview.hardware.availableMemoryBytes / 1024 / 1024 / 1024).toFixed(1)} GB available</p>
-      <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend).join(', ') : 'CPU inference'}</p>
-      <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {(localAiOverview.recommendation.sizeBytes / 1024 / 1024 / 1024).toFixed(2)} GB download · {localAiOverview.recommendation.license}</p>
+      <p><strong>CPU:</strong> {localAiOverview.hardware.cpuModel} · {localAiOverview.hardware.cpuPhysicalCores ?? 'Unknown'} physical cores · {localAiOverview.hardware.cpuThreads} logical threads</p>
+      <p><strong>CPU features:</strong> {localAiOverview.hardware.cpuFeatures?.length ? localAiOverview.hardware.cpuFeatures.join(', ').toUpperCase() : 'Not reported by this operating system'}</p>
+      <p><strong>Memory:</strong> {formatLocalAiBytes(localAiOverview.hardware.totalMemoryBytes)} total · {formatLocalAiBytes(localAiOverview.hardware.availableMemoryBytes)} available to Maxer</p>
+      <p><strong>GPU:</strong> {localAiOverview.hardware.gpu.length ? localAiOverview.hardware.gpu.map((item) => item.name + ' · ' + item.backend + ' · ' + formatLocalAiBytes(item.memoryBytes) + (item.memoryKind === 'shared' ? ' shared' : item.memoryKind === 'unified' ? ' unified' : item.memoryKind === 'dedicated' ? ' dedicated' : '') + (item.memoryFreeBytes !== undefined && item.memoryFreeBytes !== null ? ' · ' + formatLocalAiBytes(item.memoryFreeBytes) + ' free' : '') + (item.driverVersion ? ' · driver ' + item.driverVersion : '')).join('; ') : 'No supported accelerator detected; CPU inference will be used.'}</p>
+      <p><strong>Model storage:</strong> {formatLocalAiBytes(localAiOverview.storage.availableBytes)} free of {formatLocalAiBytes(localAiOverview.storage.totalBytes)} · {localAiOverview.storage.path}</p>
+      <p><strong>Recommended:</strong> {localAiOverview.recommendation.name} · {formatLocalAiBytes(localAiOverview.recommendation.sizeBytes)} download · {formatLocalAiBytes(localAiOverview.recommendation.estimatedRuntimeMemoryBytes)} estimated runtime memory · {localAiOverview.recommendation.license}</p>
+      {#if localAiOverview.recommendationDiskEnough === false}
+        <p class="error" role="alert">Not enough disk space for the recommended model. Maxer needs about {formatLocalAiBytes(localAiOverview.recommendationDiskRequiredBytes)} free (including a temporary-download safety margin), but only {formatLocalAiBytes(localAiOverview.storage.availableBytes)} is available. Free space or change MAXER_DATA_DIR before installing.</p>
+      {:else if localAiOverview.recommendationDiskEnough === true}
+        <p class="fine-print">The recommended model currently fits the detected storage capacity. Maxer rechecks disk space immediately before downloading.</p>
+      {:else}
+        <p class="fine-print">Free disk space could not be measured. Maxer will refuse managed model installation until the storage capacity can be verified.</p>
+      {/if}
     </div>
     <div class="form-grid">
       <label>AI provider
@@ -780,7 +829,47 @@
         <input type="number" min="-1" max="999" bind:value={localAiSettings.gpuLayers} />
         <span class="fine-print">-1 = automatic · 0 = CPU only · 1–999 = maximum layers to offload</span>
       </label>
+      <label>Reasoning effort
+        <select bind:value={localAiSettings.reasoningEffort}>
+          <option value="quick">Quick · lower latency and token use</option>
+          <option value="balanced">Balanced · normal writing tasks</option>
+          <option value="deep">Deep · more deliberate reasoning where supported</option>
+        </select>
+      </label>
+      <label>Maximum output tokens
+        <select bind:value={localAiSettings.maxOutputTokens}>
+          <option value={1024}>1,024 · brief</option><option value={2048}>2,048</option><option value={4096}>4,096</option><option value={8192}>8,192</option><option value={12000}>12,000 · long output</option>
+        </select>
+      </label>
+      <label>Temperature
+        <input type="number" min="0" max="1" step="0.05" bind:value={localAiSettings.temperature} />
+        <span class="fine-print">Lower values are more deterministic. Default: 0.2.</span>
+      </label>
+      <label>Top-p
+        <input type="number" min="0.1" max="1" step="0.05" bind:value={localAiSettings.topP} />
+        <span class="fine-print">Nucleus sampling threshold. Default: 0.9.</span>
+      </label>
+      <label>Repeat penalty
+        <input type="number" min="1" max="1.5" step="0.01" bind:value={localAiSettings.repeatPenalty} />
+        <span class="fine-print">Discourages repeated phrases. Default: 1.05.</span>
+      </label>
     </div>
+    <section class="application-preparation">
+      <h3>AI data access permissions</h3>
+      <p class="fine-print">These permissions control which confirmed profile and job fields are included in each AI request. Disabled categories are omitted from the prompt and its audit record. The current document draft is included because Maxer must give the model the text it is asked to revise.</p>
+      <div class="form-grid">
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeJobDescription} /> Include job posting details and requirements</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeExperience} /> Include professional summary and work history</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeSkills} /> Include confirmed skills</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeEducation} /> Include education</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeCertifications} /> Include certifications</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeProjects} /> Include projects</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeVolunteerExperience} /> Include volunteer experience</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeAwards} /> Include awards</label>
+        <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.includeLanguages} /> Include languages</label>
+      </div>
+      <p class="fine-print">Maxer does not give the model direct access to your filesystem, shell, browser, employer accounts, email, application submission, or arbitrary tools. The model returns a proposed document edit; Maxer validates claims and requires you to review and accept the result. Custom model code and the llama.cpp runtime still run with Maxer's operating-system permissions.</p>
+    </section>
     {#if localAiSettings.modelId === 'custom'}
       <div class="form-grid">
         <label>Custom GGUF model file path
@@ -843,6 +932,32 @@
         </ul>
       {:else}
         <p class="fine-print">No AI document requests have been recorded in this workspace, or load the history to check.</p>
+      {/if}
+    </section>
+    <section class="application-preparation">
+      <h3>Discover additional GGUF models</h3>
+      <p class="fine-print">Search Hugging Face metadata for additional GGUF model repositories. Results are discovery links only; Maxer does not install third-party search results automatically. Check model cards, quantization, hardware requirements, and license before using a model.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={localAiSettings.abliteratedSearchEnabled} /> Allow searching for abliterated / uncensored GGUF models</label>
+      <p class="fine-print">Abliterated models may have altered refusal behavior. This option is off by default. It does not grant the model additional tools or operating-system access, and does not make untrusted models safe.</p>
+      <div class="form-grid">
+        <label>Model search query
+          <input bind:value={modelSearchQuery} maxlength="80" placeholder="e.g. Qwen 8B instruct" />
+        </label>
+        <div><button class="secondary" type="button" onclick={searchLocalAiModels} disabled={modelSearchBusy || (!modelSearchQuery.trim() && !localAiSettings.abliteratedSearchEnabled)}>{modelSearchBusy ? 'Searching…' : 'Search Hugging Face models'}</button></div>
+      </div>
+      {#if modelSearchNotice}<p class="notice" role="status">{modelSearchNotice}</p>{/if}
+      {#if modelSearchError}<p class="error" role="alert">{modelSearchError}</p>{/if}
+      {#if modelSearchResults.length}
+        <ul class="preparation-list">
+          {#each modelSearchResults as model (model.id)}
+            <li>
+              <strong><a href={model.url} target="_blank" rel="noreferrer">{model.id}</a>{#if model.abliterated} · Abliterated{/if}</strong>
+              <p class="fine-print">{model.description || 'No repository description provided.'}</p>
+              <p class="fine-print">License: {model.license} · Downloads: {model.downloads.toLocaleString()} · Likes: {model.likes.toLocaleString()}</p>
+              {#if model.lastModified}<p class="fine-print">Last updated: {new Date(model.lastModified).toLocaleDateString()}</p>{/if}
+            </li>
+          {/each}
+        </ul>
       {/if}
     </section>
     <section class="application-preparation">
