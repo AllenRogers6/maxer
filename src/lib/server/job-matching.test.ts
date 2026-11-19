@@ -55,14 +55,14 @@ const emptyBehavior: BehaviorProfile = {
 function score(
   jobOverrides: Partial<MatchingJob> = {},
   preferenceOverrides: Partial<MatchingPreferences> = {},
-  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number | null } = {}
+  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number | null; candidate?: CandidateEvidence } = {}
 ) {
   const currentJob = { ...job, ...jobOverrides };
   const parsed = parseJobContent(currentJob.descriptionText, { title: currentJob.title });
   return scoreStructuredJobMatch({
     job: currentJob,
     preferences: { ...preferences, ...preferenceOverrides },
-    candidate,
+    candidate: options.candidate ?? candidate,
     parsed,
     remote: currentJob.workArrangement === 'remote',
     distanceMiles: options.distanceMiles ?? 10,
@@ -183,6 +183,113 @@ describe('advanced job matching preferences', () => {
     );
     expect(arrangement.excluded).toBe(true);
     expect(arrangement.exclusionReason).toBe('Work arrangement does not match your required preference');
+  });
+
+  it('calculates relevant experience from dated roles without double-counting overlap', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience shipping consumer product work.'
+    }, {}, {
+      candidate: {
+        skills: ['Figma', 'Typography'],
+        certifications: [],
+        education: "Bachelor's degree",
+        experience: '',
+        languages: 'English',
+        experienceEntries: [
+          { title: 'Visual Designer', organization: 'Studio A', startDate: 'Jan 2020', endDate: 'Dec 2022', text: 'Visual design for consumer products and typography.' },
+          { title: 'Senior Visual Designer', organization: 'Studio B', startDate: 'Jan 2022', endDate: 'Present', text: 'Led visual design across product surfaces.' }
+        ]
+      }
+    });
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'matched')).toBe(true);
+  });
+
+  it('penalizes a confirmed shortfall in a required experience threshold', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
+    }, {}, {
+      candidate: {
+        skills: ['Figma'],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: '',
+        experienceEntries: [
+          { title: 'Visual Designer', organization: 'Studio A', startDate: 'Jan 2024', endDate: 'Present', text: 'Created visual design and product layouts.' }
+        ]
+      }
+    });
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
+    expect(result.score).toBeLessThanOrEqual(49);
+    expect(result.reasons.some((reason) => reason.includes('Score limited because confirmed evidence'))).toBe(true);
+  });
+
+  it('does not count unrelated dated experience toward a domain-specific requirement', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
+    }, {}, {
+      candidate: {
+        skills: ['JavaScript'],
+        certifications: [],
+        education: '',
+        experience: '',
+        languages: '',
+        experienceEntries: [
+          { title: 'Software Engineer', organization: 'Studio A', startDate: 'Jan 2015', endDate: 'Present', text: 'Software engineering and backend development.' }
+        ]
+      }
+    });
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'not_matched')).toBe(true);
+  });
+
+  it('keeps missing resume evidence distinct from a confirmed qualification failure', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
+    }, {}, {
+      candidate: { skills: [], certifications: [], education: '', experience: '', languages: '' }
+    });
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.status === 'unknown')).toBe(true);
+    expect(result.requirementMatches.some((item) => item.category === 'experience' && item.hardKnockout && item.status === 'not_matched')).toBe(false);
+    expect(result.score).toBeGreaterThanOrEqual(0);
+    expect(result.score).toBeLessThan(75);
+  });
+
+  it('lets users disable qualification scoring and give a custom signal priority', () => {
+    const signals = [
+      { id: 'qualification', label: 'Qualification fit', type: 'builtin' as const, enabled: false, weight: 0 },
+      { id: 'role', label: 'Role relevance', type: 'builtin' as const, enabled: true, weight: 100 }
+    ];
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.'
+    }, { targetTitles: ['Visual Designer'], matchScoringSignals: signals }, {
+      candidate: { skills: [], certifications: [], education: '', experience: '', languages: '' }
+    });
+    expect(result.score).toBe(100);
+    const custom = score({
+      title: 'Portfolio Operations Specialist',
+      descriptionText: 'Required qualifications: portfolio review and case studies.'
+    }, {
+      matchScoringSignals: [
+        { id: 'qualification', label: 'Qualification fit', type: 'builtin', enabled: false, weight: 0 },
+        { id: 'custom-12345678', label: 'Portfolio work', type: 'custom', enabled: true, weight: 100, terms: ['portfolio', 'case studies'] }
+      ]
+    });
+    expect(custom.score).toBeGreaterThan(0);
+    expect(custom.breakdown['custom:Portfolio work']).toBeDefined();
+  });
+
+  it('removes job identifiers and contextual remote posture from qualification alignment', () => {
+    const result = score({
+      title: 'Visual Designer',
+      descriptionText: 'Required qualifications:\n- 5+ years of visual design experience.\n- Job ID: P79277\nAbout the company:\nCoinbase is a remote-first, but not remote-only company.'
+    });
+    expect(result.requirementMatches.some((item) => item.requirement.includes('P79277'))).toBe(false);
+    expect(result.requirementMatches.some((item) => item.category === 'workArrangement')).toBe(false);
   });
 
   it('can require a preferred industry or disclosed shift', () => {
