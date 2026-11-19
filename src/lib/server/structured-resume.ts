@@ -24,7 +24,7 @@ export interface StructuredResumeEntry {
 }
 
 const BULLET = /^\s*([•●▪◦*-])\s+(.+)$/;
-const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
+const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
 
 function stableId(section: string, type: string, source: string, occurrence: number): string {
   return createHash('sha256').update([section, type, source.normalize('NFKC').trim(), String(occurrence)].join('\0')).digest('hex');
