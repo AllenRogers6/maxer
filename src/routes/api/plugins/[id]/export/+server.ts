@@ -28,15 +28,18 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
   try {
     const stored = readInstalledPluginPackage(params.id);
     const extras = stored.manifest ?? {};
+    const author = typeof extras.author === 'string' ? extras.author.slice(0, 100) : undefined;
+    const homepage = safeHttps(extras.homepage);
+    const repository = safeHttps(extras.repository);
     const manifest: PluginPackageManifest = {
       manifestVersion: 1,
       name: plugin.name,
       version: plugin.version,
       description: plugin.description,
       entryPoint: 'plugin.js',
-      author: typeof extras.author === 'string' ? extras.author.slice(0, 100) : undefined,
-      homepage: safeHttps(extras.homepage),
-      repository: safeHttps(extras.repository),
+      ...(author ? { author } : {}),
+      ...(homepage ? { homepage } : {}),
+      ...(repository ? { repository } : {}),
       compatibility: { maxerApiVersion: 1 },
       permissions: plugin.permissions,
       rules: plugin.rules
