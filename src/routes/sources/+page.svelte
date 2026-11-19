@@ -1215,7 +1215,7 @@
               </div>
             {/if}
           {/if}
-          <Dialog open={policyDialogSourceId === source.id} title={'Board permissions · ' + source.displayName} description="Edit the documented board permissions and allowed discovery operations." onclose={() => policyDialogSourceId = ''}>
+          <Dialog open={policyDialogSourceId === source.id} title={'Source permissions · ' + source.displayName} description="Choose whether this source inherits global permission defaults or uses source-specific settings." onclose={() => policyDialogSourceId = ''}>
             {#if source.accessPolicy && draft && source.requiresAccessReview}
               <div class="source-policy-dialog">
                 <h3>Access policy · {source.accessPolicy.status}</h3>
@@ -1277,7 +1277,7 @@
             {:else if source.accessPolicy && draft}
               <div class="source-policy-dialog">
                 <h3>Source permission defaults</h3>
-                <p class="fine-print">This source uses a documented public API. Operations inherit the global defaults from Settings unless you create a source-specific override. Application automation remains separately permissioned.</p>
+                <p class="fine-print">This adapter does not require a separate access-policy review. Operations inherit global defaults unless you create a source-specific override. These settings do not grant consent to submit an application.</p>
                 <form class="compact-form" onsubmit={(event) => saveSourcePermissions(source.id, event)}>
                   {#each draft.capabilities as capability}
                     <div class="compact-form">
