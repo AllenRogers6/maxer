@@ -366,7 +366,8 @@
       <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a source in Preferences to load official projections or international indicators.</p></Card>
     {/if}
   </DisclosureSection>
-  <Dialog bind:open={marketDialogOpen} title={marketDialogTitle} description="Search and browse the full national occupation ranking.">
+  {#if data.marketData?.kind === 'bls'}
+  <Dialog bind:open={marketDialogOpen} title={marketDialogTitle} description="Search and browse the complete U.S. national occupation ranking.">
   <label>Search occupations<input type="search" bind:value={marketSearch} oninput={resetMarketPage} placeholder="Search job title or SOC code" /></label>
   {#if marketFilteredRows.length}
     <div class="projection-list market-dialog-list">{#each marketPageRows as occupation,index}
@@ -380,6 +381,8 @@
           <Badge>{formatEmployment(occupation.currentEmployment)} employed</Badge>
         {:else if marketListKind === 'gains'}
           <Badge>{formatEmployment(occupation.employmentChange)} projected job gains</Badge>
+        {:else if marketListKind === 'openings'}
+          <Badge>{formatEmployment(occupation.annualOpenings)} annual openings</Badge>
         {:else}
           <Badge tone="success">+{occupation.growthPercent?.toFixed(1) ?? '—'}%</Badge>
         {/if}
@@ -394,5 +397,6 @@
     <p class="empty-hint">No occupations match this search.</p>
   {/if}
   </Dialog>
+  {/if}
   <p class="fine-print insights-updated">Updated {new Date(analytics.generatedAt).toLocaleString()}</p>
 </main>
