@@ -298,10 +298,6 @@
 
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
     const blockers = [...application.preparation.missing];
-    const checklist = preparationInputs[application.id] ?? {};
-    for (const item of preparationItems) {
-      if (!checklist[item.key]) blockers.push(item.label + '. ' + item.help);
-    }
     if (application.browserAssistanceSupported) {
       if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
@@ -935,7 +931,7 @@
 <section class="application-preparation" aria-label="Application review">
               <div class="preparation-heading">
                 <h4>Application review</h4>
-                <span>{application.preparation.missing.length ? application.preparation.missing.length + ' missing item(s)' : !application.preparation.checklistComplete ? 'Checklist incomplete' : 'Ready for approval'}</span>
+                <span>{application.preparation.missing.length ? application.preparation.missing.length + ' required item(s) missing' : 'Required information ready'}</span>
               </div>
               <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
               {#if applicationErrors[application.id]}
@@ -1009,7 +1005,7 @@
                 <h4>Preparation checklist</h4>
                 <span>{completedPreparationCount(preparationInputs[application.id] ?? {})} of {preparationItems.length} complete</span>
               </div>
-              <p class="fine-print">Read the instruction under each item. Check the box only after you have verified it. For a cover letter, attachment, or screening question that is not required, check the item after confirming the employer does not request it. Saving a changed item clears any previous final review.</p>
+              <p class="fine-print">Reminder only. Check items as you verify them, but unchecked items never block approval or applying. Actual missing required information, unreviewed screening answers, and employer permissions remain separate readiness checks.</p>
               <div class="preparation-list">
                 {#each preparationItems as item}
                   <label class="check-option">
