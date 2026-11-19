@@ -180,3 +180,27 @@ export function pearsonInterestMatch(
   if (!denominatorA || !denominatorB) return 50;
   return Math.round(Math.max(0, Math.min(100, (numerator / (denominatorA * denominatorB) + 1) * 50)));
 }
+
+export interface CareerRoiEstimate {
+  annualPayDifference: number;
+  paybackYears: number | null;
+  fiveYearNetDifference: number;
+  tenYearNetDifference: number;
+}
+
+export function calculateCareerRoi(
+  medianAnnualWage: number,
+  currentAnnualIncome: number,
+  totalTrainingCost: number
+): CareerRoiEstimate {
+  const wage = Math.max(0, Math.min(1_000_000, medianAnnualWage));
+  const income = Math.max(0, Math.min(1_000_000, currentAnnualIncome));
+  const cost = Math.max(0, Math.min(500_000, totalTrainingCost));
+  const annualPayDifference = wage - income;
+  return {
+    annualPayDifference,
+    paybackYears: cost === 0 ? 0 : annualPayDifference > 0 ? cost / annualPayDifference : null,
+    fiveYearNetDifference: annualPayDifference * 5 - cost,
+    tenYearNetDifference: annualPayDifference * 10 - cost
+  };
+}
