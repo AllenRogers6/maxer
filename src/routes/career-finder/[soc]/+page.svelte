@@ -36,7 +36,7 @@
 
 <main class="content standalone career-detail-page">
   <PageHeader eyebrow="CAREER GUIDE" title={data.career.title} description="Understand what the work involves, typical entry requirements, national pay and outlook, and whether a training investment could make sense for your circumstances.">
-    <svelte:fragment slot="actions"><a class="secondary" href="/career-finder">Back to career matches</a></svelte:fragment>
+    <svelte:fragment slot="actions"><a class="primary" href={'/?q=' + encodeURIComponent(data.career.title)}>Search current openings</a><a class="secondary" href="/career-finder">Back to career matches</a></svelte:fragment>
   </PageHeader>
 
   <section class="career-detail-metrics">
