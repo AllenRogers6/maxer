@@ -1110,7 +1110,7 @@
             </div>
             <details class="source-permission-details">
               <summary>Source permissions</summary>
-              <p class="fine-print">Each operation inherits the Settings default unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>
+              <p class="fine-print">Each operation inherits the workspace default from Settings unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>
               <form class="compact-form" onsubmit={(event) => saveFeedPermissions(feed.id, event)}>
                 {#each feedPermissionDrafts[feed.id] ?? [] as permission}
                   <div class="compact-form">
