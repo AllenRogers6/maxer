@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { SOURCE_ACCESS_STATUSES, SOURCE_CAPABILITIES, SOURCE_PERMISSION_BASES } from '#lib/server/source-adapter.js';
+import { SOURCE_ACCESS_STATUSES, SOURCE_JOB_CAPABILITIES, SOURCE_PERMISSION_BASES } from '#lib/server/source-adapter.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from '#lib/server/source-access.js';
 import type { RequestHandler } from './$types.js';
 
@@ -19,7 +19,7 @@ const schema = z.object({
   reviewNotes: z.string().trim().max(4000).nullable(),
   approvalExpiresAt: z.string().max(40).nullable().default(null),
   capabilities: z.array(z.object({
-    capability: z.enum(SOURCE_CAPABILITIES),
+    capability: z.enum(SOURCE_JOB_CAPABILITIES),
     allowed: z.boolean(),
     usesDefault: z.boolean().optional(),
     permissionBasis: z.enum(SOURCE_PERMISSION_BASES).nullable(),
