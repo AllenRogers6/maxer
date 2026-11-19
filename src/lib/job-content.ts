@@ -586,6 +586,7 @@ function extractExperienceRequirements(value: string): JobExperienceRequirement[
     const prefix = value.slice(Math.max(0, match.index - 80), match.index);
     const suffix = value.slice(EXPERIENCE_PATTERN.lastIndex, EXPERIENCE_PATTERN.lastIndex + 90);
     const subject = (prefix.match(/(?:experience|background|work)\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
+      suffix.match(/^\s+(?:of\s+)?(?:professional\s+)?experience\s+(?:in|with|of)\s+([^,.;:]+)/i)?.[1] ??
       suffix.match(/^\s+(?:of|in|with)\s+([^,.;:]+)/i)?.[1] ?? null)?.trim() ?? null;
     result.push({
       min: minimum,
