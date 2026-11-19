@@ -183,7 +183,7 @@ export function createPluginSandboxDocument(sourceCode: string): string {
     ? 'data:text/javascript;charset=utf-8,' + encodeURIComponent(sourceCode)
     : '';
   return '<!doctype html><html><head><meta charset="utf-8">' +
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; worker-src \'none\'; media-src data: blob:">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' data:; style-src \'unsafe-inline\' data:; img-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'; worker-src \'none\'; media-src data: blob:">' +
     '<meta name="referrer" content="no-referrer">' +
     '<style>html{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:20px;color:CanvasText;background:Canvas}button,input,textarea,select{font:inherit}#maxer-plugin-root{min-height:40px}</style>' +
     '</head><body><main id="maxer-plugin-root"></main><script>' + BOOTSTRAP + '</script>' +
