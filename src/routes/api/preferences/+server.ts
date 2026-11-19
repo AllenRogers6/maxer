@@ -27,6 +27,14 @@ const schema = z.object({
   blockedCompanies: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
   preferredIndustries: z.array(z.enum(['healthcare','technology','finance','education','retail','logistics','manufacturing','hospitality','construction','government','professional_services','cleaning_facilities'])).max(12).default([]),
   preferredShifts: z.array(z.enum(['day','evening','overnight','weekend','flexible'])).max(5).default([]),
+  matchScoringSignals: z.array(z.object({
+    id: z.string().trim().min(1).max(80),
+    label: z.string().trim().min(1).max(60),
+    type: z.enum(['builtin', 'custom']),
+    enabled: z.boolean(),
+    weight: z.number().int().min(0).max(100),
+    terms: z.array(z.string().trim().min(2).max(60)).max(20).optional()
+  })).max(24).optional(),
   maxCommuteMinutes: z.number().int().min(5).max(180).default(45),
   minimumPayHard: z.boolean().default(true),
   maxPostingAgeHard: z.boolean().default(true),
