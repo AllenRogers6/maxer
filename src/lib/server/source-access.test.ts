@@ -97,11 +97,17 @@ describe('source access policy registry', () => {
     saveSourceAccessDefaults({ ...defaults, 'jobs.fetch_details': false });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.fetch_details')).toBe(false);
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(false);
-    saveSourceCapabilityOverrides(source.id, initial.capabilities.map((item) => ({
+    const explicitOverride = saveSourceCapabilityOverrides(source.id, initial.capabilities.map((item) => ({
       capability: item.capability,
       usesDefault: item.capability !== 'jobs.discover',
       allowed: item.capability === 'jobs.discover'
     })));
+    expect(explicitOverride.capabilities.find((item) => item.capability === 'jobs.discover')).toMatchObject({
+      allowed: true,
+      usesDefault: false,
+      permissionBasis: 'api_documentation',
+      evidenceUrl: expect.stringMatching(/^https:\/\//)
+    });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     saveSourceAccessDefaults(defaults);
   });
