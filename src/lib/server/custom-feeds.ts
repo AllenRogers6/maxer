@@ -3,7 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
-import { getSourceAccessDefaults } from './source-access.js';
+import { getSourceAccessDefaults, type SourceAccessDefaults } from './source-access.js';
 import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
 import type { RemoteJob } from './sources.js';
 
@@ -42,7 +42,7 @@ type StoredFeed = Omit<CustomFeed, 'accessConfirmed' | 'enabled' | 'permissions'
   permissionsJson: string;
 };
 
-function mapFeed(row: StoredFeed): CustomFeed {
+function mapFeed(row: StoredFeed, defaults: SourceAccessDefaults = getSourceAccessDefaults()): CustomFeed {
   const { permissionsJson, ...feed } = row;
   let stored: Array<{ capability?: string; usesDefault?: boolean; allowed?: boolean }> = [];
   try {
@@ -50,7 +50,6 @@ function mapFeed(row: StoredFeed): CustomFeed {
     if (Array.isArray(parsed)) stored = parsed.filter((item): item is { capability?: string; usesDefault?: boolean; allowed?: boolean } => Boolean(item) && typeof item === 'object');
   } catch { /* Existing feeds inherit the workspace defaults. */ }
   const byCapability = new Map(stored.map((item) => [item.capability, item]));
-  const defaults = getSourceAccessDefaults();
   return {
     ...feed,
     accessConfirmed: row.accessConfirmed === 1,
@@ -313,9 +312,9 @@ export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]
   const denied = current.permissions.filter((item) => !item.allowed).map((item) => item.capability);
   if (denied.length) throw new Error('Custom feed permissions block these operations: ' + denied.join(', ') + '.');
   const result = await previewCustomFeed({
-    feedUrl: feed.feedUrl,
-    feedFormat: feed.feedFormat,
-    displayName: feed.displayName
+    feedUrl: current.feedUrl,
+    feedFormat: current.feedFormat,
+    displayName: current.displayName
   });
   return result.jobs;
 }
@@ -327,11 +326,15 @@ const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUr
   updated_at AS updatedAt FROM custom_feeds`;
 
 export function listCustomFeeds(): CustomFeed[] {
-  return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
+  const rows = getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[];
+  const defaults = getSourceAccessDefaults();
+  return rows.map((row) => mapFeed(row, defaults));
 }
 
 export function listEnabledCustomFeeds(): CustomFeed[] {
-  return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' WHERE enabled = 1 AND access_confirmed = 1 ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
+  const rows = getDatabase().sqlite.prepare(SELECT_FEEDS + ' WHERE enabled = 1 AND access_confirmed = 1 ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[];
+  const defaults = getSourceAccessDefaults();
+  return rows.map((row) => mapFeed(row, defaults));
 }
 
 export function getCustomFeed(id: string): CustomFeed | null {
@@ -387,8 +390,14 @@ export function saveCustomFeedPermissions(
       CUSTOM_FEED_CAPABILITIES.some((capability) => !permissions.some((item) => item.capability === capability))) {
     throw new Error('Every custom feed operation needs a default or a source-specific override.');
   }
-  getDatabase().sqlite.prepare('UPDATE custom_feeds SET permissions_json = ?, updated_at = ? WHERE id = ?')
-    .run(JSON.stringify(permissions), new Date().toISOString(), id);
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  client.transaction(() => {
+    client.prepare('UPDATE custom_feeds SET permissions_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(permissions), now, id);
+    client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'custom_feed_permissions.updated', 'custom_feed', id, now);
+  })();
   const saved = getCustomFeed(id);
   if (!saved) throw new Error('Custom feed permissions could not be saved.');
   return saved;
