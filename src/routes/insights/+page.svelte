@@ -16,11 +16,11 @@
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
   function dayLabel(date:string){return new Date(date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}
   let marketDialogOpen = false;
-  let marketListKind: 'growth' | 'employment' | 'gains' = 'growth';
+  let marketListKind: 'growth' | 'employment' | 'gains' | 'openings' = 'growth';
   let marketSearch = '';
   let marketPage = 0;
   const marketPageSize = 25;
-  $: marketRows = marketListKind === 'employment' ? data.marketData?.mostEmployed ?? [] : marketListKind === 'gains' ? data.marketData?.largestGains ?? [] : data.marketData?.fastestGrowing ?? [];
+  $: marketRows = data.marketData?.kind !== 'bls' ? [] : marketListKind === 'employment' ? data.marketData.mostEmployed : marketListKind === 'gains' ? data.marketData.largestGains : marketListKind === 'openings' ? data.marketData.mostOpenings : data.marketData.fastestGrowing;
   $: marketFilteredRows = marketRows.filter((occupation) =>
     !marketSearch.trim() ||
     occupation.title.toLocaleLowerCase().includes(marketSearch.trim().toLocaleLowerCase()) ||
@@ -28,8 +28,8 @@
   );
   $: marketPageCount = Math.max(1, Math.ceil(marketFilteredRows.length / marketPageSize));
   $: marketPageRows = marketFilteredRows.slice(marketPage * marketPageSize, (marketPage + 1) * marketPageSize);
-  $: marketDialogTitle = marketListKind === 'employment' ? 'Most-employed occupations' : marketListKind === 'gains' ? 'Largest projected job gains' : 'Fastest-growing occupations';
-  function openMarketList(kind: 'growth' | 'employment' | 'gains') { marketListKind=kind; marketSearch=''; marketPage=0; marketDialogOpen=true; }
+  $: marketDialogTitle = marketListKind === 'employment' ? 'Most-employed occupations' : marketListKind === 'gains' ? 'Largest projected job gains' : marketListKind === 'openings' ? 'Most annual job openings' : 'Fastest-growing occupations';
+  function openMarketList(kind: 'growth' | 'employment' | 'gains' | 'openings') { marketListKind=kind; marketSearch=''; marketPage=0; marketDialogOpen=true; }
   function resetMarketPage() { marketPage=0; }
   function formatEmployment(value: number | null) { return value === null ? '—' : new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value); }
   function formatWage(value: number | null) { return value === null ? 'Wage unavailable' : new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value); }
@@ -208,39 +208,125 @@
   </section>
 </DisclosureSection>
 
-  <section class="insight-two-column">
-  <Card padding="lg">
-    <div class="insight-card-heading"><div><h2>Fastest-growing occupations nationally</h2><p class="fine-print">U.S. Bureau of Labor Statistics projections, ranked by projected employment growth from 2025 to 2035.</p></div><Badge tone="info">National data</Badge></div>
-    {#if data.marketData?.fastestGrowing.length}
-      <div class="compact-job-list">{#each data.marketData.fastestGrowing.slice(0,8) as occupation,index}
-        <div class="compact-job-row"><span><strong>{index+1}. {occupation.title}</strong><small>SOC {occupation.soc} · {formatEmployment(occupation.annualOpenings)} projected annual openings</small></span><Badge tone="success">+{occupation.growthPercent?.toFixed(1)}%</Badge></div>
-      {/each}</div>
-      <button class="secondary" type="button" onclick={() => openMarketList('growth')}>Show more</button>
-      <p class="fine-print">2025–2035 employment projections, not recent job-ad volume.</p>
-    {:else}<p class="empty-hint">National occupation-growth data is temporarily unavailable.</p>{/if}
-  </Card>
-  <Card padding="lg">
-    <div class="insight-card-heading"><div><h2>Most-employed occupations in the U.S.</h2><p class="fine-print">Ranked by national occupation employment estimates from the BLS May 2025 OEWS release.</p></div><Badge tone="info">National data</Badge></div>
-    {#if data.marketData?.mostEmployed.length}
+  {#if data.marketData?.kind === 'world-bank'}
+    <Card padding="lg">
+      <div class="insight-card-heading">
+        <div><h2>Labor-market signals · {data.marketData.countryName}</h2><p class="fine-print">World Bank / ILO annual indicators · {data.marketData.scope === 'world' ? 'global aggregate' : data.marketData.countryCode}</p></div>
+        <Badge tone="info">International data</Badge>
+      </div>
+      <div class="insight-metric-grid">
+        {#each data.marketData.indicators as indicator (indicator.id)}
+          <div class="insight-metric">
+            <span class="metric-label">{indicator.label}</span>
+            <strong class="metric-number">{indicator.value.toFixed(1)}%</strong>
+            <span class="fine-print">
+              {indicator.year}
+              {#if indicator.change === null}
+                · no historical comparison
+              {:else}
+                · {indicator.change >= 0 ? '+' : ''}{indicator.change.toFixed(1)} percentage points since {indicator.previousYear}
+              {/if}
+            </span>
+          </div>
+        {/each}
+      </div>
+      <h3 class="subsection-title">What the data suggests</h3>
+      <div class="trend-role-list">
+        {#each data.marketData.insights as insight}
+          <div class="trend-role-row">
+            <div><strong>{insight.title}</strong><p class="fine-print">{insight.detail}</p></div>
+            <Badge tone={insight.direction === 'positive' ? 'success' : insight.direction === 'negative' ? 'warning' : 'neutral'}>{insight.direction}</Badge>
+          </div>
+        {/each}
+      </div>
+      <p class="fine-print">{data.marketData.referenceNote}</p>
+      <p class="fine-print">Last fetched {new Date(data.marketData.fetchedAt).toLocaleString()}{data.marketData.stale ? ' · saved data shown after a refresh issue' : ''} · <a href={data.marketData.sourceUrl} target="_blank" rel="noopener noreferrer">Open source data</a></p>
+    </Card>
+  {:else if data.marketData?.kind === 'bls'}
+    <section class="insight-two-column">
+      <Card padding="lg">
+        <div class="insight-card-heading"><div><h2>Fastest-growing U.S. occupations</h2><p class="fine-print">Projected percentage employment growth from 2025 to 2035.</p></div><Badge tone="info">BLS</Badge></div>
+        <div class="compact-job-list">{#each data.marketData.fastestGrowing.slice(0,12) as occupation,index}
+          <div class="compact-job-row"><span><strong>{index+1}. {occupation.title}</strong><small>SOC {occupation.soc} · {formatEmployment(occupation.annualOpenings)} projected annual openings</small></span><Badge tone="success">+{occupation.growthPercent?.toFixed(1)}%</Badge></div>
+        {/each}</div>
+        <button class="secondary" type="button" onclick={() => openMarketList('growth')}>Browse all growth roles</button>
+        <p class="fine-print">2025–2035 employment projections, not recent job-ad volume.</p>
+      </Card>
+      <Card padding="lg">
+        <div class="insight-card-heading"><div><h2>Largest projected job gains</h2><p class="fine-print">Occupations expected to add the most jobs in total.</p></div><Badge tone="info">BLS</Badge></div>
+        <div class="compact-job-list">{#each data.marketData.largestGains.slice(0,12) as occupation,index}
+          <div class="compact-job-row"><span><strong>{index+1}. {occupation.title}</strong><small>SOC {occupation.soc} · {formatEmployment(occupation.annualOpenings)} annual openings</small></span><Badge>{formatEmployment(occupation.employmentChange)} jobs</Badge></div>
+        {/each}</div>
+        <button class="secondary" type="button" onclick={() => openMarketList('gains')}>Browse all projected gains</button>
+        <p class="fine-print">Absolute job additions can reveal large opportunity areas that do not rank among the fastest-growing occupations.</p>
+      </Card>
+    </section>
+    <Card padding="lg">
+      <div class="insight-card-heading"><div><h2>Most-employed occupations in the U.S.</h2><p class="fine-print">May 2025 employment estimates; useful for understanding the size of established career fields.</p></div><Badge tone="info">BLS</Badge></div>
       <div class="compact-job-list">{#each data.marketData.mostEmployed.slice(0,8) as occupation,index}
         <div class="compact-job-row"><span><strong>{index+1}. {occupation.title}</strong><small>SOC {occupation.soc} · {formatWage(occupation.annualMeanWage)}</small></span><Badge>{formatEmployment(occupation.currentEmployment)} employed</Badge></div>
       {/each}</div>
-      <button class="secondary" type="button" onclick={() => openMarketList('employment')}>Show more</button>
-      <p class="fine-print">Employment estimates describe people employed in each occupation, not advertised vacancies or activity in this workspace.</p>
-    {:else}<p class="empty-hint">National employment data is temporarily unavailable.</p>{/if}
-  </Card>
-</section>
+      <button class="secondary" type="button" onclick={() => openMarketList('employment')}>Browse all occupations by employment</button>
+      <p class="fine-print">Employment estimates describe people employed, not advertised vacancies.</p>
+    </Card>
+  {:else}
+    <Card padding="lg"><h2>National labor-market data</h2><p class="empty-hint">Choose a data source in Preferences to load occupation forecasts or global and country labor-market indicators.</p><a class="secondary" href="/preferences#market-data-refresh-setting">Configure labor-market data</a></Card>
+  {/if}
 
   <Card padding="lg">
-    <div class="insight-card-heading"><div><h2>Under-the-radar opportunities</h2><p class="fine-print">Less frequently collected titles with relatively strong match scores in your current data.</p></div><Badge tone="success">Explore</Badge></div>
+    <div class="insight-card-heading"><div><h2>Under-the-radar opportunities</h2><p class="fine-print">A discovery score combines your match score (65%), title rarity (20%), and recency (15%). These are uncommon postings in your local collection, not necessarily rare occupations nationally.</p></div><Badge tone="success">Explore</Badge></div>
     {#if analytics.nicheJobs.length}
       <div class="niche-job-grid">
-        {#each analytics.nicheJobs as job}
-          <article class="niche-job-card"><div><strong>{job.title}</strong><small>{job.employerName} · {job.locationText??'Location not listed'}</small></div><Badge tone="success">{job.score}/100 match</Badge><a href={'/?job='+job.id}>Review opportunity</a></article>
+        {#each analytics.nicheJobs as job (job.id)}
+          <article class="niche-job-card">
+            <div><strong>{job.title}</strong><small>{job.employerName} · {job.locationText??'Location not listed'} · {job.ageDays} days since first seen</small></div>
+            <div class="trend-row-metrics"><Badge tone="success">{job.score}/100 match</Badge><Badge>{job.discoveryScore}/100 discovery</Badge></div>
+            {#if job.signals.length}<div class="chip-list">{#each job.signals as signal}<Badge tone="info">{signal}</Badge>{/each}</div>{/if}
+            <a href={'/?job='+job.id}>Review opportunity</a>
+          </article>
         {/each}
       </div>
-    {:else}<p class="empty-hint">No under-the-radar roles match your current thresholds yet. More postings and a confirmed resume profile improve this list.</p>{/if}
+    {:else}<p class="empty-hint">No under-the-radar roles match the current criteria yet. Collect more postings or adjust the search and matching preferences to widen discovery.</p>{/if}
   </Card>
+
+  <section class="insight-chart-grid">
+    <Card padding="lg">
+      <h2>Job categories gaining momentum</h2>
+      <p class="fine-print">New active postings in the last 30 days compared with the prior 30 days in this workspace.</p>
+      {#if analytics.risingCategories.length}
+        <div class="trend-role-list">
+          {#each analytics.risingCategories as category}
+            <div class="trend-role-row">
+              <div><strong>{category.label}</strong><p class="fine-print">{category.currentCount} new postings · {category.previousCount} in prior period</p></div>
+              <Badge tone={category.trend === 'rising' || category.trend === 'emerging' ? 'success' : 'neutral'}>{category.trend === 'emerging' ? 'New signal' : category.changePercent === null ? '—' : (category.changePercent >= 0 ? '+' : '') + category.changePercent.toFixed(0) + '%'}</Badge>
+            </div>
+          {/each}
+        </div>
+      {:else}<p class="empty-hint">Category momentum appears after enough postings have accumulated across two periods.</p>{/if}
+    </Card>
+    <Card padding="lg">
+      <h2>New employers with multiple openings</h2>
+      <p class="fine-print">Employers with at least two active postings first seen during the last 30 days.</p>
+      {#if analytics.newEmployers.length}
+        <div class="trend-role-list">
+          {#each analytics.newEmployers as employer}
+            <div class="trend-role-row"><div><strong>{employer.employerName}</strong><p class="fine-print">{employer.postingCount} postings · {employer.roleCount} distinct titles · {employer.roles.join(' · ')}</p></div><Badge tone="info">Hiring signal</Badge></div>
+          {/each}
+        </div>
+      {:else}<p class="empty-hint">No employer has multiple newly collected openings in this period yet.</p>{/if}
+    </Card>
+    <Card padding="lg">
+      <h2>Skills appearing in job descriptions</h2>
+      <p class="fine-print">Frequency across active postings collected in the last 90 days; change compares each skill's share of postings with the prior 90 days.</p>
+      {#if analytics.skillSignals.length}
+        <div class="trend-role-list">
+          {#each analytics.skillSignals as skill}
+            <div class="trend-role-row"><div><strong>{skill.label}</strong><p class="fine-print">{skill.jobsMentioning} postings · {skill.sharePercent.toFixed(1)}% of recent descriptions</p></div><Badge tone={skill.trend === 'rising' || skill.trend === 'new' ? 'success' : skill.trend === 'falling' ? 'warning' : 'neutral'}>{skill.changePercentagePoints === null ? 'Building baseline' : (skill.changePercentagePoints >= 0 ? '+' : '') + skill.changePercentagePoints.toFixed(1) + ' pp'}</Badge></div>
+          {/each}
+        </div>
+      {:else}<p class="empty-hint">Skill signals appear as job descriptions accumulate in your workspace.</p>{/if}
+    </Card>
+  </section>
 
   <DisclosureSection id="insights-occupational-forecast" title="Advanced insights" summary="National occupation projections and methodology" tier="advanced" description="National employment statistics, not live vacancy counts.">
 <section class="projection-section">
