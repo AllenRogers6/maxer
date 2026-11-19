@@ -463,7 +463,7 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
   const unifiedGpuMemory = Math.max(0, ...hardware.gpu
     .filter((gpu) => gpu.memoryKind === 'unified')
-    .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
+    .map((gpu) => gpu.memoryBytes ?? gpu.memoryFreeBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
   const model = (id: string) => MODELS.find((item) => item.id === id)!;
   const canRun = (candidate: LocalAiModel, minimumThreads = candidate.minimumCpuThreads ?? 2): boolean => {
