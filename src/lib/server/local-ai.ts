@@ -479,12 +479,12 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
   let availableMemoryBytes = freemem();
   let detectedTotalMemory = totalMemoryBytes;
   let detectedCpuThreads = cpuList.length;
-  let detectedPhysicalCpuCores = Math.max(1, new Set(cpuList.map((cpu) => cpu.model + ':' + cpu.speed)).size);
+  let detectedPhysicalCpuCores: number | undefined;
   let cpuFeatures: string[] = [];
   if (platform() === 'linux') {
     try {
       const fs = await import('node:fs/promises');
-      const [memory, memoryLimit, memoryCurrent, cpuQuota] = await Promise.all([
+      const [memory, memoryLimit, memoryCurrent, cpuQuota, cpuInfo] = await Promise.all([
         fs.readFile('/proc/meminfo', 'utf8'),
         fs.readFile('/sys/fs/cgroup/memory.max', 'utf8').catch(() => ''),
         fs.readFile('/sys/fs/cgroup/memory.current', 'utf8').catch(() => ''),
@@ -498,11 +498,18 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
       const featureLine = /^(?:flags|Features)\s*:\s*(.+)$/mi.exec(cpuInfo)?.[1] ?? '';
       const featureSet = new Set(featureLine.toLowerCase().split(/\s+/).filter(Boolean));
       cpuFeatures = ['avx', 'avx2', 'avx512f', 'fma', 'bmi2', 'neon', 'asimd', 'sve'].filter((feature) => featureSet.has(feature));
-      const corePairs = [...cpuInfo.matchAll(/^physical id\s*:\s*(\d+)\s*\n(?:[\s\S]{0,300}?)^core id\s*:\s*(\d+)/gmi)]
-        .map((match) => match[1] + ':' + match[2]);
-      const firstCoreCount = /^cpu cores\s*:\s*(\d+)/mi.exec(cpuInfo)?.[1];
-      if (corePairs.length) detectedPhysicalCpuCores = new Set(corePairs).size;
-      else if (firstCoreCount) detectedPhysicalCpuCores = Math.max(1, Number(firstCoreCount));
+      const cpuBlocks = cpuInfo.split(/\n\s*\n/).filter(Boolean);
+      const coreIds = cpuBlocks.flatMap((block) => {
+        const socket = /^physical id\s*:\s*(\d+)/mi.exec(block)?.[1] ?? '0';
+        const core = /^core id\s*:\s*(\d+)/mi.exec(block)?.[1];
+        return core ? [socket + ':' + core] : [];
+      });
+      if (coreIds.length) detectedPhysicalCpuCores = new Set(coreIds).size;
+      else {
+        const coresPerSocket = Number(/^cpu cores\s*:\s*(\d+)/mi.exec(cpuInfo)?.[1]);
+        const sockets = new Set(cpuBlocks.map((block) => /^physical id\s*:\s*(\d+)/mi.exec(block)?.[1]).filter(Boolean));
+        if (Number.isSafeInteger(coresPerSocket) && coresPerSocket > 0) detectedPhysicalCpuCores = coresPerSocket * Math.max(1, sockets.size);
+      }
       const limit = Number(memoryLimit.trim());
       const current = Number(memoryCurrent.trim());
       if (Number.isSafeInteger(limit) && limit > 0 && limit < detectedTotalMemory && Number.isSafeInteger(current) && current >= 0) {
@@ -536,7 +543,8 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
         const memoryBytes = memoryMatch
           ? Number(memoryMatch[1]) * (memoryMatch[2]!.toUpperCase() === 'GB' ? GIB : 1024 * 1024)
           : null;
-        gpu.push({ name, vendor: parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name), memoryBytes, memoryKind: memoryBytes ? 'unified' : 'unknown', backend: 'metal' });
+        const unifiedMemory = memoryBytes ?? (/dynamic|shared|unified/i.test(memoryText) ? detectedTotalMemory : null);
+        gpu.push({ name, vendor: parseGpuVendor(name) === 'unknown' ? 'apple' : parseGpuVendor(name), memoryBytes: unifiedMemory, memoryFreeBytes: memoryBytes ? null : availableMemoryBytes, memoryKind: unifiedMemory ? 'unified' : 'unknown', backend: 'metal' });
       }
     } catch { gpu.push({ name: 'Apple GPU', vendor: 'apple', memoryBytes: null, backend: 'metal' }); }
   } else {
@@ -572,15 +580,22 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     }
     if (gpu.some((device) => device.vendor === 'amd')) {
       const rocm = await commandOutput('rocm-smi', ['--showproductname', '--showmeminfo', 'vram'], 2200);
+      const parseMemory = (label: string) => {
+        const match = new RegExp('(?:' + label + ')(?:\\s*\\(B\\))?\\s*[:=]\\s*([\\d,.]+)\\s*(B|KB|MB|GB)?', 'i').exec(rocm);
+        if (!match) return null;
+        const amount = Number(match[1]!.replace(/,/g, ''));
+        const unit = (match[2] ?? 'B').toUpperCase();
+        const multiplier = unit === 'GB' ? GIB : unit === 'MB' ? 1024 * 1024 : unit === 'KB' ? 1024 : 1;
+        return Number.isFinite(amount) && amount > 0 ? amount * multiplier : null;
+      };
       if (rocm) {
-        const memoryMatch = /(?:VRAM Total Memory|Total Memory|VRAM Total)\s*[:=]\s*([\d,]+)/i.exec(rocm);
-        const freeMatch = /(?:VRAM Free Memory|Free Memory|VRAM Free)\s*[:=]\s*([\d,]+)/i.exec(rocm);
-        const parseBytes = (value: string | undefined) => value ? Number(value.replace(/,/g, '')) : null;
+        const totalBytes = parseMemory('VRAM Total Memory|Total Memory|VRAM Total');
+        const freeBytes = parseMemory('VRAM Free Memory|Free Memory|VRAM Free');
         for (const device of gpu.filter((item) => item.vendor === 'amd')) {
           device.backend = 'rocm';
-          device.memoryBytes = parseBytes(memoryMatch?.[1]);
-          device.memoryFreeBytes = parseBytes(freeMatch?.[1]);
-          device.memoryUsedBytes = device.memoryBytes !== null && device.memoryFreeBytes !== null ? Math.max(0, device.memoryBytes - device.memoryFreeBytes) : null;
+          device.memoryBytes = totalBytes;
+          device.memoryFreeBytes = freeBytes;
+          device.memoryUsedBytes = totalBytes !== null && freeBytes !== null ? Math.max(0, totalBytes - freeBytes) : null;
           device.memoryKind = 'dedicated';
         }
       }
@@ -599,7 +614,7 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     architecture: arch(),
     cpuModel,
     cpuThreads: Math.max(1, detectedCpuThreads),
-    cpuPhysicalCores: Math.max(1, detectedPhysicalCpuCores),
+    ...(detectedPhysicalCpuCores ? { cpuPhysicalCores: Math.max(1, detectedPhysicalCpuCores) } : {}),
     cpuFeatures,
     totalMemoryBytes: detectedTotalMemory,
     availableMemoryBytes,
