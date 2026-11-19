@@ -226,10 +226,10 @@ Maxer.on('jobs.decorate', (job) => ({
       <div class="job-actions"><button class="primary" type="submit" disabled={busy}>{busy?'Saving…':selected?'Save plugin':'Create plugin'}</button><button class="quiet-button" type="button" onclick={()=>dialogOpen=false}>Cancel</button></div>
     </form>
   </Dialog>
-  <Dialog bind:open={packageDialogOpen} title="Review plugin package" description="Inspect the publisher, compatibility, source code, and each requested capability before installing.">
+  <Dialog bind:open={packageDialogOpen} title="Review plugin package" description="Review self-reported publisher details, compatibility, source code, and each requested capability before installing.">
     {#if packageInspection}
       <div class="plugin-package-review">
-        <div class="plugin-package-heading"><div><strong>{packageInspection.manifest.name}</strong><small>Version {packageInspection.manifest.version} · {packageInspection.manifest.author||'Author not provided'}</small></div><Badge tone={packageInspection.compatibility.compatible?'success':'danger'}>{packageInspection.compatibility.compatible?'Compatible':'Incompatible'}</Badge></div>
+        <div class="plugin-package-heading"><div><strong>{packageInspection.manifest.name}</strong><small>Version {packageInspection.manifest.version} · Author (unverified): {packageInspection.manifest.author||'Not provided'}</small></div><Badge tone={packageInspection.compatibility.compatible?'success':'danger'}>{packageInspection.compatibility.compatible?'Compatible':'Incompatible'}</Badge></div>
         <p>{packageInspection.manifest.description||'No description provided.'}</p>
         <p class="fine-print">{packageInspection.compatibility.message}</p>
         {#if packageInspection.manifest.homepage}<p class="fine-print">Homepage: {packageInspection.manifest.homepage}</p>{/if}
@@ -249,7 +249,7 @@ Maxer.on('jobs.decorate', (job) => ({
         <details class="plugin-source-review"><summary>Review plugin.js source ({packageInspection.sourceCode.length.toLocaleString()} characters)</summary><pre>{packageInspection.sourceCode||'(empty entry point)'}</pre></details>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <p class="fine-print">SHA-256: {packageInspection.sha256}</p>
-        <p class="fine-print">Installation does not enable the plugin. You must enable it separately after installation. Review code carefully; iframe sandboxing is not a complete network-egress boundary.</p>
+        <p class="fine-print">Installation does not enable the plugin. You must enable it separately after installation. Publisher details are not verified. Review code carefully; iframe sandboxing is not a complete network-egress boundary.</p>
         <div class="job-actions"><button class="primary" type="button" onclick={installPackage} disabled={packageImporting||!packageInspection.compatibility.compatible||(packageInspection.sourceCode.trim().length>0&&grantedPermissions.length===0)}>{packageImporting?'Installing…':'Install plugin'}</button><button class="quiet-button" type="button" onclick={()=>{packageDialogOpen=false;packageFile=null;packageInspection=null;}}>Cancel</button></div>
       </div>
     {/if}
