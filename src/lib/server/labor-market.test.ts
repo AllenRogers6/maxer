@@ -29,6 +29,10 @@ describe('BLS national labor-market feeds',()=>{
     expect(occupations).toHaveLength(2);
     expect(occupations[0]).toMatchObject({title:'General and operations managers',soc:'11-1021',employment2025:3599000,employment2035:3780300,employmentChange:181300,growthPercent:5,annualOpenings:285000,medianAnnualWage:105770,typicalEducation:"Bachelor's degree",relatedWorkExperience:'5 years or more',typicalOnTheJobTraining:'None'});
   });
+  it('includes BLS entry education, related experience, and training fields',()=>{
+    const occupation=parseBlsOccupationalProjections(projectionsPage).find((item)=>item.soc==='29-1141');
+    expect(occupation).toMatchObject({typicalEducation:"Bachelor's degree",relatedWorkExperience:'None',typicalOnTheJobTraining:'None'});
+  });
   it('joins OEWS employment and wages to projection occupations',()=>{
     const projections=parseBlsOccupationalProjections(projectionsPage);
     const employment=parseBlsOewsEmployment(oewsPage,projections);
