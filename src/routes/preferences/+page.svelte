@@ -330,6 +330,7 @@
   let localAiOverview = data.localAi;
   let localAiSettings = { ...data.localAi.settings };
   $: selectedLocalAiModel = localAiOverview.models.find((model) => model.id === localAiSettings.modelId);
+  $: selectedLocalAiModelInstalled = Boolean(selectedLocalAiModel?.installed);
   $: selectedModelDownloadBytes = selectedLocalAiModel
     ? selectedLocalAiModel.sizeBytes + (selectedLocalAiModel.adapterFilename ? 1_000_000_000 : 0)
     : null;
@@ -507,6 +508,10 @@
   async function installSelectedLocalAiModel() {
     if (localAiSettings.modelId === 'custom') {
       localAiError = 'Custom GGUF files are selected by path and do not need a Maxer download.';
+      return;
+    }
+    if (selectedLocalAiModelInstalled) {
+      if (await saveLocalAiSettings()) localAiNotice = 'Selected installed model is now configured.';
       return;
     }
     await startLocalAiInstall(localAiOverview.runtimeInstalled ? 'model' : 'recommended', localAiSettings.modelId);
@@ -916,8 +921,8 @@
       </div>
       <p class="fine-print">Custom models must be regular GGUF files accessible to the Maxer process. They are not copied or deleted by Maxer. Only use models from sources you trust.</p>
     {:else}
-      {#if localAiOverview.modelInstalled}
-        <p class="notice" role="status">Selected model is installed.</p>
+      {#if selectedLocalAiModelInstalled}
+        <p class="notice" role="status">Selected model is already installed. Save it as the active model without downloading it again.</p>
       {:else}
         <p class="fine-print">Selected model is not installed. Maxer verifies its Apache 2.0 license, immutable repository revision, file checksum, and GGUF signature before enabling it.</p>
         {#if selectedModelDiskEnough === false}
@@ -928,8 +933,8 @@
           <p class="fine-print">Estimated free space required: {formatLocalAiBytes(selectedModelDiskRequiredBytes)}.</p>
         {/if}
       {/if}
-      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!localAiOverview.modelInstalled && selectedModelDiskEnough !== true)}>
-        {localAiInstallRunning ? 'Installing…' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
+      <button class="secondary" type="button" onclick={installSelectedLocalAiModel} disabled={localAiInstallRunning || !['local'].includes(localAiSettings.provider) || (!selectedLocalAiModelInstalled && selectedModelDiskEnough !== true)}>
+        {localAiInstallRunning ? 'Installing…' : selectedLocalAiModelInstalled ? 'Use selected installed model' : localAiOverview.runtimeInstalled ? 'Download selected model' : 'Install runtime and selected model'}
       </button>
     {/if}
     <div class="form-grid">
