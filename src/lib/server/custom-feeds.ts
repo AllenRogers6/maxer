@@ -4,14 +4,15 @@ import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
 import { getSourceAccessDefaults } from './source-access.js';
+import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
 import type { RemoteJob } from './sources.js';
 
 export const CUSTOM_FEED_FORMATS = ['auto', 'rss', 'atom', 'json'] as const;
 export type CustomFeedFormat = (typeof CUSTOM_FEED_FORMATS)[number];
 export const CUSTOM_FEED_PERMISSION_BASES = ['api_documentation', 'terms_of_service', 'partner_agreement', 'written_authorization'] as const;
 export type CustomFeedPermissionBasis = (typeof CUSTOM_FEED_PERMISSION_BASES)[number];
-export const CUSTOM_FEED_CAPABILITIES = ['jobs.discover', 'jobs.fetch_details', 'jobs.store', 'jobs.display'] as const;
-export type CustomFeedCapability = (typeof CUSTOM_FEED_CAPABILITIES)[number];
+export const CUSTOM_FEED_CAPABILITIES = SOURCE_JOB_CAPABILITIES;
+export type CustomFeedCapability = SourceJobCapability;
 export interface CustomFeedPermission {
   capability: CustomFeedCapability;
   usesDefault: boolean;
