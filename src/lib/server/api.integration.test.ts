@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,6 +117,9 @@ describe('authenticated API contracts and persistence', () => {
     expect(sessionToken).not.toBe(previousSession);
     expect(getSessionOwner(previousSession)).toBeNull();
     expect(getSessionOwner(sessionToken)).toBe(1);
+    const sessionHash = createHash('sha256').update(sessionToken!).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 31 * 60 * 1000).toISOString(), sessionHash);
+    expect(getSessionOwner(sessionToken)).toBeNull();
 
     const sourceList = await listSources(requestEvent('GET', '/api/sources').event);
     const initialSources = (await readJson(sourceList)).sources as Array<{ id: string; kind: string }>;
@@ -239,6 +243,14 @@ describe('authenticated API contracts and persistence', () => {
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
     expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
+    const idleDisabledToken = createSession();
+    const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
+    expect(getSessionOwner(idleDisabledToken)).toBe(1);
+    const absoluteExpiryToken = createSession();
+    const absoluteExpiryHash = createHash('sha256').update(absoluteExpiryToken).digest('hex');
+    getDatabase().sqlite.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 1).toISOString(), absoluteExpiryHash);
+    expect(getSessionOwner(absoluteExpiryToken)).toBeNull();
     const autoTailorJobResponse = await createJob(requestEvent('POST', '/api/jobs', { body: { title: 'Auto Tailoring Associate', employerName: 'Auto Tailoring Employer', locationText: 'Minneapolis, MN', url: 'https://example.com/jobs/auto-tailoring' } }).event);
     expect(autoTailorJobResponse.status).toBe(201);
     const autoTailorJobId = String((await readJson(autoTailorJobResponse)).id);
