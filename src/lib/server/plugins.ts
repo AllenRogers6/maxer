@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { applyPluginCategories } from './categories.js';
 import { PLUGIN_PERMISSION_IDS, type PluginPermission } from '#lib/plugins/types.js';
+import { loadPluginRuntimeAssets, removeInstalledPluginPackage } from './plugin-packages.js';
 export { PLUGIN_PERMISSION_IDS } from '#lib/plugins/types.js';
 export type { PluginPermission };
 
@@ -85,8 +86,9 @@ export function listUserPlugins():UserPlugin[] {
     FROM user_plugins ORDER BY created_at DESC`).all() as Array<Record<string,unknown>>;
   return rows.map(mapPlugin);
 }
-export function listEnabledCodePlugins():UserPlugin[] {
-  return listUserPlugins().filter(plugin=>plugin.enabled&&plugin.sourceCode.trim().length>0);
+export function listEnabledCodePlugins():Array<UserPlugin & {assets:Record<string,string>}> {
+  return listUserPlugins().filter(plugin=>plugin.enabled&&plugin.sourceCode.trim().length>0)
+    .map(plugin=>({...plugin,assets:loadPluginRuntimeAssets(plugin.id)}));
 }
 
 export function createUserPlugin(input:{name:string;version:string;description:string;rules:PluginRules;sourceCode?:string;permissions?:PluginPermission[]}):{id:string} {
@@ -171,7 +173,10 @@ export function removeUserPluginStorage(pluginId:string,key:string):boolean {
 
 export function deleteUserPlugin(id:string):boolean {
   const result=getDatabase().sqlite.prepare('DELETE FROM user_plugins WHERE id=?').run(id);
-  if(result.changes>0)invalidatePluginCache();
+  if(result.changes>0){
+    invalidatePluginCache();
+    try { removeInstalledPluginPackage(id); } catch { /* Database deletion must not be rolled back by stale package files. */ }
+  }
   return result.changes>0;
 }
 
