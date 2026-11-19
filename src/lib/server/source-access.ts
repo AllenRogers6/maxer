@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getSourceAdapter } from './source-adapters.js';
-import { SOURCE_CAPABILITIES, SOURCE_JOB_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourceJobCapability, type SourcePermissionBasis } from './source-adapter.js';
+import { SOURCE_JOB_CAPABILITIES, type SourceAccessStatus, type SourceCapability, type SourceJobCapability, type SourcePermissionBasis } from './source-adapter.js';
 import type { SourceKind } from './sources.js';
 
 export interface SourceAccessCapabilityState {
-  capability: SourceCapability;
+  capability: SourceJobCapability;
   allowed: boolean;
   usesDefault: boolean;
   permissionBasis: SourcePermissionBasis | null;
@@ -86,7 +86,7 @@ type SourceRow = {
 };
 
 type CapabilityRow = {
-  capability: SourceCapability;
+  capability: SourceJobCapability;
   allowed: number;
   usesDefault: number;
   permissionBasis: SourcePermissionBasis | null;
