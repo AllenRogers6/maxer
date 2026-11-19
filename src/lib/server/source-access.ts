@@ -119,6 +119,19 @@ export function getSourceAccessDefaults(): SourceAccessDefaults {
   return defaults;
 }
 
+export function resetSourceAccessDefaults(): void {
+  const client = getDatabase().sqlite;
+  const time = nowIso();
+  const upsert = client.prepare(
+    'INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(capability) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at'
+  );
+  client.transaction(() => {
+    for (const capability of SOURCE_CAPABILITIES) {
+      upsert.run(capability, DEFAULT_SOURCE_ACCESS_DEFAULTS[capability] ? 1 : 0, time);
+    }
+  })();
+}
+
 export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): SourceAccessDefaults {
   for (const capability of SOURCE_CAPABILITIES) {
     if (typeof defaults[capability] !== 'boolean') throw new Error('Every source permission default must be set.');
