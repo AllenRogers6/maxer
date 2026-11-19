@@ -155,7 +155,7 @@ function refreshHours():number{
   const configured=getSearchPreferences().marketDataRefreshHours??24;
   return ALLOWED_REFRESH_HOURS.has(configured)?configured:24;
 }
-function claimRefreshSlot(forceSchedule:boolean,intervalHours:number,ignoreRetry=false):boolean{
+function claimRefreshSlot(forceSchedule:boolean,ignoreRetry=false):boolean{
   const client=getDatabase().sqlite,nowMs=Date.now(),lease=new Date(nowMs+REFRESH_LEASE_MS).toISOString();
   return client.transaction(()=>{
     const row=readCache(),leaseUntil=row?.refresh_lease_expires_at?Date.parse(row.refresh_lease_expires_at):0;
@@ -208,7 +208,7 @@ export async function refreshNationalLaborMarketData(force=false):Promise<Nation
   const current=snapshotFromCache(readCache());
   const selectionMatches=snapshotMatchesSelection(current);
   const cacheHasSnapshot=Boolean(readCache()?.snapshot_json);
-  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),intervalHours,force))return selectionMatches?current:null;
+  if(!claimRefreshSlot(force||(cacheHasSnapshot&&!selectionMatches),force))return selectionMatches?current:null;
   inFlight=(async()=>{
     try{
       const snapshot=preferences.marketDataProvider==='world-bank'
