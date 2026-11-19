@@ -462,7 +462,7 @@ export function recommendLocalAiModel(hardware: LocalAiHardware): LocalAiModel {
     .filter((gpu) => (gpu.vendor === 'nvidia' || gpu.vendor === 'amd') && gpu.memoryKind !== 'shared')
     .map((gpu) => gpu.memoryFreeBytes ?? gpu.memoryBytes ?? 0));
   const unifiedGpuMemory = Math.max(0, ...hardware.gpu
-    .filter((gpu) => gpu.memoryKind === 'unified')
+    .filter((gpu) => gpu.vendor === 'apple' && gpu.memoryKind === 'unified')
     .map((gpu) => gpu.memoryBytes ?? gpu.memoryFreeBytes ?? 0));
   const storageAvailable = hardware.storage?.availableBytes ?? null;
   const model = (id: string) => MODELS.find((item) => item.id === id)!;
@@ -852,7 +852,7 @@ function saveSettings(patch: Partial<LocalAiSettings>): LocalAiSettings {
     Number(next.allowResumeSkillsEditing), Number(next.allowCoverLetterEditing), Number(next.abliteratedSearchEnabled), Number(next.searchEnabled), next.searchEndpoint, next.setupCompletedAt, timestamp);
   if (!next.enabled || next.provider !== 'local' || next.modelId !== current.modelId || next.customModelPath !== current.customModelPath ||
       next.runtimePath !== current.runtimePath || next.contextTokens !== current.contextTokens || next.performanceMode !== current.performanceMode ||
-      next.threads !== current.threads || next.gpuLayers !== current.gpuLayers) stopLocalAiServer();
+      next.threads !== current.threads || next.gpuLayers !== current.gpuLayers || next.maxMemoryPercent !== current.maxMemoryPercent) stopLocalAiServer();
   return getLocalAiSettings();
 }
 
