@@ -119,6 +119,7 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
       role.source = [role.source, line].filter(Boolean).join('\n');
       continue;
     }
+    if (dates && !textOutsideDates) continue;
     if (dates && textOutsideDates) {
       flushRole();
       const parsed = parseRoleHeader(line);
@@ -133,7 +134,7 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
       };
       continue;
     }
-    if (role && !role.organization && !role.startDate && !role.bullets.length) {
+    if (role && !role.organization && !role.bullets.length) {
       role.organization = line.trim();
       role.source = [role.source, line].filter(Boolean).join('\n');
       continue;
