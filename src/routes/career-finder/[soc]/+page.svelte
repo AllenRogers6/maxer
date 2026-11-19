@@ -8,9 +8,12 @@
   export let data: PageData;
   let annualIncomeInput = '';
   let trainingCostInput = '';
-  $: roiReady = data.career.medianAnnualWage !== null && annualIncomeInput.trim() !== '' && trainingCostInput.trim() !== '';
+  $: incomeValue = Number(annualIncomeInput);
+  $: trainingCostValue = Number(trainingCostInput);
+  $: roiReady = data.career.medianAnnualWage !== null && annualIncomeInput.trim() !== '' && trainingCostInput.trim() !== '' && Number.isFinite(incomeValue) && incomeValue >= 0 && incomeValue <= 1000000 && Number.isFinite(trainingCostValue) && trainingCostValue >= 0 && trainingCostValue <= 500000;
+  $: roiInputInvalid = annualIncomeInput.trim() !== '' && (!Number.isFinite(incomeValue) || incomeValue < 0 || incomeValue > 1000000) || trainingCostInput.trim() !== '' && (!Number.isFinite(trainingCostValue) || trainingCostValue < 0 || trainingCostValue > 500000);
   $: roi = roiReady
-    ? calculateCareerRoi(data.career.medianAnnualWage ?? 0, Number(annualIncomeInput), Number(trainingCostInput))
+    ? calculateCareerRoi(data.career.medianAnnualWage ?? 0, incomeValue, trainingCostValue)
     : null;
 
   function money(value: number | null) {
@@ -165,6 +168,8 @@
             <div><span>5-year gross difference after training cost</span><strong>{signedMoney(roi.fiveYearNetDifference)}</strong></div>
             <div><span>10-year gross difference after training cost</span><strong>{signedMoney(roi.tenYearNetDifference)}</strong></div>
           </div>
+        {:else if roiInputInvalid}
+          <p class="career-roi-prompt" role="alert">Enter a current income from $0 to $1,000,000 and a training cost from $0 to $500,000.</p>
         {:else}
           <p class="career-roi-prompt">Enter both values to estimate the payback period and cumulative difference.</p>
         {/if}
