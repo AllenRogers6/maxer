@@ -210,7 +210,7 @@ function resolveApplication(applicationId: string): { host: string | null; platf
     row.manualUrl
   ];
   const resolved = resolveApplicationAdapterUrlFromCandidates(candidates, false) ??
-    resolveApplicationAdapterUrlFromCandidates(applyCandidates);
+    resolveApplicationAdapterUrlFromCandidates([...applyCandidates, row.manualUrl]);
   return {
     host: resolved?.host ?? null,
     platformId: resolved?.adapter.id ?? null,
