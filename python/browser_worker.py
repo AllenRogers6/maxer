@@ -5,6 +5,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import math
 import os
 import re
 import signal
@@ -301,7 +302,19 @@ class BrowserWorker:
                 "text": str(payload.get("text", ""))[:8000],
                 "httpStatus": self.last_http_status,
             }
-        if op in {"count", "evaluate", "fill", "select_option", "set_files"} and self.paused:
+        if op == "scroll":
+            tab = self._require_session(request)
+            x = request.get("x")
+            y = request.get("y")
+            if (
+                not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x)
+                or not isinstance(y, (int, float)) or isinstance(y, bool) or not math.isfinite(y)
+                or not 0 <= x <= 200000 or not 0 <= y <= 200000
+            ):
+                raise ValueError("Invalid employer page scroll position.")
+            await tab.evaluate("window.scrollTo(" + str(x) + ", " + str(y) + "); true", return_by_value=True)
+            return {"scrolled": True}
+        if op in {"count", "evaluate", "fill", "select_option", "set_files", "scroll"} and self.paused:
             raise ValueError("Browser assistance is paused for manual attention.")
         if op == "count":
             tab = self._require_session(request)
