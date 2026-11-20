@@ -210,8 +210,10 @@ function resolveApplication(applicationId: string): { host: string | null; platf
     row.manualUrl
   ];
   const normalizedCandidates = candidates.map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
+  const normalizedCustomCandidates = [...applyCandidates, row.manualUrl]
+    .map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
   const resolved = resolveApplicationAdapterUrlFromCandidates(normalizedCandidates, false) ??
-    resolveApplicationAdapterUrlFromCandidates(normalizedCandidates);
+    resolveApplicationAdapterUrlFromCandidates(normalizedCustomCandidates);
   return {
     host: resolved?.host ?? null,
     platformId: resolved?.adapter.id ?? null,
