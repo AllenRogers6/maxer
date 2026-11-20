@@ -26,6 +26,42 @@
     void loadApplicationPreparationPreferences();
   });
 
+  async function loadBrowserDebugLogs() {
+    try {
+      const response = await fetch('/api/debug/browser', { cache: 'no-store' });
+      const result = await response.json() as { entries?: typeof browserDebugEntries; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Debug logs could not be loaded.');
+      browserDebugEntries = result.entries ?? [];
+      browserDebugError = '';
+    } catch (error) { browserDebugError = error instanceof Error ? error.message : 'Debug logs could not be loaded.'; }
+  }
+
+  async function copyBrowserDebugLogs() {
+    await navigator.clipboard.writeText(browserDebugEntries.map(entry => JSON.stringify(entry)).join(String.fromCharCode(10)));
+  }
+
+  function exportBrowserDebugLogs() {
+    const blob = new Blob([browserDebugEntries.map(entry => JSON.stringify(entry)).join(String.fromCharCode(10))], { type: 'application/x-ndjson' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'maxer-browser-debug.ndjson';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function clearBrowserDebugLogs() {
+    const response = await fetch('/api/debug/browser', { method: 'DELETE' });
+    if (!response.ok) throw new Error('Debug logs could not be cleared.');
+    browserDebugEntries = [];
+  }
+
+  onMount(() => {
+    void loadBrowserDebugLogs();
+    const interval = window.setInterval(() => { if (browserDebugEnabled) void loadBrowserDebugLogs(); }, 2000);
+    return () => window.clearInterval(interval);
+  });
+
   function persistTheme() {
     if (!visualPreferencesReady) return;
     saveThemePreferences(themePreferences, window.localStorage);
@@ -298,9 +334,13 @@
     autoTailorApplications: boolean;
     browserHeadless: boolean;
     autoUseReviewedApplicationAnswers: boolean;
+    browserDebugEnabled: boolean;
   }
   type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
 
+  let browserDebugEnabled = false;
+  let browserDebugEntries: Array<{ id: number; timestamp: string; level: string; scope: string; event: string; details?: Record<string, unknown> }> = [];
+  let browserDebugError = '';
   let applicationPreparationSaving = false;
   let applicationPreparationNotice = '';
   let applicationPreparationError = '';
@@ -308,7 +348,7 @@
   let applicationPreparationSaveVersion = 0;
 
   function getApplicationPreparationPreferenceValues(): ApplicationPreparationPreferences {
-    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers };
+    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled };
   }
 
   async function loadApplicationPreparationPreferences() {
@@ -324,6 +364,7 @@
       autoTailorApplications = result.preferences.autoTailorApplications;
       browserHeadless = result.preferences.browserHeadless;
       autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+      browserDebugEnabled = result.preferences.browserDebugEnabled;
     } catch (error) {
       if (version === applicationPreparationSaveVersion) {
         applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be loaded.';
@@ -334,7 +375,8 @@
   function saveApplicationPreparationPreference(key: ApplicationPreparationPreferenceKey, value: boolean) {
     if (key === 'autoTailorApplications') autoTailorApplications = value;
     else if (key === 'browserHeadless') browserHeadless = value;
-    else autoUseReviewedApplicationAnswers = value;
+    else if (key === 'autoUseReviewedApplicationAnswers') autoUseReviewedApplicationAnswers = value;
+    else browserDebugEnabled = value;
 
     const preferences = getApplicationPreparationPreferenceValues();
     const version = ++applicationPreparationSaveVersion;
@@ -356,13 +398,15 @@
       if (
         result.preferences.autoTailorApplications !== preferences.autoTailorApplications ||
         result.preferences.browserHeadless !== preferences.browserHeadless ||
-        result.preferences.autoUseReviewedApplicationAnswers !== preferences.autoUseReviewedApplicationAnswers
+        result.preferences.autoUseReviewedApplicationAnswers !== preferences.autoUseReviewedApplicationAnswers ||
+        result.preferences.browserDebugEnabled !== preferences.browserDebugEnabled
       ) throw new Error('Auto Apply settings were not persisted. Try changing the setting again.');
 
       if (version === applicationPreparationSaveVersion) {
         autoTailorApplications = result.preferences.autoTailorApplications;
         browserHeadless = result.preferences.browserHeadless;
         autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+        browserDebugEnabled = result.preferences.browserDebugEnabled;
         applicationPreparationNotice = 'Auto Apply settings saved.';
       }
     }).catch((error: unknown) => {
@@ -1388,6 +1432,14 @@
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
       <label class="check-option"><input type="checkbox" checked={browserHeadless} onchange={(event) => saveApplicationPreparationPreference('browserHeadless', event.currentTarget.checked)} /> Run Auto Apply browser sessions headlessly</label>
       <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
+      <label class="check-option"><input type="checkbox" checked={browserDebugEnabled} onchange={(event) => saveApplicationPreparationPreference('browserDebugEnabled', event.currentTarget.checked)} /> Enable browser and Auto Apply debug logging</label>
+      <p class="fine-print">Records navigation decisions, detected form controls, automation steps, pauses, and errors. Logs are kept in a bounded in-memory buffer and cleared when the server restarts. Field values, screening answers, credentials, cookies, and file contents are excluded.</p>
+      <div class="stack-sm">
+        <div class="row-wrap"><strong>Browser debugger</strong><span class="fine-print">{browserDebugEntries.length} log entries</span></div>
+        <div class="button-row"><button type="button" class="button secondary" onclick={loadBrowserDebugLogs}>Refresh logs</button><button type="button" class="button secondary" onclick={copyBrowserDebugLogs} disabled={!browserDebugEntries.length}>Copy logs</button><button type="button" class="button secondary" onclick={exportBrowserDebugLogs} disabled={!browserDebugEntries.length}>Export .ndjson</button><button type="button" class="button secondary" onclick={clearBrowserDebugLogs} disabled={!browserDebugEntries.length}>Clear</button></div>
+        {#if browserDebugError}<p class="error" role="alert">{browserDebugError}</p>{/if}
+        <pre class="debug-log-viewer">{browserDebugEntries.slice(-150).map(entry => entry.timestamp + ' [' + entry.level + '] ' + entry.scope + ': ' + entry.event + (entry.details ? ' ' + JSON.stringify(entry.details) : '')).join(String.fromCharCode(10)) || 'No debug entries yet. Enable logging, then run Auto Apply.'}</pre>
+      </div>
       <label class="check-option"><input type="checkbox" checked={autoUseReviewedApplicationAnswers} onchange={(event) => saveApplicationPreparationPreference('autoUseReviewedApplicationAnswers', event.currentTarget.checked)} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
       <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible, and the employer board must permit both screening assistance and autofill. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
       {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving Auto Apply settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
