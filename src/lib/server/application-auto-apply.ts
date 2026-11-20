@@ -287,9 +287,20 @@ export async function runApplicationAutoApply(input: {
     const missingAttachments = review.attachments
       .filter((field) => field.required && field.files.length === 0)
       .map((field) => field.label);
+    const expectedSelectedDocuments = [
+      preparation.selectedDocuments.resume?.filename,
+      ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
+      ...preparation.selectedDocuments.attachments.map((item) => item.filename)
+    ].filter((filename): filename is string => Boolean(filename));
+    const uploadedDocumentNames = new Set(review.attachments.flatMap((field) =>
+      field.files.map((file) => file.name.trim().toLocaleLowerCase())
+    ));
+    const unattachedDocuments = [...new Set(expectedSelectedDocuments)]
+      .filter((filename) => !uploadedDocumentNames.has(filename.trim().toLocaleLowerCase()));
     const reasons = [
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
+      ...unattachedDocuments.map((filename) => 'Attach or clear the selected document: ' + filename + '.'),
       ...(exceededStepLimit ? ['This application has more than eight supported form steps. Continue the remaining steps manually in the employer browser.'] : []),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
       ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
@@ -308,7 +319,7 @@ export async function runApplicationAutoApply(input: {
         applicationId,
         message: message + visibleHint,
         headless: requestedHeadless,
-        missingFields: [...missingFields, ...missingAttachments],
+        missingFields: [...missingFields, ...missingAttachments, ...unattachedDocuments],
         review
       };
     }
