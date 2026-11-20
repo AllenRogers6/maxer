@@ -153,6 +153,7 @@
   let applicationPermissionDefaultsSaving = false;
   let applicationPermissionDefaultsNotice = '';
   let applicationPermissionDefaultsError = '';
+  let applicationPermissionDefaultsConfirmed = false;
   const applicationPermissionOptions = [
     { capability: 'open', label: 'Open employer page' },
     { capability: 'autofill', label: 'Autofill confirmed contact fields' },
@@ -196,6 +197,10 @@
   }
 
   async function saveApplicationPermissionDefaults() {
+    if (!applicationPermissionDefaultsConfirmed) {
+      applicationPermissionDefaultsError = 'Confirm that these permissions apply to every existing and future employer record.';
+      return;
+    }
     applicationPermissionDefaultsSaving = true;
     applicationPermissionDefaultsNotice = '';
     applicationPermissionDefaultsError = '';
@@ -1403,19 +1408,20 @@
       {#if sourceDefaultsError}<p class="error" role="alert">{sourceDefaultsError}</p>{/if}
       <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
       <h3>Employer board permission defaults</h3>
-      <p class="muted">Choose the starting permissions for new records under Application Sessions → Employer board permissions. These selections do not grant access by themselves. Every employer still requires its own exact host, HTTPS evidence, permission notes, and your explicit confirmation. Existing employer records are not changed; automatic submission still needs separate approval for each application.</p>
+      <p class="muted">These are workspace-wide grants for Maxer, not employer-issued authorization. Enabled capabilities apply to every existing employer record and are also selected for new records. Maxer still matches each application to its exact employer, supported platform, and host. Employer terms and site restrictions still apply. Enabling submission only makes it eligible for the separate final review and approval required for each application.</p>
       <fieldset class="panel">
-        <legend>New employer permission selections</legend>
+        <legend>Workspace-wide employer capabilities</legend>
         {#each applicationPermissionOptions as permission}
           <label class="check-option">
-            <input type="checkbox" value={permission.capability} bind:group={applicationPermissionDefaults} />
+            <input type="checkbox" value={permission.capability} bind:group={applicationPermissionDefaults} onchange={() => applicationPermissionDefaultsConfirmed = false} />
             {permission.label}
           </label>
         {/each}
       </fieldset>
+      <label class="check-option"><input type="checkbox" bind:checked={applicationPermissionDefaultsConfirmed} /> I understand these grants apply to all existing and future employer records, including automatic submission when selected. I will use them only where permitted, and review and approve each application individually.</label>
       {#if applicationPermissionDefaultsNotice}<p class="notice" role="status">{applicationPermissionDefaultsNotice}</p>{/if}
       {#if applicationPermissionDefaultsError}<p class="error" role="alert">{applicationPermissionDefaultsError}</p>{/if}
-      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving}>{applicationPermissionDefaultsSaving ? 'Saving…' : 'Save employer board defaults'}</button>
+      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving || !applicationPermissionDefaultsConfirmed}>{applicationPermissionDefaultsSaving ? 'Applying…' : 'Apply grants to all employer records'}</button>
       <h3>Match scoring presets</h3>
       <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
       <div class="form-grid">
