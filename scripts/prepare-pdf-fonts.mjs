@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceDir = join(root, 'static', 'fonts', '.source');
 const outputDir = join(root, 'static', 'fonts', 'generated');
+const GENERATOR_VERSION = 2;
 const sources = [
   {
     id: 'cjkJp', name: 'NotoSansCJKjp-VF.ttf',
@@ -97,6 +98,7 @@ async function download(source) {
 async function generatedAssetsAreCurrent() {
   try {
     const manifest = JSON.parse(await readFile(join(outputDir, 'manifest.json'), 'utf8'));
+    if (manifest.generatorVersion !== GENERATOR_VERSION) return false;
     for (const source of sources) {
       if ((source.sha256 && manifest.sources?.[source.id]?.sha256 !== source.sha256) ||
           (source.gitBlobSha && manifest.sources?.[source.id]?.gitBlobSha !== source.gitBlobSha)) return false;
@@ -141,11 +143,12 @@ async function main() {
     generated[name] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
   }
   await writeFile(join(outputDir, 'manifest.json'), JSON.stringify({
+    generatorVersion: GENERATOR_VERSION,
     source: 'Noto Fonts; SIL Open Font License 1.1; Unicode Emoji 18.0 data',
     sources: Object.fromEntries(sources.map((source) => [source.id, {
       commit: source.commit, ...(source.version ? { version: source.version } : {}), ...(source.gitBlobSha ? { gitBlobSha: source.gitBlobSha } : {}), ...(source.sha256 ? { sha256: source.sha256 } : {})
     }])),
-    cjkUnicodeCoverage: 'Separate mapped Han, kana, Hangul, Bopomofo, punctuation and fullwidth regional faces for Japanese, Simplified Chinese, Traditional Chinese and Korean',
+    cjkUnicodeCoverage: 'Separate mapped Han, kana, Hangul, Bopomofo, Box Drawing, punctuation and fullwidth regional faces for Japanese, Simplified Chinese, Traditional Chinese and Korean',
     emojiCoverage: 'Shaped, color Unicode 18.0 fully-qualified RGI emoji grapheme clusters rendered through Pillow RAQM/HarfBuzz from Noto Color Emoji',
     outputs: generated
   }, null, 2) + '\n');
