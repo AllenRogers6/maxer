@@ -369,6 +369,39 @@ describe('final application review field summary', () => {
 });
 
 
+describe('Auto Apply browser and form progression', () => {
+  it('propagates the user-selected headless setting to both browser drivers', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean)');
+    expect(driver).toContain('chromium.launch({ headless })');
+    expect(driver).toContain("supervisor.request('start', { sessionId, url: url.toString(), provider, headless }");
+    expect(worker).toContain('headless = request.get("headless", False)');
+    expect(worker).toContain('headless=headless,');
+  });
+
+  it('checks required form validity and never advances by clicking a submit control', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const advance = source.slice(
+      source.indexOf('export async function advanceApplicationFormStep'),
+      source.indexOf('export async function autofillConfirmedProfile')
+    );
+    expect(advance).toContain('control.checkValidity()');
+    expect(advance).toContain("['next', 'next step', 'continue'");
+    expect(advance).not.toMatch(/submit application/i);
+    expect(advance).not.toContain('form.submit(');
+    expect(advance).not.toContain('requestSubmit(');
+  });
+
+  it('keeps final submission in the per-application approval path', () => {
+    const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+    expect(source).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
+    expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents')");
+    expect(source).not.toContain('submitReviewedBrowserApplication');
+    expect(source).not.toContain('approveAndSubmitApplication');
+  });
+});
+
 describe('user-controlled final application action', () => {
   it('guards employer-control activation behind an exact-host submission permission', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
