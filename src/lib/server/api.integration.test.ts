@@ -250,6 +250,17 @@ describe('authenticated API contracts and persistence', () => {
       browserHeadless: true,
       autoUseReviewedApplicationAnswers: true
     });
+    const saveIdleTimeoutPreferences = await savePreferences(requestEvent('PUT', '/api/preferences', {
+      body: { ...defaultPreferences, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
+    }).event);
+    expect(saveIdleTimeoutPreferences.status).toBe(200);
+    expect((await readJson(saveIdleTimeoutPreferences)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true,
+      sessionIdleTimeoutMinutes: 0,
+      vaultIdleTimeoutMinutes: 10
+    });
     const idleDisabledToken = createSession();
     const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
     getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
