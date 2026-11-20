@@ -22,7 +22,7 @@ export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId,
   greenhouse: {
     id: 'greenhouse',
     displayName: 'Greenhouse',
-    allowedDomains: ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.eu.greenhouse.io'],
+    allowedDomains: ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'boards.eu.greenhouse.io', 'job-boards.eu.greenhouse.io', 'job-boards.cdn.greenhouse.io'],
     capabilities: DEFAULT_CAPABILITIES,
     fieldSelectors: ['#application_form input, #application_form textarea, #application_form select']
   },
