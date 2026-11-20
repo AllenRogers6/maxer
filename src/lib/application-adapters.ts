@@ -18,6 +18,19 @@ export interface ApplicationAdapterDefinition {
 const DEFAULT_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
 const CUSTOM_BLOCKED_HOSTS = ['handshake.com', 'joinhandshake.com'];
 
+export function resolveEmployerApplicationLandingUrl(value: string | null | undefined): string | null {
+  if (!value || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || !['stripe.com', 'www.stripe.com'].includes(url.hostname.toLowerCase()) ||
+      url.username || url.password || url.port) return null;
+  const match = /^\/careers\/(?:listing|apply)\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
+  if (!match) return null;
+  const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
+  if (!/^\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
+  return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
+}
+
 export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId, ApplicationAdapterDefinition>> = {
   greenhouse: {
     id: 'greenhouse',
