@@ -892,7 +892,9 @@
                     <p><a class="text-link" href={'#application-materials-' + application.id}>Review default resume, cover letter, and attachments →</a></p>
                     <div class="account-card-actions">
                       <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
-                      <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Reopen in visible browser</button>
+                      {#if application.browserAssistanceHeadless}
+                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Reopen in visible browser</button>
+                      {/if}
                     </div>
                   {:else if autoApplyState.status === 'awaiting_approval'}
                     <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
