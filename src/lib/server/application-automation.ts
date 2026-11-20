@@ -196,16 +196,21 @@ function resolveApplication(applicationId: string): { host: string | null; platf
   const federatedRecords = client.prepare(
     'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC, origin_node_id, remote_job_id'
   ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
-  const resolved = resolveApplicationAdapterUrlFromCandidates([
+  const applyCandidates = [
     row.browserApplicationUrl,
     ...sourceRecords.map((record) => record.applyUrl),
     ...customFeedRecords.map((record) => record.applyUrl),
-    ...federatedRecords.map((record) => record.applyUrl),
+    ...federatedRecords.map((record) => record.applyUrl)
+  ];
+  const candidates = [
+    ...applyCandidates,
     ...sourceRecords.map((record) => record.sourceUrl),
     ...customFeedRecords.map((record) => record.sourceUrl),
     ...federatedRecords.map((record) => record.sourceUrl),
     row.manualUrl
-  ]);
+  ];
+  const resolved = resolveApplicationAdapterUrlFromCandidates(candidates, false) ??
+    resolveApplicationAdapterUrlFromCandidates(applyCandidates);
   return {
     host: resolved?.host ?? null,
     platformId: resolved?.adapter.id ?? null,
