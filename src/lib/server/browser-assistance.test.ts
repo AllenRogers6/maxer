@@ -20,12 +20,23 @@ describe('supported browser-assistance URLs', () => {
     expect(resolveSupportedApplicationUrl('https://nvidia.wd5.myworkdayjobs.com:444/en-US/Careers')).toBeNull();
   });
 
+  it('supports direct employer-hosted application pages without enabling job boards', () => {
+    expect(resolveSupportedApplicationUrl('https://careers.acme.com/jobs/123', 'custom')).toMatchObject({
+      provider: 'custom', host: 'careers.acme.com'
+    });
+    expect(resolveSupportedApplicationUrl('https://www.indeed.com/viewjob/123', null)).toBeNull();
+    expect(isPermittedBrowserRequestUrl('https://careers.acme.com/jobs/123', 'custom', 'careers.acme.com')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://other.acme.com/jobs/123', 'custom', 'careers.acme.com')).toBe(false);
+    expect(isPermittedBrowserRequestUrl('https://careers.acme.com:8443/jobs/123', 'custom', 'careers.acme.com')).toBe(false);
+  });
+
   it('uses ATS-specific field containers with a common field fallback', () => {
     expect(getApplicationAdapterFieldSelector('workday')).toContain('[data-automation-id="formField"]');
     expect(getApplicationAdapterFieldSelector('icims')).toContain('#jobapp');
     expect(getApplicationAdapterFieldSelector('smartrecruiters')).toContain('[data-test*="form"]');
     expect(getApplicationAdapterFieldSelector('ashby')).toContain('[data-testid*="application"]');
     expect(getApplicationAdapterFieldSelector('greenhouse')).toContain('input, textarea, select');
+    expect(getApplicationAdapterFieldSelector('custom')).toContain('form input, form textarea, form select');
   });
   it('accepts direct Greenhouse application pages', () => {
     expect(resolveSupportedApplicationUrl('https://boards.greenhouse.io/acme/jobs/12345?gh_src=source#apply', 'greenhouse')).toEqual({
