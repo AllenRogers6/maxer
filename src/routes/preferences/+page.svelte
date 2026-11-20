@@ -297,12 +297,6 @@
     event.preventDefault();
     notice = '';
     errorMessage = '';
-    const formData = new FormData(event.currentTarget as HTMLFormElement);
-    const applicationPreparationPreferences = {
-      autoTailorApplications: formData.has('autoTailorApplications'),
-      browserHeadless: formData.has('browserHeadless'),
-      autoUseReviewedApplicationAnswers: formData.has('autoUseReviewedApplicationAnswers')
-    };
     const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
     if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
       errorMessage = 'Enter a valid minimum amount, or leave it blank.';
@@ -375,7 +369,6 @@
           recommendationExplorationStrategy,
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
-          ...applicationPreparationPreferences,
           sessionIdleTimeoutMinutes,
           vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
@@ -384,17 +377,28 @@
           marketDataCountryCode
         })
       });
-      const result = await response.json() as {
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
+      const applicationResponse = await fetch('/api/preferences/application-preparation', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          autoTailorApplications,
+          browserHeadless,
+          autoUseReviewedApplicationAnswers
+        })
+      });
+      const applicationResult = await applicationResponse.json() as {
         error?: string;
         preferences?: Pick<PageData['preferences'], 'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
       };
-      if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
-      const savedApplicationPreferences = result.preferences;
+      if (!applicationResponse.ok) throw new Error(applicationResult.error ?? 'Auto Apply settings could not be saved.');
+      const savedApplicationPreferences = applicationResult.preferences;
       if (!savedApplicationPreferences ||
-        savedApplicationPreferences.autoTailorApplications !== applicationPreparationPreferences.autoTailorApplications ||
-        savedApplicationPreferences.browserHeadless !== applicationPreparationPreferences.browserHeadless ||
-        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== applicationPreparationPreferences.autoUseReviewedApplicationAnswers) {
-        throw new Error('Application preparation preferences were not persisted. Reload the page and try again.');
+        savedApplicationPreferences.autoTailorApplications !== autoTailorApplications ||
+        savedApplicationPreferences.browserHeadless !== browserHeadless ||
+        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== autoUseReviewedApplicationAnswers) {
+        throw new Error('Auto Apply settings were not persisted. Reload the page and try again.');
       }
       autoTailorApplications = savedApplicationPreferences.autoTailorApplications;
       browserHeadless = savedApplicationPreferences.browserHeadless;
