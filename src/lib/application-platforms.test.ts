@@ -22,8 +22,9 @@ describe('multi-platform application URL support', () => {
     expect(detectApplicationPlatform('https://my.greenhouse.io/onboarding/submit').id).toBe('my-greenhouse');
   });
 
-  it('keeps unlisted company boards usable as custom manual destinations', () => {
+  it('identifies unlisted employer portals as custom career destinations', () => {
     expect(detectApplicationPlatform('https://careers.small-company.jobs/role').id).toBe('custom');
+    expect(detectApplicationPlatform('https://careers.small-company.jobs/role').category).toBe('Career portal');
   });
 
   it('normalizes safe HTTPS URLs and blocks unsafe destinations', () => {
