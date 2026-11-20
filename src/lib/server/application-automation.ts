@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
@@ -175,18 +175,44 @@ export function saveApplicationAdapter(input: {
 }
 
 function resolveApplication(applicationId: string): { host: string | null; platformId: string | null; employerName: string; title: string } {
-  const row = getDatabase().sqlite.prepare(
-    "SELECT j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url,''), NULLIF(r.apply_url,''), NULLIF(r.source_url,''), NULLIF(j.manual_url,'')) AS url FROM applications a JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE a.id = ?"
-  ).get(applicationId) as { employerName: string; title: string; url: string | null } | undefined;
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    'SELECT a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, j.employer_name AS employerName, j.title, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
+  ).get(applicationId) as {
+    jobId: string;
+    browserApplicationUrl: string | null;
+    employerName: string;
+    title: string;
+    manualUrl: string | null;
+  } | undefined;
   if (!row) throw new Error('An application in the session no longer exists.');
-  if (!row.url) return { host: null, platformId: null, employerName: row.employerName, title: row.title };
-  let url: URL;
-  try { url = new URL(row.url); } catch { return { host: null, platformId: null, employerName: row.employerName, title: row.title }; }
-  const resolved = resolveApplicationAdapterUrl(url.toString());
-  const platformId = resolved?.adapter.id ?? null;
-  return { host: platformId ? url.hostname.toLowerCase() : null, platformId, employerName: row.employerName, title: row.title };
-}
 
+  const sourceRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const customFeedRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const federatedRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC, origin_node_id, remote_job_id'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const resolved = resolveApplicationAdapterUrlFromCandidates([
+    row.browserApplicationUrl,
+    ...sourceRecords.map((record) => record.applyUrl),
+    ...customFeedRecords.map((record) => record.applyUrl),
+    ...federatedRecords.map((record) => record.applyUrl),
+    ...sourceRecords.map((record) => record.sourceUrl),
+    ...customFeedRecords.map((record) => record.sourceUrl),
+    ...federatedRecords.map((record) => record.sourceUrl),
+    row.manualUrl
+  ]);
+  return {
+    host: resolved?.host ?? null,
+    platformId: resolved?.adapter.id ?? null,
+    employerName: row.employerName,
+    title: row.title
+  };
+}
 function adapterForApplication(applicationId: string): ApplicationAdapter | null {
   const target = resolveApplication(applicationId);
   if (!target.host || !target.platformId) return null;
