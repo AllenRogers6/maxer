@@ -1,0 +1,43 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+const resumeSelection = source.slice(
+  source.indexOf('function selectApplicationResume'),
+  source.indexOf('\nfunction resolveAccount')
+);
+const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
+
+describe('resumable Auto Apply orchestration', () => {
+  it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
+    expect(resumeSelection).toContain('if (!resumeId && tailoringId)');
+    expect(resumeSelection).toContain('else if (!resumeId && !tailoringId)');
+    expect(resumeSelection).toContain('getConfirmedResumeSourceDocumentId()');
+    expect(resumeSelection).toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed')");
+  });
+
+  it('reuses reviewed screening answers only with both opt-in and destination grants', () => {
+    expect(run).toContain('preferences.autoUseReviewedApplicationAnswers');
+    expect(run).toContain("autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed");
+    expect(run).toContain('draft?.reviewedAt && draft.answer.trim()');
+    expect(run).not.toContain('generateApplicationAnswer');
+  });
+
+  it('pauses the same durable queue item for missing information and bounds form progression', () => {
+    expect(run).toContain('step < 8');
+    expect(run).toContain('pauseApplicationSessionItemForInput(activeQueue.itemId, message)');
+    expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
+  });
+
+  it('does not auto-click the final submit control or bypass the separate approval flow', () => {
+    expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit').allowed");
+    expect(run).not.toContain('submitReviewedBrowserApplication');
+    expect(run).not.toContain('approveAndSubmitApplication');
+  });
+
+  it('does not restart an existing final review or create a duplicate submission attempt', () => {
+    expect(run).toContain("['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)");
+    expect(run).toContain("application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain')");
+    expect(run).toContain("['saved', 'preparing', 'ready'].includes(application.status)");
+  });
+});
