@@ -72,6 +72,8 @@ interface BrowserHandoffField {
 
 interface BrowserHandoffState {
   url: string;
+  scrollX: number;
+  scrollY: number;
   fields: BrowserHandoffField[];
 }
 
@@ -439,6 +441,10 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
   if (!isPermittedBrowserRequestUrl(url, session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The active employer page is outside the permitted host; its page state cannot be transferred.', 403);
   }
+  const scroll = await session.page.locator('body').evaluate((element) => {
+    const view = element.ownerDocument.defaultView;
+    return { x: Math.max(0, Math.min(200000, Math.round(view?.scrollX ?? 0))), y: Math.max(0, Math.min(200000, Math.round(view?.scrollY ?? 0))) };
+  });
   const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
     elements.slice(0, 150).flatMap((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -472,6 +478,8 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
   ) as BrowserHandoffField[];
   const state: BrowserHandoffState = {
     url,
+    scrollX: scroll.x,
+    scrollY: scroll.y,
     fields: controls.slice(0, MAX_BROWSER_HANDOFF_FIELDS).filter((field) => field.value.length <= MAX_BROWSER_HANDOFF_FIELD_LENGTH)
   };
   while (state.fields.length && Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_BROWSER_HANDOFF_BYTES) {
@@ -555,6 +563,7 @@ async function restoreBrowserHandoffState(session: ActiveBrowserSession, state: 
       continue;
     }
   }
+  await session.page.scrollTo(state.scrollX, state.scrollY).catch(() => undefined);
   return restored;
 }
 
