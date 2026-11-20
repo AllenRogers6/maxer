@@ -46,8 +46,8 @@ async function requestMaxer(path, options = {}) {
       credentials: 'omit',
       targetAddressSpace: 'loopback',
       headers: {
-      authorization: 'Bearer ' + token,
-      ...(options.body ? { 'content-type': 'application/json' } : {}),
+        authorization: 'Bearer ' + token,
+        ...(options.body ? { 'content-type': 'application/json' } : {}),
         ...(options.headers || {})
       }
     });
