@@ -27,6 +27,7 @@ import {
 import { listConnectedAccounts } from './connected-accounts.js';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
+import { recordBrowserDebug } from './browser-debug.js';
 import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
 import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked } from './vault.js';
@@ -148,6 +149,8 @@ export async function runApplicationAutoApply(input: {
   action: AutoApplyAction;
 }): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
+  const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
+  recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply run started', { action: input.action });
   const account = resolveAccount(applicationId, input.accountId);
   const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
   const autofillPermission = getApplicationCapabilityStatus(applicationId, 'autofill');
@@ -303,6 +306,7 @@ export async function runApplicationAutoApply(input: {
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', { step: step + 1, limit: MAX_AUTOMATED_APPLICATION_STEPS });
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
       if (preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
@@ -325,10 +329,12 @@ export async function runApplicationAutoApply(input: {
       }
       const stepResult = await advanceApplicationFormStep(applicationId);
       stepMissingFields = stepResult.missingFields;
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'automation step result', { step: step + 1, advanced: stepResult.advanced, missingFields: stepMissingFields.length });
       if (stepMissingFields.length || !stepResult.advanced) break;
       if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
+    recordBrowserDebug(debugEnabled, 'auto-apply', 'final application review completed', { fields: review.fields.length, attachments: review.attachments.length, submitControls: review.submitControlCount, exceededStepLimit });
     const missingFields = [...new Set([
       ...stepMissingFields,
       ...review.fields.filter((field) => field.required && field.status === 'empty').map((field) => field.label)
@@ -432,6 +438,7 @@ export async function runApplicationAutoApply(input: {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
+    recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply paused after error', { errorType: error instanceof Error ? error.name : 'UnknownError' }, 'error');
     const current = getActiveApplicationSessionItemForApplication(applicationId);
     if (current && current.status !== 'paused') {
       pauseApplicationSessionItemForInput(current.itemId, message);
