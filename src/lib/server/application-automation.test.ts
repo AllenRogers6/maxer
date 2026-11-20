@@ -148,18 +148,19 @@ describe('employer application permission registry', () => {
       .run('global-grant-job', 'global-grant-job', 'Software Engineer', 'Global Grant Employer', 'https://boards.greenhouse.io/example/jobs/123', 'active', timestamp, timestamp);
     client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('global-grant-application', 'global-grant-job', 'saved', timestamp, timestamp);
-    const adapter = saveApplicationAdapter({
+    expect(listApplicationAdapters()).toHaveLength(0);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'open')).toMatchObject({
+      allowed: true,
+      permissionStatus: 'declared',
+      host: 'boards.greenhouse.io'
+    });
+    expect(listApplicationAdapters()).toMatchObject([{
       platformId: 'greenhouse',
       employerName: 'Global Grant Employer',
       host: 'boards.greenhouse.io',
-      capabilities: [],
-      permissionConfirmed: false
-    });
-    expect(adapter.permissionStatus).toBe('declared');
-    expect(getApplicationCapabilityStatus('global-grant-application', 'open')).toMatchObject({
-      allowed: true,
-      permissionStatus: 'declared'
-    });
+      permissionStatus: 'declared',
+      allowedCapabilities: ['open', 'autofill', 'screening']
+    }]);
     expect(getApplicationCapabilityStatus('global-grant-application', 'submit').allowed).toBe(false);
     saveApplicationPermissionDefaults(['open', 'submit']);
     expect(getApplicationCapabilityStatus('global-grant-application', 'submit')).toMatchObject({
