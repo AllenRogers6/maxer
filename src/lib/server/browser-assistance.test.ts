@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -23,6 +23,17 @@ describe('supported browser-assistance URLs', () => {
       host: 'job-boards.greenhouse.io'
     });
     expect(resolveSupportedApplicationUrl('https://job-boards.greenhouse.io/embed/job_app?for=stripe')).toBeNull();
+  });
+
+  it('maps Stripe listing URLs to Stripe’s application landing route', () => {
+    expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686'))
+      .toBe('https://stripe.com/careers/apply/writer-content-marketing/8265686');
+    expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686?gh_jid=8265686'))
+      .toBe('https://stripe.com/careers/apply/writer-content-marketing/8265686');
+    expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686?gh_jid=1'))
+      .toBeNull();
+    expect(resolveEmployerApplicationLandingUrl('https://attacker.example/careers/listing/writer-content-marketing/8265686'))
+      .toBeNull();
   });
 
   it('supports direct employer-hosted application pages without enabling job boards', () => {
