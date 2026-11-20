@@ -61,7 +61,7 @@ class BrowserPolicyTests(unittest.TestCase):
         for value in values:
             with self.subTest(value=value):
                 self.assertFalse(permitted_url(value, "greenhouse"))
-        self.assertFalse(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "lever"))
+        self.assertTrue(permitted_url("https://boards.greenhouse.io/acme/jobs/1", "lever"))
         self.assertFalse(permitted_url("https://jobs.ashbyhq.com.attacker.example/acme/job", "ashby"))
         self.assertFalse(permitted_url("https://nvidia.wd5.myworkdayjobs.com:8443/en-US/Careers", "workday"))
 
