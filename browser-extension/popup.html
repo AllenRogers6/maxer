@@ -3,25 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Save to Maxer</title>
+  <title>Maxer</title>
   <style>
-    body{font:14px system-ui,sans-serif;width:340px;margin:0;padding:16px;color:#17212b}
+    :root{color-scheme:light dark;font:14px system-ui,sans-serif}
+    body{box-sizing:border-box;width:380px;max-width:100%;margin:0;padding:16px;color:CanvasText;background:Canvas}
+    h1{font-size:18px;margin:0}
+    h2{font-size:14px;margin:0 0 8px}
+    p{line-height:1.45}
+    .muted{color:GrayText}
     label{display:block;font-weight:600;margin:10px 0 4px}
-    input{box-sizing:border-box;width:100%;padding:8px;border:1px solid #aab4be;border-radius:6px}
-    button{width:100%;margin-top:14px;padding:9px;border:0;border-radius:6px;background:#0d9488;color:white;font-weight:600}
-    #resume{background:#334155}
-    #status{min-height:20px;margin-top:10px;color:#425466}
+    input{box-sizing:border-box;width:100%;padding:9px;border:1px solid GrayText;border-radius:7px;background:Canvas;color:CanvasText}
+    button{padding:9px 10px;border:0;border-radius:7px;background:#0d9488;color:white;font:inherit;font-weight:650;cursor:pointer}
+    button.secondary{background:color-mix(in srgb,CanvasText 12%,Canvas);color:CanvasText}
+    button.warning{background:#a16207}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+    .actions button:first-child{grid-column:span 2}
+    .section{padding-top:14px;margin-top:14px;border-top:1px solid color-mix(in srgb,CanvasText 18%,Canvas)}
+    #status{min-height:20px;margin-top:10px;color:#0d9488}
+    #error{color:#dc2626}
+    .activity{display:grid;gap:8px;max-height:210px;overflow:auto}
+    .activity-item{padding:8px;border-radius:7px;background:color-mix(in srgb,CanvasText 7%,Canvas)}
+    .activity-item strong{display:block}
+    .activity-item small{display:block;color:GrayText;margin-top:2px}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .row button{white-space:nowrap}
+    .crawl{display:flex;gap:8px}
+    .crawl button{flex:1}
+    a{color:inherit}
   </style>
 </head>
 <body>
-  <strong>Capture jobs from a career site</strong>
-  <label for="baseUrl">Maxer URL</label>
-  <input id="baseUrl" type="url" placeholder="https://maxer.example.com">
-  <label for="token">Import token</label>
-  <input id="token" type="password" autocomplete="off">
-  <button id="save">Start career-page crawl</button>
-  <button id="resume" type="button">Resume crawl</button>
-  <div id="status" role="status"></div>
+  <div class="row">
+    <h1>Maxer</h1>
+    <a id="openMaxer" href="#" target="_blank" rel="noreferrer">Open workspace</a>
+  </div>
+  <p class="muted">Save jobs, prepare applications, and use your confirmed Maxer profile on career sites.</p>
+
+  <section>
+    <label for="baseUrl">Maxer URL</label>
+    <input id="baseUrl" type="url" placeholder="http://127.0.0.1:5173">
+    <label for="token">Connection token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="Create a token in Maxer → Browser extension">
+    <div class="actions">
+      <button id="connect" type="button">Connect to Maxer</button>
+    </div>
+  </section>
+
+  <div class="section">
+    <h2>Current page</h2>
+    <div class="actions">
+      <button id="saveJob" type="button" disabled>Save current job</button>
+      <button id="autofill" class="secondary" type="button" disabled>Fill blank fields</button>
+      <button id="tailor" class="secondary" type="button" disabled>Create tailored resume</button>
+      <button id="applied" class="warning" type="button" disabled>Mark as applied</button>
+    </div>
+    <p class="muted">Actions run only when clicked. Autofill leaves existing values untouched. Marking applied updates Maxer only; it does not submit the employer's form.</p>
+  </div>
+
+  <div class="section">
+    <div class="row"><h2>Career page capture</h2><span id="crawlStatus" class="muted"></span></div>
+    <div class="crawl">
+      <button id="startCrawl" class="secondary" type="button" disabled>Start crawl</button>
+      <button id="resumeCrawl" class="secondary" type="button" disabled>Resume</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="row"><h2>Maxer workspace</h2><button id="refresh" class="secondary" type="button" disabled>Refresh</button></div>
+    <div id="activity" class="activity"><p class="muted">Connect to Maxer to view recent jobs and applications.</p></div>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="error" role="alert"></div>
   <script src="popup.js"></script>
 </body>
 </html>
