@@ -1,0 +1,24 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { clearBrowserDebugEntries, listBrowserDebugEntries, recordBrowserDebug } from './browser-debug.js';
+
+afterEach(() => clearBrowserDebugEntries());
+
+describe('browser debug log buffer', () => {
+  it('records bounded structured events only when enabled', () => {
+    recordBrowserDebug(false, 'browser', 'disabled event');
+    recordBrowserDebug(true, 'browser', 'navigation inspected', { host: 'stripe.com', controls: 4 });
+    expect(listBrowserDebugEntries()).toHaveLength(1);
+    expect(listBrowserDebugEntries()[0]).toMatchObject({ scope: 'browser', event: 'navigation inspected', details: { host: 'stripe.com', controls: 4 } });
+  });
+
+  it('redacts sensitive detail keys', () => {
+    recordBrowserDebug(true, 'auto-apply', 'step inspected', { email: 'person@example.com', answerText: 'private', host: 'stripe.com' });
+    expect(listBrowserDebugEntries()[0]?.details).toEqual({ host: 'stripe.com' });
+  });
+
+  it('retains only the most recent 1000 entries', () => {
+    for (let index = 0; index < 1005; index += 1) recordBrowserDebug(true, 'auto-apply', 'step', { step: index });
+    expect(listBrowserDebugEntries()).toHaveLength(1000);
+    expect(listBrowserDebugEntries()[0]?.details?.step).toBe(5);
+  });
+});
