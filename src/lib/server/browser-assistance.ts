@@ -440,7 +440,7 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
     throw new BrowserAssistanceError('The active employer page is outside the permitted host; its page state cannot be transferred.', 403);
   }
   const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
-    elements.slice(0, MAX_BROWSER_HANDOFF_FIELDS).flatMap((element, index) => {
+    elements.slice(0, 150).flatMap((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
@@ -454,7 +454,7 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
           control.getClientRects().length === 0 ||
           getComputedStyle(control).visibility === 'hidden' ||
           /(?:password|passwd|secret|token|captcha|one.?time.?code|otp|verification.?code)/i.test(identity) ||
-          control.value.length > MAX_BROWSER_HANDOFF_FIELD_LENGTH) return [];
+          control.value.length > 8192) return [];
       return [{
         index,
         tagName,
@@ -590,7 +590,9 @@ export async function reopenApplicationBrowserAssistanceVisible(
 export async function startApplicationBrowserAssistance(applicationId: string, accountId: string | null = null, headlessOverride?: boolean, startUrlOverride?: string): Promise<BrowserAssistanceSession> {
   initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
-  if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);\n  const launchUrl = startUrlOverride ?? target.url;\n  if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
+  if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);
+  const launchUrl = startUrlOverride ?? target.url;
+  if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
   let profileAccountId = accountId;
   if (profileAccountId) {
     const account = getConnectedAccount(profileAccountId);
