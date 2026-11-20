@@ -112,10 +112,18 @@ describe('employer application permission registry', () => {
   });
 
   it('stores workspace employer permission defaults without changing existing records', () => {
+    const existing = saveApplicationAdapter({
+      platformId: 'greenhouse',
+      employerName: 'Existing Permission Record',
+      host: 'boards.greenhouse.io',
+      capabilities: ['open'],
+      permissionConfirmed: false
+    });
     expect(getApplicationPermissionDefaults()).toEqual(DEFAULT_APPLICATION_PERMISSION_DEFAULTS);
     const saved = saveApplicationPermissionDefaults(['open', 'attach_documents']);
     expect(saved).toEqual(['open', 'attach_documents']);
     expect(getApplicationPermissionDefaults()).toEqual(['open', 'attach_documents']);
+    expect(listApplicationAdapters().find((item) => item.id === existing.id)?.allowedCapabilities).toEqual(['open']);
     expect(() => saveApplicationPermissionDefaults(['open', 'open'] as ApplicationCapability[])).toThrow(/unique/i);
     expect(() => saveApplicationPermissionDefaults(['unsupported'] as ApplicationCapability[])).toThrow(/supported/i);
     saveApplicationPermissionDefaults([...DEFAULT_APPLICATION_PERMISSION_DEFAULTS]);
