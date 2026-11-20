@@ -1671,7 +1671,8 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       if (anchor.closest('form') || anchor.getAttribute('aria-disabled') === 'true' ||
           anchor.getClientRects().length === 0 || getComputedStyle(anchor).visibility === 'hidden') return [];
       const label = (anchor.innerText || anchor.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-      if (!/\b(application|apply)\b/i.test(label)) return [];
+      const embeddedApplication = /\/embed\/job_app(?:[/?#]|$)/i.test(anchor.pathname);
+      if (!/\b(application|apply)\b/i.test(label) && !embeddedApplication) return [];
       return [{ index, label, href: anchor.href }];
     })
   );
@@ -1705,11 +1706,20 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   }
   const selected = best[0]!;
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'opening supported application destination', { provider: session.details.provider, host: currentUrl.hostname, candidates: safeCandidates.length });
-  await session.page.locator(selected.selector).nth(selected.index).evaluate((element) => {
-    if (element instanceof HTMLAnchorElement) element.target = '_self';
-    (element as HTMLElement).click();
-  });
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const selectedDestination = selected.href ? resolveSupportedApplicationUrl(selected.href) : null;
+  if (selectedDestination && selectedDestination.provider !== 'custom') {
+    await session.page.navigate(selectedDestination.url);
+  } else if (selected.href) {
+    if (!isPermittedBrowserRequestUrl(selected.href, session.details.provider, session.details.host)) {
+      throw new BrowserAssistanceError('The employer Apply link points outside the permitted application host.', 403);
+    }
+    await session.page.navigate(selected.href);
+  } else {
+    await session.page.locator(selected.selector).nth(selected.index).evaluate((element) => {
+      (element as HTMLElement).click();
+    });
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
   let nextUrl = new URL(await session.page.url());
   for (let attempt = 0; attempt < 8 && nextUrl.hostname.toLowerCase() === currentUrl.hostname.toLowerCase(); attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -1727,6 +1737,8 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       session.details.accountId = null;
     }
     persistBrowserSession(session.details);
+  } else if (nextUrl.toString() !== currentUrl.toString()) {
+    setApplicationBrowserAssistanceUrl(applicationId, nextUrl.toString());
   }
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer Apply link moved outside the permitted application host.', 403);
