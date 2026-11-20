@@ -17,11 +17,14 @@ describe('resumable Auto Apply orchestration', () => {
     expect(resumeSelection).toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed')");
   });
 
-  it('reuses reviewed screening answers only with both opt-in and destination grants', () => {
-    expect(run).toContain('preferences.autoUseReviewedApplicationAnswers');
-    expect(run).toContain("preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed");
+  it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
+    expect(run).toContain('isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, \'screening\').allowed');
+    expect(run).toContain('draft?.reusable === true');
+    expect(run).toContain('preferences.autoUseReviewedApplicationAnswers && Boolean(draft?.reviewedAt)');
+    expect(run).toContain('stableApplicationAnswerQuestionKey');
     expect(run).toContain('draft?.reviewedAt && draft.answer.trim()');
     expect(run).not.toContain('generateApplicationAnswer');
+    expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
   });
 
   it('pauses the same durable queue item for missing information and bounds form progression', () => {
