@@ -8,6 +8,7 @@ describe('Maxer browser extension', () => {
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'browser-extension/manifest.json'), 'utf8')) as {
       manifest_version: number;
       permissions: string[];
+      optional_host_permissions: string[];
       background: { service_worker: string };
     };
     expect(manifest.manifest_version).toBe(3);
@@ -27,7 +28,6 @@ describe('Maxer browser extension', () => {
     expect(popup).toContain('Fill blank fields');
     expect(popup).toContain('Create tailored resume');
     expect(popup).toContain('Mark as applied');
-
   });
 
   it('passes the Node JavaScript parser', () => {
