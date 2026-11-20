@@ -27,7 +27,7 @@ import { listConnectedAccounts } from './connected-accounts.js';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
 import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
-import { createResumeTailoring, listResumeTailorings, updateResumeTailoring } from './resume-tailorings.js';
+import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked } from './vault.js';
 
 export type AutoApplyAction = 'start' | 'continue' | 'visible';
