@@ -1636,7 +1636,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     })
   );
   const hasApplicationForm = applicationControls.some((field) => field.type === 'file') ||
-    applicationControls.some((field) => /\\b(application|candidate|job application|career)\\b/i.test(field.formSignal)) ||
+    applicationControls.some((field) => /\\b(application|candidate|job application)\\b/i.test(field.formSignal)) ||
     applicationControls.filter((field) => /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(field.label)).length >= 2;
   if (hasApplicationForm) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form detected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
