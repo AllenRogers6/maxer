@@ -118,6 +118,25 @@ class BrowserWorkerTests(unittest.TestCase):
         self.assertEqual(asyncio.run(worker.handle({"op": "resume", **request})), {"paused": False})
         self.assertFalse(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
 
+    def test_scroll_restoration_accepts_bounded_coordinates(self):
+        worker = BrowserWorker()
+        calls = []
+
+        async def evaluate(expression, return_by_value=False):
+            calls.append(expression)
+            return SimpleNamespace(value=True)
+
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(url="https://boards.greenhouse.io/acme/jobs/1", evaluate=evaluate)
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        result = asyncio.run(worker.handle({"op": "scroll", "sessionId": worker.session_id, "x": 25, "y": 400}))
+        self.assertEqual(result, {"scrolled": True})
+        self.assertIn("window.scrollTo(25, 400)", calls[0])
+        for x, y in [(-1, 0), (0, 200001), (float("inf"), 0), (True, 0)]:
+            with self.subTest(x=x, y=y):
+                with self.assertRaisesRegex(ValueError, "Invalid employer page scroll position"):
+                    asyncio.run(worker.handle({"op": "scroll", "sessionId": worker.session_id, "x": x, "y": y}))
+
     def test_document_upload_rejects_paths_outside_temporary_storage(self):
         worker = BrowserWorker()
         worker.browser = SimpleNamespace()
