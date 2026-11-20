@@ -259,10 +259,10 @@ describe('authenticated API contracts and persistence', () => {
     const autoApplicationBody = await readJson(autoApplicationResponse);
     const autoApplicationId = String(autoApplicationBody.id);
     const autoTailoring = autoApplicationBody.autoTailoring as { id: string; status: string; generated: boolean };
-    expect(autoTailoring).toMatchObject({ status: 'draft', generated: true });
+    expect(autoTailoring).toMatchObject({ status: 'confirmed', generated: true });
     const autoPreparation = getApplicationPreparationReview(autoApplicationId);
     expect(autoPreparation.selection.tailoringId).toBe(autoTailoring.id);
-    expect(autoPreparation.missing).toContain('Confirm the selected tailored resume.');
+    expect(autoPreparation.missing).not.toContain('Confirm the selected tailored resume.');
     getDatabase().sqlite.prepare('UPDATE applications SET selected_resume_id = ? WHERE id = ?').run(resume.id, applicationId);
     const applicationsAfterAutoTailoring = (await readJson(await listApplications(requestEvent('GET', '/api/applications').event))).applications as Array<{ id: string }>;
     expect(applicationsAfterAutoTailoring).toEqual(expect.arrayContaining([
