@@ -23,7 +23,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     const result = await runApplicationAutoApply({
       applicationId: params.id,
       action: parsed.data.action,
-      accountId: parsed.data.accountId
+      ...(parsed.data.accountId === undefined ? {} : { accountId: parsed.data.accountId })
     });
     return json({ ok: true, ...result });
   } catch (error) {
