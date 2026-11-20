@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -42,6 +43,14 @@ SELECTOR_REJECT_RE = re.compile(r"[\x00-\x1f]")
 CALLBACK_RE = re.compile(r"^(?:async\s*)?(?:function\b|\(?[\w\s,]*\)?\s*=>)", re.S)
 
 
+def is_public_hostname(host: str) -> bool:
+    try:
+        addresses = {record[4][0] for record in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
+        return bool(addresses) and all(ipaddress.ip_address(address).is_global for address in addresses)
+    except (OSError, ValueError):
+        return False
+
+
 def host_matches_provider(host: str, provider: str, expected_host: str | None = None) -> bool:
     normalized = host.lower()
     if provider == "custom":
@@ -58,6 +67,7 @@ def permitted_url(value: str, provider: str, expected_host: str | None = None) -
             parsed.scheme == "https"
             and bool(host)
             and (host_matches_provider(host, provider, expected_host) or host in AUXILIARY_HOSTS)
+            and (provider != "custom" or is_public_hostname(host))
             and parsed.username is None
             and parsed.password is None
             and parsed.port is None
@@ -143,7 +153,7 @@ class BrowserWorker:
         expected_host = request.get("expectedHost")
         if not isinstance(session_id, str) or SESSION_ID_RE.fullmatch(session_id) is None:
             raise ValueError("Invalid browser session identifier.")
-        if not isinstance(provider, str) or not permitted_url(url, provider, expected_host):
+        if not isinstance(provider, str) or not await asyncio.to_thread(permitted_url, url, provider, expected_host):
             raise ValueError("The browser destination is not permitted.")
         if self.browser is not None:
             raise ValueError("A browser session is already active.")
@@ -195,7 +205,7 @@ class BrowserWorker:
             await browser.send(cdp.target.set_discover_targets(discover=True))
 
             async def on_request(event: Any) -> None:
-                if permitted_url(event.request.url, provider, self.expected_host):
+                if await asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host):
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
                     await tab.send(
