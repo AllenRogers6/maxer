@@ -274,7 +274,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
   const session = client.prepare('SELECT * FROM application_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
   if (!session) return null;
   const rows = client.prepare(
-    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE i.session_id = ? ORDER BY i.created_at, i.id'
+    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
   const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
   return {
@@ -283,8 +283,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
     pauseReason: session.pause_reason === null ? null : String(session.pause_reason),
     createdAt: String(session.created_at), updatedAt: String(session.updated_at),
     items: rows.map((row) => {
-      let host: string | null = null;
-      try { host = row.url ? new URL(String(row.url)).hostname : null; } catch { host = null; }
+      const host = resolveApplication(String(row.applicationId)).host;
       return {
         id: String(row.id), applicationId: String(row.applicationId), title: String(row.title),
         employerName: String(row.employerName), host, adapterId: row.adapterId ? String(row.adapterId) : null,
