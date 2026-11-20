@@ -23,10 +23,10 @@ function saveMissingProfileField(prompt: string | undefined, answer: string): vo
   let changed = false;
   switch (field) {
     case 'phone':
-      if (!profile.phone.trim()) { profile.phone = value; changed = true; }
+      if (!(profile.phone ?? '').trim()) { profile.phone = value; changed = true; }
       break;
     case 'location':
-      if (!profile.location.trim()) { profile.location = value; changed = true; }
+      if (!(profile.location ?? '').trim()) { profile.location = value; changed = true; }
       break;
     case 'city':
       if (!profile.city?.trim()) { profile.city = value; changed = true; }
