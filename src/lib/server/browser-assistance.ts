@@ -328,6 +328,22 @@ registerVaultLockHandler(async () => {
   catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
 });
 
+export function resolveEmployerApplicationLandingUrl(value: string | null | undefined): string | null {
+  if (!value || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || !['stripe.com', 'www.stripe.com'].includes(url.hostname.toLowerCase()) ||
+      url.username || url.password || url.port) return null;
+  const match = /^\\/careers\\/listing\\/([a-z0-9-]{1,120})\\/(\\d{1,20})\\/?$/i.exec(url.pathname);
+  if (!match) return null;
+  const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
+  if (!/^\\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
+  url.pathname = '/careers/apply/' + encodeURIComponent(match[1]!) + '/' + jobId;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
 export function resolveSupportedApplicationUrl(
   value: string | null | undefined,
   sourceKind: string | null = null
@@ -408,7 +424,7 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     title: row.title,
     host: resolved.host,
     startedAt: '',
-    url: resolved.url
+    url: resolveEmployerApplicationLandingUrl(resolved.url) ?? resolved.url
   };
 }
 export function getApplicationBrowserAssistanceState(applicationId: string): {
