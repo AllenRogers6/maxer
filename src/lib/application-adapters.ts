@@ -97,6 +97,16 @@ export function resolveApplicationAdapterUrl(value: string | null | undefined): 
   return { adapter, url: url.toString(), host };
 }
 
+export function resolveApplicationAdapterUrlFromCandidates(
+  values: readonly (string | null | undefined)[]
+): { adapter: ApplicationAdapterDefinition; url: string; host: string } | null {
+  for (const value of values) {
+    const resolved = resolveApplicationAdapterUrl(value);
+    if (resolved) return resolved;
+  }
+  return null;
+}
+
 export function getApplicationAdapterFieldSelector(platformId: ApplicationAdapterId): string {
   const selectors = APPLICATION_ADAPTER_REGISTRY[platformId].fieldSelectors;
   return [...selectors, 'input, textarea, select'].join(', ');
