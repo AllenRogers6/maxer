@@ -44,6 +44,7 @@ export interface BrowserAssistanceSession {
   status: 'running' | 'paused' | 'interrupted' | 'stopped';
   attention: BrowserVerificationAttention | null;
   recovered?: boolean;
+  headless: boolean;
 }
 
 interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'status' | 'attention' | 'recovered'> {
@@ -188,9 +189,9 @@ function initializeBrowserSessionRecovery(): void {
 function persistBrowserSession(details: BrowserAssistanceSession): void {
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
+    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
   ).run(
-    details.id, details.applicationId, details.accountId, details.provider, details.status,
+    details.id, details.applicationId, details.accountId, details.provider, details.status, details.headless,
     details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
     details.status === 'interrupted' ? timestamp : null, timestamp
   );
@@ -199,9 +200,9 @@ function persistBrowserSession(details: BrowserAssistanceSession): void {
 function persistedBrowserSession(applicationId: string): BrowserAssistanceSession | null {
   initializeBrowserSessionRecovery();
   const row = getDatabase().sqlite.prepare(
-    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
+    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.headless, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
   ).get(applicationId) as {
-    id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status'];
+    id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status']; headless: number;
     attentionType: BrowserVerificationKind | null; attentionMessage: string | null; startedAt: string;
     employerName: string; title: string; url: string | null;
   } | undefined;
@@ -212,6 +213,7 @@ function persistedBrowserSession(applicationId: string): BrowserAssistanceSessio
     id: row.id, applicationId: row.applicationId, accountId: row.accountId, provider: row.provider,
     employerName: row.employerName, title: row.title, host, startedAt: row.startedAt,
     status: row.state,
+    headless: Boolean(row.headless),
     attention: row.attentionType && row.attentionMessage
       ? { kind: row.attentionType, message: row.attentionMessage, detectedAt: row.startedAt }
       : null
@@ -412,12 +414,12 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       startedAt: new Date().toISOString(),
       status: 'running',
       attention: null,
-      recovered: Boolean(prior)
+      recovered: Boolean(prior),
+      headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false
     };
 
     try {
-      const headless = headlessOverride ?? getSearchPreferences().browserHeadless ?? false;
-      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId, headless);
+      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId, details.headless);
       const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
       activeSession = current;
       persistBrowserSession(details);
