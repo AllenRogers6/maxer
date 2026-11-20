@@ -66,13 +66,17 @@ describe('employer application permission registry', () => {
       ['icims', 'careers-example.icims.com'],
       ['smartrecruiters', 'jobs.smartrecruiters.com']
     ] as const;
-    expect(APPLICATION_ADAPTER_IDS).toHaveLength(6);
+    expect(APPLICATION_ADAPTER_IDS).toHaveLength(7);
     for (const [platformId, host] of hosts) {
       expect(saveApplicationAdapter({
         platformId, employerName: 'Example Employer', host,
         capabilities: ['open'], permissionConfirmed: false
       }).platformId).toBe(platformId);
     }
+    expect(saveApplicationAdapter({
+      platformId: 'custom', employerName: 'Custom Employer', host: 'careers.acme.com',
+      capabilities: ['open'], permissionConfirmed: false
+    }).platformId).toBe('custom');
   });
 
   it('rejects a host outside the selected platform', () => {
