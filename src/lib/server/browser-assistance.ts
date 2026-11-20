@@ -470,7 +470,7 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
       }];
     })
   ) as BrowserHandoffField[];
-  const state: BrowserHandoffState = { url, fields: controls };
+  const state: BrowserHandoffState = {\n    url,\n    fields: controls.slice(0, MAX_BROWSER_HANDOFF_FIELDS).filter((field) => field.value.length <= MAX_BROWSER_HANDOFF_FIELD_LENGTH)\n  };
   while (state.fields.length && Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_BROWSER_HANDOFF_BYTES) {
     state.fields.pop();
   }
