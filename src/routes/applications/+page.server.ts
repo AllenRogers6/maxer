@@ -6,6 +6,7 @@ import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
+import { getApplicationAutoApplyState } from '#lib/server/application-auto-apply.js';
 import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -20,7 +21,7 @@ export const load: PageServerLoad = ({ locals }) => {
       attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
       submit: getApplicationCapabilityStatus(application.id, 'submit')
     };
-    return { ...application, preparation: getApplicationPreparationReview(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
+    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
   });
   return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
 };
