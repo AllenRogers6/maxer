@@ -204,17 +204,17 @@ function persistBrowserSession(details: BrowserAssistanceSession): void {
   );
 }
 
-function persistedBrowserSession(applicationId: string): BrowserAssistanceSession | null {
+function persistedBrowserSession(applicationId: string, target: BrowserTarget | null): BrowserAssistanceSession | null {
   initializeBrowserSessionRecovery();
   const row = getDatabase().sqlite.prepare(
-    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.headless, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title, COALESCE(NULLIF(a.browser_application_url, \'\'), NULLIF(r.apply_url, \'\'), NULLIF(r.source_url, \'\'), NULLIF(j.manual_url, \'\')) AS url FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id LEFT JOIN job_source_records r ON r.id = (SELECT id FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC, id DESC LIMIT 1) WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
+    'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.headless, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
   ).get(applicationId) as {
     id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status']; headless: number;
     attentionType: BrowserVerificationKind | null; attentionMessage: string | null; startedAt: string;
-    employerName: string; title: string; url: string | null;
+    employerName: string; title: string;
   } | undefined;
   if (!row) return null;
-  const host = getBrowserTarget(applicationId)?.host ?? '';
+  const host = target?.host ?? '';
   return {
     id: row.id, applicationId: row.applicationId, accountId: row.accountId, provider: row.provider,
     employerName: row.employerName, title: row.title, host, startedAt: row.startedAt,
@@ -381,7 +381,7 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
   url: string | null;
 } {
   const target = getBrowserTarget(applicationId);
-  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId);
+  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId, target);
   return { supported: target !== null, session, url: target?.url ?? null };
 }
 
