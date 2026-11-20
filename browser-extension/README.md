@@ -10,7 +10,7 @@ The extension connects to your own Maxer workspace using a revocable, permission
 4. In Chrome or Chromium, open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select this `browser-extension` folder.
 5. Open the extension popup, enter your Maxer base URL and connection token, then select **Connect to Maxer**.
 
-The extension requests host access only for the Maxer origin you enter. Remote Maxer origins must use HTTPS; HTTP is accepted only for localhost development.
+The extension requests host access only for the local Maxer origin you enter. This Maxer build accepts `localhost`, `127.0.0.1`, and `::1` hosts; remote-hosted workspaces are not supported by its current loopback-only server guard.
 
 ## Actions
 
