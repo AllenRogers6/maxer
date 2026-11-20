@@ -144,7 +144,7 @@ describe('employer application permission registry', () => {
       allowedCapabilities: ['screening']
     });
     expect(() => saveApplicationPermissionDefaults(['open', 'open'] as ApplicationCapability[])).toThrow(/unique/i);
-    expect(() => saveApplicationPermissionDefaults(['unsupported'] as ApplicationCapability[])).toThrow(/supported/i);
+    expect(() => saveApplicationPermissionDefaults(['unsupported'] as unknown as ApplicationCapability[])).toThrow(/supported/i);
   });
 
   it('uses workspace grants for an exact employer record without fabricating employer approval', () => {
@@ -161,6 +161,7 @@ describe('employer application permission registry', () => {
       host: 'boards.greenhouse.io'
     });
     const autoCreated = listApplicationAdapters()[0];
+    if (!autoCreated) throw new Error('Expected the employer board to be created.');
     expect(autoCreated).toMatchObject({
       platformId: 'greenhouse', employerName: 'Global Grant Employer', host: 'boards.greenhouse.io',
       permissionStatus: 'declared', inheritsPermissionDefaults: true,
