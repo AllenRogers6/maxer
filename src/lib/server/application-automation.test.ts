@@ -9,6 +9,10 @@ import {
   DEFAULT_APPLICATION_PERMISSION_DEFAULTS,
   getApplicationCapabilityStatus,
   getApplicationPermissionDefaults,
+  createApplicationSession,
+  claimNextApplicationSessionItem,
+  pauseApplicationSessionItemForInput,
+  setApplicationSessionState,
   listApplicationAdapters,
   saveApplicationAdapter,
   saveApplicationPermissionDefaults
@@ -38,6 +42,33 @@ afterAll(() => {
   if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
   else process.env.MAXER_DATA_DIR = originalDataDirectory;
   if (testDirectory) rmSync(testDirectory, { recursive: true, force: true });
+});
+
+describe('resumable application queue attempts', () => {
+  it('does not count input pauses and resumptions as retry attempts', () => {
+    const timestamp = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO job_postings (id, canonical_key, title, employer_name, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('resumable-attempt-job', 'resumable-attempt-job', 'Software Engineer', 'Resumable Employer', 'https://boards.greenhouse.io/resumable/jobs/123', 'active', timestamp, timestamp);
+    client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('resumable-attempt-application', 'resumable-attempt-job', 'saved', timestamp, timestamp);
+
+    const session = createApplicationSession({ applicationIds: ['resumable-attempt-application'], mode: 'prepare' });
+    let item = claimNextApplicationSessionItem(session.id);
+    expect(item?.attempts).toBe(1);
+    if (!item) throw new Error('Expected the application queue item to be claimed.');
+
+    for (let batch = 0; batch < 12; batch += 1) {
+      pauseApplicationSessionItemForInput(item.id, 'Continue the next supported batch.');
+      setApplicationSessionState(session.id, 'resume');
+      item = claimNextApplicationSessionItem(session.id, false);
+      expect(item?.attempts).toBe(1);
+      if (!item) throw new Error('Expected the paused application queue item to resume.');
+    }
+
+    expect(client.prepare('SELECT attempts FROM application_session_items WHERE id = ?').get(item.id))
+      .toMatchObject({ attempts: 1 });
+  });
 });
 
 describe('employer application permission registry', () => {
