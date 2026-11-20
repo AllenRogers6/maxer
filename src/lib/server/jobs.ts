@@ -712,7 +712,7 @@ export function getSearchPreferences(): StoredPreferences {
     recommendation_commute_weight: number; recommendation_freshness_weight: number; recommendation_company_weight: number;
     recommendation_quality_weight: number; recommendation_behavior_decay_days: number; recommendation_feedback_decay_days: number;
     recommendation_max_per_company: number; recommendation_max_per_source: number; recommendation_exploration_strategy: string;
-    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number;
+    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -784,7 +784,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
-  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number } | undefined;
+  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number } | undefined;
   const autoTailorApplications = input.autoTailorApplications === undefined
     ? Number(storedPreferences?.auto_tailor_applications ?? 0)
     : input.autoTailorApplications ? 1 : 0;
