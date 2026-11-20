@@ -22,3 +22,14 @@ export function isAllowedLocalMutationOrigin(
 
   return originUrl.protocol === hostUrl.protocol && originUrl.port === hostUrl.port;
 }
+
+export function isAllowedBrowserExtensionOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+  try {
+    const url = new URL(origin);
+    return url.origin === origin && url.protocol === 'chrome-extension:' &&
+      /^[a-p]{32}$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
