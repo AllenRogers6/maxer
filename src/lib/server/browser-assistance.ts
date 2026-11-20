@@ -1632,13 +1632,13 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
         control.getAttribute('placeholder') ?? '',
         control.getAttribute('name') ?? '',
         control.id
-      ].join(' ').replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ').trim();
+      ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
       return [{ type, formSignal, label }];
     })
   );
   const hasApplicationForm = applicationControls.some((field) => field.type === 'file') ||
-    applicationControls.some((field) => /\\b(application|candidate|job application)\\b/i.test(field.formSignal)) ||
-    applicationControls.filter((field) => /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(field.label)).length >= 2;
+    applicationControls.some((field) => /\b(application|candidate|job application)\b/i.test(field.formSignal)) ||
+    applicationControls.filter((field) => /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(field.label)).length >= 2;
   if (hasApplicationForm) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form detected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
     return false;
@@ -1670,15 +1670,15 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       const anchor = element as HTMLAnchorElement;
       if (anchor.closest('form') || anchor.getAttribute('aria-disabled') === 'true' ||
           anchor.getClientRects().length === 0 || getComputedStyle(anchor).visibility === 'hidden') return [];
-      const label = (anchor.innerText || anchor.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
-      if (!/\\b(application|apply)\\b/i.test(label)) return [];
+      const label = (anchor.innerText || anchor.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      if (!/\b(application|apply)\b/i.test(label)) return [];
       return [{ index, label, href: anchor.href }];
     })
   );
   const resolvedApplicationLinks = applicationLinks.flatMap((link) => {
     const destination = resolveSupportedApplicationUrl(link.href);
     return destination && destination.provider !== 'custom'
-      ? [{ ...link, selector: 'a[href]', destinationUrl: destination.url }]
+      ? [{ ...link, selector: 'a[href]' }]
       : [];
   });
   const safeApplyCandidates = candidates.filter((candidate) => {
