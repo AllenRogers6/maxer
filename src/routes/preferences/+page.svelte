@@ -148,6 +148,18 @@
   let sourceDefaultsSaving = false;
   let sourceDefaultsNotice = '';
   let sourceDefaultsError = '';
+  type ApplicationPermissionDefaults = PageData['applicationPermissionDefaults'];
+  let applicationPermissionDefaults: ApplicationPermissionDefaults = [...data.applicationPermissionDefaults];
+  let applicationPermissionDefaultsSaving = false;
+  let applicationPermissionDefaultsNotice = '';
+  let applicationPermissionDefaultsError = '';
+  const applicationPermissionOptions = [
+    { capability: 'open', label: 'Open employer page' },
+    { capability: 'autofill', label: 'Autofill confirmed contact fields' },
+    { capability: 'attach_documents', label: 'Attach selected resume and documents' },
+    { capability: 'screening', label: 'Screening assistance' },
+    { capability: 'submit', label: 'Allow automatic submission' }
+  ] as const;
   const sourcePermissionGroups = [
     {
       label: 'Job source operations',
@@ -180,6 +192,27 @@
       sourceDefaultsError = error instanceof Error ? error.message : 'Source permission defaults could not be saved.';
     } finally {
       sourceDefaultsSaving = false;
+    }
+  }
+
+  async function saveApplicationPermissionDefaults() {
+    applicationPermissionDefaultsSaving = true;
+    applicationPermissionDefaultsNotice = '';
+    applicationPermissionDefaultsError = '';
+    try {
+      const response = await fetch('/api/application-adapters/defaults', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ capabilities: applicationPermissionDefaults })
+      });
+      const result = await response.json() as { capabilities?: ApplicationPermissionDefaults; error?: string };
+      if (!response.ok || !result.capabilities) throw new Error(result.error ?? 'Employer permission defaults could not be saved.');
+      applicationPermissionDefaults = [...result.capabilities];
+      applicationPermissionDefaultsNotice = 'Employer board permission defaults saved. These selections apply to new employer permission records only.';
+    } catch (error) {
+      applicationPermissionDefaultsError = error instanceof Error ? error.message : 'Employer permission defaults could not be saved.';
+    } finally {
+      applicationPermissionDefaultsSaving = false;
     }
   }
 
@@ -1369,6 +1402,20 @@
       {#if sourceDefaultsNotice}<p class="notice" role="status">{sourceDefaultsNotice}</p>{/if}
       {#if sourceDefaultsError}<p class="error" role="alert">{sourceDefaultsError}</p>{/if}
       <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
+      <h3>Employer board permission defaults</h3>
+      <p class="muted">Choose the starting permissions for new records under Application Sessions → Employer board permissions. These selections do not grant access by themselves. Every employer still requires its own exact host, HTTPS evidence, permission notes, and your explicit confirmation. Existing employer records are not changed; automatic submission still needs separate approval for each application.</p>
+      <fieldset class="panel">
+        <legend>New employer permission selections</legend>
+        {#each applicationPermissionOptions as permission}
+          <label class="check-option">
+            <input type="checkbox" value={permission.capability} bind:group={applicationPermissionDefaults} />
+            {permission.label}
+          </label>
+        {/each}
+      </fieldset>
+      {#if applicationPermissionDefaultsNotice}<p class="notice" role="status">{applicationPermissionDefaultsNotice}</p>{/if}
+      {#if applicationPermissionDefaultsError}<p class="error" role="alert">{applicationPermissionDefaultsError}</p>{/if}
+      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving}>{applicationPermissionDefaultsSaving ? 'Saving…' : 'Save employer board defaults'}</button>
       <h3>Match scoring presets</h3>
       <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
       <div class="form-grid">
