@@ -299,7 +299,7 @@
   <a class="back-link" href="/applications">← Applications</a>
   <p class="eyebrow">APPLICATION AUTOMATION</p>
   <h1>Application sessions</h1>
-  <p class="muted">Build a durable queue and prepare applications one at a time. Maxer may open the visible employer page and autofill permitted blank contact fields. Screening answers, eligibility declarations, demographic answers, and legal attestations are always yours to complete and verify.</p>
+  <p class="muted">Application Sessions manages resumable preparation and manual queue reviews. Auto Apply uses your saved defaults and can submit in the same run when workspace and employer permissions allow it. Screening answers, eligibility declarations, demographic answers, and legal attestations remain yours to complete and verify.</p>
   <DisclosureSection id="sessions-explainer" title="More options" summary="See how preparation and review work" tier="more">
 <section class="panel application-preparation" aria-label="Application session instructions">
     <h2>What happens in a session</h2>
@@ -307,7 +307,7 @@
       <li><strong>Queued / Preparing:</strong> Maxer is opening the supported destination and preparing the application. No application has been submitted.</li>
       <li><strong>Awaiting approval:</strong> Open <strong>Review submission eligibility</strong>. Maxer checks the exact host permission, required fields, attachments, submission limits, and the visible Submit control.</li>
       <li><strong>Reasons shown:</strong> Any item under <strong>Automatic submission unavailable</strong> explains why Maxer cannot submit. Follow the suggested correction or use the employer's website manually.</li>
-      <li><strong>Separate approval:</strong> When eligibility passes, read the live form, complete any manual-review fields, check the confirmation, and choose <strong>Approve &amp; submit this application</strong>. This approval applies to this application only.</li>
+      <li><strong>Manual queue approval:</strong> Queue items created here require a live review and per-application approval. Auto Apply is different: it submits in the same run when Submit is enabled and all validations pass.</li>
       <li><strong>Failed / Needs user:</strong> Read the exact error shown under the application. Correct the cause before retrying. If the submission result is uncertain, verify with the employer first; do not retry blindly.</li>
     </ol>
   </section>
@@ -348,7 +348,7 @@
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Automatic submission, when enabled, still requires a fresh final review and your explicit approval for each application.</p>
+      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Auto Apply treats your one-click action as per-application consent only when the workspace and exact employer both permit Submit; every live-form validation must still pass.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
         {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
