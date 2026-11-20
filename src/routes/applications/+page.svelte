@@ -625,6 +625,7 @@
   let autofillAnswersBusyId = '';
   let questionNotice = '';
   let questionScanBusyId = '';
+  let browserQuestionErrors: Record<string, string> = {};
 
   async function reviewBrowserQuestions(id: string) {
     questionNotice = '';
@@ -633,6 +634,7 @@
       const response = await fetch('/api/applications/' + id + '/browser-assistance/questions');
       const result = await response.json() as { error?: string; questions?: BrowserQuestion[] };
       if (!response.ok || !result.questions) throw new Error(result.error ?? 'Unable to read application questions.');
+      browserQuestionErrors = { ...browserQuestionErrors, [id]: '' };
       browserQuestions = { ...browserQuestions, [id]: result.questions };
       let savedDrafts: Array<{ questionKey: string; answer: string; reviewedAt: string | null; reusable?: boolean }> = [];
       if (data.vaultUnlocked) {
@@ -665,7 +667,9 @@
         ? 'Loaded ' + result.questions.length + ' employer question(s). Reviewed answers from your encrypted Maxer profile are prefilled and reused on matching future applications. New answers you verify are saved for future use.'
         : 'No visible screening or custom question fields were found on the current page.';
     } catch (error) {
-      questionNotice = error instanceof Error ? error.message : 'Unable to read application questions.';
+      const message = error instanceof Error ? error.message : 'Unable to read application questions.';
+      browserQuestionErrors = { ...browserQuestionErrors, [id]: message };
+      questionNotice = message;
     } finally {
       questionScanBusyId = '';
     }
@@ -1265,12 +1269,15 @@
             </section>
             </DisclosureSection>
           {/if}
-          {#if browserQuestions[application.id]}
+          {#if browserQuestions[application.id] || browserQuestionErrors[application.id]}
             <section class="application-preparation" aria-label="Employer questions to complete in Maxer">
               <div class="preparation-heading">
                 <h4>Complete employer questions in Maxer</h4>
-                <span>{browserQuestions[application.id]!.length} question(s)</span>
+                <span>{browserQuestions[application.id]?.length ?? 0} question(s)</span>
               </div>
+              {#if browserQuestionErrors[application.id]}
+                <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
+              {/if}
               <p class="fine-print">Complete required questions here; you do not need to switch to a visible employer browser. Maxer reads prompt labels and available choices only, never existing employer answers. Mark each answer as verified and save it to your encrypted reusable application profile. Previously reviewed matching answers can be filled automatically during Auto Apply.</p>
               {#if !data.vaultUnlocked}
                 <p class="fine-print" role="status">Unlock your credential vault to save answers securely and reuse them on future applications. <a href="/vault">Unlock vault</a>.</p>
@@ -1320,13 +1327,13 @@
                     </article>
                   {/each}
                 </div>
-              {:else}
+              {:else if !browserQuestionErrors[application.id]}
                 <p class="fine-print">No additional questions were detected.</p>
               {/if}
               <button
                 class="secondary"
                 type="button"
-                disabled={!data.vaultUnlocked || autofillAnswersBusyId === application.id || !browserQuestions[application.id]!.some((question) => useSavedAnswers[application.id]?.[question.id] && questionDrafts[application.id]?.[question.id]?.reviewed)}
+                disabled={!data.vaultUnlocked || autofillAnswersBusyId === application.id || !(browserQuestions[application.id] ?? []).some((question) => useSavedAnswers[application.id]?.[question.id] && questionDrafts[application.id]?.[question.id]?.reviewed)}
                 onclick={() => fillReviewedApplicationAnswers(application.id)}
               >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
               <p class="fine-print">Filling requires an unlocked, recently authenticated vault. Existing employer values are never overwritten.</p>
