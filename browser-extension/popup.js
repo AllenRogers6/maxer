@@ -54,7 +54,10 @@ async function requestMaxer(path, options = {}) {
 }
 
 async function requestHostPermission(base) {
-  const granted = await chrome.permissions.request({ origins: [base.origin + '/*'] });
+  const origins = [base.origin + '/*'];
+  const alreadyGranted = await chrome.permissions.contains({ origins });
+  if (alreadyGranted) return;
+  const granted = await chrome.permissions.request({ origins });
   if (!granted) throw new Error('Permission to contact this Maxer origin was not granted.');
 }
 
