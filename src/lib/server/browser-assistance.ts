@@ -901,6 +901,7 @@ export interface BrowserFinalApplicationReview {
 export interface BrowserReviewControl extends BrowserFormField {
   required: boolean;
   answered?: boolean;
+  valid?: boolean;
   visible?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
@@ -936,18 +937,16 @@ export function buildBrowserReviewFields(
       type: tagName === 'input' ? type : tagName,
       required: control.required,
       status: standardField
-        ? populatedStandardFields.has(index) ? 'populated' : 'empty'
-        : control.answered === false ? 'empty' : 'manual-review',
+        ? populatedStandardFields.has(index) && control.valid !== false ? 'populated' : 'empty'
+        : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
       ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
     };
-    const groupKey = (type === 'radio' || type === 'checkbox') && control.name
-      ? `${type}:${control.name}:${label}`
-      : `${tagName}:${control.name || control.id || index}`;
+    const groupKey = type === 'radio' && control.name
+      ? `radio:${control.name}:${label}`
+      : `${tagName}:${control.name || control.id || index}:${index}`;
     const existing = fields.get(groupKey);
     if (!existing) fields.set(groupKey, field);
-    else if (control.answered && existing.status === 'empty') existing.status = standardField
-      ? 'populated'
-      : 'manual-review';
+    else if (type === 'radio' && control.answered) existing.status = 'manual-review';
     if (fields.size >= 60) break;
   }
   return [...fields.values()];
@@ -986,6 +985,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         placeholder: control.getAttribute('placeholder') ?? '',
         required: control.required || control.getAttribute('aria-required') === 'true',
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked : control.value.trim().length > 0,
+        valid: control.checkValidity(),
         visible: control.getClientRects().length > 0,
         disabled: control.disabled,
         readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
