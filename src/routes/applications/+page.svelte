@@ -497,8 +497,8 @@
       activeBrowserAssistanceId = id;
       browserAssistanceSessions = { ...browserAssistanceSessions, [id]: result.session };
       browserAssistanceNotice = result.session.recovered
-        ? 'Restored the encrypted browser profile for ' + result.session.employerName + ' — ' + result.session.title + '. Review the live employer page; unsaved changes were not replayed.'
-        : 'Opened a visible ' + result.session.provider + ' browser for ' + result.session.employerName + ' — ' + result.session.title + '. Sign in on the employer page if needed, then review the form. Maxer will not submit it without a separate, permitted approval.';
+        ? 'Restored the employer browser for ' + result.session.employerName + ' — ' + result.session.title + '. Review the live employer page; unsaved changes were not replayed.'
+        : 'Opened a separate manual browser for ' + result.session.employerName + ' — ' + result.session.title + '. Use Auto Apply to run saved-profile preparation and same-run submission when the workspace and employer permit it.';
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to open the assisted browser.';
@@ -1126,7 +1126,7 @@
           {#if application.browserAssistanceSupported}
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'interrupted'}
-                <p class="fine-print" role="status">The previous browser process ended. Restore its last encrypted profile checkpoint and review the employer page manually.</p>
+                <p class="fine-print" role="status">The previous browser process ended. Restore the browser session; a saved login profile is optional.</p>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
               {:else if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
