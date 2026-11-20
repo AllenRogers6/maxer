@@ -1031,7 +1031,7 @@
               <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
             {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Supported direct Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages can use the optional isolated assisted browser when the exact employer host has an approved permission record.</p>
+              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Supported direct Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages can use the optional isolated assisted browser when the exact employer and host record exists and the capability is enabled in workspace-wide Employer board permissions.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
