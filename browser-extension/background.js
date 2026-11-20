@@ -36,8 +36,9 @@ async function extractCareerPage() {
 
   const asArray = value => Array.isArray(value) ? value : value ? [value] : [];
   const safeJobUrl = value => {
+    if (typeof value !== 'string' || !value.trim()) return '';
     try {
-      const url = new URL(value || location.href, location.href);
+      const url = new URL(value, location.href);
       return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
     } catch { return ''; }
   };
@@ -87,8 +88,10 @@ async function extractCareerPage() {
 
   for (const anchor of document.querySelectorAll('a[href]')) {
     if (jobs.length >= MAX_JOBS_PER_PAGE || anchor.getClientRects().length === 0) continue;
+    const href = anchor.getAttribute('href');
+    if (!href || !href.trim()) continue;
     const url = safeJobUrl(anchor.href);
-    if (!url) continue;
+    if (!url || url === location.href) continue;
     const parsed = new URL(url);
     const card = anchor.closest('article,li,[data-job-id],[data-testid*="job" i],[data-qa*="job" i],[class*="job" i],[class*="posting" i],[class*="opening" i]') || anchor.parentElement;
     const hrefLooksLikeJob = /(?:^|\/)(?:jobs?|job-details?|job-openings?|requisitions?|positions?|openings?|opportunities|careers?)(?:\/|$|-)/i.test(parsed.pathname)
