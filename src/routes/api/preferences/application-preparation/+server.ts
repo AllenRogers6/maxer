@@ -7,7 +7,7 @@ const schema = z.object({
   autoTailorApplications: z.boolean(),
   browserHeadless: z.boolean(),
   autoUseReviewedApplicationAnswers: z.boolean(),
-  browserDebugEnabled: z.boolean()
+  browserDebugEnabled: z.boolean().optional()
 }).strict();
 
 export const GET: RequestHandler = ({ locals }) => {
