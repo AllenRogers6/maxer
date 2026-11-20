@@ -693,7 +693,12 @@
     try {
       const response = await fetch('/api/applications/' + applicationId + '/answers', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ questionKey: questionId, answer: draft.answer, reviewed: true })
+        body: JSON.stringify({
+          questionKey: questionId,
+          answer: draft.answer,
+          reviewed: true,
+          prompt: browserQuestions[applicationId]?.find((question) => question.id === questionId)?.prompt
+        })
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
