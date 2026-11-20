@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { isPublicAddress, isPublicHostname } from './public-address.js';
 
 describe('public network address validation', () => {
-  it('accepts globally routable IPv4 and IPv6 addresses', () => {
+  it('accepts globally routable IPv4 and IPv6 addresses', async () => {
     expect(isPublicAddress('93.184.216.34')).toBe(true);
     expect(isPublicAddress('2606:4700:4700::1111')).toBe(true);
-    expect(isPublicHostname('8.8.8.8')).toBe(true);
+    await expect(isPublicHostname('8.8.8.8')).resolves.toBe(true);
   });
 
-  it('rejects private, loopback, link-local, and reserved addresses', () => {
+  it('rejects private, loopback, link-local, and reserved addresses', async () => {
     for (const address of [
       '0.0.0.0',
       '10.0.0.1',
@@ -25,6 +25,6 @@ describe('public network address validation', () => {
     ]) {
       expect(isPublicAddress(address)).toBe(false);
     }
-    expect(isPublicHostname('127.0.0.1')).toBe(false);
+    await expect(isPublicHostname('127.0.0.1')).resolves.toBe(false);
   });
 });
