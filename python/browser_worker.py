@@ -288,6 +288,22 @@ class BrowserWorker:
                 await self._stop()
                 return {"active": False, "url": "", "paused": False}
             return {"active": True, "url": str(tab.url), "paused": self.paused}
+        if op == "navigate":
+            tab = self._require_session(request)
+            if self.paused:
+                raise ValueError("Browser assistance is paused for manual attention.")
+            url = request.get("url")
+            try:
+                allowed = await asyncio.wait_for(
+                    asyncio.to_thread(permitted_url, url, self.provider, self.expected_host),
+                    timeout=5,
+                )
+            except TimeoutError:
+                allowed = False
+            if not allowed:
+                raise ValueError("The browser destination is not permitted.")
+            await tab.get(url)
+            return {"url": str(tab.url)}
         if op == "pause":
             self._require_session(request)
             self.paused = True
