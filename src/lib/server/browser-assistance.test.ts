@@ -596,6 +596,16 @@ describe('Auto Apply browser and form progression', () => {
     expect(navigation).toContain('destination.provider');
   });
 
+  it('matches recovered browser sessions by application when a locked vault drops the account snapshot', () => {
+    const source = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
+    const resume = source.slice(
+      source.indexOf('export function setApplicationSessionState'),
+      source.indexOf('export function pauseApplicationSessionsForVerification')
+    );
+    expect(resume).toContain('b.application_id = i.application_id AND b.state = \'running\'');
+    expect(resume).not.toContain('b.account_id IS i.account_id');
+  });
+
   it('pauses durable application queues when persisted browser sessions are recovered after restart', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const recovery = source.slice(
