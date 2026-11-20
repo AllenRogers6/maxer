@@ -905,6 +905,10 @@
                     <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
                   {:else if autoApplyState.status === 'needs_user' || autoApplyState.status === 'submitting'}
                     <p><a class="text-link" href="/application-sessions">Verify submission status in Application Sessions →</a></p>
+                  {:else}
+                    <div class="account-card-actions">
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
+                    </div>
                   {/if}
                 </section>
               {/if}
@@ -919,7 +923,7 @@
               </label>
             {/if}
             <div class="account-card-actions">
-              <button class="primary" type="button" disabled={autoApplyBusyId === application.id || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
+              <button class="primary" type="button" disabled={autoApplyBusyId === application.id || Boolean(autoApplyState) || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
             </div>
             {#if getAutoApplyBlockers(application).length}
               <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
