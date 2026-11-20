@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -290,6 +290,21 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ name: 'workAuthorization', autocomplete: 'off' }))).toBeNull();
   });
 
+  it('matches refreshed profile controls by stable identity rather than stale position', () => {
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone' },
+      { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone' }
+    )).toBe(true);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'tel', name: 'phone' },
+      { tagName: 'input', type: 'text', name: 'phone' }
+    )).toBe(false);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'tel', id: 'phone-input' },
+      { tagName: 'input', type: 'tel', id: 'other-input' }
+    )).toBe(false);
+  });
+
   it('derives only values explicitly present in the confirmed profile', () => {
     const profile = {
       fullName: 'Morgan Lee',
@@ -365,6 +380,19 @@ describe('user-controlled application question review', () => {
     expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
     expect(questions[0]!.controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('asks for missing required profile fields inside Maxer', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'tel', name: 'phone', id: 'phone', label: 'Phone', labels: ['Phone'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'location', id: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
+      { tagName: 'select', type: 'select', name: 'country', label: 'Please select the country where you currently reside.', labels: ['Please select the country where you currently reside.'], required: true, answered: false, choices: ['United States', 'Canada'] }
+    ]);
+    expect(questions.map((question) => question.prompt)).toEqual([
+      'Phone',
+      'Location (City)',
+      'Please select the country where you currently reside.'
+    ]);
   });
 
   it('tracks only whether required answers are present, never the answer text', () => {
