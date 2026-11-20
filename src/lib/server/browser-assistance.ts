@@ -47,7 +47,7 @@ export interface BrowserAssistanceSession {
   headless: boolean;
 }
 
-interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'status' | 'attention' | 'recovered'> {
+interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'status' | 'attention' | 'recovered' | 'headless'> {
   url: string;
 }
 
@@ -359,7 +359,7 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
   url: string | null;
 } {
   const target = getBrowserTarget(applicationId);
-  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : null;
+  const session = activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId);
   return { supported: target !== null, session, url: target?.url ?? null };
 }
 
