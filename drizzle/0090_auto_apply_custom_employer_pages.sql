@@ -1,4 +1,5 @@
 ALTER TABLE browser_assistance_sessions RENAME TO browser_assistance_sessions_old;
+DROP INDEX IF EXISTS browser_assistance_application_idx;
 
 CREATE TABLE browser_assistance_sessions (
   id TEXT PRIMARY KEY,
