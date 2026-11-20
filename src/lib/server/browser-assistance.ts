@@ -444,7 +444,7 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
-      const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+      const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
       const identity = [control.id, control.getAttribute('name') ?? '', label].join(' ').toLowerCase();
       if (!['input', 'textarea', 'select'].includes(tagName) ||
           control.disabled ||
@@ -493,7 +493,7 @@ async function restoreBrowserHandoffState(session: ActiveBrowserSession, state: 
         const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
         const tagName = control.tagName.toLowerCase();
         const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
-        const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+        const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
         return { tagName, type, id: control.id, name: control.getAttribute('name') ?? '', label, disabled: control.disabled };
       });
       if (identity.disabled || identity.tagName !== field.tagName || identity.type !== field.type ||
@@ -558,13 +558,14 @@ async function restoreBrowserHandoffState(session: ActiveBrowserSession, state: 
 export async function reopenApplicationBrowserAssistanceVisible(
   applicationId: string,
   accountId: string | null = null
-): Promise<{ session: BrowserAssistanceSession; pageUrl: string; restoredFieldCount: number }> {
+): Promise<{ session: BrowserAssistanceSession; pageUrl: string; restoredFieldCount: number; hadLiveSession: boolean }> {
   const target = getBrowserTarget(applicationId);
   if (!target) throw new BrowserAssistanceError('Open a direct employer application page before reopening the visible browser.', 422);
   let pageUrl = target.url;
   let state: BrowserHandoffState | null = null;
   const current = activeSession;
-  if (current?.details.applicationId === applicationId) {
+  const hadLiveSession = current?.details.applicationId === applicationId;
+  if (hadLiveSession && current) {
     try {
       pageUrl = await current.page.url();
       state = await captureBrowserHandoffState(current);
@@ -584,7 +585,7 @@ export async function reopenApplicationBrowserAssistanceVisible(
       restoredFieldCount = await restoreBrowserHandoffState(handoffSession, state).catch(() => 0);
     }
   }
-  return { session, pageUrl, restoredFieldCount };
+  return { session, pageUrl, restoredFieldCount, hadLiveSession };
 }
 
 export async function startApplicationBrowserAssistance(applicationId: string, accountId: string | null = null, headlessOverride?: boolean, startUrlOverride?: string): Promise<BrowserAssistanceSession> {
