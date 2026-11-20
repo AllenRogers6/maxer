@@ -155,12 +155,9 @@ export async function runApplicationAutoApply(input: {
   const autofillPermission = getApplicationCapabilityStatus(applicationId, 'autofill');
   if (!openPermission.allowed) throw new Error(openPermission.reason ?? 'The employer permission does not allow opening this application.');
 
-  selectApplicationResume(applicationId);
-  ensureApplicationReview(applicationId);
-
-  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
   let queue = getActiveApplicationSessionItemForApplication(applicationId);
-  if (queue && ['awaiting_approval', 'submitting', 'submitted', 'needs_user'].includes(queue.status)) {
+  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
+  if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     return {
       status: 'awaiting_approval',
       sessionId: queue.sessionId,
@@ -174,6 +171,23 @@ export async function runApplicationAutoApply(input: {
       review: null
     };
   }
+
+  const application = getDatabase().sqlite.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
+  if (!application) throw new Error('Application was not found.');
+  if (!['saved', 'preparing', 'ready'].includes(application.status)) {
+    throw new Error('This application is already beyond preparation. Update its status only after verifying the employer outcome; Auto Apply will not start a duplicate attempt.');
+  }
+  const priorSubmission = getDatabase().sqlite.prepare(
+    "SELECT status FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') ORDER BY created_at DESC LIMIT 1"
+  ).get(applicationId) as { status: string } | undefined;
+  if (priorSubmission) {
+    throw new Error(priorSubmission.status === 'uncertain'
+      ? 'A previous submission outcome is uncertain. Verify directly with the employer before starting another attempt.'
+      : 'A submission has already been approved or recorded for this application. Auto Apply will not create a duplicate attempt.');
+  }
+
+  selectApplicationResume(applicationId);
+  ensureApplicationReview(applicationId);
 
   if (input.action === 'visible') {
     if (!queue || queue.status !== 'paused') {
