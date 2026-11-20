@@ -30,6 +30,11 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
   });
 
+  it('resumes paused 32-step batches without incrementing retry attempts', () => {
+    expect(source).toContain('claimNextApplicationSessionItem(active.sessionId, false)');
+    expect(source).toContain('countAttempt && row.attempts < 10');
+  });
+
   it('does not flag selected documents before an employer upload control is present', () => {
     expect(run).toContain('review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
   });
