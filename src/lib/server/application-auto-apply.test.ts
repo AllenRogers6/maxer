@@ -18,7 +18,7 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('reuses reviewed screening answers only with both opt-in and destination grants', () => {
     expect(run).toContain('preferences.autoUseReviewedApplicationAnswers');
-    expect(run).toContain("autofillPermission.allowed && isVaultUnlocked() && getApplicationCapabilityStatus(applicationId, 'screening').allowed");
+    expect(run).toContain("preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed");
     expect(run).toContain('draft?.reviewedAt && draft.answer.trim()');
     expect(run).not.toContain('generateApplicationAnswer');
   });
