@@ -1061,13 +1061,13 @@ export async function submitReviewedBrowserApplication(
   }
   const adapter = requireApplicationCapability(applicationId, 'submit');
   if (adapter.host !== expectedHost || adapter.platformId !== session.details.provider) {
-    throw new BrowserAssistanceError('The exact employer host no longer has approved submit permission.', 403);
+    throw new BrowserAssistanceError('The workspace submission grant is no longer enabled or the employer host no longer matches this application.', 403);
   }
   await requireRunningBrowserSession(session);
   const currentUrl = new URL(await session.page.url());
   if (currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
       session.details.host !== expectedHost || !isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, expectedHost)) {
-    throw new BrowserAssistanceError('Submission was blocked because the browser no longer matches the approved employer host.', 403);
+    throw new BrowserAssistanceError('Submission was blocked because the browser no longer matches the exact employer host.', 403);
   }
   if (currentUrl.origin + currentUrl.pathname !== expectedPageUrl) {
     throw new BrowserAssistanceError('The employer application page changed after approval. Review it again before submitting.', 409);
@@ -1090,7 +1090,7 @@ export async function submitReviewedBrowserApplication(
     button.click();
     return true;
   });
-  if (!clicked) throw new BrowserAssistanceError('The approved employer submit control is no longer available.', 409);
+  if (!clicked) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
   await new Promise((resolve) => setTimeout(resolve, 1500));
   try {
     const result = await session.page.inspect();
@@ -1203,7 +1203,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   try {
     adapter = requireApplicationCapability(applicationId, 'attach_documents');
   } catch (error) {
-    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer permission for document attachments is not approved.', 403);
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'The workspace grant for document attachments is not enabled.', 403);
   }
   if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using the assisted browser.', 423);
   const current = activeSession;
@@ -1213,7 +1213,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   await requireRunningBrowserSession(current);
   const currentUrl = await current.page.url();
   if (!isPermittedBrowserRequestUrl(currentUrl, current.details.provider, adapter.host)) {
-    throw new BrowserAssistanceError('The active browser is not on the employer host covered by the attachment permission.', 403);
+    throw new BrowserAssistanceError('The active browser is not on the exact employer host for this application.', 403);
   }
 
   const documents = buildSelectedUploadDocuments(applicationId);

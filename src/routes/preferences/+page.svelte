@@ -148,6 +148,19 @@
   let sourceDefaultsSaving = false;
   let sourceDefaultsNotice = '';
   let sourceDefaultsError = '';
+  type ApplicationPermissionDefaults = PageData['applicationPermissionDefaults'];
+  let applicationPermissionDefaults: ApplicationPermissionDefaults = [...data.applicationPermissionDefaults];
+  let applicationPermissionDefaultsSaving = false;
+  let applicationPermissionDefaultsNotice = '';
+  let applicationPermissionDefaultsError = '';
+  let applicationPermissionDefaultsConfirmed = false;
+  const applicationPermissionOptions = [
+    { capability: 'open', label: 'Open employer page' },
+    { capability: 'autofill', label: 'Autofill confirmed contact fields' },
+    { capability: 'attach_documents', label: 'Attach selected resume and documents' },
+    { capability: 'screening', label: 'Screening assistance' },
+    { capability: 'submit', label: 'Allow automatic submission' }
+  ] as const;
   const sourcePermissionGroups = [
     {
       label: 'Job source operations',
@@ -180,6 +193,31 @@
       sourceDefaultsError = error instanceof Error ? error.message : 'Source permission defaults could not be saved.';
     } finally {
       sourceDefaultsSaving = false;
+    }
+  }
+
+  async function saveApplicationPermissionDefaults() {
+    if (!applicationPermissionDefaultsConfirmed) {
+      applicationPermissionDefaultsError = 'Confirm that these defaults apply to existing and future boards using inheritance.';
+      return;
+    }
+    applicationPermissionDefaultsSaving = true;
+    applicationPermissionDefaultsNotice = '';
+    applicationPermissionDefaultsError = '';
+    try {
+      const response = await fetch('/api/application-adapters/defaults', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ capabilities: applicationPermissionDefaults })
+      });
+      const result = await response.json() as { capabilities?: ApplicationPermissionDefaults; error?: string };
+      if (!response.ok || !result.capabilities) throw new Error(result.error ?? 'Employer permission defaults could not be saved.');
+      applicationPermissionDefaults = [...result.capabilities];
+      applicationPermissionDefaultsNotice = 'Workspace defaults saved and applied to all employer boards using inheritance. Board-specific overrides were left unchanged; new boards will inherit these defaults.';
+    } catch (error) {
+      applicationPermissionDefaultsError = error instanceof Error ? error.message : 'Employer permission defaults could not be saved.';
+    } finally {
+      applicationPermissionDefaultsSaving = false;
     }
   }
 
@@ -1369,6 +1407,21 @@
       {#if sourceDefaultsNotice}<p class="notice" role="status">{sourceDefaultsNotice}</p>{/if}
       {#if sourceDefaultsError}<p class="error" role="alert">{sourceDefaultsError}</p>{/if}
       <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
+      <h3>Employer board permission defaults</h3>
+      <p class="muted">These are the default capabilities for employer boards in Maxer, not employer-issued authorization. Existing and newly added boards inherit these settings unless you save a board-specific override in the employer permissions editor. Changes here update inherited boards only; overrides remain unchanged. Automatic submission is available as an optional default, but every application still requires a fresh final review and your separate approval. Destination terms and restrictions still apply.</p>
+      <fieldset class="panel">
+        <legend>Default capabilities for inherited employer boards</legend>
+        {#each applicationPermissionOptions as permission}
+          <label class="check-option">
+            <input type="checkbox" value={permission.capability} bind:group={applicationPermissionDefaults} onchange={() => applicationPermissionDefaultsConfirmed = false} />
+            {permission.label}
+          </label>
+        {/each}
+      </fieldset>
+      <label class="check-option"><input type="checkbox" bind:checked={applicationPermissionDefaultsConfirmed} /> I understand these defaults apply to existing and future boards that inherit workspace permissions. Board-specific overrides are not changed. I will use enabled capabilities only where permitted, and personally review and approve each automatic submission.</label>
+      {#if applicationPermissionDefaultsNotice}<p class="notice" role="status">{applicationPermissionDefaultsNotice}</p>{/if}
+      {#if applicationPermissionDefaultsError}<p class="error" role="alert">{applicationPermissionDefaultsError}</p>{/if}
+      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving || !applicationPermissionDefaultsConfirmed}>{applicationPermissionDefaultsSaving ? 'Saving…' : 'Save workspace defaults'}</button>
       <h3>Match scoring presets</h3>
       <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
       <div class="form-grid">

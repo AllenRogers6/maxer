@@ -7,6 +7,7 @@ import { getLocalAiOverview } from '#lib/server/local-ai.js';
 import { getCurrencyRateStatus } from '#lib/server/exchange-rates.js';
 import { getWorldBankCountryOptions } from '#lib/server/world-labor-market.js';
 import { getSourceAccessDefaults } from '#lib/server/source-access.js';
+import { getApplicationPermissionDefaults } from '#lib/server/application-automation.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -14,6 +15,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   return {
     preferences: getSearchPreferences(),
     sourceAccessDefaults: getSourceAccessDefaults(),
+    applicationPermissionDefaults: getApplicationPermissionDefaults(),
     currencyRateStatus: getCurrencyRateStatus(),
     marketCountries: await getWorldBankCountryOptions(),
     schedule: getSearchSchedule(),

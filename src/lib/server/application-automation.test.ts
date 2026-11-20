@@ -3,7 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
+import type { ApplicationCapability } from './application-automation.js';
+import {
+  APPLICATION_CAPABILITIES,
+  DEFAULT_APPLICATION_PERMISSION_DEFAULTS,
+  getApplicationCapabilityStatus,
+  getApplicationPermissionDefaults,
+  listApplicationAdapters,
+  saveApplicationAdapter,
+  saveApplicationPermissionDefaults
+} from './application-automation.js';
 import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -16,7 +25,12 @@ beforeAll(() => {
 });
 
 afterEach(() => {
-  getDatabase().sqlite.exec('DELETE FROM application_adapters; DELETE FROM audit_events;');
+  const client = getDatabase().sqlite;
+  client.exec('DELETE FROM applications; DELETE FROM job_postings; DELETE FROM application_adapters; DELETE FROM audit_events;');
+  const timestamp = new Date().toISOString();
+  client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
+  client.prepare('UPDATE preferences SET application_permission_defaults_json = ? WHERE id = 1')
+    .run(JSON.stringify(DEFAULT_APPLICATION_PERMISSION_DEFAULTS));
 });
 
 afterAll(() => {
@@ -33,9 +47,11 @@ describe('employer application permission registry', () => {
       employerName: 'Example Employer',
       host: 'boards.greenhouse.io',
       capabilities: ['open', 'autofill'],
+      inheritPermissionDefaults: false,
       permissionConfirmed: false
     });
     expect(adapter.permissionStatus).toBe('declared');
+    expect(adapter.inheritsPermissionDefaults).toBe(false);
     expect(adapter.allowedCapabilities).toEqual(['open', 'autofill']);
     expect(adapter.allowedCapabilities).not.toContain('submit');
     expect(listApplicationAdapters()).toHaveLength(1);
@@ -75,6 +91,7 @@ describe('employer application permission registry', () => {
       employerName: 'Example Employer',
       host: 'boards.greenhouse.io',
       capabilities: ['open', 'submit'],
+      inheritPermissionDefaults: false,
       permissionConfirmed: true,
       evidenceUrl: 'https://example.com/terms',
       permissionNotes: 'Employer documentation permits application form submission.'
@@ -89,18 +106,84 @@ describe('employer application permission registry', () => {
       platformId: 'greenhouse', employerName: 'Editable Employer', host: 'boards.greenhouse.io',
       capabilities: ['open'], permissionConfirmed: false
     });
+    expect(created.inheritsPermissionDefaults).toBe(true);
     const updated = saveApplicationAdapter({
       id: created.id, platformId: 'greenhouse', employerName: 'Editable Employer', host: 'boards.greenhouse.io',
       evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written employer authorization.',
-      capabilities: ['open', 'autofill'], permissionConfirmed: true, maxDailySubmissions: 8, maxConcurrency: 2
+      capabilities: ['open', 'autofill'], inheritPermissionDefaults: false, permissionConfirmed: true, maxDailySubmissions: 8, maxConcurrency: 2
     });
-    expect(updated).toMatchObject({ id: created.id, permissionStatus: 'approved', allowedCapabilities: ['open', 'autofill'], maxDailySubmissions: 8, maxConcurrency: 2 });
+    expect(updated).toMatchObject({ id: created.id, permissionStatus: 'approved', allowedCapabilities: ['open', 'autofill'], inheritsPermissionDefaults: false, maxDailySubmissions: 8, maxConcurrency: 2 });
     expect(listApplicationAdapters()).toHaveLength(1);
     expect(() => saveApplicationAdapter({
       id: created.id, platformId: 'greenhouse', employerName: 'Other Employer', host: 'boards.greenhouse.io',
       evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written employer authorization.',
       capabilities: ['open'], permissionConfirmed: true
     })).toThrow('cannot be moved');
+  });
+
+  it('updates inherited boards and preserves board-specific overrides when defaults change', () => {
+    const inherited = saveApplicationAdapter({
+      platformId: 'greenhouse', employerName: 'Inherited Board', host: 'boards.greenhouse.io',
+      capabilities: ['open'], permissionConfirmed: false
+    });
+    const overridden = saveApplicationAdapter({
+      platformId: 'lever', employerName: 'Overridden Board', host: 'jobs.lever.co',
+      capabilities: ['screening'], inheritPermissionDefaults: false, permissionConfirmed: false
+    });
+    expect(inherited.inheritsPermissionDefaults).toBe(true);
+    expect(getApplicationPermissionDefaults()).toEqual(DEFAULT_APPLICATION_PERMISSION_DEFAULTS);
+    const saved = saveApplicationPermissionDefaults(['open', 'attach_documents', 'submit']);
+    expect(saved).toEqual(['open', 'attach_documents', 'submit']);
+    expect(getApplicationPermissionDefaults()).toEqual(['open', 'attach_documents', 'submit']);
+    expect(listApplicationAdapters().find((item) => item.id === inherited.id)).toMatchObject({
+      permissionStatus: 'declared', inheritsPermissionDefaults: true,
+      allowedCapabilities: ['open', 'attach_documents', 'submit']
+    });
+    expect(listApplicationAdapters().find((item) => item.id === overridden.id)).toMatchObject({
+      permissionStatus: 'declared', inheritsPermissionDefaults: false,
+      allowedCapabilities: ['screening']
+    });
+    expect(() => saveApplicationPermissionDefaults(['open', 'open'] as ApplicationCapability[])).toThrow(/unique/i);
+    expect(() => saveApplicationPermissionDefaults(['unsupported'] as unknown as ApplicationCapability[])).toThrow(/supported/i);
+  });
+
+  it('uses workspace grants for an exact employer record without fabricating employer approval', () => {
+    const timestamp = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO job_postings (id, canonical_key, title, employer_name, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('global-grant-job', 'global-grant-job', 'Software Engineer', 'Global Grant Employer', 'https://boards.greenhouse.io/example/jobs/123', 'active', timestamp, timestamp);
+    client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('global-grant-application', 'global-grant-job', 'saved', timestamp, timestamp);
+    expect(listApplicationAdapters()).toHaveLength(0);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'open')).toMatchObject({
+      allowed: true,
+      permissionStatus: 'declared',
+      host: 'boards.greenhouse.io'
+    });
+    const autoCreated = listApplicationAdapters()[0];
+    if (!autoCreated) throw new Error('Expected the employer board to be created.');
+    expect(autoCreated).toMatchObject({
+      platformId: 'greenhouse', employerName: 'Global Grant Employer', host: 'boards.greenhouse.io',
+      permissionStatus: 'declared', inheritsPermissionDefaults: true,
+      allowedCapabilities: ['open', 'autofill', 'screening']
+    });
+    expect(getApplicationCapabilityStatus('global-grant-application', 'submit').allowed).toBe(false);
+    saveApplicationPermissionDefaults(['open', 'submit']);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'submit')).toMatchObject({
+      allowed: true,
+      permissionStatus: 'declared'
+    });
+    saveApplicationPermissionDefaults(['autofill']);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'open').allowed).toBe(false);
+    const overridden = saveApplicationAdapter({
+      id: autoCreated.id, platformId: 'greenhouse', employerName: 'Global Grant Employer', host: 'boards.greenhouse.io',
+      capabilities: ['open', 'submit'], inheritPermissionDefaults: false, permissionConfirmed: false
+    });
+    expect(overridden.allowedCapabilities).toEqual(['open', 'submit']);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'submit').allowed).toBe(true);
+    saveApplicationPermissionDefaults(['screening']);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'submit').allowed).toBe(true);
+    expect(getApplicationCapabilityStatus('global-grant-application', 'open').allowed).toBe(true);
   });
 
   it('keeps automatic submission disabled in the default capability set', () => {

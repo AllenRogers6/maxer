@@ -1,27 +1,20 @@
 # Application automation
 
-## Default behavior
+## Workspace-wide employer permission defaults
 
-Application preparation is available without enabling automatic submission. New employer permission records start with these capabilities:
+Application capabilities are controlled in **Settings → Preferences → Employer board permission defaults**. These settings define the defaults for every employer board that inherits workspace permissions:
 
-- Open the employer page
+- Open employer pages
 - Autofill confirmed, eligible contact fields
-- Screening assistance
+- Attach selected resumes and documents
+- Provide screening assistance
+- Allow automatic submission
 
-**Automatic submission is off by default.** The `submit` capability is separate and is not selected automatically. Leave it disabled to keep the final submission manual.
+Existing employer boards inherit the current defaults after migration. Newly added boards inherit them automatically, including boards discovered while preparing an application. Saving new defaults updates only boards still using inheritance. A user can edit any employer board in **Application Sessions → Employer adapter permissions**, disable inheritance, and choose a board-specific capability set. Board-specific overrides remain unchanged when workspace defaults are updated; a board can return to inheritance at any time.
 
-## Enabling automatic submission
+These are the Maxer user's permissions for the application, not employer-issued authorization and not an override for destination terms or restrictions. Each record is still matched against the exact employer name, supported ATS platform, and application host. Use automation only where the actual destination permits it. Stop on CAPTCHA, MFA, 401/403, 429, access denied, or explicit restrictions.
 
-Open **Application Sessions → Employer adapter permissions** and create or update a record for the exact employer, ATS platform, and application host.
-
-To enable automatic submission:
-
-1. Confirm that the employer/platform permits the intended application automation for that exact destination.
-2. Record the public HTTPS evidence URL and notes describing the permission.
-3. Select **Allow automatic submission** and confirm that the cited permission covers it.
-4. Save the permission record.
-
-A public job-feed API, an ATS platform name, or permission to open a job listing does not by itself authorize application submission. Permissions are scoped to the exact employer and host. If permission is missing, uncertain, expired, or revoked, keep submission manual.
+**Automatic submission is off in the default settings, but can be enabled globally or for an individual board.** Enabling it makes submission eligible for the existing per-application approval process; it does not grant permission from the employer and does not permit unattended or bulk submission. Every application still requires a fresh live-form review, confirmation that screening/legal answers and selected documents are accurate, and separate user approval.
 
 ## Automatic resume tailoring
 
@@ -42,7 +35,7 @@ Queue creation, preparation approval, a previous application approval, or an ena
 
 ## Manual fallback and uncertain outcomes
 
-Submission stays manual when the user has not enabled the capability, destination permission is missing, the host does not match, the form has unreviewed or ambiguous required fields, required documents are missing, limits are reached, or a challenge/restriction is detected.
+Submission stays manual when the effective board permission disables it, the exact employer/host record is missing, the form has unreviewed or ambiguous required fields, required documents are missing, limits are reached, or a challenge/restriction is detected.
 
 CAPTCHA, MFA, bot detection, access denial, and rate limits pause automation. Maxer does not bypass them.
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
-  import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '#lib/application-adapters.js';
+  import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -51,10 +51,18 @@
   let host = page.url.searchParams.get('host') ?? defaultAdapterHost(adapterPlatform);
   let evidenceUrl = '';
   let permissionNotes = '';
-  let permissionConfirmed = false;
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
-  let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
+  let inheritPermissionDefaults = true;
+  type ApplicationPermissionCapability = PageData['applicationPermissionDefaults'][number];
+  let capabilities: ApplicationPermissionCapability[] = [...data.applicationPermissionDefaults];
+  const applicationPermissionOptions = [
+    { id: 'open', label: 'Open employer page' },
+    { id: 'autofill', label: 'Autofill confirmed contact fields' },
+    { id: 'attach_documents', label: 'Attach selected resume and documents' },
+    { id: 'screening', label: 'Screening assistance' },
+    { id: 'submit', label: 'Allow automatic submission' }
+  ] as const;
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
@@ -120,7 +128,7 @@
         method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
-          permissionNotes: permissionNotes || null, capabilities, permissionConfirmed,
+          permissionNotes: permissionNotes || null, capabilities, inheritPermissionDefaults, permissionConfirmed: false,
           maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
@@ -139,10 +147,10 @@
     host = adapter.host;
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
+    inheritPermissionDefaults = adapter.inheritsPermissionDefaults;
     capabilities = [...adapter.allowedCapabilities];
     adapterDailyQuota = adapter.maxDailySubmissions;
     adapterMaxConcurrency = adapter.maxConcurrency;
-    permissionConfirmed = false;
     notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
     errorMessage = '';
     document.getElementById('employer-adapter-permissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -309,7 +317,7 @@
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
-    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control. When editing, the employer, platform, and host are fixed; create a separate record for a new host and revoke the old grant if it is no longer valid.</p>
+    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, supported platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
@@ -324,20 +332,21 @@
       <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
       <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} disabled={editingAdapter} /></label>
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
-      <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
-      <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
+      <label>Optional employer reference URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
+      <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
       <fieldset>
-        <legend>Allowed capabilities</legend>
-        {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Allow automatic submission' }] as capability}
-          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
+        <legend>Employer board permissions</legend>
+        <label class="check-option"><input type="checkbox" bind:checked={inheritPermissionDefaults} /><span>Use workspace permission defaults</span></label>
+        <p class="fine-print">{#if inheritPermissionDefaults}This board inherits the current Settings → Preferences defaults. Changes to those defaults will apply to this board.{:else}This board uses its own capability selections. Changes to workspace defaults will not affect it.{/if}</p>
+        {#each applicationPermissionOptions as capability}
+          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults} /><span>{capability.label}</span></label>
         {/each}
       </fieldset>
       <div class="form-grid">
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
+      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Automatic submission, when enabled, still requires a fresh final review and your explicit approval for each application.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
         {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
@@ -348,9 +357,9 @@
         {#each data.adapters as adapter (adapter.id)}
           <article class="account-card">
             <h3>{adapter.employerName}</h3>
-            <p>{adapter.platformId} · {adapter.host} · {adapter.permissionStatus}</p>
-            <p class="fine-print">Allowed: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
-            {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Permission evidence</a>{/if}
+            <p>{adapter.platformId} · {adapter.host} · Record: {adapter.permissionStatus}</p>
+            <p class="fine-print">{adapter.inheritsPermissionDefaults ? 'Inherited workspace defaults' : 'Board-specific override'} · Permissions: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
+            {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Employer reference</a>{/if}
             <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
           </article>
         {/each}
