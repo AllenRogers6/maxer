@@ -587,7 +587,7 @@
       query.delete('autoApply');
       const url = new URL(window.location.href);
       url.searchParams.delete('autoApply');
-      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       const application = data.applications.find((item) => item.id === autoApplyId);
       if (application?.browserAssistanceSupported) void runAutoApply(autoApplyId, 'start');
       else browserAssistanceNotice = 'This employer does not have a supported assisted browser. Complete the application manually from the employer link.';
