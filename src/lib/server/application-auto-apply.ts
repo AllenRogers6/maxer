@@ -143,6 +143,17 @@ function findOrCreateQueue(applicationId: string, accountId: string | null) {
   return active;
 }
 
+async function openEmployerApplicationForm(applicationId: string): Promise<void> {
+  for (let navigation = 0; navigation < 4; navigation += 1) {
+    const followedLink = await advanceToApplicationForm(applicationId);
+    if (!followedLink) return;
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'followed employer application navigation', {
+      navigation: navigation + 1
+    });
+  }
+  throw new Error('Maxer followed four employer application links but could not confirm the actual application form. Open the employer’s final Apply link in the visible browser, then select Continue Auto Apply.');
+}
+
 export async function runApplicationAutoApply(input: {
   applicationId: string;
   accountId?: string | null;
@@ -240,11 +251,12 @@ export async function runApplicationAutoApply(input: {
     }
     const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
     const visibleSession = visibleHandoff.session;
+    await openEmployerApplicationForm(applicationId);
     const progressMessage = visibleHandoff.restoredFieldCount
-      ? 'Reopened the last active employer URL and restored ' + visibleHandoff.restoredFieldCount + ' matching contact/location field(s). Screening, legal, consent answers, and file inputs remain manual. Selected documents will be reattached when you continue.'
+      ? 'The visible browser is on the employer application form. Maxer restored ' + visibleHandoff.restoredFieldCount + ' confirmed contact/location field(s); screening, legal, consent answers, and file inputs remain manual.'
       : visibleHandoff.hadLiveSession
-        ? 'Reopened the last active employer URL, but no matching contact/location fields could be restored. Screening, legal, consent answers, and file inputs remain manual; inspect the visible page.'
-        : 'The previous browser process was no longer active. Maxer reopened the saved application URL; unsaved form values could not be recovered. Sign in again if the employer requests it.';
+        ? 'The visible browser is on the employer application form. Review any screening, legal, consent, and document fields manually.'
+        : 'The previous browser process was no longer active. Maxer reopened the saved URL and followed the employer’s supported Apply link. Sign in again if requested.';
     const attentionMessage = visibleSession.attention?.message ?? '';
     return {
       status: 'paused',
@@ -301,7 +313,7 @@ export async function runApplicationAutoApply(input: {
   const activeQueue = queue;
   try {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
-    await advanceToApplicationForm(applicationId);
+    await openEmployerApplicationForm(applicationId);
     let stepMissingFields: string[] = [];
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
