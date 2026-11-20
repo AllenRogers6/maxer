@@ -450,6 +450,49 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
   audit('application_session_item_' + status, 'application_session_item', id);
 }
 
+export function getActiveApplicationSessionItemForApplication(applicationId: string): {
+  sessionId: string;
+  itemId: string;
+  status: string;
+  accountId: string | null;
+  sessionStatus: string;
+  lastError: string | null;
+} | null {
+  const row = getDatabase().sqlite.prepare(
+    "SELECT i.session_id AS sessionId, i.id AS itemId, i.status, i.account_id AS accountId, s.status AS sessionStatus, i.last_error AS lastError FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.application_id = ? AND i.status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') ORDER BY i.updated_at DESC LIMIT 1"
+  ).get(applicationId) as {
+    sessionId: string; itemId: string; status: string; accountId: string | null;
+    sessionStatus: string; lastError: string | null;
+  } | undefined;
+  return row ?? null;
+}
+
+export function pauseApplicationSessionItemForInput(itemId: string, message: string): void {
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    'SELECT session_id AS sessionId, application_id AS applicationId FROM application_session_items WHERE id = ?'
+  ).get(itemId) as { sessionId: string; applicationId: string } | undefined;
+  if (!row) throw new Error('Application queue item was not found.');
+  const reason = 'Auto Apply needs your input: ' + message.replace(/\\s+/g, ' ').slice(0, 450);
+  const timestamp = now();
+  client.transaction(() => {
+    const changed = client.prepare(
+      "UPDATE application_session_items SET status = 'paused', last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','queued','paused')"
+    ).run(reason, timestamp, itemId).changes;
+    if (!changed) throw new Error('This application can no longer be paused for input.');
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+      .run(reason, timestamp, row.sessionId);
+  }).immediate();
+  createUserNotification({
+    kind: 'action_required',
+    title: 'Auto Apply is waiting for information',
+    body: message.replace(/\\s+/g, ' ').slice(0, 300),
+    href: '/applications',
+    dedupeKey: 'auto-apply-input:' + itemId + ':' + timestamp
+  });
+  audit('application_auto_apply_paused_for_input', 'application_session_item', itemId);
+}
+
 export function retryApplicationSessionItem(id: string): void {
   const client = getDatabase().sqlite;
   client.transaction(() => {
