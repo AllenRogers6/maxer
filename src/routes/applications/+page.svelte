@@ -892,9 +892,7 @@
                     <p><a class="text-link" href={'#application-materials-' + application.id}>Review default resume, cover letter, and attachments →</a></p>
                     <div class="account-card-actions">
                       <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
-                      {#if data.browserHeadless}
-                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser</button>
-                      {/if}
+                      <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Reopen in visible browser</button>
                     </div>
                   {:else if autoApplyState.status === 'awaiting_approval'}
                     <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
@@ -983,7 +981,7 @@
               {#if application.preparation.selectedDocuments.resume}
                 <p class="fine-print">Resume to submit: {application.preparation.selectedDocuments.resume.filename}{#if application.preparation.selectedDocuments.tailoring} · Tailored version v{application.preparation.selectedDocuments.tailoring.version}{:else} · Original resume{/if}</p>
               {:else}
-                <p class="error">Select one original or tailored resume.</p>
+                <p class="fine-print">No resume selected. Auto Apply will only request one when the employer form requires it.</p>
               {/if}
             </section>
 </DisclosureSection>
@@ -1007,7 +1005,7 @@
                     <li class:success={application.browserPermissions.attachDocuments.allowed} class:error={!application.browserPermissions.attachDocuments.allowed}><strong>Attach selected documents:</strong> {application.browserPermissions.attachDocuments.allowed ? 'Approved' : application.browserPermissions.attachDocuments.reason}</li>
                     <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Separately permissioned; still requires your per-application approval' : application.browserPermissions.submit.reason + ' Manual submission remains available.'}</li>
                   </ul>
-                  {#if !application.browserPermissions.open.allowed || !application.browserPermissions.autofill.allowed}
+                  {#if !application.browserPermissions.open.allowed}
                     <p class="fine-print">To resolve browser access, <a class="text-link" href={'/application-sessions?platform=' + encodeURIComponent(application.browserPermissions.open.platformId ?? 'greenhouse') + '&employer=' + encodeURIComponent(application.browserPermissions.open.employerName) + '&host=' + encodeURIComponent(application.browserPermissions.open.host ?? '') + '#employer-adapter-permissions'}>open the permission form with this employer and exact host prefilled</a>. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
                   {/if}
                 {:else}
