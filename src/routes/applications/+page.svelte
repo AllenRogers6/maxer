@@ -104,10 +104,13 @@
   }
   let browserAssistanceSessions: Record<string, BrowserSessionState> = {};
   let browserAssistanceStatusBusyId = '';
-  let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => [
-    application.id,
-    data.accounts.find((account) => account.platformId === application.browserProvider)?.id ?? ''
-  ]));
+  let browserAccountInputs: Record<string, string> = Object.fromEntries(data.applications.map((application) => {
+    const matching = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
+    return [application.id, matching.length === 1 ? matching[0]!.id : ''];
+  }));
+  type AutoApplyState = NonNullable<PageData['applications'][number]['autoApplyState']>;
+  let autoApplyStateOverrides: Record<string, AutoApplyState> = {};
+  let autoApplyBusyId = '';
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role', help: 'Compare the employer, exact role title, and work location with the original job posting. Stop if the posting and application page refer to different roles.' },
@@ -214,63 +217,69 @@
     if (updated) browserAssistanceNotice = 'Review reopened. Update the selected documents and preparation checklist below.';
   }
 
-  async function createApplicationReviewQueue(id: string) {
-    const accountId = browserAccountInputs[id];
-    try {
-      const response = await fetch('/api/application-sessions', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          applicationIds: [id],
-          mode: 'prepare',
-          maxConcurrency: 1,
-          dailyQuota: 1,
-          accountByApplication: accountId ? { [id]: accountId } : {}
-        })
-      });
-      const result = await response.json() as { session?: { id: string }; error?: string };
-      if (!response.ok || !result.session) {
-        if (result.error?.includes('already present in an active or paused queue')) {
-          browserAssistanceNotice = 'This application is already in an active queue. Opening Application Sessions so you can continue the final review.';
-          location.assign('/application-sessions');
-          return;
-        }
-        const reason = result.error ?? 'A final-review queue could not be created.';
-        applicationErrors = { ...applicationErrors, [id]: 'The browser may be ready, but Maxer could not create the application review queue: ' + reason + ' Next step: open Application Sessions, check for an existing queue, and retry after correcting the reported issue.' };
+  async function runAutoApply(id: string, action: 'start' | 'continue' | 'visible' = 'start') {
+    const application = data.applications.find((item) => item.id === id);
+    if (!application) return;
+    if (action === 'start') {
+      const blockers = getAutoApplyBlockers(application);
+      if (blockers.length) {
+        applicationErrors = { ...applicationErrors, [id]: 'Auto Apply needs: ' + blockers.join(' ') };
         return;
       }
+    }
+    autoApplyBusyId = id;
+    browserAssistanceNotice = '';
+    try {
+      const response = await fetch('/api/applications/' + id + '/auto-apply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          ...(browserAccountInputs[id] ? { accountId: browserAccountInputs[id] } : {})
+        })
+      });
+      const result = await response.json() as {
+        error?: string;
+        status?: 'paused' | 'awaiting_approval';
+        sessionId?: string;
+        itemId?: string;
+        message?: string;
+      };
+      if (!response.ok || !result.status || !result.sessionId || !result.itemId) {
+        throw new Error(result.error ?? 'Auto Apply could not continue.');
+      }
       applicationErrors = { ...applicationErrors, [id]: '' };
-      browserAssistanceNotice = 'Application prepared and added to the review queue. Maxer is waiting for your separate approval before any permitted submission.';
-      location.assign('/application-sessions');
+      if (result.status === 'awaiting_approval') {
+        browserAssistanceNotice = result.message ?? 'The application is prepared. Review the final submission before approving it.';
+        location.assign('/application-sessions');
+        return;
+      }
+      autoApplyStateOverrides = {
+        ...autoApplyStateOverrides,
+        [id]: {
+          sessionId: result.sessionId,
+          itemId: result.itemId,
+          status: 'paused',
+          accountId: browserAccountInputs[id] || null,
+          sessionStatus: 'paused',
+          lastError: result.message ?? 'Auto Apply is waiting for required information.'
+        }
+      };
+      browserAssistanceNotice = result.message ?? 'Auto Apply paused and is waiting for your input.';
+      await invalidateAll();
     } catch (error) {
-      const reason = error instanceof Error ? error.message : 'The application session request failed.';
-      applicationErrors = { ...applicationErrors, [id]: 'The application review queue could not be created: ' + reason + ' Next step: confirm Maxer is running and try again.' };
+      applicationErrors = {
+        ...applicationErrors,
+        [id]: error instanceof Error ? error.message : 'Auto Apply could not continue.'
+      };
+    } finally {
+      autoApplyBusyId = '';
     }
   }
 
   async function approveAndPrepareApplication(id: string) {
-    const application = data.applications.find((item) => item.id === id);
-    if (!application) return;
-    const blockers = getAutoApplyBlockers(application);
-    if (blockers.length) {
-      applicationErrors = { ...applicationErrors, [id]: 'Auto Apply could not start because: ' + blockers.join(' ') + ' Follow the links and instructions in the readiness section, then try again.' };
-      return;
-    }
-    if (!(await saveApplicationMaterials(id))) return;
-    if (!(await savePreparation(id))) return;
-    const updated = await performReviewAction(id, 'approve');
-    if (!updated) return;
-    if (!application.browserAssistanceSupported) {
-      browserAssistanceNotice = 'This employer page is not eligible for Maxer browser assistance. The application was approved for manual preparation; open the employer application page and complete it yourself. Maxer will not inspect or submit this page.';
-      await createApplicationReviewQueue(id);
-      return;
-    }
-    const started = await startBrowserAssistance(id);
-    if (!started) return;
-    const filled = await autofillBrowserAssistance(id);
-    if (!filled) return;
-    await createApplicationReviewQueue(id);
+    await runAutoApply(id, 'start');
   }
-
   function runReviewAction(id: string, action: 'edit' | 'approve' | 'cancel') {
     if (action === 'cancel') {
       pendingCancelApplication = data.applications.find((application) => application.id === id) ?? null;
@@ -293,7 +302,7 @@
   }
 
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
-    const blockers = [...application.preparation.missing];
+    const blockers: string[] = [];
     if (application.browserAssistanceSupported) {
       if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
@@ -817,11 +826,11 @@
     <h2>How Auto Apply works</h2>
     <ol class="preparation-list">
       <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
-      <li><strong>Choose your documents.</strong> Select either one original resume or one confirmed tailored resume. The selected version replaces the other; Maxer will not submit both. Add a cover letter and any required supporting attachments.</li>
+      <li><strong>Use your defaults.</strong> Auto Apply selects the confirmed profile's source resume, or automatically tailors and selects a job-specific version when enabled in Preferences. Saved selected cover letters and attachments are retained.</li>
       <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
       <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
-      <li><strong>Review before submission.</strong> Maxer can fill permitted blank contact fields and attach only the documents you selected when the exact employer record allows it. You complete screening, eligibility, and legal questions yourself.</li>
-      <li><strong>Approve submission separately.</strong> Automatic submission is off by default. In <a class="text-link" href="/application-sessions">Application Sessions</a>, enable it only for an exact employer host with documented submit permission. Maxer still requires a fresh review and your separate confirmation for each application; otherwise submit manually.</li>
+      <li><strong>Complete only what is missing.</strong> Maxer reads the live form, fills permitted confirmed profile fields, attaches selected documents when permitted, and pauses only for required information it cannot safely supply. Continue the same queue item after answering.</li>
+      <li><strong>Confirm the final submission.</strong> When exact-employer permission allows submission, inspect the completed live form and confirm that one application. Otherwise finish on the employer website and record the result.</li>
     </ol>
   </section>
 </DisclosureSection>
@@ -834,6 +843,7 @@
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
         {@const applicationDecoration = appDecorations[application.id]}
+        {@const autoApplyState = autoApplyStateOverrides[application.id] ?? application.autoApplyState}
         <article id={'application-' + application.id} class="job-card application-card">
           <div class="job-main">
             <div class="application-card-heading">
@@ -936,6 +946,25 @@
                   <p class="error">{applicationErrors[application.id]}</p>
                 </section>
               {/if}
+              {#if autoApplyState}
+                <section class="application-preparation" aria-label="Auto Apply progress" aria-live="polite">
+                  <div class="preparation-heading">
+                    <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
+                    {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
+                  </div>
+                  {#if autoApplyState.lastError}<p class="fine-print">{autoApplyState.lastError}</p>{/if}
+                  {#if autoApplyState.status === 'paused'}
+                    <div class="account-card-actions">
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
+                      {#if data.browserHeadless}
+                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser</button>
+                      {/if}
+                    </div>
+                  {:else if autoApplyState.status === 'awaiting_approval'}
+                    <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
+                  {/if}
+                </section>
+              {/if}
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
@@ -988,7 +1017,7 @@
               <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
               <div class="account-card-actions">
                 <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => editApplicationReview(application.id)}><Icon iconKey="edit" name="edit" size={17}/>Edit review</button>
-                <button class="primary" type="button" disabled={savingPreparationId === application.id || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{application.browserAssistanceSupported ? 'Approve & start Auto Apply' : 'Approve for manual preparation'}</button>
+                <button class="primary" type="button" disabled={savingPreparationId === application.id || autoApplyBusyId === application.id || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Start Auto Apply' : 'Manual application only'}</button>
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
