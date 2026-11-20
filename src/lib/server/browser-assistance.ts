@@ -948,7 +948,7 @@ export function applicationAnswerMatchesOption(
   const target = normalizeApplicationAnswerOption(answer);
   if (target && (target === normalizeApplicationAnswerOption(optionLabel) ||
       target === normalizeApplicationAnswerOption(optionValue))) return true;
-  if (!/\\bcountr(?:y|ies)\\b/i.test(prompt)) return false;
+  if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return false;
   const countryTarget = normalizeApplicationCountryOption(answer);
   return Boolean(countryTarget && (
     countryTarget === normalizeApplicationCountryOption(optionLabel) ||
