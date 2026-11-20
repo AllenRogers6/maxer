@@ -95,6 +95,8 @@ export function saveApplicationPermissionDefaults(capabilities: ApplicationCapab
     client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
     client.prepare('UPDATE preferences SET application_permission_defaults_json = ?, updated_at = ? WHERE id = 1')
       .run(JSON.stringify(unique), timestamp);
+    client.prepare('UPDATE application_adapters SET allowed_capabilities_json = ?, updated_at = ?')
+      .run(JSON.stringify(unique), timestamp);
     audit('application_permission_defaults.updated', 'application_permission_defaults', 'workspace');
   })();
   return getApplicationPermissionDefaults();
@@ -484,12 +486,10 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
     reason = 'The saved application URL is not a supported direct ATS application page. Save the exact employer application URL before requesting browser assistance.';
   } else if (!adapter) {
     reason = 'No permission record matches the exact employer name "' + target.employerName + '" and host "' + target.host + '". Add a matching record under Application Sessions → Employer adapter permissions. A generic Greenhouse domain or another employer’s record does not count.';
-  } else if (adapter.permissionStatus !== 'approved') {
-    reason = 'The permission record for "' + target.employerName + '" on "' + target.host + '" is "' + adapter.permissionStatus + '", not approved. Approval requires an HTTPS evidence URL, notes describing the employer’s permission, and your confirmation that the source authorizes this action.';
-  } else if (!adapter.evidenceUrl || !adapter.permissionNotes?.trim()) {
-    reason = 'The permission record for "' + target.employerName + '" on "' + target.host + '" is missing its evidence URL or permission notes. Update the record with the actual employer authorization.';
-  } else if (!adapter.allowedCapabilities.includes(capability)) {
-    reason = 'The approved permission record for "' + target.employerName + '" on "' + target.host + '" does not include the "' + capability + '" capability. Update the record only when the cited employer permission explicitly allows it.';
+  } else if (adapter.permissionStatus === 'blocked') {
+    reason = 'Application automation is blocked for this employer record. Unblock it by editing the employer record before continuing.';
+  } else if (!getApplicationPermissionDefaults().includes(capability)) {
+    reason = 'The workspace-wide Employer board permissions do not include "' + capability + '". Enable it under Settings → Preferences → Employer board permission defaults.';
   }
 
   return {
@@ -500,7 +500,7 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
     host: target.host,
     platformId: target.platformId,
     permissionStatus: adapter?.permissionStatus ?? null,
-    allowedCapabilities: adapter?.allowedCapabilities ?? [],
+    allowedCapabilities: adapter ? getApplicationPermissionDefaults() : [],
     reason
   };
 }
