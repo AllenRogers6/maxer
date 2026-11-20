@@ -62,6 +62,17 @@ describe('supported browser-assistance URLs', () => {
     expect(resolved).toMatchObject({ provider: 'lever', host: 'jobs.lever.co' });
   });
 
+  it('uses only explicit employer destinations for generic career portals', () => {
+    expect(resolveSupportedApplicationUrlFromCandidates(
+      ['https://www.indeed.com/viewjob?jk=abc123', 'https://careers.acme.com/jobs/123'],
+      ['https://careers.acme.com/jobs/123']
+    )).toMatchObject({ provider: 'custom', host: 'careers.acme.com' });
+    expect(resolveSupportedApplicationUrlFromCandidates(
+      ['https://www.indeed.com/viewjob?jk=abc123'],
+      []
+    )).toBeNull();
+  });
+
   it('checks all saved source records and custom feeds when resolving a direct ATS URL', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const target = source.slice(
