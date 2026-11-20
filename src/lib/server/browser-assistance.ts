@@ -812,6 +812,7 @@ export function buildBrowserApplicationQuestions(
     controlIndexes: number[];
     controlOptionLabels: string[];
     answered: boolean;
+    identity: string;
   }>();
 
   for (const [index, control] of controls.entries()) {
@@ -877,22 +878,45 @@ export function buildBrowserApplicationQuestions(
         options: [...new Set(validOptions)],
         controlIndexes: [controlIndex],
         controlOptionLabels: [cleanQuestionText(control.optionLabel || '')],
-        answered: control.answered === true
+        answered: control.answered === true,
+        identity: cleanQuestionText(control.groupName || control.name || control.id || '')
       });
     }
     if (grouped.size >= 40) break;
   }
 
-  return [...grouped.values()].map((question, index) => ({
-    id: 'question-' + createHash('sha256').update(JSON.stringify([normalizeApplicationAnswerOption(question.prompt), question.kind, question.options.map(normalizeApplicationAnswerOption)])).digest('hex').slice(0, 20) + '-' + (index + 1),
-    prompt: question.prompt,
-    kind: question.kind,
-    required: question.required,
-    options: question.options,
-    controlIndexes: question.controlIndexes,
-    controlOptionLabels: question.controlOptionLabels,
-    answered: question.answered
-  }));
+  const questionGroups = [...grouped.values()];
+  const signatureCounts = new Map<string, number>();
+  for (const question of questionGroups) {
+    const signature = JSON.stringify([
+      normalizeApplicationAnswerOption(question.prompt),
+      question.kind,
+      question.options.map(normalizeApplicationAnswerOption)
+    ]);
+    signatureCounts.set(signature, (signatureCounts.get(signature) ?? 0) + 1);
+  }
+  return questionGroups.map((question, index) => {
+    const signature = [
+      normalizeApplicationAnswerOption(question.prompt),
+      question.kind,
+      question.options.map(normalizeApplicationAnswerOption)
+    ];
+    const signatureKey = JSON.stringify(signature);
+    const identity = (signatureCounts.get(signatureKey) ?? 0) > 1
+      ? question.identity || 'control-order-' + index
+      : '';
+    const hash = createHash('sha256').update(JSON.stringify([...signature, identity])).digest('hex').slice(0, 20);
+    return {
+      id: 'question-' + hash + '-' + (index + 1),
+      prompt: question.prompt,
+      kind: question.kind,
+      required: question.required,
+      options: question.options,
+      controlIndexes: question.controlIndexes,
+      controlOptionLabels: question.controlOptionLabels,
+      answered: question.answered
+    };
+  });
 }
 
 function normalizeApplicationAnswerOption(value: string): string {
