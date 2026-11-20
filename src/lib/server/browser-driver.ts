@@ -40,6 +40,7 @@ export interface BrowserPage {
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
+  scrollTo(x: number, y: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -148,6 +149,12 @@ class PlaywrightPage implements BrowserPage {
       text: (document.body?.innerText ?? '').slice(0, 8000)
     }));
     return { url: this.page.url(), title: data.title, text: data.text, httpStatus: this.responseStatus() };
+  }
+  async scrollTo(x: number, y: number): Promise<void> {
+    await this.page.evaluate(({ left, top }) => window.scrollTo(left, top), {
+      left: Math.max(0, Math.min(200_000, x)),
+      top: Math.max(0, Math.min(200_000, y))
+    });
   }
   async close(): Promise<void> { await this.page.close(); }
 }
@@ -585,6 +592,13 @@ class NodriverPage implements BrowserPage {
   locator(selector: string): BrowserLocator {
     if (!selector || selector.length > 512) throw new Error('Invalid browser selector.');
     return new NodriverLocator(this.sessionId, selector);
+  }
+  async scrollTo(x: number, y: number): Promise<void> {
+    await supervisor.request('scroll', {
+      sessionId: this.sessionId,
+      x: Math.max(0, Math.min(200_000, x)),
+      y: Math.max(0, Math.min(200_000, y))
+    });
   }
   async close(): Promise<void> {
     await supervisor.request('stop', { sessionId: this.sessionId }, 10_000);
