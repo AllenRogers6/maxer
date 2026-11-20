@@ -297,6 +297,12 @@
     event.preventDefault();
     notice = '';
     errorMessage = '';
+    const formData = new FormData(event.currentTarget as HTMLFormElement);
+    const applicationPreparationPreferences = {
+      autoTailorApplications: formData.has('autoTailorApplications'),
+      browserHeadless: formData.has('browserHeadless'),
+      autoUseReviewedApplicationAnswers: formData.has('autoUseReviewedApplicationAnswers')
+    };
     const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
     if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
       errorMessage = 'Enter a valid minimum amount, or leave it blank.';
@@ -369,9 +375,7 @@
           recommendationExplorationStrategy,
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
-          autoTailorApplications,
-          browserHeadless,
-          autoUseReviewedApplicationAnswers,
+          ...applicationPreparationPreferences,
           sessionIdleTimeoutMinutes,
           vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
@@ -380,8 +384,21 @@
           marketDataCountryCode
         })
       });
-      const result = await response.json();
+      const result = await response.json() as {
+        error?: string;
+        preferences?: Pick<PageData['preferences'], 'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
+      };
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
+      const savedApplicationPreferences = result.preferences;
+      if (!savedApplicationPreferences ||
+        savedApplicationPreferences.autoTailorApplications !== applicationPreparationPreferences.autoTailorApplications ||
+        savedApplicationPreferences.browserHeadless !== applicationPreparationPreferences.browserHeadless ||
+        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== applicationPreparationPreferences.autoUseReviewedApplicationAnswers) {
+        throw new Error('Application preparation preferences were not persisted. Reload the page and try again.');
+      }
+      autoTailorApplications = savedApplicationPreferences.autoTailorApplications;
+      browserHeadless = savedApplicationPreferences.browserHeadless;
+      autoUseReviewedApplicationAnswers = savedApplicationPreferences.autoUseReviewedApplicationAnswers;
       await invalidateAll();
       notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
     } catch (error) {
@@ -1300,11 +1317,11 @@
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
       <p class="muted">Automatically create and select a confirmed job-specific resume whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
+      <label class="check-option"><input type="checkbox" name="autoTailorApplications" bind:checked={autoTailorApplications} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
+      <label class="check-option"><input type="checkbox" name="browserHeadless" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
       <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={autoUseReviewedApplicationAnswers} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
+      <label class="check-option"><input type="checkbox" name="autoUseReviewedApplicationAnswers" bind:checked={autoUseReviewedApplicationAnswers} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
       <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible, and the employer board must permit both screening assistance and autofill. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
