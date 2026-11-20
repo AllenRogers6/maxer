@@ -256,6 +256,7 @@ export async function runApplicationAutoApply(input: {
     await advanceToApplicationForm(applicationId);
     let stepMissingFields: string[] = [];
     let exceededStepLimit = false;
+    let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < 8; step += 1) {
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
@@ -268,7 +269,7 @@ export async function runApplicationAutoApply(input: {
         }).map((question) => question.id);
         if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
       }
-      const preparation = getApplicationPreparationReview(applicationId);
+      preparation = getApplicationPreparationReview(applicationId);
       const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
         Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
       if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
