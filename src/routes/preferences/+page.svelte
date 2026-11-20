@@ -69,6 +69,7 @@
 
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
+  let browserHeadless = data.preferences.browserHeadless ?? false;
   let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
   let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
@@ -368,6 +369,7 @@
           recommendationSemanticEnabled,
           recommendationQualityTolerance,
           autoTailorApplications,
+          browserHeadless,
           sessionIdleTimeoutMinutes,
           vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
@@ -1296,8 +1298,10 @@
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
       <p class="muted">Automatically create a job-specific resume draft whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor my resume for Auto Apply jobs</label>
-      <p class="fine-print">Generated resumes remain drafts. Review and confirm the tailored resume before it can be used; this setting does not approve or submit applications.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
+      <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
+      <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
