@@ -56,16 +56,12 @@ function selectApplicationResume(applicationId: string): void {
   let tailoringId = preparation.selection.tailoringId;
 
   if (preferences.autoTailorApplications) {
-    const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale);
+    const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
     const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
-    const confirmed = tailored.status === 'confirmed'
-      ? tailored
-      : updateResumeTailoring(tailored.id, tailored.content, 'confirmed', tailored.version, 'Automatically confirmed from the Auto Apply preference');
     resumeId = null;
-    tailoringId = confirmed.id;
+    tailoringId = tailored.id;
   } else if (!resumeId && !tailoringId) {
     resumeId = getConfirmedResumeSourceDocumentId();
-    if (!resumeId) throw new Error('No default resume is available. Confirm a source resume in Resumes or enable automatic resume tailoring in Preferences.');
   }
 
   if (resumeId !== preparation.selection.resumeId || tailoringId !== preparation.selection.tailoringId) {
@@ -139,7 +135,6 @@ export async function runApplicationAutoApply(input: {
   action: AutoApplyAction;
 }): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
-  if (!getConfirmedResumeProfile()) throw new Error('Confirm your local resume profile before starting Auto Apply.');
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before starting the isolated employer browser.');
 
   const account = resolveAccount(applicationId, input.accountId);
@@ -179,7 +174,7 @@ export async function runApplicationAutoApply(input: {
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await advanceToApplicationForm(applicationId);
-    await autofillConfirmedProfile(applicationId);
+    if (getConfirmedResumeProfile()) await autofillConfirmedProfile(applicationId);
     const preferences = getSearchPreferences();
     if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
       const questions = await getApplicationBrowserQuestions(applicationId);
@@ -190,7 +185,10 @@ export async function runApplicationAutoApply(input: {
       }).map((question) => question.id);
       if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
     }
-    if (getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
+    const preparation = getApplicationPreparationReview(applicationId);
+    const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
+      Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
+    if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
       try { await attachSelectedApplicationDocuments(applicationId); }
       catch (error) {
         if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
