@@ -616,7 +616,7 @@
 
   type QuestionDraft = { answer: string; reviewed: boolean };
   function stableQuestionKey(value: string): string {
-    return value.replace(/-\\d{1,3}$/, '');
+    return value.replace(/-\d{1,3}$/, '');
   }
   let browserQuestions: Record<string, BrowserQuestion[]> = {};
   let questionDrafts: Record<string, Record<string, QuestionDraft>> = {};
@@ -1322,7 +1322,6 @@
               >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
               <p class="fine-print">Filling requires an unlocked, recently authenticated vault. Existing employer values are never overwritten.</p>
             </section>
-</DisclosureSection>
           {/if}
 
           <label class="status-select">Status
