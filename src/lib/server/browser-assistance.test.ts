@@ -95,9 +95,10 @@ describe('supported browser-assistance URLs', () => {
   it('follows same-host Apply links and adopts links to supported external ATS platforms', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const advance = source.slice(source.indexOf('export async function advanceToApplicationForm'), source.indexOf('export async function advanceApplicationFormStep'));
-    expect(advance).toContain("element.target = '_self'");
     expect(advance).toContain('resolveSupportedApplicationUrl(candidate.href)');
     expect(advance).toContain("resolved.provider !== 'custom'");
+    expect(advance).toContain('await session.page.navigate(selectedDestination.url)');
+    expect(advance).toContain('await session.page.navigate(selected.href)');
     expect(advance).toContain('setApplicationBrowserAssistanceUrl(applicationId, destination.url)');
     expect(advance).toContain('session.details.provider = destination.provider');
     expect(advance).toContain('session.details.host = destination.host');
@@ -115,6 +116,9 @@ describe('supported browser-assistance URLs', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(driver).toContain('AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)');
+    expect(driver).toContain('navigate(url: string): Promise<void>');
+    expect(driver).toContain("supervisor.request('navigate'");
+    expect(worker).toContain('if op == "navigate":');
     expect(worker).toContain('for domains in PROVIDER_HOSTS.values()');
     expect(worker).toContain('"job-boards.cdn.greenhouse.io"');
     expect(worker).toContain('expected_host and normalized == expected_host.lower()');
