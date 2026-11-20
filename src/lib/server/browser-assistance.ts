@@ -64,10 +64,9 @@ interface BrowserHandoffField {
   type: string;
   id: string;
   name: string;
+  autocomplete: string;
   label: string;
   value: string;
-  checked: boolean | null;
-  selectedValues: string[];
 }
 
 interface BrowserHandoffState {
@@ -443,36 +442,46 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
   }
   const scroll = await session.page.locator('body').evaluate((element) => {
     const view = element.ownerDocument.defaultView;
-    return { x: Math.max(0, Math.min(200000, Math.round(view?.scrollX ?? 0))), y: Math.max(0, Math.min(200000, Math.round(view?.scrollY ?? 0))) };
+    return {
+      x: Math.max(0, Math.min(200_000, Math.round(view?.scrollX ?? 0))),
+      y: Math.max(0, Math.min(200_000, Math.round(view?.scrollY ?? 0)))
+    };
   });
   const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
     elements.slice(0, 150).flatMap((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      const autocomplete = control.getAttribute('autocomplete') ?? '';
       const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
-      const identity = [control.id, control.getAttribute('name') ?? '', label].join(' ').toLowerCase();
-      if (!['input', 'textarea', 'select'].includes(tagName) ||
-          control.disabled ||
-          (control instanceof HTMLInputElement && (control.readOnly ||
-            ['hidden', 'password', 'file', 'submit', 'button', 'reset', 'image'].includes(type))) ||
-          (control instanceof HTMLTextAreaElement && control.readOnly) ||
-          control.getClientRects().length === 0 ||
-          getComputedStyle(control).visibility === 'hidden' ||
-          /(?:password|passwd|secret|token|captcha|one.?time.?code|otp|verification.?code)/i.test(identity) ||
-          control.value.length > 8192) return [];
+      const name = control.getAttribute('name') ?? '';
+      const identity = [control.id, name, autocomplete, label, control.getAttribute('aria-label') ?? '', control.getAttribute('placeholder') ?? '']
+        .join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._\[\]-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+      const autocompleteTokens = autocomplete.toLowerCase().split(/\s+/);
+      const excluded = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|question|preferred|desired|relocation|commute)\b/i.test(identity);
+      const emailField = type === 'email' || autocompleteTokens.includes('email') || /\b(e mail|email)\b/i.test(identity);
+      const phoneField = type === 'tel' || autocompleteTokens.includes('tel') || /\b(phone|telephone|mobile)\b/i.test(identity);
+      const nameField = ['name', 'given-name', 'family-name'].some((token) => autocompleteTokens.includes(token)) ||
+        /\b(full name|first name|given name|last name|family name|surname|applicant name|candidate name)\b/i.test(identity);
+      const locationField = ['street-address', 'address-line1', 'address-line2', 'address-level2', 'address-level1', 'postal-code', 'country-name'].some((token) => autocompleteTokens.includes(token)) ||
+        /\b(address|street|city|town|state|province|postal code|zip|country|current location)\b/i.test(identity);
+      const countrySelect = tagName === 'select' &&
+        (autocompleteTokens.includes('country-name') || /\bcountry\b/i.test(identity));
+      if (excluded || control.disabled || control.getClientRects().length === 0 ||
+          getComputedStyle(control).visibility === 'hidden' || control.value.length > 8192 ||
+          !(emailField || phoneField || nameField || locationField) ||
+          (tagName === 'select' && !countrySelect) ||
+          (tagName === 'input' && !['text', 'email', 'tel'].includes(type)) ||
+          !['input', 'select'].includes(tagName)) return [];
       return [{
         index,
         tagName,
         type,
         id: control.id,
-        name: control.getAttribute('name') ?? '',
+        name,
+        autocomplete,
         label,
-        value: control.value,
-        checked: control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(type) ? control.checked : null,
-        selectedValues: control instanceof HTMLSelectElement && control.multiple
-          ? Array.from(control.selectedOptions, (option) => option.value).slice(0, 100)
-          : []
+        value: control.value
       }];
     })
   ) as BrowserHandoffField[];
@@ -480,7 +489,14 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
     url,
     scrollX: scroll.x,
     scrollY: scroll.y,
-    fields: controls.slice(0, MAX_BROWSER_HANDOFF_FIELDS).filter((field) => field.value.length <= MAX_BROWSER_HANDOFF_FIELD_LENGTH)
+    fields: controls.filter((field) => classifyConfirmedProfileField({
+      tagName: field.tagName,
+      type: field.type,
+      id: field.id,
+      name: field.name,
+      autocomplete: field.autocomplete,
+      label: field.label
+    }) !== null).slice(0, MAX_BROWSER_HANDOFF_FIELDS)
   };
   while (state.fields.length && Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_BROWSER_HANDOFF_BYTES) {
     state.fields.pop();
@@ -504,56 +520,28 @@ async function restoreBrowserHandoffState(session: ActiveBrowserSession, state: 
         const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
         const tagName = control.tagName.toLowerCase();
         const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        const autocomplete = control.getAttribute('autocomplete') ?? '';
         const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
-        return { tagName, type, id: control.id, name: control.getAttribute('name') ?? '', label, disabled: control.disabled };
+        return {
+          tagName,
+          type,
+          id: control.id,
+          name: control.getAttribute('name') ?? '',
+          autocomplete,
+          label,
+          disabled: control.disabled
+        };
       });
       if (identity.disabled || identity.tagName !== field.tagName || identity.type !== field.type ||
-          identity.id !== field.id || identity.name !== field.name ||
-          (field.label && identity.label !== field.label)) continue;
+          identity.id !== field.id || identity.name !== field.name || identity.autocomplete !== field.autocomplete ||
+          (field.label && identity.label !== field.label) ||
+          classifyConfirmedProfileField(identity) === null) continue;
 
-      if (field.type === 'checkbox') {
-        const checked = await locator.evaluate((element) => (element as HTMLInputElement).checked);
-        if (checked !== field.checked) {
-          if (field.checked) await locator.evaluate((element) => {
-            const control = element as HTMLInputElement;
-            if (!control.checked && !control.disabled) control.click();
-          });
-          else await locator.evaluate((element) => {
-            const control = element as HTMLInputElement;
-            if (control.checked && !control.disabled) control.click();
-          });
-          restored += 1;
-        }
-        continue;
-      }
-      if (field.type === 'radio') {
-        if (field.checked) {
-          const checked = await locator.evaluate((element) => (element as HTMLInputElement).checked);
-          if (!checked) {
-            await locator.evaluate((element) => {
-              const control = element as HTMLInputElement;
-              if (!control.checked && !control.disabled) control.click();
-            });
-            restored += 1;
-          }
-        }
-        continue;
-      }
       if (field.tagName === 'select') {
-        const selected = await locator.evaluate((element) => {
-          const control = element as HTMLSelectElement;
-          return control.multiple
-            ? Array.from(control.selectedOptions, (option) => option.value)
-            : [control.value];
-        });
-        if (selected.some((value) => value.trim())) continue;
-        if (field.selectedValues.length) {
-          await locator.selectOption(field.selectedValues);
-          restored += 1;
-        } else if (field.value) {
-          await locator.selectOption(field.value);
-          restored += 1;
-        }
+        const selected = await locator.inputValue();
+        if (selected.trim() || !field.value) continue;
+        await locator.selectOption(field.value);
+        restored += 1;
         continue;
       }
       if (!field.value || (await locator.inputValue()).trim()) continue;
