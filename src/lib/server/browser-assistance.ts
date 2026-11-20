@@ -1368,6 +1368,98 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   return true;
 }
 
+export async function advanceApplicationFormStep(applicationId: string): Promise<{
+  advanced: boolean;
+  missingFields: string[];
+}> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted employer browser before advancing the application.', 409);
+  }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
+  }
+
+  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const fields = await session.page.locator(selector).evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      if (!['input', 'textarea', 'select'].includes(tagName) ||
+          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password'].includes(type)) ||
+          control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
+          control.getClientRects().length === 0) return [];
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const label = (groupLabel || labels.join(' ') || control.getAttribute('aria-label') ||
+        control.getAttribute('placeholder') || control.getAttribute('name') || control.id || 'Required field')
+        .replace(/\s+/g, ' ').trim().slice(0, 200);
+      return [{
+        label,
+        name: control.getAttribute('name') ?? control.id,
+        type,
+        required: control.required || control.getAttribute('aria-required') === 'true',
+        answered: control instanceof HTMLInputElement && type === 'radio'
+          ? control.checked
+          : control instanceof HTMLInputElement && type === 'file'
+            ? (control.files?.length ?? 0) > 0
+            : control instanceof HTMLInputElement && type === 'checkbox'
+              ? control.checked
+              : control.value.trim().length > 0
+      }];
+    })
+  );
+  const missing = new Set<string>();
+  const radioGroups = new Map<string, { required: boolean; answered: boolean; label: string }>();
+  for (const field of fields) {
+    if (field.type === 'radio') {
+      const key = field.name || field.label;
+      const group = radioGroups.get(key) ?? { required: false, answered: false, label: field.label };
+      group.required ||= field.required;
+      group.answered ||= field.answered;
+      radioGroups.set(key, group);
+    } else if (field.required && !field.answered) {
+      missing.add(field.label);
+    }
+  }
+  for (const group of radioGroups.values()) {
+    if (group.required && !group.answered) missing.add(group.label);
+  }
+  if (missing.size) return { advanced: false, missingFields: [...missing] };
+
+  const buttons = await session.page.locator('form button, form input[type="submit"], form [role="button"]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLElement | HTMLInputElement;
+      if (!control.closest('form') || control.getClientRects().length === 0 ||
+          getComputedStyle(control).visibility === 'hidden' ||
+          control.getAttribute('aria-disabled') === 'true' ||
+          (control instanceof HTMLButtonElement && control.disabled) ||
+          (control instanceof HTMLInputElement && control.disabled)) return [];
+      const label = (control instanceof HTMLInputElement ? control.value : control.innerText || control.getAttribute('aria-label') || '')
+        .replace(/\s+/g, ' ').trim();
+      if (!/^(?:next|next step|continue|continue to next step|continue to next section|save and continue|review|review application|review your application|continue to review)$/i.test(label)) return [];
+      return [{ index, label }];
+    })
+  );
+  if (!buttons.length) return { advanced: false, missingFields: [] };
+  const longestLabel = Math.max(...buttons.map((button) => button.label.length));
+  const best = buttons.filter((button) => button.label.length === longestLabel);
+  if (best.length !== 1) return { advanced: false, missingFields: [] };
+  await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
+    .evaluate((element) => (element as HTMLElement).click());
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer form moved outside the permitted host. Automation stopped.', 403);
+  }
+  return { advanced: true, missingFields: [] };
+}
+
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
