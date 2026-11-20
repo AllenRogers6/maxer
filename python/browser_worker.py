@@ -216,7 +216,11 @@ class BrowserWorker:
             await browser.send(cdp.target.set_discover_targets(discover=True))
 
             async def on_request(event: Any) -> None:
-                if await asyncio.wait_for(asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host), timeout=5):
+                try:
+                    allowed = await asyncio.wait_for(asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host), timeout=5)
+                except TimeoutError:
+                    allowed = False
+                if allowed:
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
                     await tab.send(
