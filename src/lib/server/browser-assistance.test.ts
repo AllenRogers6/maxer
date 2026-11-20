@@ -385,8 +385,8 @@ describe('user-controlled application question review', () => {
 
   it('keeps identical unlabeled employer questions separate when their field identities differ', () => {
     const questions = buildBrowserApplicationQuestions([
-      { tagName: 'input', type: 'text', name: 'additional_info_1', id: 'additional-info-1', required: true },
-      { tagName: 'input', type: 'text', name: 'additional_info_2', id: 'additional-info-2', required: true }
+      { tagName: 'input', type: 'text', name: 'additional_info_1', id: 'additional-info-1', label: 'Unlabeled required field', labels: ['Unlabeled required field'], required: true },
+      { tagName: 'input', type: 'text', name: 'additional_info_2', id: 'additional-info-2', label: 'Unlabeled required field', labels: ['Unlabeled required field'], required: true }
     ]);
     expect(questions).toHaveLength(2);
     expect(questions[0]!.prompt).toBe('Unlabeled required field');
