@@ -8,6 +8,7 @@ import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type Bro
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
+import { recordBrowserDebug } from './browser-debug.js';
 import { getConnectedAccount } from './connected-accounts.js';
 import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
 import { getResumeTailoring } from './resume-tailorings.js';
@@ -595,6 +596,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
   const target = getBrowserTarget(applicationId);
   if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);
   const launchUrl = startUrlOverride ?? target.url;
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'browser session requested', { provider: target.provider, host: target.host, headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false });
   if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
   let profileAccountId = accountId;
   if (profileAccountId) {
@@ -1636,7 +1638,11 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   const hasApplicationForm = applicationControls.some((field) => field.type === 'file') ||
     applicationControls.some((field) => /\\b(application|candidate|job application|career)\\b/i.test(field.formSignal)) ||
     applicationControls.filter((field) => /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(field.label)).length >= 2;
-  if (hasApplicationForm) return false;
+  if (hasApplicationForm) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form detected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
+    return false;
+  }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer posting inspected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
   const selector = 'a, button, [role="button"]';
   const candidates = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
@@ -1669,10 +1675,17 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       return false;
     }
   });
-  if (!safeCandidates.length) return false;
+  if (!safeCandidates.length) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no supported Apply control found', { provider: session.details.provider, host: currentUrl.hostname }, 'warn');
+    throw new BrowserAssistanceError('Maxer could not locate a supported Apply control on this employer page. Open the employer’s Apply control in the visible browser, wait for the application form to load, then select Continue Auto Apply.', 409);
+  }
   const longestLabel = Math.max(...safeCandidates.map((item) => item.label.length));
   const best = safeCandidates.filter((item) => item.label.length === longestLabel);
-  if (best.length !== 1) return false;
+  if (best.length !== 1) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Apply control selection ambiguous', { candidates: safeCandidates.length }, 'warn');
+    throw new BrowserAssistanceError('Multiple equally likely Apply controls were found. Select the correct Apply control manually in the visible browser, then continue Auto Apply.', 409);
+  }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'clicking employer Apply control', { provider: session.details.provider, host: currentUrl.hostname, candidates: safeCandidates.length });
   await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => {
     if (element instanceof HTMLAnchorElement) element.target = '_self';
     (element as HTMLElement).click();
@@ -1700,6 +1713,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     throw new BrowserAssistanceError('The employer Apply link moved outside the permitted application host.', 403);
   }
   await requireRunningBrowserSession(session);
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer Apply navigation completed', { provider: session.details.provider, host: nextUrl.hostname });
   return true;
 }
 
@@ -1767,6 +1781,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   for (const group of radioGroups.values()) {
     if (group.required && (!group.answered || !group.valid)) missing.add(group.label);
   }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form fields inspected', { provider: session.details.provider, fields: fields.length, missingRequired: missing.size });
   if (missing.size) return { advanced: false, missingFields: [...missing] };
 
   const buttons = await session.page.locator('form button, form input[type="submit"], form [role="button"]').evaluateAll((elements) =>
@@ -1783,10 +1798,14 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       return [{ index, label }];
     })
   );
-  if (!buttons.length) return { advanced: false, missingFields: [] };
+  if (!buttons.length) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no supported form progression control found', { provider: session.details.provider, fields: fields.length }, 'warn');
+    return { advanced: false, missingFields: [] };
+  }
   const longestLabel = Math.max(...buttons.map((button) => button.label.length));
   const best = buttons.filter((button) => button.label.length === longestLabel);
   if (best.length !== 1) return { advanced: false, missingFields: [] };
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
   await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
     .evaluate((element) => (element as HTMLElement).click());
   await new Promise((resolve) => setTimeout(resolve, 900));
@@ -1794,6 +1813,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer form moved outside the permitted host. Automation stopped.', 403);
   }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form advanced', { provider: session.details.provider });
   return { advanced: true, missingFields: [] };
 }
 
