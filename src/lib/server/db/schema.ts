@@ -764,7 +764,7 @@ export const browserProfiles = sqliteTable('browser_profiles', {
 export const browserAssistanceSessions = sqliteTable('browser_assistance_sessions', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
-  accountId: text('account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
+  accountId: text('account_id').references(() => connectedAccounts.id, { onDelete: 'set null' }),
   provider: text('provider').notNull(),
   state: text('state').notNull(),
   headless: integer('headless', { mode: 'boolean' }).notNull().default(false),
@@ -774,7 +774,7 @@ export const browserAssistanceSessions = sqliteTable('browser_assistance_session
   interruptedAt: text('interrupted_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
-  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters')`),
+  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters','custom')`),
   check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
   index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt)
 ]);
