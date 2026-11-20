@@ -309,7 +309,7 @@
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
-    <p class="fine-print">Each permission record must match the exact employer name and application host. Opening an employer page and autofilling contact fields both require documented permission for those actions. Submission is a separate capability and still requires separate approval for each application. A public job listing or a generic ATS domain is not permission. Only confirm capabilities that the cited employer source explicitly authorizes; otherwise leave them disabled and use manual application mode. Screening, eligibility, and legal declarations remain under your direct control. When editing, the employer, platform, and host are fixed; create a separate record for a new host and revoke the old grant if it is no longer valid.</p>
+    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, supported platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
@@ -324,8 +324,8 @@
       <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
       <label>Exact application host<input bind:value={host} maxlength="253" required placeholder={adapterHostPlaceholder(adapterPlatform)} disabled={editingAdapter} /></label>
       <p class="fine-print">Use only the hostname from the actual application URL. Example: for https://job-boards.greenhouse.io/company/jobs/123, enter job-boards.greenhouse.io — not boards.greenhouse.io.</p>
-      <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
-      <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
+      <label>Optional employer reference URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
+      <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
       <fieldset>
         <legend>Workspace-wide capabilities</legend>
         {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Allow automatic submission' }] as capability}
@@ -348,9 +348,9 @@
         {#each data.adapters as adapter (adapter.id)}
           <article class="account-card">
             <h3>{adapter.employerName}</h3>
-            <p>{adapter.platformId} · {adapter.host} · {adapter.permissionStatus}</p>
-            <p class="fine-print">Allowed: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
-            {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Permission evidence</a>{/if}
+            <p>{adapter.platformId} · {adapter.host} · Record: {adapter.permissionStatus}</p>
+            <p class="fine-print">Workspace grant: {data.applicationPermissionDefaults.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
+            {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Employer reference</a>{/if}
             <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
           </article>
         {/each}
