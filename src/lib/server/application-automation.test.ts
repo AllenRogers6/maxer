@@ -45,6 +45,34 @@ afterAll(() => {
 });
 
 describe('resumable application queue attempts', () => {
+  it('stores reviewed employer answers encrypted for reuse across applications', async () => {
+    const timestamp = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO job_postings (id, canonical_key, title, employer_name, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('answer-library-job', 'answer-library-job', 'Software Engineer', 'Answer Employer', 'https://boards.greenhouse.io/example/jobs/123', 'active', timestamp, timestamp);
+    client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('answer-library-application', 'answer-library-job', 'saved', timestamp, timestamp);
+
+    const reusableKey = 'question-12345678901234567890';
+    expect(stableApplicationAnswerQuestionKey(reusableKey + '-1')).toBe(reusableKey);
+    const recoveryKey = await createVault('test-vault-password-123');
+    expect(recoveryKey).toBeTruthy();
+    try {
+      saveApplicationAnswerDraft('answer-library-application', reusableKey + '-1', 'Yes', true);
+      saveApplicationAnswerDraft('answer-library-application', reusableKey + '-2', 'Unreviewed change', false);
+
+      expect(listApplicationAnswerDrafts('another-application-id')).toMatchObject([
+        { questionKey: reusableKey, answer: 'Yes', reusable: true }
+      ]);
+      expect(listApplicationAnswerDrafts('answer-library-application')).toMatchObject([
+        { questionKey: reusableKey + '-1', answer: 'Yes', reusable: true }
+      ]);
+    } finally {
+      await lockVault();
+      client.exec('DELETE FROM application_answer_library; DELETE FROM application_answer_drafts; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts;');
+    }
+  });
+
   it('resolves Stripe career listings to the same Greenhouse host used by browser assistance', () => {
     const url = resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686');
     expect(url).toBe('https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686');
