@@ -232,23 +232,21 @@ export async function runApplicationAutoApply(input: {
     const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
     const visibleSession = visibleHandoff.session;
     const progressMessage = visibleHandoff.restoredFieldCount
-      ? ' Reopened the employer page where Auto Apply paused and restored ' + visibleHandoff.restoredFieldCount + ' form field(s) or selection(s). Selected documents will be reattached when you continue.'
-      : ' Reopened the last active employer page. No form values could be restored; inspect the visible page before continuing.';
-    if (visibleSession.status === 'paused' || visibleSession.attention) {
-      return {
-        status: 'paused',
-        sessionId: queue.sessionId,
-        itemId: queue.itemId,
-        applicationId,
-        message: (visibleSession.attention?.message ?? 'The visible employer browser needs your attention.') +
-          progressMessage + ' Complete the required step in the browser, then select Continue Auto Apply.',
-        headless: false,
-        missingFields: [],
-        review: null
-      };
-    }
-    browserSessionReady = true;
-    resumeApplicationSessionsAfterVerification(applicationId);
+      ? 'Reopened the employer page where Auto Apply paused and restored ' + visibleHandoff.restoredFieldCount + ' form field(s) or selection(s). Selected documents will be reattached when you continue.'
+      : visibleHandoff.hadLiveSession
+        ? 'Reopened the last active employer page, but no form values could be restored. Inspect the visible page and complete any missing fields.'
+        : 'The previous browser process was no longer active. Maxer reopened the saved application URL; unsaved form values from the earlier process could not be recovered.';
+    const attentionMessage = visibleSession.attention?.message ?? '';
+    return {
+      status: 'paused',
+      sessionId: queue.sessionId,
+      itemId: queue.itemId,
+      applicationId,
+      message: [attentionMessage, progressMessage, 'Review the visible employer page, then select Continue Auto Apply.'].filter(Boolean).join(' '),
+      headless: false,
+      missingFields: [],
+      review: null
+    };
   } else if (queue?.status === 'paused') {
     const browserState = getApplicationBrowserAssistanceState(applicationId).session;
     if (browserState?.status === 'paused') {
