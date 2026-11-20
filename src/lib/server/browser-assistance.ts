@@ -819,7 +819,8 @@ export function buildBrowserApplicationQuestions(
     const type = control.type.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
-    if (classifyConfirmedProfileField(control)) continue;
+    const profileField = classifyConfirmedProfileField(control);
+    if (profileField && (!control.required || control.answered !== false)) continue;
 
     const isRadio = tagName === 'input' && type === 'radio';
     const isCheckbox = tagName === 'input' && type === 'checkbox';
