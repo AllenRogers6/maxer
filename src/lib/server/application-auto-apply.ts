@@ -12,6 +12,7 @@ import {
 import { getApplicationPreparationReview, saveApplicationPreparation, updateApplicationReview } from './application-preparation.js';
 import {
   autofillConfirmedProfile,
+  advanceApplicationFormStep,
   advanceToApplicationForm,
   attachSelectedApplicationDocuments,
   fillReviewedApplicationAnswers,
@@ -173,36 +174,46 @@ export async function runApplicationAutoApply(input: {
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await advanceToApplicationForm(applicationId);
-    if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
-    const preferences = getSearchPreferences();
-    if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
-      const questions = await getApplicationBrowserQuestions(applicationId);
-      const drafts = listApplicationAnswerDrafts(applicationId);
-      const reviewedKeys = questions.filter((question) => {
-        const draft = drafts.find((item) => item.questionKey === question.id);
-        return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim());
-      }).map((question) => question.id);
-      if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
-    }
-    const preparation = getApplicationPreparationReview(applicationId);
-    const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
-      Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
-    if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
-      try { await attachSelectedApplicationDocuments(applicationId); }
-      catch (error) {
-        if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
+    let stepMissingFields: string[] = [];
+    let exceededStepLimit = false;
+    for (let step = 0; step < 8; step += 1) {
+      if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
+      const preferences = getSearchPreferences();
+      if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
+        const questions = await getApplicationBrowserQuestions(applicationId);
+        const drafts = listApplicationAnswerDrafts(applicationId);
+        const reviewedKeys = questions.filter((question) => {
+          const draft = drafts.find((item) => item.questionKey === question.id);
+          return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim());
+        }).map((question) => question.id);
+        if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
       }
+      const preparation = getApplicationPreparationReview(applicationId);
+      const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
+        Number(Boolean(preparation.selection.coverLetterId)) + preparation.selection.attachmentIds.length;
+      if (selectedDocumentCount && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
+        try { await attachSelectedApplicationDocuments(applicationId); }
+        catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
+        }
+      }
+      const stepResult = await advanceApplicationFormStep(applicationId);
+      stepMissingFields = stepResult.missingFields;
+      if (stepMissingFields.length || !stepResult.advanced) break;
+      if (step === 7) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
-    const missingFields = review.fields
-      .filter((field) => field.required && field.status === 'empty')
-      .map((field) => field.label);
+    const missingFields = [...new Set([
+      ...stepMissingFields,
+      ...review.fields.filter((field) => field.required && field.status === 'empty').map((field) => field.label)
+    ])];
     const missingAttachments = review.attachments
       .filter((field) => field.required && field.files.length === 0)
       .map((field) => field.label);
     const reasons = [
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
+      ...(exceededStepLimit ? ['This application has more than eight supported form steps. Continue the remaining steps manually in the employer browser.'] : []),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
       ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
       ...(requestedHeadless && review.fields.some((field) => field.required && field.status === 'manual-review') ? ['Required answers need a visible final review. Switch to visible browser mode, then continue Auto Apply.'] : [])
