@@ -905,7 +905,8 @@ export function buildBrowserApplicationQuestions(
     const identity = (signatureCounts.get(signatureKey) ?? 0) > 1
       ? question.identity || 'control-order-' + index
       : '';
-    const hash = createHash('sha256').update(JSON.stringify([...signature, identity])).digest('hex').slice(0, 20);
+    const hashInput = identity ? [...signature, identity] : signature;
+    const hash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex').slice(0, 20);
     return {
       id: 'question-' + hash + '-' + (index + 1),
       prompt: question.prompt,
