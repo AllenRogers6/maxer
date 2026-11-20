@@ -253,6 +253,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
+    expect(classifyConfirmedProfileField(field({ label: 'Location (City)' }))).toBe('city');
+    expect(classifyConfirmedProfileField(field({ label: 'If located in the US, in what city and state do you reside?' }))).toBe('cityState');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'Please select the country where you currently reside.' }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'Please select the country or countries you anticipate working in for this role.' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
@@ -306,6 +310,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('firstName', profile)).toBe('Morgan');
     expect(confirmedProfileFieldValue('lastName', profile)).toBe('Lee');
     expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
+    expect(confirmedProfileFieldValue('cityState', profile)).toBe('St. Paul, MN');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
     expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
@@ -507,6 +512,42 @@ describe('final application review field summary', () => {
 
 
 describe('Auto Apply browser and form progression', () => {
+  it('keeps Stripe work-location country questions under manual review', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'select',
+      type: 'select',
+      name: 'work_locations',
+      id: 'work-locations',
+      label: 'Please select the country or countries you anticipate working in for the role in which you are applying.',
+      labels: ['Please select the country or countries you anticipate working in for the role in which you are applying.'],
+      choices: ['Australia', 'Canada', 'US'],
+      multiple: true,
+      required: true
+    }, {
+      tagName: 'select',
+      type: 'select',
+      name: 'residence_country',
+      id: 'residence-country',
+      label: 'Please select the country where you currently reside.',
+      labels: ['Please select the country where you currently reside.'],
+      choices: ['US', 'Other'],
+      required: true
+    }]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Please select the country or countries you anticipate working in for the role in which you are applying.',
+      kind: 'multi-select',
+      required: true
+    });
+  });
+
+  it('gives unlabeled required controls a reviewable fallback prompt', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'input', type: 'text', name: '', id: '', required: true, labels: []
+    }]);
+    expect(questions).toMatchObject([{ prompt: 'Unlabeled required field', required: true }]);
+  });
+
   it('re-resolves employer upload controls after the form rerenders', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const resolver = source.slice(
