@@ -58,13 +58,23 @@ function selectApplicationResume(applicationId: string): void {
   let resumeId = preparation.selection.resumeId;
   let tailoringId = preparation.selection.tailoringId;
 
-  if (preferences.autoTailorApplications) {
-    const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
-    const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
-    resumeId = null;
-    tailoringId = tailored.id;
+  if (!resumeId && tailoringId) {
+    const selected = listResumeTailorings(row.jobId).find((item) =>
+      item.id === tailoringId && !item.stale.isStale && item.status === 'confirmed'
+    );
+    if (!selected && preferences.autoTailorApplications) {
+      const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
+      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
+      tailoringId = tailored.id;
+    }
   } else if (!resumeId && !tailoringId) {
-    resumeId = getConfirmedResumeSourceDocumentId();
+    if (preferences.autoTailorApplications) {
+      const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed');
+      const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
+      tailoringId = tailored.id;
+    } else {
+      resumeId = getConfirmedResumeSourceDocumentId();
+    }
   }
 
   if (resumeId !== preparation.selection.resumeId || tailoringId !== preparation.selection.tailoringId) {
