@@ -327,13 +327,10 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
   const row = getDatabase().sqlite.prepare(
     'SELECT a.id AS applicationId, j.title, j.employer_name AS employerName, ' +
     "COALESCE(NULLIF(a.browser_application_url, ''), NULLIF(r.apply_url, ''), NULLIF(r.source_url, ''), NULLIF(j.manual_url, '')) AS applicationUrl, " +
-    'a.browser_application_url AS browserApplicationUrl, ' +
-    's.kind AS sourceKind ' +
     'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id ' +
     'LEFT JOIN job_source_records r ON r.id = (' +
       'SELECT id FROM job_source_records WHERE job_posting_id = j.id ' +
       'ORDER BY retrieved_at DESC, id DESC LIMIT 1) ' +
-    'LEFT JOIN source_configurations s ON s.id = r.source_configuration_id ' +
     'WHERE a.id = ?'
   ).get(applicationId) as {
     applicationId: string;
@@ -341,11 +338,10 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     employerName: string;
     applicationUrl: string | null;
     browserApplicationUrl: string | null;
-    sourceKind: string | null;
   } | undefined;
 
   if (!row) return null;
-  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, row.browserApplicationUrl ? null : row.sourceKind);
+  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, null);
   if (!resolved) return null;
 
   return {
