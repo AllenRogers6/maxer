@@ -227,7 +227,7 @@ export async function runApplicationAutoApply(input: {
           review: null
         };
       }
-    } else if (!browserState) {
+    } else if (!browserState || browserState.status === 'interrupted' || browserState.status === 'stopped') {
       const recovered = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
       if (recovered.status === 'paused' || recovered.attention) {
         return {
