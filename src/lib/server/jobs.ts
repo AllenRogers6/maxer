@@ -788,7 +788,7 @@ export interface ApplicationPreparationPreferences {
 
 export function updateApplicationPreparationPreferences(
   input: ApplicationPreparationPreferences
-): Pick<StoredPreferences, keyof ApplicationPreparationPreferences> {
+): ApplicationPreparationPreferences {
   const client = getDatabase().sqlite;
   const timestamp = nowIso();
   client.transaction(() => {
@@ -804,9 +804,9 @@ export function updateApplicationPreparationPreferences(
   })();
   const saved = getSearchPreferences();
   return {
-    autoTailorApplications: saved.autoTailorApplications,
-    browserHeadless: saved.browserHeadless,
-    autoUseReviewedApplicationAnswers: saved.autoUseReviewedApplicationAnswers
+    autoTailorApplications: Boolean(saved.autoTailorApplications),
+    browserHeadless: Boolean(saved.browserHeadless),
+    autoUseReviewedApplicationAnswers: Boolean(saved.autoUseReviewedApplicationAnswers)
   };
 }
 
