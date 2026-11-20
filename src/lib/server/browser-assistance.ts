@@ -35,7 +35,7 @@ export interface BrowserVerificationAttention {
 export interface BrowserAssistanceSession {
   id: string;
   applicationId: string;
-  accountId: string;
+  accountId: string | null;
   provider: BrowserProvider;
   employerName: string;
   title: string;
@@ -209,7 +209,7 @@ function persistedBrowserSession(applicationId: string, target: BrowserTarget | 
   const row = getDatabase().sqlite.prepare(
     'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.headless, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
   ).get(applicationId) as {
-    id: string; applicationId: string; accountId: string; provider: BrowserProvider; state: BrowserAssistanceSession['status']; headless: number;
+    id: string; applicationId: string; accountId: string | null; provider: BrowserProvider; state: BrowserAssistanceSession['status']; headless: number;
     attentionType: BrowserVerificationKind | null; attentionMessage: string | null; startedAt: string;
     employerName: string; title: string;
   } | undefined;
@@ -326,8 +326,10 @@ export function isPermittedBrowserRequestUrl(value: string, provider: BrowserPro
   try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   const hostname = url.hostname.toLowerCase();
+  if (AUXILIARY_HOSTS.has(hostname)) return true;
+  if (provider === 'custom') return Boolean(expectedHost && hostname === expectedHost.toLowerCase() && isApplicationAdapterHost(hostname, 'custom'));
   if (expectedHost && hostname !== expectedHost.toLowerCase()) return false;
-  return isApplicationAdapterHost(hostname, provider) || AUXILIARY_HOSTS.has(hostname);
+  return isApplicationAdapterHost(hostname, provider);
 }
 
 
@@ -383,10 +385,11 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
   supported: boolean;
   session: BrowserAssistanceSession | null;
   url: string | null;
+  provider: BrowserProvider | null;
 } {
   const target = getBrowserTarget(applicationId);
   const session = activeSession?.details.applicationId === applicationId ? activeSession.details : persistedBrowserSession(applicationId, target);
-  return { supported: target !== null, session, url: target?.url ?? null };
+  return { supported: target !== null, session, url: target?.url ?? null, provider: target?.provider ?? session?.provider ?? null };
 }
 
 export function setApplicationBrowserAssistanceUrl(applicationId: string, value: string): string {
@@ -403,20 +406,23 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
   return savedUrl;
 }
 
-export async function startApplicationBrowserAssistance(applicationId: string, accountId: string, headlessOverride?: boolean): Promise<BrowserAssistanceSession> {
+export async function startApplicationBrowserAssistance(applicationId: string, accountId: string | null = null, headlessOverride?: boolean): Promise<BrowserAssistanceSession> {
   initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
-  if (!target) throw new BrowserAssistanceError('Browser assistance requires a supported ATS page and a matching employer-specific permission record.', 422);
-  const account = getConnectedAccount(accountId);
-  if (!account || account.platformId !== target.provider) throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
-  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using an encrypted persistent browser profile.', 423);
+  if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);
+  let profileAccountId = accountId;
+  if (profileAccountId) {
+    const account = getConnectedAccount(profileAccountId);
+    if (!account || account.platformId !== target.provider) throw new BrowserAssistanceError('Choose a saved account for the same destination platform.', 400);
+    if (!isVaultUnlocked()) profileAccountId = null;
+  }
   try { requireApplicationCapability(applicationId, 'open'); }
   catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Employer browser access is not permitted.', 403); }
 
   if (activeSession) {
     if (!(await activeSession.driverSession.isConnected().catch(() => false))) {
       await markBrowserSessionInterrupted(activeSession);
-    } else if (activeSession.details.applicationId === applicationId && activeSession.details.accountId === accountId) {
+    } else if (activeSession.details.applicationId === applicationId && activeSession.details.host === target.host) {
       await inspectActiveBrowserSession(activeSession);
       return activeSession.details;
     } else {
@@ -427,12 +433,12 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
 
   const launch = (async (): Promise<BrowserAssistanceSession> => {
     const prior = getDatabase().sqlite.prepare(
-      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND account_id = ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
-    ).get(applicationId, accountId) as { id: string } | undefined;
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND account_id IS ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
+    ).get(applicationId, profileAccountId) as { id: string } | undefined;
     const details: BrowserAssistanceSession = {
       id: prior?.id ?? randomUUID(),
       applicationId: target.applicationId,
-      accountId,
+      accountId: profileAccountId,
       provider: target.provider,
       employerName: target.employerName,
       title: target.title,
@@ -445,7 +451,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     };
 
     try {
-      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId, details.headless);
+      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, profileAccountId ?? undefined, details.headless, target.host);
       const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
       activeSession = current;
       persistBrowserSession(details);
