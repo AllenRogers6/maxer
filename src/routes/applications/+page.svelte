@@ -1290,6 +1290,11 @@
                     <article class="job-card">
                       <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
                       <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}</p>
+                      {#if question.kind === 'multi-select' || question.kind === 'checkbox'}
+                        <p class="fine-print">Enter each choice on a separate line or separate choices with semicolons. Use the available choices shown above.</p>
+                      {:else if question.kind === 'single-choice' && question.options.length}
+                        <p class="fine-print">Enter one of the available choices shown above.</p>
+                      {/if}
                       <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (saved to Maxer when verified)</label>
                       <textarea
                         id={'manual-answer-' + application.id + '-' + question.id}
