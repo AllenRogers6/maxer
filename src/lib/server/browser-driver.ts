@@ -8,6 +8,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
+import { isPublicHostname } from './public-address.js';
 
 export type BrowserDriverName = 'playwright' | 'nodriver';
 export type BrowserProvider = ApplicationAdapterId;
@@ -158,6 +159,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
+    if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
     try {
@@ -175,7 +177,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
-          !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost);
+          !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) &&
+          (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
         if (allowed) await route.continue();
         else await route.abort('blockedbyclient');
       });
@@ -594,6 +597,7 @@ class NodriverBrowserDriver implements BrowserDriver {
 
   async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
+    if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.activeSessionId) {
       const previous = this.activeSessionId;
       const status = await supervisor.request<{ active: boolean }>('status', { sessionId: previous }, 2000)
