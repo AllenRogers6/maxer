@@ -334,14 +334,11 @@ export function resolveEmployerApplicationLandingUrl(value: string | null | unde
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'https:' || !['stripe.com', 'www.stripe.com'].includes(url.hostname.toLowerCase()) ||
       url.username || url.password || url.port) return null;
-  const match = /^\/careers\/listing\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
+  const match = /^\/careers\/(?:listing|apply)\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
   if (!match) return null;
   const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
   if (!/^\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
-  url.pathname = '/careers/apply/' + encodeURIComponent(match[1]!) + '/' + jobId;
-  url.search = '';
-  url.hash = '';
-  return url.toString();
+  return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
 }
 
 export function resolveSupportedApplicationUrl(
@@ -415,16 +412,19 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     row.manualUrl
   ], [...applyCandidates, row.manualUrl]);
   if (!resolved) return null;
+  const employerLandingUrl = resolveEmployerApplicationLandingUrl(resolved.url);
+  const routed = employerLandingUrl ? resolveSupportedApplicationUrl(employerLandingUrl) : null;
+  const target = routed ?? resolved;
 
   return {
     id: '',
     applicationId: row.applicationId,
-    provider: resolved.provider,
+    provider: target.provider,
     employerName: row.employerName,
     title: row.title,
-    host: resolved.host,
+    host: target.host,
     startedAt: '',
-    url: resolveEmployerApplicationLandingUrl(resolved.url) ?? resolved.url
+    url: target.url
   };
 }
 export function getApplicationBrowserAssistanceState(applicationId: string): {
