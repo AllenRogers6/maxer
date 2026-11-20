@@ -11,10 +11,10 @@ export const GET: RequestHandler = ({ request }) => {
   const jobs = client.prepare(`
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       COALESCE(j.manual_url, (SELECT source_url FROM job_source_records WHERE job_posting_id = j.id ORDER BY retrieved_at DESC LIMIT 1)) AS url,
-      d.state AS disposition, j.updated_at AS updatedAt
+      d.state AS disposition, j.last_seen_at AS updatedAt
     FROM job_postings j
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
-    ORDER BY COALESCE(d.updated_at, j.updated_at, j.last_seen_at) DESC
+    ORDER BY COALESCE(d.updated_at, j.last_seen_at) DESC
     LIMIT 20
   `).all() as Array<Record<string, unknown>>;
   const applications = client.prepare(`
