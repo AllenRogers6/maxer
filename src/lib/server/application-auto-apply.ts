@@ -19,9 +19,9 @@ import {
   getApplicationBrowserAssistanceState,
   getApplicationBrowserQuestions,
   getBrowserFinalApplicationReview,
+  reopenApplicationBrowserAssistanceVisible,
   resumeApplicationBrowserAssistance,
   startApplicationBrowserAssistance,
-  stopApplicationBrowserAssistance,
   type BrowserFinalApplicationReview
 } from './browser-assistance.js';
 import { listConnectedAccounts } from './connected-accounts.js';
@@ -229,8 +229,11 @@ export async function runApplicationAutoApply(input: {
     if (!queue || queue.status !== 'paused') {
       throw new Error('Pause the Auto Apply queue before reopening it in a visible browser.');
     }
-    await stopApplicationBrowserAssistance(applicationId);
-    const visibleSession = await startApplicationBrowserAssistance(applicationId, account.accountId, false);
+    const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
+    const visibleSession = visibleHandoff.session;
+    const progressMessage = visibleHandoff.restoredFieldCount
+      ? ' Reopened the employer page where Auto Apply paused and restored ' + visibleHandoff.restoredFieldCount + ' form field(s) or selection(s). Selected documents will be reattached when you continue.'
+      : ' Reopened the last active employer page. No form values could be restored; inspect the visible page before continuing.';
     if (visibleSession.status === 'paused' || visibleSession.attention) {
       return {
         status: 'paused',
@@ -238,7 +241,7 @@ export async function runApplicationAutoApply(input: {
         itemId: queue.itemId,
         applicationId,
         message: (visibleSession.attention?.message ?? 'The visible employer browser needs your attention.') +
-          ' Complete the required step in the browser, then select Continue Auto Apply.',
+          progressMessage + ' Complete the required step in the browser, then select Continue Auto Apply.',
         headless: false,
         missingFields: [],
         review: null
