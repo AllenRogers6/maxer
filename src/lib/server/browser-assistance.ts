@@ -372,7 +372,7 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     ...customFeedRecords.map((record) => record.sourceUrl),
     ...federatedRecords.map((record) => record.sourceUrl),
     row.manualUrl
-  ], applyCandidates);
+  ], [...applyCandidates, row.manualUrl]);
   if (!resolved) return null;
 
   return {
