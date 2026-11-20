@@ -408,7 +408,7 @@ export function resumeApplicationSessionsAfterVerification(applicationId: string
   for (const { id } of ids) audit('application_session_verification_cleared', 'application_session', id);
 }
 
-export function claimNextApplicationSessionItem(id: string): ApplicationSessionItem | null {
+export function claimNextApplicationSessionItem(id: string, countAttempt = true): ApplicationSessionItem | null {
   const client = getDatabase().sqlite;
   return client.transaction(() => {
     const session = client.prepare('SELECT status, max_concurrency FROM application_sessions WHERE id = ?').get(id) as { status: string; max_concurrency: number } | undefined;
@@ -428,13 +428,14 @@ export function claimNextApplicationSessionItem(id: string): ApplicationSessionI
       client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(now(), now(), id, id);
       return null;
     }
-    const changed = client.prepare("UPDATE application_session_items SET status = 'preparing', attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = 'queued'").run(now(), row.id).changes;
+    const attempts = countAttempt && row.attempts < 10 ? row.attempts + 1 : row.attempts;
+    const changed = client.prepare("UPDATE application_session_items SET status = 'preparing', attempts = ?, updated_at = ? WHERE id = ? AND status = 'queued'").run(attempts, now(), row.id).changes;
     if (!changed) return null;
     client.prepare("UPDATE application_sessions SET status = 'running', updated_at = ? WHERE id = ?").run(now(), id);
     const target = resolveApplication(row.applicationId);
     return {
       id: row.id, applicationId: row.applicationId, title: target.title, employerName: target.employerName,
-      host: target.host, adapterId: row.adapterId, accountId: row.accountId, status: 'preparing', attempts: row.attempts + 1,
+      host: target.host, adapterId: row.adapterId, accountId: row.accountId, status: 'preparing', attempts,
       submissionResult: null, submittedAt: null, lastError: null, submissionHistory: []
     };
   }).immediate();
