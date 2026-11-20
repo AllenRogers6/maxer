@@ -101,8 +101,15 @@ export function resolveApplicationAdapterUrl(value: string | null | undefined): 
   if (!adapter) return null;
   const segments = url.pathname.split('/').filter(Boolean);
   if (adapter.id === 'greenhouse') {
-    const jobsIndex = segments.indexOf('jobs');
-    if (jobsIndex < 1 || !segments[jobsIndex + 1]) return null;
+    const embeddedApplication = segments.length === 2 && segments[0] === 'embed' && segments[1] === 'job_app';
+    if (embeddedApplication) {
+      const company = url.searchParams.get('for') ?? '';
+      const token = url.searchParams.get('token') ?? '';
+      if (!/^[a-z0-9-]{1,100}$/i.test(company) || !/^[a-zA-Z0-9_-]{1,100}$/.test(token)) return null;
+    } else {
+      const jobsIndex = segments.indexOf('jobs');
+      if (jobsIndex < 1 || !segments[jobsIndex + 1]) return null;
+    }
   } else if (['lever', 'ashby', 'smartrecruiters'].includes(adapter.id)) {
     if (segments.length < 2) return null;
   } else if (segments.length < 1) {
