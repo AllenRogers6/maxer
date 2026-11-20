@@ -318,6 +318,7 @@ export async function runApplicationAutoApply(input: {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await openEmployerApplicationForm(applicationId);
     let stepMissingFields: string[] = [];
+    let reviewedAnswerSkips: Array<{ prompt: string; reason: string }> = [];
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
@@ -334,7 +335,14 @@ export async function runApplicationAutoApply(input: {
           const applicationOptIn = preferences.autoUseReviewedApplicationAnswers && Boolean(draft?.reviewedAt);
           return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim()) && (reusable || applicationOptIn);
         }).map((question) => question.id);
-        if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
+        if (reviewedKeys.length) {
+          const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
+          reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
+          recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
+            filledCount: fillResult.filledCount,
+            skippedCount: fillResult.skipped.length
+          });
+        }
       }
       preparation = getApplicationPreparationReview(applicationId);
       const selectedDocumentCount = Number(Boolean(preparation.selection.resumeId || preparation.selection.tailoringId)) +
@@ -391,6 +399,7 @@ export async function runApplicationAutoApply(input: {
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
       ...unattachedDocuments.map((filename) => 'Attach or clear the selected document: ' + filename + '.'),
+      ...reviewedAnswerSkips.slice(0, 5).map(({ prompt, reason }) => 'Maxer could not fill "' + prompt + '": ' + reason),
       ...(exceededStepLimit ? [`This application exceeded the ${MAX_AUTOMATED_APPLICATION_STEPS}-step automation safety limit. Continue Auto Apply to process the next batch of supported steps.`] : []),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
       ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
@@ -399,7 +408,14 @@ export async function runApplicationAutoApply(input: {
     if (reasons.length) {
       const message = reasons.join(' ');
       pauseApplicationSessionItemForInput(activeQueue.itemId, message);
-      const visibleHint = ' Complete the missing required questions in Maxer, then continue Auto Apply. The employer browser can remain headless.';
+      const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening');
+      const visibleHint = !screeningPermission.allowed
+        ? ' Maxer cannot display or fill these employer questions until Screening is allowed for this employer. ' + (screeningPermission.reason ?? '')
+        : !autofillPermission.allowed
+          ? ' Maxer cannot fill these answers until Autofill is allowed for this employer. ' + (autofillPermission.reason ?? '')
+          : !isVaultUnlocked()
+            ? ' Unlock the credential vault, review and save the required answers in Maxer, then continue Auto Apply. The employer browser can remain headless.'
+            : ' Complete the required questions in the Maxer panel, save each answer as reviewed, then continue Auto Apply. The employer browser can remain headless.';
       return {
         status: 'paused',
         sessionId: activeQueue.sessionId,
