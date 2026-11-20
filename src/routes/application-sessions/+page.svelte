@@ -45,6 +45,7 @@
     if (platform === 'ashby') return 'jobs.ashbyhq.com';
     if (platform === 'workday') return 'tenant.wd5.myworkdayjobs.com';
     if (platform === 'icims') return 'careers-company.icims.com';
+    if (platform === 'custom') return 'careers.company.com';
     return 'jobs.smartrecruiters.com';
   }
   let employerName = page.url.searchParams.get('employer') ?? '';
@@ -317,7 +318,7 @@
   <div id="employer-adapter-permissions">
 <section class="panel account-panel">
     <h2>{editingAdapter ? 'Edit employer board permissions' : 'Employer board permissions'}</h2>
-    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, supported platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
+    <p class="fine-print">Workspace-wide grants in Settings → Preferences control which actions Maxer may perform across every existing employer record. This record identifies the exact employer, application platform, and host; it is not an employer-issued authorization. Use automation only where the destination permits it. Maxer will pause on access restrictions or challenges. Screening, eligibility, and legal declarations remain under your direct control.</p>
     <form class="account-form" onsubmit={saveAdapter}>
       <label>Platform
         <select bind:value={adapterPlatform} disabled={busy || editingAdapter} onchange={() => host = defaultAdapterHost(adapterPlatform)}>
@@ -327,6 +328,7 @@
           <option value="workday">Workday Recruiting</option>
           <option value="icims">iCIMS</option>
           <option value="smartrecruiters">SmartRecruiters</option>
+          <option value="custom">Employer-hosted application</option>
         </select>
       </label>
       <label>Employer name<input bind:value={employerName} maxlength="160" required disabled={editingAdapter} /></label>
