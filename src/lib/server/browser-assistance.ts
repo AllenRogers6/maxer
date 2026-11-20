@@ -1434,25 +1434,6 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
     for (const document of documents) document.bytes.fill(0);
     throw new BrowserAssistanceError('Select no more than ten total documents for one employer form.', 400);
   }
-  const total = documents.reduce((sum, document) => sum + document.bytes.length, 0);
-  const oversized = documents.filter((document) => document.bytes.length > MAX_EMPLOYER_UPLOAD_FILE_BYTES);
-  if (oversized.length || total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES) {
-    const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
-    const reasons = [
-      ...(oversized.length
-        ? ['Files over the 10 MiB per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
-        : []),
-      ...(total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES
-        ? ['Combined selected size: ' + formatSize(total) + ' (30 MiB maximum)']
-        : [])
-    ];
-    for (const document of documents) document.bytes.fill(0);
-    throw new BrowserAssistanceError(
-      'Selected employer documents exceed the upload limits. ' + reasons.join('. ') +
-      '. Remove or reduce the listed files in More options → Documents and attachments, then continue Auto Apply.',
-      413
-    );
-  }
   return documents;
 }
 
@@ -1541,6 +1522,26 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           assigned.add(document);
         }
       }
+    }
+
+    const uploadDocuments = [...assigned];
+    const total = uploadDocuments.reduce((sum, document) => sum + document.bytes.length, 0);
+    const oversized = uploadDocuments.filter((document) => document.bytes.length > MAX_EMPLOYER_UPLOAD_FILE_BYTES);
+    if (oversized.length || total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES) {
+      const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
+      const reasons = [
+        ...(oversized.length
+          ? ['Files over the 10 MiB per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
+          : []),
+        ...(total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES
+          ? ['Combined upload size: ' + formatSize(total) + ' (30 MiB maximum)']
+          : [])
+      ];
+      throw new BrowserAssistanceError(
+        'Documents matched to employer upload fields exceed the upload limits. ' + reasons.join('. ') +
+        '. Reduce or remove the listed files in More options → Documents and attachments, then continue Auto Apply.',
+        413
+      );
     }
 
     tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
