@@ -9,6 +9,10 @@ function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+type ApplicationSubmissionResult =
+  | { status: 'submitted'; confirmed: true; result: string }
+  | { status: 'uncertain'; confirmed: false; error: string };
+
 export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
   recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
@@ -109,7 +113,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
 export async function approveAndSubmitApplication(input: {
   sessionId: string; itemId: string; reviewHash: string;
   confirmed: boolean; manualReviewConfirmed: boolean;
-}) {
+}): Promise<ApplicationSubmissionResult> {
   if (input.confirmed !== true || input.manualReviewConfirmed !== true) {
     throw new Error('Explicit approval and confirmation of manual screening/legal review are required.');
   }
@@ -205,7 +209,7 @@ function recordSubmissionResult(
   }).immediate();
 }
 
-function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string) {
+function markUncertainSubmission(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   const error = message.replace(/\s+/g, ' ').slice(0, 500);
