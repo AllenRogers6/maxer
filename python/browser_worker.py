@@ -24,7 +24,7 @@ MAX_FIELD_BYTES = 8192
 MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024
 PROVIDER_HOSTS = {
-    "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io"},
+    "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io", "job-boards.cdn.greenhouse.io"},
     "lever": {"jobs.lever.co", "jobs.eu.lever.co"},
     "ashby": {"jobs.ashbyhq.com"},
     "workday": {"myworkdayjobs.com", "myworkdaysite.com"},
