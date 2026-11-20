@@ -255,11 +255,14 @@
         await invalidateAll();
         return;
       }
-      if (result.status === 'awaiting_approval' || result.status === 'needs_user') {
-        browserAssistanceNotice = result.message ?? (result.status === 'needs_user'
-          ? 'Verify the previous submission outcome in Application Sessions before retrying.'
-          : 'The application is prepared. Review the final submission before approving it.');
+      if (result.status === 'needs_user') {
+        browserAssistanceNotice = result.message ?? 'Verify the previous submission outcome in Application Sessions before retrying.';
         location.assign('/application-sessions');
+        return;
+      }
+      if (result.status === 'awaiting_approval') {
+        browserAssistanceNotice = result.message ?? 'The application is prepared. Resolve the remaining review item or enable automatic submission for this employer.';
+        await invalidateAll();
         return;
       }
       autoApplyStateOverrides = {
