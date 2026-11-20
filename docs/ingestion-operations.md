@@ -71,7 +71,7 @@ The run is capped at 50 boards and reports `ok`, `empty`, `parse-warning`, `fail
 
 ## JavaScript-rendered job pages and imports
 
-The Chromium extension runs on the active tab after the page has rendered and reads JobPosting JSON-LD and Microdata only after the user clicks its capture action. It can save up to 50 postings from the current page, including job cards that lack structured markup when the page exposes semantic card/link cues. It does not bypass access controls or submit applications.
+The Chromium extension connects to Maxer with a revocable, scoped token created at `/extension`. It can save the active job, save bounded career-page batches, read recent saved jobs and application activity, read only the confirmed profile fields needed for user-triggered autofill, create tailored resume drafts, and mark a job applied in the local tracker. Each action requires an explicit click. Autofill fills recognized blank fields only; it does not answer screening questions, attach files, or submit forms. Marking applied does not submit an employer application. The crawl remains limited to public HTTPS pages on the original same-origin career site.
 
 The existing authenticated CSV/bookmark importer and allowlisted inbound job-alert webhook remain available. Email forwarding providers can POST parsed email fields or a raw RFC 822/MIME message (`message/rfc822`) to `/api/inbound/job-alert`; Maxer decodes multipart plain-text/HTML bodies, checks the exact sender allowlist, and imports bounded HTTPS links. Direct IMAP/POP mailbox polling is available for providers that expose TLS mailbox access; OAuth2/XOAUTH2 and legacy app-password authentication are supported.
 

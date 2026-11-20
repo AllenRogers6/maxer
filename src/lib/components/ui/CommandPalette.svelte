@@ -19,6 +19,7 @@
     { label: 'Sources and access policies', description: 'Manage employer boards, feeds, and allowed access', href: '/sources', icon: 'travel_explore', keywords: 'sources feeds permissions policy' },
     { label: 'Connected accounts', description: 'Manage destination account metadata', href: '/accounts', icon: 'manage_accounts', keywords: 'accounts login employer' },
     { label: 'Resumes and profile', description: 'Upload documents and confirm profile facts', href: '/resumes', icon: 'description', keywords: 'resume cv profile tailoring' },
+    { label: 'Browser extension', description: 'Connect Maxer with scoped browser actions', href: '/extension', icon: 'extension', keywords: 'browser extension chrome edge integration connection token' },
     { label: 'Browser profiles', description: 'Manage isolated browser sessions', href: '/browser-profiles', icon: 'folder_managed', keywords: 'browser chrome profile session' },
     { label: 'Credential vault', description: 'Unlock and manage encrypted credentials', href: '/vault', icon: 'lock', keywords: 'password vault secrets credentials' },
     { label: 'Insights', description: 'Review search activity and career trends', href: '/insights', icon: 'insights', keywords: 'analytics stats trends' },
