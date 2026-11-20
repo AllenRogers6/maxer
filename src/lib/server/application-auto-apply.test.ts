@@ -38,6 +38,11 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('manualReviewConfirmed: true');
   });
 
+  it('does not require optional selected documents when the employer disallows attachment', () => {
+    expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed");
+    expect(run).toContain('const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
+  });
+
   it('does not require a saved platform account or unlocked vault to open a fresh browser', () => {
     expect(source).not.toContain('Unlock the credential vault before starting the isolated employer browser.');
     expect(source).toContain('accountId: string | null');
