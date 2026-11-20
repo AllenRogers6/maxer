@@ -152,7 +152,11 @@ export async function runApplicationAutoApply(input: {
   if (!openPermission.allowed) throw new Error(openPermission.reason ?? 'The employer permission does not allow opening this application.');
 
   let queue = getActiveApplicationSessionItemForApplication(applicationId);
-  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
+  const existingBrowserSession = getApplicationBrowserAssistanceState(applicationId).session;
+  const requestedHeadless = input.action === 'visible' ? false
+    : existingBrowserSession?.status === 'running'
+      ? existingBrowserSession.headless
+      : getSearchPreferences().browserHeadless ?? false;
   if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     if (queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed) {
       const restored = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
@@ -248,7 +252,7 @@ export async function runApplicationAutoApply(input: {
       review: null
     };
   } else if (queue?.status === 'paused') {
-    const browserState = getApplicationBrowserAssistanceState(applicationId).session;
+    const browserState = existingBrowserSession;
     if (browserState?.status === 'paused') {
       try {
         await resumeApplicationBrowserAssistance(applicationId);
