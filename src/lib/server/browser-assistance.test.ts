@@ -440,9 +440,9 @@ describe('Auto Apply browser and form progression', () => {
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean)');
+    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string)');
     expect(driver).toContain('chromium.launch({ headless })');
-    expect(driver).toContain("supervisor.request('start', { sessionId, url: url.toString(), provider, headless }");
+    expect(driver).toContain("supervisor.request('start', { sessionId, url: url.toString(), provider, expectedHost: expectedHost ?? null, headless }");
     expect(worker).toContain('headless = request.get("headless", False)');
     expect(worker).toContain('headless=headless,');
   });
@@ -487,12 +487,17 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('resumeApplicationBrowserAssistance(applicationId)');
   });
 
-  it('keeps final submission in the per-application approval path', () => {
+  it('submits only through the guarded per-application approval service after a clean live review', () => {
     const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
     expect(source).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
     expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents')");
+    expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
+    expect(source).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
+    expect(source).toContain('submissionPreview.canSubmit && !submissionPreview.requiresManualReview');
+    expect(source).toContain('approveAndSubmitApplication({');
+    expect(source).toContain('confirmed: true');
+    expect(source).toContain('manualReviewConfirmed: true');
     expect(source).not.toContain('submitReviewedBrowserApplication');
-    expect(source).not.toContain('approveAndSubmitApplication');
   });
 });
 
