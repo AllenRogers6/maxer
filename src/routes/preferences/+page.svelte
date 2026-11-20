@@ -297,27 +297,56 @@
     event.preventDefault();
     notice = '';
     errorMessage = '';
-    const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
-    if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
-      errorMessage = 'Enter a valid minimum amount, or leave it blank.';
-      return;
-    }
-    if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
-      errorMessage = 'Enable at least one match signal with a positive weight.';
-      return;
-    }
-    const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
-    if (new Set(signalLabels).size !== signalLabels.length) {
-      errorMessage = 'Match signal names must be unique.';
-      return;
-    }
-    if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
-      (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
-      errorMessage = 'Each custom signal needs at least one valid term.';
-      return;
-    }
     saving = true;
     try {
+      const applicationResponse = await fetch('/api/preferences/application-preparation', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          autoTailorApplications,
+          browserHeadless,
+          autoUseReviewedApplicationAnswers
+        })
+      });
+      const applicationResult = await applicationResponse.json() as {
+        error?: string;
+        preferences?: Pick<PageData['preferences'], 'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
+      };
+      if (!applicationResponse.ok) throw new Error(applicationResult.error ?? 'Auto Apply settings could not be saved.');
+      const savedApplicationPreferences = applicationResult.preferences;
+      if (!savedApplicationPreferences ||
+        savedApplicationPreferences.autoTailorApplications !== autoTailorApplications ||
+        savedApplicationPreferences.browserHeadless !== browserHeadless ||
+        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== autoUseReviewedApplicationAnswers) {
+        throw new Error('Auto Apply settings were not persisted. Reload the page and try again.');
+      }
+      autoTailorApplications = savedApplicationPreferences.autoTailorApplications;
+      browserHeadless = savedApplicationPreferences.browserHeadless;
+      autoUseReviewedApplicationAnswers = savedApplicationPreferences.autoUseReviewedApplicationAnswers;
+
+      const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
+      if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
+        errorMessage = 'Enter a valid minimum amount, or leave it blank.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      if (!matchScoringSignals.some((signal) => signal.enabled && signal.weight > 0)) {
+        errorMessage = 'Enable at least one match signal with a positive weight.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      const signalLabels = matchScoringSignals.map((signal) => signal.label.trim().toLocaleLowerCase());
+      if (new Set(signalLabels).size !== signalLabels.length) {
+        errorMessage = 'Match signal names must be unique.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
+      if (matchScoringSignals.some((signal) => signal.type === 'custom' &&
+        (!(signal.terms?.length) || signal.terms.some((term) => term.trim().length < 2 || term.trim().length > 60)))) {
+        errorMessage = 'Each custom signal needs at least one valid term.';
+        notice = 'Auto Apply settings saved. Correct the other preference errors and save again.';
+        return;
+      }
       const response = await fetch('/api/preferences', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
@@ -379,30 +408,6 @@
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Preferences could not be saved.');
-      const applicationResponse = await fetch('/api/preferences/application-preparation', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          autoTailorApplications,
-          browserHeadless,
-          autoUseReviewedApplicationAnswers
-        })
-      });
-      const applicationResult = await applicationResponse.json() as {
-        error?: string;
-        preferences?: Pick<PageData['preferences'], 'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
-      };
-      if (!applicationResponse.ok) throw new Error(applicationResult.error ?? 'Auto Apply settings could not be saved.');
-      const savedApplicationPreferences = applicationResult.preferences;
-      if (!savedApplicationPreferences ||
-        savedApplicationPreferences.autoTailorApplications !== autoTailorApplications ||
-        savedApplicationPreferences.browserHeadless !== browserHeadless ||
-        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== autoUseReviewedApplicationAnswers) {
-        throw new Error('Auto Apply settings were not persisted. Reload the page and try again.');
-      }
-      autoTailorApplications = savedApplicationPreferences.autoTailorApplications;
-      browserHeadless = savedApplicationPreferences.browserHeadless;
-      autoUseReviewedApplicationAnswers = savedApplicationPreferences.autoUseReviewedApplicationAnswers;
       await invalidateAll();
       notice = 'Preferences saved. Match recalculation is queued and processed in batches.';
     } catch (error) {
