@@ -471,6 +471,17 @@ describe('Auto Apply browser and form progression', () => {
     expect(handoff).toContain('hadLiveSession');
   });
 
+  it('restores employer scroll position through both supported browser drivers', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(driver).toContain('scrollTo(x: number, y: number): Promise<void>');
+    expect(driver).toContain("supervisor.request('scroll'");
+    expect(driver).toContain('window.scrollTo(left, top)');
+    expect(worker).toContain('if op == "scroll":');
+    expect(worker).toContain('if self.paused:');
+    expect(worker).toContain('0 <= x <= 200000');
+  });
+
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
