@@ -24,7 +24,7 @@ describe('resumable Auto Apply orchestration', () => {
   });
 
   it('pauses the same durable queue item for missing information and bounds form progression', () => {
-    expect(run).toContain('MAX_AUTOMATED_APPLICATION_STEPS = 32');
+    expect(source).toContain('const MAX_AUTOMATED_APPLICATION_STEPS = 32');
     expect(run).toContain('step < MAX_AUTOMATED_APPLICATION_STEPS');
     expect(run).toContain('pauseApplicationSessionItemForInput(activeQueue.itemId, message)');
     expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
@@ -58,7 +58,7 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('does not require optional selected documents when the employer disallows attachment', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed");
-    expect(run).toContain('const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
+    expect(run).toContain('const expectedSelectedDocuments = review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
   });
 
   it('does not require a saved platform account or unlocked vault to open a fresh browser', () => {
