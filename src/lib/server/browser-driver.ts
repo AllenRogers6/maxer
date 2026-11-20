@@ -53,7 +53,7 @@ export interface BrowserDriverSession {
 
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean): Promise<BrowserDriverSession>;
 }
 
 const AUXILIARY_HOSTS = new Set([
@@ -146,12 +146,12 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider);
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
     try {
-      browser = await chromium.launch({ headless: false });
+      browser = await chromium.launch({ headless });
       const snapshot = profileAccountId ? loadBrowserProfileSnapshot(profileAccountId, 'playwright') : null;
       let storageState: unknown;
       try { storageState = snapshot ? JSON.parse(snapshot.toString('utf8')) as unknown : undefined; }
@@ -584,7 +584,7 @@ class NodriverBrowserDriver implements BrowserDriver {
   readonly name = 'nodriver' as const;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider);
     if (this.activeSessionId) {
       const previous = this.activeSessionId;
@@ -594,7 +594,7 @@ class NodriverBrowserDriver implements BrowserDriver {
       this.activeSessionId = null;
     }
     try {
-      await supervisor.request('start', { sessionId, url: url.toString(), provider }, 30_000, profileAccountId);
+      await supervisor.request('start', { sessionId, url: url.toString(), provider, headless }, 30_000, profileAccountId);
     } catch (error) {
       supervisor.shutdown();
       throw error;
