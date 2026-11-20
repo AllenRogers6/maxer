@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { addManualJob, updateDisposition } from '#lib/server/jobs.js';
 import { trackAnalyticsEvent } from '#lib/server/analytics.js';
 import { authenticateBrowserExtension } from '#lib/server/browser-extension-connections.js';
+import { getDatabase } from '#lib/server/db/index.js';
 import { isSafeJobUrl } from '#lib/server/sources.js';
 import { readBoundedRequestText } from '#lib/server/external-import-auth.js';
 import type { RequestHandler } from './$types.js';
@@ -42,8 +43,13 @@ export const POST: RequestHandler = async ({ request }) => {
         url: item.url,
         descriptionText: item.descriptionText ?? undefined
       });
-      updateDisposition(job.id, 'saved');
-      trackAnalyticsEvent('job_saved', job.id, { origin: 'browser-extension-crawl' });
+      const existingDisposition = getDatabase().sqlite.prepare(
+        'SELECT state FROM job_dispositions WHERE job_posting_id = ?'
+      ).get(job.id) as { state: string } | undefined;
+      if (existingDisposition?.state !== 'applied') {
+        if (existingDisposition?.state !== 'saved') trackAnalyticsEvent('job_saved', job.id, { origin: 'browser-extension-crawl' });
+        updateDisposition(job.id, 'saved');
+      }
       results.push({ url: item.url, imported: true, id: job.id });
     } catch (error) {
       results.push({
