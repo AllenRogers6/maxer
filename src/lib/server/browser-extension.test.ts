@@ -30,7 +30,9 @@ describe('Maxer browser extension', () => {
     expect(popup).toContain('Create tailored resume');
     expect(popup).toContain('Mark as applied');
     const popupScript = readFileSync(join(process.cwd(), 'browser-extension/popup.js'), 'utf8');
-    expect(popupScript).toContain("name: 'loopback-network'");
+    expect(popupScript).not.toContain('hasLoopbackAccess');
+    expect(popupScript).toContain("chrome.permissions.contains({ origins: [base.origin + '/*'] })");
+    expect(popupScript).toContain('await connect();');
     expect(popupScript).toContain("targetAddressSpace: 'loopback'");
   });
 
