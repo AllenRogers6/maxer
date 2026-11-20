@@ -1299,7 +1299,7 @@
     </section>
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
-      <p class="muted">Automatically create a job-specific resume draft whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
+      <p class="muted">Automatically create and select a confirmed job-specific resume whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
       <label class="check-option"><input type="checkbox" bind:checked={autoTailorApplications} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
       <label class="check-option"><input type="checkbox" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
