@@ -16,6 +16,7 @@ export interface ApplicationAdapterDefinition {
 }
 
 const DEFAULT_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
+const CUSTOM_BLOCKED_HOSTS = ['handshake.com', 'joinhandshake.com'];
 
 export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId, ApplicationAdapterDefinition>> = {
   greenhouse: {
@@ -74,7 +75,7 @@ export function isApplicationAdapterHost(hostValue: string, platformId?: string)
   if (!host || host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) return false;
   if (platformId && !Object.hasOwn(APPLICATION_ADAPTER_REGISTRY, platformId)) return false;
   if (platformId === 'custom') {
-    if (['example.com', 'example.net', 'example.org'].some((domain) => host === domain || host.endsWith('.' + domain))) return false;
+    if ([...CUSTOM_BLOCKED_HOSTS, 'example.com', 'example.net', 'example.org'].some((domain) => host === domain || host.endsWith('.' + domain))) return false;
     const normalized = normalizePublicHttpsUrl('https://' + host + '/');
     return Boolean(normalized && detectApplicationPlatform(normalized).category !== 'Job board');
   }
