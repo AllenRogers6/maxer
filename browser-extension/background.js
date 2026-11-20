@@ -314,15 +314,21 @@ async function extensionApi(path, options = {}) {
   if (!settings.maxerBaseUrl || !settings.maxerConnectionToken) {
     throw new Error('Connect the extension to Maxer before using this action.');
   }
-  const response = await fetch(new URL(path, settings.maxerBaseUrl), {
-    ...options,
-    targetAddressSpace: 'loopback',
-    headers: {
-      authorization: 'Bearer ' + settings.maxerConnectionToken,
-      ...(options.body ? { 'content-type': 'application/json' } : {}),
-      ...(options.headers || {})
-    }
-  });
+  let response;
+  try {
+    response = await fetch(new URL(path, settings.maxerBaseUrl), {
+      ...options,
+      credentials: 'omit',
+      targetAddressSpace: 'loopback',
+      headers: {
+        authorization: 'Bearer ' + settings.maxerConnectionToken,
+        ...(options.body ? { 'content-type': 'application/json' } : {}),
+        ...(options.headers || {})
+      }
+    });
+  } catch {
+    throw new Error('Could not reach the local Maxer workspace. Reconnect from the extension popup and allow Loopback Network Access.');
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || 'Maxer request failed (' + response.status + ').');
   return payload;
