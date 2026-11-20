@@ -902,7 +902,12 @@
                       {/if}
                     </div>
                   {:else if autoApplyState.status === 'awaiting_approval'}
-                    <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
+                    {#if application.browserPermissions.submit.allowed}
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Submitting…' : 'Run automatic submission'}</button>
+                    {:else}
+                      <p class="fine-print">Enable Submit in workspace and employer permissions to allow one-run automatic submission.</p>
+                    {/if}
+                    <p><a class="text-link" href="/application-sessions">Review this prepared application →</a></p>
                   {:else if autoApplyState.status === 'needs_user' || autoApplyState.status === 'submitting'}
                     <p><a class="text-link" href="/application-sessions">Verify submission status in Application Sessions →</a></p>
                   {:else}
