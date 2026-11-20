@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
@@ -209,8 +209,9 @@ function resolveApplication(applicationId: string): { host: string | null; platf
     ...federatedRecords.map((record) => record.sourceUrl),
     row.manualUrl
   ];
-  const resolved = resolveApplicationAdapterUrlFromCandidates(candidates, false) ??
-    resolveApplicationAdapterUrlFromCandidates([...applyCandidates, row.manualUrl]);
+  const normalizedCandidates = candidates.map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
+  const resolved = resolveApplicationAdapterUrlFromCandidates(normalizedCandidates, false) ??
+    resolveApplicationAdapterUrlFromCandidates(normalizedCandidates);
   return {
     host: resolved?.host ?? null,
     platformId: resolved?.adapter.id ?? null,
