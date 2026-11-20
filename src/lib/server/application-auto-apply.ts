@@ -35,7 +35,7 @@ import { isVaultUnlocked } from './vault.js';
 export type AutoApplyAction = 'start' | 'continue' | 'visible';
 
 export interface AutoApplyResult {
-  status: 'paused' | 'awaiting_approval';
+  status: 'paused' | 'awaiting_approval' | 'needs_user';
   sessionId: string;
   itemId: string;
   applicationId: string;
@@ -160,13 +160,15 @@ export async function runApplicationAutoApply(input: {
   const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
   if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     return {
-      status: 'awaiting_approval',
+      status: queue.status === 'awaiting_approval' ? 'awaiting_approval' : 'needs_user',
       sessionId: queue.sessionId,
       itemId: queue.itemId,
       applicationId,
       message: queue.status === 'awaiting_approval'
         ? 'The form is prepared. Review the live application and confirm this individual submission in Application Sessions.'
-        : 'This application already has a submission or verification state. Resolve it in Application Sessions before continuing.',
+        : queue.status === 'needs_user'
+          ? 'A previous submission outcome needs manual verification. Check the employer account and resolve the uncertain result in Application Sessions before any retry.'
+          : 'A submission is already in progress. Check its outcome in Application Sessions; Auto Apply will not start another attempt.',
       headless: requestedHeadless,
       missingFields: [],
       review: null
