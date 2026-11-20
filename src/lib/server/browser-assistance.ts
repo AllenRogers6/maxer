@@ -1328,6 +1328,47 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   }
 }
 
+export async function advanceToApplicationForm(applicationId: string): Promise<boolean> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted employer browser before advancing to the application form.', 409);
+  }
+  await requireRunningBrowserSession(session);
+  const currentUrl = new URL(await session.page.url());
+  if (!isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
+  }
+  const formControls = await session.page.locator('form input, form textarea, form select').count();
+  if (formControls > 0) return false;
+  const selector = 'a, button, [role="button"]';
+  const candidates = await session.page.locator(selector).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLElement;
+      if (control.closest('form') || control.getAttribute('aria-disabled') === 'true' ||
+          (control instanceof HTMLButtonElement && control.disabled) ||
+          control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden') return [];
+      const label = (control.innerText || control.getAttribute('aria-label') || '')
+        .replace(/\\s+/g, ' ').trim();
+      if (!/^(?:apply|apply now|apply for this job|apply to this job|start application|begin application|continue application)$/i.test(label)) return [];
+      if (control instanceof HTMLAnchorElement) {
+        try {
+          const target = new URL(control.href);
+          if (target.protocol !== 'https:' || target.origin !== location.origin) return [];
+        } catch { return []; }
+      }
+      return [{ index, label }];
+    })
+  );
+  if (!candidates.length) return false;
+  const longestLabel = Math.max(...candidates.map((item) => item.label.length));
+  const best = candidates.filter((item) => item.label.length === longestLabel);
+  if (best.length !== 1) return false;
+  await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => (element as HTMLElement).click());
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await requireRunningBrowserSession(session);
+  return true;
+}
+
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
