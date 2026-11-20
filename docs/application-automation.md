@@ -10,7 +10,7 @@ Application capabilities are controlled in **Settings → Preferences → Employ
 - Provide screening assistance
 - Allow automatic submission
 
-Saving the selection updates every existing employer record and sets the same selections for new records. Each record still binds the grant to the exact employer name, supported ATS platform, and application host; a record for one employer cannot authorize another employer or host.
+Saving the selection updates every existing employer record and sets the same selections for new records. Maxer creates or updates the record for the exact employer name, supported ATS platform, and application host when needed; a record for one employer cannot authorize another employer or host.
 
 These are the Maxer user's workspace grants, not employer-issued authorization and not an override for destination terms or restrictions. Use automation only where the actual destination permits it. Stop on CAPTCHA, MFA, 401/403, 429, access denied, or explicit restrictions. The `submit` capability can be enabled workspace-wide, but it never submits unattended: every application still requires a fresh live-form review and separate user approval.
 
