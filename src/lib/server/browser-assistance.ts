@@ -586,7 +586,8 @@ export async function reopenApplicationBrowserAssistanceVisible(
   const hadLiveSession = current?.details.applicationId === applicationId;
   if (hadLiveSession && current) {
     try {
-      pageUrl = await current.page.url();
+      const currentUrl = await current.page.url();
+      pageUrl = resolveEmployerApplicationLandingUrl(currentUrl) ?? currentUrl;
       state = await captureBrowserHandoffState(current);
     } catch {
       state = null;
@@ -1620,6 +1621,13 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   }
   await requireRunningBrowserSession(session);
   const currentUrl = new URL(await session.page.url());
+  const employerApplicationLandingUrl = resolveEmployerApplicationLandingUrl(currentUrl.toString());
+  if (employerApplicationLandingUrl) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'routing employer listing to application landing page', { host: currentUrl.hostname });
+    await session.page.navigate(employerApplicationLandingUrl);
+    setApplicationBrowserAssistanceUrl(applicationId, employerApplicationLandingUrl);
+    return true;
+  }
   if (!isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, session.details.host)) {
     const destination = resolveSupportedApplicationUrl(currentUrl.toString());
     if (!destination || destination.provider === 'custom') {
