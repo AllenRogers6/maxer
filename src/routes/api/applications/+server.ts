@@ -37,8 +37,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
         let autoTailoringError: string | undefined;
         if (autoTailor && !application.existing) {
           try {
-            const existingTailoring = listResumeTailorings(application.jobId).find((item) => !item.stale.isStale) ?? null;
-            const tailoring = existingTailoring ?? createResumeTailoring(application.jobId);
+            const existingTailoring = listResumeTailorings(application.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed') ?? null;
+            const tailoring = existingTailoring ?? createResumeTailoring(application.jobId, 'standard', 'confirmed');
             const preparation = getApplicationPreparationReview(application.id);
             if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
               saveApplicationPreparation(application.id, {
@@ -66,8 +66,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     let autoTailoringError: string | undefined;
     if (getSearchPreferences().autoTailorApplications) {
       try {
-        const existingTailoring = listResumeTailorings(parsed.data.jobId).find((item) => !item.stale.isStale) ?? null;
-        const tailoring = existingTailoring ?? createResumeTailoring(parsed.data.jobId);
+        const existingTailoring = listResumeTailorings(parsed.data.jobId).find((item) => !item.stale.isStale && item.status === 'confirmed') ?? null;
+        const tailoring = existingTailoring ?? createResumeTailoring(parsed.data.jobId, 'standard', 'confirmed');
         const preparation = getApplicationPreparationReview(application.id);
         if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
           saveApplicationPreparation(application.id, {
