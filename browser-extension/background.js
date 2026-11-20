@@ -274,8 +274,7 @@ async function processCurrentPage(tabId) {
     };
     await saveState(state);
     notify(state);
-    await delay(250);
-    await chrome.tabs.update(tabId, { url: nextUrl });
+    return { nextUrl };
   } catch (error) {
     const state = await loadState();
     if (state) {
@@ -285,6 +284,12 @@ async function processCurrentPage(tabId) {
   } finally {
     processingTabs.delete(tabId);
   }
+}
+
+async function scanAndContinue(tabId) {
+  const result = await processCurrentPage(tabId);
+  if (result?.nextUrl) await chrome.tabs.update(tabId, { url: result.nextUrl });
+  return result;
 }
 
 async function startCrawl(tabId) {
@@ -300,7 +305,7 @@ async function startCrawl(tabId) {
   };
   await saveState(state);
   notify(state);
-  await processCurrentPage(tabId);
+  await scanAndContinue(tabId);
   const result = await loadState();
   return {
     ok: result?.status !== 'failed',
@@ -324,7 +329,7 @@ async function resumeCrawl() {
   const resumed = { ...state, running: true, status: 'running', awaitingNavigation: false, message: 'Resuming saved crawl…' };
   await saveState(resumed);
   notify(resumed);
-  await processCurrentPage(state.tabId);
+  await scanAndContinue(state.tabId);
   const resumedState = await loadState();
   return {
     ok: resumedState?.status !== 'failed',
@@ -343,7 +348,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     if (state.currentUrl !== tab.url) return;
     const ready = { ...state, awaitingNavigation: false };
     await saveState(ready);
-    await processCurrentPage(tabId);
+    await scanAndContinue(tabId);
   } catch {}
 });
 
