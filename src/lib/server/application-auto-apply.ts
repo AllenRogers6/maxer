@@ -292,11 +292,26 @@ export async function runApplicationAutoApply(input: {
       ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
       ...preparation.selectedDocuments.attachments.map((item) => item.filename)
     ].filter((filename): filename is string => Boolean(filename));
-    const uploadedDocumentNames = new Set(review.attachments.flatMap((field) =>
-      field.files.map((file) => file.name.trim().toLocaleLowerCase())
-    ));
-    const unattachedDocuments = [...new Set(expectedSelectedDocuments)]
-      .filter((filename) => !uploadedDocumentNames.has(filename.trim().toLocaleLowerCase()));
+    const normalizeUploadedFilename = (filename: string) => filename
+      .replace(/^\d{2}-/, '')
+      .normalize('NFKD')
+      .replace(/[^a-zA-Z0-9._ -]+/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 100)
+      .toLocaleLowerCase();
+    const uploadedDocumentCounts = new Map<string, number>();
+    for (const file of review.attachments.flatMap((field) => field.files)) {
+      const key = normalizeUploadedFilename(file.name);
+      uploadedDocumentCounts.set(key, (uploadedDocumentCounts.get(key) ?? 0) + 1);
+    }
+    const unattachedDocuments: string[] = [];
+    for (const filename of expectedSelectedDocuments) {
+      const key = normalizeUploadedFilename(filename);
+      const count = uploadedDocumentCounts.get(key) ?? 0;
+      if (count > 0) uploadedDocumentCounts.set(key, count - 1);
+      else unattachedDocuments.push(filename);
+    }
     const reasons = [
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
