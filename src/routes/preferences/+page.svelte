@@ -198,7 +198,7 @@
 
   async function saveApplicationPermissionDefaults() {
     if (!applicationPermissionDefaultsConfirmed) {
-      applicationPermissionDefaultsError = 'Confirm that these permissions apply to every existing and future employer record.';
+      applicationPermissionDefaultsError = 'Confirm that these defaults apply to existing and future boards using inheritance.';
       return;
     }
     applicationPermissionDefaultsSaving = true;
@@ -213,7 +213,7 @@
       const result = await response.json() as { capabilities?: ApplicationPermissionDefaults; error?: string };
       if (!response.ok || !result.capabilities) throw new Error(result.error ?? 'Employer permission defaults could not be saved.');
       applicationPermissionDefaults = [...result.capabilities];
-      applicationPermissionDefaultsNotice = 'Workspace grants saved and applied to all existing employer records. New supported employer records will inherit these grants.';
+      applicationPermissionDefaultsNotice = 'Workspace defaults saved and applied to all employer boards using inheritance. Board-specific overrides were left unchanged; new boards will inherit these defaults.';
     } catch (error) {
       applicationPermissionDefaultsError = error instanceof Error ? error.message : 'Employer permission defaults could not be saved.';
     } finally {
@@ -1408,9 +1408,9 @@
       {#if sourceDefaultsError}<p class="error" role="alert">{sourceDefaultsError}</p>{/if}
       <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
       <h3>Employer board permission defaults</h3>
-      <p class="muted">These are workspace-wide grants for Maxer, not employer-issued authorization. Enabled capabilities apply to every existing employer record and are also selected for new records. Maxer still matches each application to its exact employer, supported platform, and host. Employer terms and site restrictions still apply. Enabling submission only makes it eligible for the separate final review and approval required for each application.</p>
+      <p class="muted">These are the default capabilities for employer boards in Maxer, not employer-issued authorization. Existing and newly added boards inherit these settings unless you save a board-specific override in the employer permissions editor. Changes here update inherited boards only; overrides remain unchanged. Automatic submission is available as an optional default, but every application still requires a fresh final review and your separate approval. Destination terms and restrictions still apply.</p>
       <fieldset class="panel">
-        <legend>Workspace-wide employer capabilities</legend>
+        <legend>Default capabilities for inherited employer boards</legend>
         {#each applicationPermissionOptions as permission}
           <label class="check-option">
             <input type="checkbox" value={permission.capability} bind:group={applicationPermissionDefaults} onchange={() => applicationPermissionDefaultsConfirmed = false} />
@@ -1418,10 +1418,10 @@
           </label>
         {/each}
       </fieldset>
-      <label class="check-option"><input type="checkbox" bind:checked={applicationPermissionDefaultsConfirmed} /> I understand these grants apply to all existing and future employer records, including automatic submission when selected. I will use them only where permitted, and review and approve each application individually.</label>
+      <label class="check-option"><input type="checkbox" bind:checked={applicationPermissionDefaultsConfirmed} /> I understand these defaults apply to existing and future boards that inherit workspace permissions. Board-specific overrides are not changed. I will use enabled capabilities only where permitted, and personally review and approve each automatic submission.</label>
       {#if applicationPermissionDefaultsNotice}<p class="notice" role="status">{applicationPermissionDefaultsNotice}</p>{/if}
       {#if applicationPermissionDefaultsError}<p class="error" role="alert">{applicationPermissionDefaultsError}</p>{/if}
-      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving || !applicationPermissionDefaultsConfirmed}>{applicationPermissionDefaultsSaving ? 'Applying…' : 'Apply grants to all employer records'}</button>
+      <button class="secondary" type="button" onclick={saveApplicationPermissionDefaults} disabled={applicationPermissionDefaultsSaving || !applicationPermissionDefaultsConfirmed}>{applicationPermissionDefaultsSaving ? 'Saving…' : 'Save workspace defaults'}</button>
       <h3>Match scoring presets</h3>
       <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
       <div class="form-grid">
