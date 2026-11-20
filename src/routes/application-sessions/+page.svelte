@@ -51,10 +51,17 @@
   let host = page.url.searchParams.get('host') ?? defaultAdapterHost(adapterPlatform);
   let evidenceUrl = '';
   let permissionNotes = '';
-  let permissionConfirmed = false;
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
-  let capabilities: string[] = [...data.applicationPermissionDefaults];
+  type ApplicationPermissionCapability = PageData['applicationPermissionDefaults'][number];
+  let capabilities: ApplicationPermissionCapability[] = [...data.applicationPermissionDefaults];
+  const applicationPermissionOptions = [
+    { id: 'open', label: 'Open employer page' },
+    { id: 'autofill', label: 'Autofill confirmed contact fields' },
+    { id: 'attach_documents', label: 'Attach selected resume and documents' },
+    { id: 'screening', label: 'Screening assistance' },
+    { id: 'submit', label: 'Allow automatic submission' }
+  ] as const;
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
@@ -120,7 +127,7 @@
         method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
-          permissionNotes: permissionNotes || null, capabilities, permissionConfirmed,
+          permissionNotes: permissionNotes || null, capabilities, permissionConfirmed: false,
           maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
@@ -142,7 +149,6 @@
     capabilities = [...data.applicationPermissionDefaults];
     adapterDailyQuota = adapter.maxDailySubmissions;
     adapterMaxConcurrency = adapter.maxConcurrency;
-    permissionConfirmed = false;
     notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
     errorMessage = '';
     document.getElementById('employer-adapter-permissions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -328,8 +334,8 @@
       <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
       <fieldset>
         <legend>Workspace-wide capabilities</legend>
-        {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Allow automatic submission' }] as capability}
-          <label class="check-option"><input type="checkbox" checked={data.applicationPermissionDefaults.includes(capability.id as typeof data.applicationPermissionDefaults[number])} disabled /><span>{capability.label}</span></label>
+        {#each applicationPermissionOptions as capability}
+          <label class="check-option"><input type="checkbox" checked={data.applicationPermissionDefaults.includes(capability.id)} disabled /><span>{capability.label}</span></label>
         {/each}
         <p class="fine-print">These capabilities are granted or revoked for all employer records in Settings → Preferences. They cannot be changed on an individual record.</p>
       </fieldset>
