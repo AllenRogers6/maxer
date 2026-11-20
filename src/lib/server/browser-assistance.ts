@@ -1592,7 +1592,17 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   await requireRunningBrowserSession(session);
   const currentUrl = new URL(await session.page.url());
   if (!isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, session.details.host)) {
-    throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
+    const destination = resolveSupportedApplicationUrl(currentUrl.toString());
+    if (!destination || destination.provider === 'custom') {
+      throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
+    }
+    setApplicationBrowserAssistanceUrl(applicationId, destination.url);
+    session.details.provider = destination.provider;
+    session.details.host = destination.host;
+    if (session.details.accountId && getConnectedAccount(session.details.accountId)?.platformId !== destination.provider) {
+      session.details.accountId = null;
+    }
+    persistBrowserSession(session.details);
   }
   const applicationControls = await session.page.locator('form input, form textarea, form select').evaluateAll((elements) =>
     elements.flatMap((element) => {
