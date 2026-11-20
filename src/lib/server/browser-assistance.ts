@@ -2151,7 +2151,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             dataTestId: control.getAttribute('data-testid') ?? '',
             dataAutomationId: control.getAttribute('data-automation-id') ?? '',
             dataTest: control.getAttribute('data-test') ?? '',
-            label: Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ')
+            label: [
+              Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+              (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+                .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+              control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]')
+                ?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? ''
+            ].filter(Boolean).join(' ')
           };
         })
       );
