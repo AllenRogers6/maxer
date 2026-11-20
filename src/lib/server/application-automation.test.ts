@@ -53,7 +53,13 @@ describe('resumable application queue attempts', () => {
     client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('resumable-attempt-application', 'resumable-attempt-job', 'saved', timestamp, timestamp);
 
-    const session = createApplicationSession({ applicationIds: ['resumable-attempt-application'], mode: 'prepare' });
+    client.prepare('INSERT INTO connected_accounts (id, platform_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('resumable-recovery-account', 'greenhouse', 'Recovery account', timestamp, timestamp);
+    const session = createApplicationSession({
+      applicationIds: ['resumable-attempt-application'],
+      mode: 'prepare',
+      accountByApplication: { 'resumable-attempt-application': 'resumable-recovery-account' }
+    });
     let item = claimNextApplicationSessionItem(session.id);
     expect(item?.attempts).toBe(1);
     if (!item) throw new Error('Expected the application queue item to be claimed.');
@@ -68,6 +74,12 @@ describe('resumable application queue attempts', () => {
 
     expect(client.prepare('SELECT attempts FROM application_session_items WHERE id = ?').get(item.id))
       .toMatchObject({ attempts: 1 });
+
+    client.prepare("UPDATE application_session_items SET status = 'paused', last_error = 'Browser interrupted: previous browser stopped' WHERE id = ?").run(item.id);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Browser interrupted: previous browser stopped' WHERE id = ?").run(session.id);
+    client.prepare('INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('01234567-89ab-cdef-0123-456789abcdef', 'resumable-attempt-application', null, 'greenhouse', 'running', 0, timestamp, timestamp);
+    expect(() => setApplicationSessionState(session.id, 'resume')).not.toThrow();
 
     client.prepare('UPDATE application_session_items SET attempts = 10, status = \'paused\' WHERE id = ?').run(item.id);
     client.prepare('UPDATE application_sessions SET status = \'paused\' WHERE id = ?').run(session.id);
