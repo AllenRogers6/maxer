@@ -317,7 +317,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
     ).get(id);
     if (verification) throw new Error('Complete the employer verification in Applications before changing or resuming this queue.');
     const interrupted = client.prepare(
-      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.state = 'running') LIMIT 1"
     ).get(id);
     if (interrupted) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
   }
@@ -332,7 +332,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
     }
     if (session.pauseReason?.startsWith('Browser interrupted:')) {
       const unrecovered = client.prepare(
-        "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+        "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.state = 'running') LIMIT 1"
       ).get(id);
       if (unrecovered) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
     }
