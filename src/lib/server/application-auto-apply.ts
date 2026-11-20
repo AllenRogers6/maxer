@@ -6,6 +6,7 @@ import {
   getActiveApplicationSessionItemForApplication,
   getApplicationCapabilityStatus,
   pauseApplicationSessionItemForInput,
+  resumeApplicationSessionsAfterVerification,
   setApplicationSessionState,
   updateApplicationSessionItem
 } from './application-automation.js';
@@ -19,6 +20,7 @@ import {
   getApplicationBrowserAssistanceState,
   getApplicationBrowserQuestions,
   getBrowserFinalApplicationReview,
+  resumeApplicationBrowserAssistance,
   startApplicationBrowserAssistance,
   stopApplicationBrowserAssistance,
   type BrowserFinalApplicationReview
@@ -146,16 +148,9 @@ export async function runApplicationAutoApply(input: {
   selectApplicationResume(applicationId);
   ensureApplicationReview(applicationId);
 
+  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
   let queue = getActiveApplicationSessionItemForApplication(applicationId);
-  if (input.action === 'visible' && queue) {
-    await stopApplicationBrowserAssistance(applicationId);
-    if (queue.status !== 'paused') {
-      throw new Error('The application must be paused before switching to a visible browser.');
-    }
-  }
-
-  queue = findOrCreateQueue(applicationId, account.accountId);
-  if (['awaiting_approval', 'submitting', 'submitted', 'needs_user'].includes(queue.status)) {
+  if (queue && ['awaiting_approval', 'submitting', 'submitted', 'needs_user'].includes(queue.status)) {
     return {
       status: 'awaiting_approval',
       sessionId: queue.sessionId,
@@ -164,13 +159,71 @@ export async function runApplicationAutoApply(input: {
       message: queue.status === 'awaiting_approval'
         ? 'The form is prepared. Review the live application and confirm this individual submission in Application Sessions.'
         : 'This application already has a submission or verification state. Resolve it in Application Sessions before continuing.',
-      headless: false,
+      headless: requestedHeadless,
       missingFields: [],
       review: null
     };
   }
 
-  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
+  if (input.action === 'visible') {
+    if (!queue || queue.status !== 'paused') {
+      throw new Error('Pause the Auto Apply queue before reopening it in a visible browser.');
+    }
+    await stopApplicationBrowserAssistance(applicationId);
+    const visibleSession = await startApplicationBrowserAssistance(applicationId, account.accountId, false);
+    if (visibleSession.status === 'paused' || visibleSession.attention) {
+      return {
+        status: 'paused',
+        sessionId: queue.sessionId,
+        itemId: queue.itemId,
+        applicationId,
+        message: (visibleSession.attention?.message ?? 'The visible employer browser needs your attention.') +
+          ' Complete the required step in the browser, then select Continue Auto Apply.',
+        headless: false,
+        missingFields: [],
+        review: null
+      };
+    }
+    resumeApplicationSessionsAfterVerification(applicationId);
+  } else if (queue?.status === 'paused') {
+    const browserState = getApplicationBrowserAssistanceState(applicationId).session;
+    if (browserState?.status === 'paused') {
+      try {
+        await resumeApplicationBrowserAssistance(applicationId);
+      } catch (error) {
+        return {
+          status: 'paused',
+          sessionId: queue.sessionId,
+          itemId: queue.itemId,
+          applicationId,
+          message: (error instanceof Error ? error.message : 'Complete the required verification in the visible employer browser.') +
+            ' Then select Continue Auto Apply again.',
+          headless: requestedHeadless,
+          missingFields: [],
+          review: null
+        };
+      }
+    } else if (!browserState) {
+      const recovered = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+      if (recovered.status === 'paused' || recovered.attention) {
+        return {
+          status: 'paused',
+          sessionId: queue.sessionId,
+          itemId: queue.itemId,
+          applicationId,
+          message: (recovered.attention?.message ?? 'The recovered employer browser needs your attention.') +
+            ' Complete the required step, then select Continue Auto Apply.',
+          headless: requestedHeadless,
+          missingFields: [],
+          review: null
+        };
+      }
+      resumeApplicationSessionsAfterVerification(applicationId);
+    }
+  }
+
+  queue = findOrCreateQueue(applicationId, account.accountId);
+  const activeQueue = queue;
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await advanceToApplicationForm(applicationId);
@@ -220,14 +273,14 @@ export async function runApplicationAutoApply(input: {
     ];
     if (reasons.length) {
       const message = reasons.join(' ');
-      pauseApplicationSessionItemForInput(queue.itemId, message);
+      pauseApplicationSessionItemForInput(activeQueue.itemId, message);
       const visibleHint = requestedHeadless
         ? ' Switch to visible browser mode to provide the missing information, then continue Auto Apply.'
         : ' Complete these fields in the visible employer browser, then continue Auto Apply.';
       return {
         status: 'paused',
-        sessionId: queue.sessionId,
-        itemId: queue.itemId,
+        sessionId: activeQueue.sessionId,
+        itemId: activeQueue.itemId,
         applicationId,
         message: message + visibleHint,
         headless: requestedHeadless,
@@ -236,11 +289,11 @@ export async function runApplicationAutoApply(input: {
       };
     }
 
-    updateApplicationSessionItem(queue.itemId, 'awaiting_approval');
+    updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval');
     return {
       status: 'awaiting_approval',
-      sessionId: queue.sessionId,
-      itemId: queue.itemId,
+      sessionId: activeQueue.sessionId,
+      itemId: activeQueue.itemId,
       applicationId,
       message: getApplicationCapabilityStatus(applicationId, 'submit').allowed
         ? 'The application is prepared. Review the live form and give the final confirmation for this submission.'
@@ -257,8 +310,8 @@ export async function runApplicationAutoApply(input: {
     }
     return {
       status: 'paused',
-      sessionId: queue.sessionId,
-      itemId: queue.itemId,
+      sessionId: activeQueue.sessionId,
+      itemId: activeQueue.itemId,
       applicationId,
       message,
       headless: requestedHeadless,
