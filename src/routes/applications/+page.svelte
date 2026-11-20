@@ -1023,7 +1023,7 @@
                     <p class="fine-print">To resolve browser access, <a class="text-link" href={'/application-sessions?platform=' + encodeURIComponent(application.browserPermissions.open.platformId ?? 'greenhouse') + '&employer=' + encodeURIComponent(application.browserPermissions.open.employerName) + '&host=' + encodeURIComponent(application.browserPermissions.open.host ?? '') + '#employer-adapter-permissions'}>open the permission form with this employer and exact host prefilled</a>. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
                   {/if}
                 {:else}
-                  <p class="fine-print">This URL is not currently eligible for the isolated assisted browser. You can still open the employer link and complete the application manually. Maxer will not inspect the page or submit it.</p>
+                  <p class="fine-print">This saved URL is not a direct application page on a supported ATS. Open the posting, follow the employer's Apply link, and save the final Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters application URL below. A job-board or company careers page remains manual-only. Maxer will not inspect or automate unsupported pages.</p>
                 {/if}
                 {#if getAutoApplyBlockers(application).length}
                   <p><strong>Resolve these items before approval:</strong></p>
@@ -1103,11 +1103,11 @@
               <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
             {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Manual mode for this destination. Maxer opens it in your normal browser and does not inspect or automate the page. Supported direct Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages can use the optional isolated assisted browser when the exact employer and host record exists and the capability is enabled in workspace-wide Employer board permissions.</p>
+              <p class="fine-print">Manual mode is used for job-board links, company career pages, and unsupported ATS platforms. Follow the employer's Apply link and save the final direct Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters application URL here. A supported ATS page still requires an exact employer-and-host permission record before assisted actions are allowed.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
-                <label for={'browser-application-url-' + application.id}>Employer application page URL (any supported ATS or custom board)</label>
+                <label for={'browser-application-url-' + application.id}>Direct employer application URL (Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters)</label>
                 <input
                   id={'browser-application-url-' + application.id}
                   type="url"
