@@ -462,7 +462,7 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
       const emailField = type === 'email' || autocompleteTokens.includes('email') || /\b(e mail|email)\b/i.test(identity);
       const phoneField = type === 'tel' || autocompleteTokens.includes('tel') || /\b(phone|telephone|mobile)\b/i.test(identity);
       const nameField = ['name', 'given-name', 'family-name'].some((token) => autocompleteTokens.includes(token)) ||
-        /\b(full name|first name|given name|last name|family name|surname|applicant name|candidate name)\b/i.test(identity);
+        /\b(full name|first name|given name|last name|family name|surname|applicant name|candidate name|name)\b/i.test(identity);
       const locationField = ['address-level2', 'address-level1', 'postal-code', 'country-name'].some((token) => autocompleteTokens.includes(token)) ||
         /\b(city|town|state|province|postal code|zip|country|current location)\b/i.test(identity);
       const countrySelect = tagName === 'select' &&
