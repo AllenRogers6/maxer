@@ -139,7 +139,7 @@
     host = adapter.host;
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
-    capabilities = [...adapter.allowedCapabilities];
+    capabilities = [...data.applicationPermissionDefaults];
     adapterDailyQuota = adapter.maxDailySubmissions;
     adapterMaxConcurrency = adapter.maxConcurrency;
     permissionConfirmed = false;
@@ -327,17 +327,17 @@
       <label>Permission evidence URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Permission notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Quote or summarize the specific employer authorization and which actions it permits."></textarea></label>
       <fieldset>
-        <legend>Allowed capabilities</legend>
+        <legend>Workspace-wide capabilities</legend>
         {#each [{ id: 'open', label: 'Open employer page' }, { id: 'autofill', label: 'Autofill confirmed contact fields' }, { id: 'attach_documents', label: 'Attach selected resume and documents' }, { id: 'screening', label: 'Screening assistance' }, { id: 'submit', label: 'Allow automatic submission' }] as capability}
-          <label class="check-option"><input type="checkbox" checked={capabilities.includes(capability.id)} onchange={(event) => capabilities = event.currentTarget.checked ? [...capabilities, capability.id] : capabilities.filter((item) => item !== capability.id)} /><span>{capability.label}</span></label>
+          <label class="check-option"><input type="checkbox" checked={data.applicationPermissionDefaults.includes(capability.id as typeof data.applicationPermissionDefaults[number])} disabled /><span>{capability.label}</span></label>
         {/each}
+        <p class="fine-print">These capabilities are granted or revoked for all employer records in Settings → Preferences. They cannot be changed on an individual record.</p>
       </fieldset>
       <div class="form-grid">
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Workspace defaults only preselect capabilities for this new employer record. They do not grant access. Confirm only actions that the exact employer host explicitly authorizes; every application submission still requires a separate live review and approval. Leave it unchecked to keep submission manual.</p>
-      <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
+      <p class="fine-print">Workspace-wide capabilities apply to this exact employer and host. This record preserves the employer identity and optional reference notes; it does not create an employer-issued authorization. Use workspace settings to change capabilities for all employer records. Automatic submission remains paused until each application has passed final review and receives your explicit approval.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
         {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
