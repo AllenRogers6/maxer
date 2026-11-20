@@ -107,6 +107,7 @@
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
   let browserHeadless = data.preferences.browserHeadless ?? false;
+  let browserDebugEnabled = false;
   let autoUseReviewedApplicationAnswers = data.preferences.autoUseReviewedApplicationAnswers ?? false;
   let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
   let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
@@ -338,7 +339,6 @@
   }
   type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
 
-  let browserDebugEnabled = false;
   let browserDebugEntries: Array<{ id: number; timestamp: string; level: string; scope: string; event: string; details?: Record<string, unknown> }> = [];
   let browserDebugError = '';
   let applicationPreparationSaving = false;
