@@ -18,6 +18,7 @@ import { getApplicationPreparationReview } from './application-preparation.js';
 import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 import {
   listApplicationAnswerDrafts,
+  stableApplicationAnswerQuestionKey,
   pauseApplicationSessionsForInterruption,
   pauseApplicationSessionsForVerification,
   requireApplicationCapability,
@@ -922,17 +923,20 @@ export async function fillReviewedApplicationAnswers(
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
   }
 
-  const questions = await getApplicationBrowserQuestions(applicationId);
   const drafts = listApplicationAnswerDrafts(applicationId);
-  const draftsByKey = new Map(drafts.map((draft) => [draft.questionKey, draft]));
-  const questionByKey = new Map(questions.map((question) => [question.id, question]));
+  const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
   const filledQuestions: string[] = [];
   const skipped: Array<{ prompt: string; reason: string }> = [];
 
   for (const key of questionKeys) {
-    const question = questionByKey.get(key);
-    const saved = draftsByKey.get(key);
+    const questions = await getApplicationBrowserQuestions(applicationId);
+    const question = questions.find((item) => item.id === key) ??
+      (() => {
+        const matches = questions.filter((item) => stableApplicationAnswerQuestionKey(item.id) === stableApplicationAnswerQuestionKey(key));
+        return matches.length === 1 ? matches[0] : undefined;
+      })();
+    const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key));
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
       continue;
