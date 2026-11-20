@@ -241,7 +241,7 @@
       });
       const result = await response.json() as {
         error?: string;
-        status?: 'paused' | 'awaiting_approval';
+        status?: 'paused' | 'awaiting_approval' | 'needs_user';
         sessionId?: string;
         itemId?: string;
         message?: string;
@@ -250,8 +250,10 @@
         throw new Error(result.error ?? 'Auto Apply could not continue.');
       }
       applicationErrors = { ...applicationErrors, [id]: '' };
-      if (result.status === 'awaiting_approval') {
-        browserAssistanceNotice = result.message ?? 'The application is prepared. Review the final submission before approving it.';
+      if (result.status === 'awaiting_approval' || result.status === 'needs_user') {
+        browserAssistanceNotice = result.message ?? (result.status === 'needs_user'
+          ? 'Verify the previous submission outcome in Application Sessions before retrying.'
+          : 'The application is prepared. Review the final submission before approving it.');
         location.assign('/application-sessions');
         return;
       }
@@ -901,6 +903,8 @@
                     </div>
                   {:else if autoApplyState.status === 'awaiting_approval'}
                     <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
+                  {:else if autoApplyState.status === 'needs_user' || autoApplyState.status === 'submitting'}
+                    <p><a class="text-link" href="/application-sessions">Verify submission status in Application Sessions →</a></p>
                   {/if}
                 </section>
               {/if}
