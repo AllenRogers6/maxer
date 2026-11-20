@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+const automation = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
 const resumeSelection = source.slice(
   source.indexOf('function selectApplicationResume'),
   source.indexOf('\nfunction resolveAccount')
@@ -32,8 +33,8 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('resumes paused 32-step batches without incrementing retry attempts', () => {
     expect(source).toContain('claimNextApplicationSessionItem(active.sessionId, false)');
-    expect(source).toContain('countAttempt && row.attempts >= 10');
-    expect(source).toContain('const attempts = countAttempt ? row.attempts + 1 : row.attempts');
+    expect(automation).toContain('countAttempt && row.attempts >= 10');
+    expect(automation).toContain('const attempts = countAttempt ? row.attempts + 1 : row.attempts');
   });
 
   it('does not flag selected documents before an employer upload control is present', () => {
