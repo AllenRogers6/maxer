@@ -403,7 +403,7 @@ describe('Auto Apply browser and form progression', () => {
     );
     expect(recovery).toContain("state IN ('running','paused')");
     expect(recovery).toContain('pauseApplicationSessionsForInterruption');
-    expect(recovery).toContain('reopen the browser');
+    expect(recovery.toLowerCase()).toContain('reopen the browser');
   });
 
   it('pauses instead of silently omitting selected documents', () => {
