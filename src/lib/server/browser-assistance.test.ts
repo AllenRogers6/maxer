@@ -507,6 +507,25 @@ describe('final application review field summary', () => {
 
 
 describe('Auto Apply browser and form progression', () => {
+  it('re-resolves employer upload controls after the form rerenders', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const resolver = source.slice(
+      source.indexOf('async function resolveCurrentEmployerFileInput'),
+      source.indexOf('function safeEmployerFilename')
+    );
+    const attachment = source.slice(
+      source.indexOf('export async function attachSelectedApplicationDocuments'),
+      source.indexOf('export async function advanceToApplicationForm')
+    );
+    expect(resolver).toContain("page.locator('input[type=\"file\"]').evaluateAll");
+    expect(resolver).toContain("['id', expected.id]");
+    expect(resolver).toContain("['name', expected.name]");
+    expect(resolver).toContain("['data-testid', expected.testId]");
+    expect(resolver).toContain('page.locator(selector).first()');
+    expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
+    expect(attachment).not.toContain('locator(\'input[type="file"]\').nth(inputIndex)');
+  });
+
   it('stores headless mode as a SQLite integer and closes browsers after startup failures', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const persistence = source.slice(source.indexOf('function persistBrowserSession'), source.indexOf('function persistedBrowserSession'));
