@@ -214,8 +214,7 @@ function persistedBrowserSession(applicationId: string): BrowserAssistanceSessio
     employerName: string; title: string; url: string | null;
   } | undefined;
   if (!row) return null;
-  let host = '';
-  try { host = row.url ? new URL(row.url).hostname : ''; } catch { host = ''; }
+  const host = getBrowserTarget(applicationId)?.host ?? '';
   return {
     id: row.id, applicationId: row.applicationId, accountId: row.accountId, provider: row.provider,
     employerName: row.employerName, title: row.title, host, startedAt: row.startedAt,
@@ -313,6 +312,16 @@ export function resolveSupportedApplicationUrl(
   return { provider: resolved.adapter.id, url: resolved.url, host: resolved.host };
 }
 
+export function resolveSupportedApplicationUrlFromCandidates(
+  values: readonly (string | null | undefined)[]
+): { provider: BrowserProvider; url: string; host: string } | null {
+  for (const value of values) {
+    const resolved = resolveSupportedApplicationUrl(value, null);
+    if (resolved) return resolved;
+  }
+  return null;
+}
+
 export function isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost?: string): boolean {
   let url: URL;
   try { url = new URL(value); } catch { return false; }
@@ -324,23 +333,35 @@ export function isPermittedBrowserRequestUrl(value: string, provider: BrowserPro
 
 
 function getBrowserTarget(applicationId: string): BrowserTarget | null {
-  const row = getDatabase().sqlite.prepare(
-    'SELECT a.id AS applicationId, j.title, j.employer_name AS employerName, ' +
-    "COALESCE(NULLIF(a.browser_application_url, ''), NULLIF(r.apply_url, ''), NULLIF(r.source_url, ''), NULLIF(j.manual_url, '')) AS applicationUrl " +
-    'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id ' +
-    'LEFT JOIN job_source_records r ON r.id = (' +
-      'SELECT id FROM job_source_records WHERE job_posting_id = j.id ' +
-      'ORDER BY retrieved_at DESC, id DESC LIMIT 1) ' +
-    'WHERE a.id = ?'
+  const client = getDatabase().sqlite;
+  const row = client.prepare(
+    'SELECT a.id AS applicationId, a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, ' +
+    'j.title, j.employer_name AS employerName, j.manual_url AS manualUrl ' +
+    'FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
   ).get(applicationId) as {
     applicationId: string;
+    jobId: string;
+    browserApplicationUrl: string | null;
     title: string;
     employerName: string;
-    applicationUrl: string | null;
+    manualUrl: string | null;
   } | undefined;
 
   if (!row) return null;
-  const resolved = resolveSupportedApplicationUrl(row.applicationUrl, null);
+  const sourceRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const customFeedRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const resolved = resolveSupportedApplicationUrlFromCandidates([
+    row.browserApplicationUrl,
+    ...sourceRecords.map((record) => record.applyUrl),
+    ...customFeedRecords.map((record) => record.applyUrl),
+    ...sourceRecords.map((record) => record.sourceUrl),
+    ...customFeedRecords.map((record) => record.sourceUrl),
+    row.manualUrl
+  ]);
   if (!resolved) return null;
 
   return {
@@ -354,7 +375,6 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
     url: resolved.url
   };
 }
-
 export function getApplicationBrowserAssistanceState(applicationId: string): {
   supported: boolean;
   session: BrowserAssistanceSession | null;
