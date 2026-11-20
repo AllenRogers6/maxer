@@ -42,14 +42,25 @@ describe('supported browser-assistance URLs', () => {
     });
   });
 
-  it('accepts direct ATS application URLs discovered through job aggregators', () => {
+  it('selects a valid direct ATS link even when a newer source record is an aggregator URL', () => {
+    const resolved = resolveSupportedApplicationUrlFromCandidates([
+      'https://www.indeed.com/viewjob?jk=abc123',
+      'https://jobs.lever.co/acme/7d1f6a5e-1a2b-4c3d-8e9f-123456789abc',
+      'https://careers.acme.example/jobs/123'
+    ]);
+    expect(resolved).toMatchObject({ provider: 'lever', host: 'jobs.lever.co' });
+  });
+
+  it('checks all saved source records and custom feeds when resolving a direct ATS URL', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const target = source.slice(
       source.indexOf('function getBrowserTarget'),
       source.indexOf('export function getApplicationBrowserAssistanceState')
     );
-    expect(target).toContain('resolveSupportedApplicationUrl(row.applicationUrl, null)');
-    expect(target).not.toContain('sourceKind');
+    expect(target).toContain('FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
+    expect(target).toContain('FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
+    expect(target).toContain('resolveSupportedApplicationUrlFromCandidates');
+    expect(target).not.toContain('LIMIT 1');
   });
 
 
