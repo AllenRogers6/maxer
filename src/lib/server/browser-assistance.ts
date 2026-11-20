@@ -1498,9 +1498,10 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     const resumeInput = fileInputs.find((input) => available(input) && /\b(resume|cv|curriculum vitae)\b/i.test(input.label));
     const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;
     const selectedResume = documents.find((document) => document.role === 'resume');
-    const genericResumeInput = genericSingle && /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label)
-      ? genericSingle
-      : undefined;
+    const genericResumeInput = genericSingle && (
+      /\b(resume|cv|curriculum vitae|application document)\b/i.test(genericSingle.label) ||
+      !/\b(cover letter|covering letter|additional documents?|supporting documents?|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(genericSingle.label)
+    ) ? genericSingle : undefined;
     if (selectedResume) assign(resumeInput ?? genericResumeInput, selectedResume);
 
     const coverInput = fileInputs.find((input) => available(input) && !assignments.has(input.index) && /\b(cover letter|covering letter)\b/i.test(input.label));
@@ -1597,18 +1598,31 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       const label = (control.innerText || control.getAttribute('aria-label') || '')
         .replace(/\s+/g, ' ').trim();
       if (!/^(?:apply|apply now|apply for this job|apply to this job|start application|begin application|continue application)$/i.test(label)) return [];
+      let href = '';
       if (control instanceof HTMLAnchorElement) {
         try {
           const target = new URL(control.href);
-          if (target.protocol !== 'https:' || target.origin !== location.origin) return [];
+          if (target.protocol !== 'https:' || target.username || target.password || target.port) return [];
+          href = target.toString();
         } catch { return []; }
       }
-      return [{ index, label }];
+      return [{ index, label, href }];
     })
   );
-  if (!candidates.length) return false;
-  const longestLabel = Math.max(...candidates.map((item) => item.label.length));
-  const best = candidates.filter((item) => item.label.length === longestLabel);
+  const safeCandidates = candidates.filter((candidate) => {
+    if (!candidate.href) return true;
+    try {
+      const destination = new URL(candidate.href);
+      if (destination.hostname.toLowerCase() === currentUrl.hostname.toLowerCase()) return true;
+      const resolved = resolveSupportedApplicationUrl(candidate.href);
+      return Boolean(resolved && resolved.provider !== 'custom');
+    } catch {
+      return false;
+    }
+  });
+  if (!safeCandidates.length) return false;
+  const longestLabel = Math.max(...safeCandidates.map((item) => item.label.length));
+  const best = safeCandidates.filter((item) => item.label.length === longestLabel);
   if (best.length !== 1) return false;
   await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => {
     if (element instanceof HTMLAnchorElement) element.target = '_self';
@@ -1616,6 +1630,20 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   });
   await new Promise((resolve) => setTimeout(resolve, 1200));
   await requireRunningBrowserSession(session);
+  const nextUrl = new URL(await session.page.url());
+  if (nextUrl.hostname.toLowerCase() !== currentUrl.hostname.toLowerCase()) {
+    const destination = resolveSupportedApplicationUrl(nextUrl.toString());
+    if (!destination || destination.provider === 'custom') {
+      throw new BrowserAssistanceError('The employer Apply link left the page for an unsupported destination. Continue manually in the visible browser.', 403);
+    }
+    setApplicationBrowserAssistanceUrl(applicationId, destination.url);
+    session.details.provider = destination.provider;
+    session.details.host = destination.host;
+    persistBrowserSession(session.details);
+  }
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer Apply link moved outside the permitted application host.', 403);
+  }
   return true;
 }
 
