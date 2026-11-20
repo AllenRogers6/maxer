@@ -220,7 +220,7 @@ function initializeBrowserSessionRecovery(): void {
 function persistBrowserSession(details: BrowserAssistanceSession): void {
   const timestamp = new Date().toISOString();
   getDatabase().sqlite.prepare(
-    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
+    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id, provider = excluded.provider, state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
   ).run(
     details.id, details.applicationId, details.accountId, details.provider, details.status, details.headless ? 1 : 0,
     details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
@@ -1516,6 +1516,14 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       if (target) assign(target, document);
     }
 
+    const genericInputs = fileInputs.filter((input) => available(input) && !assignments.has(input.index) &&
+      /\b(upload|attach|document|file)\b/i.test(input.label) &&
+      !/\b(resume|curriculum vitae|cover letter|supporting|additional|portfolio|transcript|certifications?|references?|work samples?)\b/i.test(input.label));
+    const remainingDocuments = documents.filter((document) => !assigned.has(document));
+    if (genericInputs.length > 0 && genericInputs.length === remainingDocuments.length) {
+      for (const [index, document] of remainingDocuments.entries()) assign(genericInputs[index], document);
+    }
+
     if (genericSingle?.multiple && assignments.has(genericSingle.index)) {
       for (const document of documents.filter((item) => !assigned.has(item))) {
         if (employerAcceptsFile(genericSingle.accept, document)) {
@@ -1640,6 +1648,9 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     setApplicationBrowserAssistanceUrl(applicationId, destination.url);
     session.details.provider = destination.provider;
     session.details.host = destination.host;
+    if (session.details.accountId && getConnectedAccount(session.details.accountId)?.platformId !== destination.provider) {
+      session.details.accountId = null;
+    }
     persistBrowserSession(session.details);
   }
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
