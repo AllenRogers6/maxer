@@ -184,7 +184,17 @@ function adapterForApplication(applicationId: string): ApplicationAdapter | null
   const adapter = getDatabase().sqlite.prepare(
     'SELECT * FROM application_adapters WHERE platform_id = ? AND host = ? AND lower(employer_name) = lower(?)'
   ).get(target.platformId, target.host, target.employerName) as Record<string, unknown> | undefined;
-  if (!adapter) return null;
+  if (!adapter) {
+    const capabilities = getApplicationPermissionDefaults();
+    if (!capabilities.length) return null;
+    return saveApplicationAdapter({
+      platformId: target.platformId,
+      employerName: target.employerName,
+      host: target.host,
+      capabilities,
+      permissionConfirmed: false
+    });
+  }
   return listApplicationAdapters().find((item) => item.id === String(adapter.id)) ?? null;
 }
 
