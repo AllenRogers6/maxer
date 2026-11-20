@@ -1385,11 +1385,74 @@ interface ApplicationUploadDocument {
 
 interface EmployerFileInput {
   index: number;
+  id: string;
+  name: string;
+  testId: string;
+  automationId: string;
   label: string;
   accept: string;
   multiple: boolean;
   hasFiles: boolean;
   disabled: boolean;
+}
+
+async function resolveCurrentEmployerFileInput(
+  page: BrowserPage,
+  expected: EmployerFileInput
+): Promise<BrowserLocator> {
+  const liveInputs = await page.locator('input[type="file"]').evaluateAll((elements) =>
+    elements.map((element, index) => {
+      const input = element as HTMLInputElement;
+      const explicitLabels = Array.from(document.querySelectorAll('label'))
+        .filter((label) => label.htmlFor === input.id && Boolean(input.id))
+        .map((label) => label.textContent ?? '');
+      const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '');
+      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"]');
+      const context = fieldContainer?.textContent ?? [
+        input.parentElement?.textContent,
+        input.parentElement?.parentElement?.textContent,
+        input.parentElement?.parentElement?.parentElement?.textContent
+      ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
+        .find((value) => /\\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\\b/i.test(value)) ?? '';
+      return {
+        index,
+        id: input.id,
+        name: input.name,
+        testId: input.getAttribute('data-testid') ?? '',
+        automationId: input.getAttribute('data-automation-id') ?? '',
+        label: [
+          input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
+          input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy, context
+        ].filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 500),
+        accept: input.accept ?? '',
+        multiple: input.multiple,
+        hasFiles: Boolean(input.files?.length),
+        disabled: input.disabled
+      };
+    })
+  );
+  const matches = liveInputs.filter((input) => {
+    if (expected.id) return input.id === expected.id;
+    if (expected.name) return input.name === expected.name;
+    if (expected.testId) return input.testId === expected.testId;
+    if (expected.automationId) return input.automationId === expected.automationId;
+    return input.label === expected.label && input.accept === expected.accept && input.multiple === expected.multiple;
+  });
+  if (matches.length !== 1) {
+    throw new BrowserAssistanceError(
+      'The employer upload form changed after an earlier document was attached. Maxer could not safely identify the remaining upload field; review the visible form and continue again.',
+      409
+    );
+  }
+  const match = matches[0]!;
+  if (match.disabled || match.hasFiles) {
+    throw new BrowserAssistanceError(
+      'The employer upload field is no longer empty and enabled. Review the visible form before attaching another document.',
+      409
+    );
+  }
+  return page.locator('input[type="file"]').nth(match.index);
 }
 
 function safeEmployerFilename(value: string, index: number): string {
@@ -1489,6 +1552,10 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
         return {
           index,
+          id: input.id,
+          name: input.name,
+          testId: input.getAttribute('data-testid') ?? '',
+          automationId: input.getAttribute('data-automation-id') ?? '',
           label: [
             input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
             input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy, context
@@ -1586,13 +1653,16 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     try {
       let fileIndex = 0;
       for (const [inputIndex, assignedDocuments] of assignments) {
+        const expectedInput = fileInputs.find((input) => input.index === inputIndex);
+        if (!expectedInput) throw new BrowserAssistanceError('The selected employer upload field is no longer available.', 409);
         const paths = assignedDocuments.map((item) => {
           fileIndex += 1;
           const path = join(tempDirectory!, safeEmployerFilename(item.filename, fileIndex));
           writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
           return path;
         });
-        await current.page.locator('input[type="file"]').nth(inputIndex).setInputFiles(paths);
+        const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
+        await uploadInput.setInputFiles(paths);
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
       }
     } catch (error) {
