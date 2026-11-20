@@ -1761,6 +1761,33 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
   }
 
+  const hasApplicationForm = await session.page.locator('form').evaluateAll((forms) =>
+    forms.some((element) => {
+      const form = element as HTMLFormElement;
+      if (form.querySelector('input[type="file"]')) return true;
+      const formSignal = [form.id, form.getAttribute('name'), form.className, form.getAttribute('action')]
+        .filter(Boolean).join(' ');
+      if (/\b(application|candidate|job application)\b/i.test(formSignal)) return true;
+      const profileFields = Array.from(form.querySelectorAll('input, textarea, select')).filter((control) => {
+        const field = control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        if (field.disabled || field.getClientRects().length === 0 ||
+            getComputedStyle(field).visibility === 'hidden' || getComputedStyle(field).display === 'none') return false;
+        const label = [
+          ...Array.from(field.labels ?? []).map((item) => item.textContent ?? ''),
+          field.getAttribute('aria-label') ?? '',
+          field.getAttribute('placeholder') ?? '',
+          field.getAttribute('name') ?? '',
+          field.id
+        ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(label);
+      });
+      return profileFields.length >= 2;
+    })
+  );
+  if (!hasApplicationForm) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no application form detected; refusing to advance', { provider: session.details.provider }, 'warn');
+    return { advanced: false, missingFields: [] };
+  }
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
   const fields = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element) => {
@@ -1823,6 +1850,24 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
           control.getAttribute('aria-disabled') === 'true' ||
           (control instanceof HTMLButtonElement && control.disabled) ||
           (control instanceof HTMLInputElement && control.disabled)) return [];
+      const form = control.closest('form');
+      if (!form) return [];
+      const formSignal = [form.id, form.getAttribute('name'), form.className, form.getAttribute('action')]
+        .filter(Boolean).join(' ');
+      const hasApplicationContext = form.querySelector('input[type="file"]') ||
+        /\b(application|candidate|job application)\b/i.test(formSignal) ||
+        Array.from(form.querySelectorAll('input, textarea, select')).filter((field) => {
+          if ((field as HTMLInputElement).disabled || field.getClientRects().length === 0) return false;
+          const label = [
+            ...Array.from((field as HTMLInputElement).labels ?? []).map((item) => item.textContent ?? ''),
+            field.getAttribute('aria-label') ?? '',
+            field.getAttribute('placeholder') ?? '',
+            field.getAttribute('name') ?? '',
+            (field as HTMLElement).id
+          ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+          return /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(label);
+        }).length >= 2;
+      if (!hasApplicationContext) return [];
       const label = (control instanceof HTMLInputElement ? control.value : control.innerText || control.getAttribute('aria-label') || '')
         .replace(/\s+/g, ' ').trim();
       if (!/^(?:next|next step|continue|continue to next step|continue to next section|save and continue|review|review application|review your application|continue to review)$/i.test(label)) return [];
