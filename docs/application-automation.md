@@ -38,7 +38,7 @@ In **Preferences → Application preparation**:
 - **Run Auto Apply browser sessions headlessly** starts the browser without a visible window. Visible mode is the default. Headless mode does not bypass employer controls; switch to a visible browser whenever user input or verification is required.
 - **Reuse previously reviewed screening answers** allows Maxer to fill an exact matching required question only from an encrypted answer you previously wrote and marked as reviewed. Matching includes the normalized question and available choices. New questions, changed choices, and answers without a reviewed draft are left unanswered.
 
-Maxer never invents screening, work authorization, eligibility, demographic, compensation, or legal-declaration answers. A saved answer is not reused unless the explicit preference is enabled and the current question still matches.
+Maxer never invents screening, work authorization, eligibility, demographic, compensation, or legal-declaration answers. A saved answer is not reused unless the explicit preference is enabled, the exact employer board permits both screening assistance and autofill, and the current question still matches.
 
 ## Per-application final review and submission
 
