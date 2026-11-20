@@ -70,6 +70,7 @@
   let locationLabel = data.preferences.locationLabel;
   let autoTailorApplications = data.preferences.autoTailorApplications ?? false;
   let browserHeadless = data.preferences.browserHeadless ?? false;
+  let autoUseReviewedApplicationAnswers = data.preferences.autoUseReviewedApplicationAnswers ?? false;
   let sessionIdleTimeoutMinutes = data.preferences.sessionIdleTimeoutMinutes ?? 30;
   let vaultIdleTimeoutMinutes = data.preferences.vaultIdleTimeoutMinutes ?? 5;
   let marketDataRefreshHours = data.preferences.marketDataRefreshHours ?? 24;
@@ -370,6 +371,7 @@
           recommendationQualityTolerance,
           autoTailorApplications,
           browserHeadless,
+          autoUseReviewedApplicationAnswers,
           sessionIdleTimeoutMinutes,
           vaultIdleTimeoutMinutes,
           marketDataRefreshHours,
@@ -1302,6 +1304,8 @@
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
       <label class="check-option"><input type="checkbox" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
       <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
+      <label class="check-option"><input type="checkbox" bind:checked={autoUseReviewedApplicationAnswers} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
+      <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
