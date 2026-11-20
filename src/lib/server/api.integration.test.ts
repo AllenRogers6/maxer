@@ -203,6 +203,8 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(await listJobs(requestEvent('GET', '/api/jobs').event))).jobs).toHaveLength(1);
     const defaultPreferences = (await readJson(await getPreferences(requestEvent('GET', '/api/preferences').event))).preferences as Record<string, unknown>;
     expect(defaultPreferences.autoTailorApplications).toBe(false);
+    expect(defaultPreferences.browserHeadless).toBe(false);
+    expect(defaultPreferences.autoUseReviewedApplicationAnswers).toBe(false);
     expect(defaultPreferences.sessionIdleTimeoutMinutes).toBe(30);
     expect(defaultPreferences.vaultIdleTimeoutMinutes).toBe(5);
     expect((await updateDisposition(requestEvent('PATCH', '/api/jobs/' + jobId + '/disposition', { params: { id: jobId }, body: { state: 'invalid' } }).event)).status).toBe(400);
