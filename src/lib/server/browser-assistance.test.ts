@@ -306,6 +306,16 @@ describe('confirmed-profile autofill field selection', () => {
     )).toBe(false);
   });
 
+  it('refreshes profile field labels from live aria-label and placeholder attributes', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const resolver = source.slice(
+      source.indexOf('const currentControls = await session.page.locator(selector).evaluateAll'),
+      source.indexOf('const matches = currentControls.filter')
+    );
+    expect(resolver).toContain("ariaLabel: control.getAttribute('aria-label')");
+    expect(resolver).toContain("placeholder: control.getAttribute('placeholder')");
+  });
+
   it('matches profile controls exposed only through accessible labels', () => {
     expect(matchesConfirmedProfileControl(
       { tagName: 'input', type: 'text', ariaLabel: 'Phone' },
