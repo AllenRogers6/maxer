@@ -116,6 +116,7 @@ describe('supported browser-assistance URLs', () => {
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(driver).toContain('AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)');
     expect(worker).toContain('for domains in PROVIDER_HOSTS.values()');
+    expect(worker).toContain('"job-boards.cdn.greenhouse.io"');
     expect(worker).toContain('expected_host and normalized == expected_host.lower()');
   });
 
