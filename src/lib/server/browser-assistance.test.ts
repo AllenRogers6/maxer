@@ -87,11 +87,30 @@ describe('supported browser-assistance URLs', () => {
     expect(target).not.toContain('LIMIT 1');
   });
 
-  it('keeps same-host Apply links in the assisted browser tab', () => {
+  it('follows same-host Apply links and adopts links to supported external ATS platforms', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const advance = source.slice(source.indexOf('export async function advanceToApplicationForm'), source.indexOf('export async function advanceApplicationFormStep'));
     expect(advance).toContain("element.target = '_self'");
-    expect(advance).toContain('target.origin !== location.origin');
+    expect(advance).toContain('resolveSupportedApplicationUrl(candidate.href)');
+    expect(advance).toContain("resolved.provider !== 'custom'");
+    expect(advance).toContain('setApplicationBrowserAssistanceUrl(applicationId, destination.url)');
+    expect(advance).toContain('session.details.provider = destination.provider');
+    expect(advance).toContain('session.details.host = destination.host');
+  });
+
+  it('only permits the active employer host and recognized ATS hosts during browser navigation', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(driver).toContain('AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)');
+    expect(worker).toContain('for domains in PROVIDER_HOSTS.values()');
+    expect(worker).toContain('expected_host and normalized == expected_host.lower()');
+  });
+
+  it('uses an unambiguous generic single-file input for the selected resume', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;');
+    expect(source).toContain('application document');
+    expect(source).toContain('supporting documents?');
   });
 
 
