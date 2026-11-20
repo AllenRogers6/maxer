@@ -213,7 +213,7 @@
       const result = await response.json() as { capabilities?: ApplicationPermissionDefaults; error?: string };
       if (!response.ok || !result.capabilities) throw new Error(result.error ?? 'Employer permission defaults could not be saved.');
       applicationPermissionDefaults = [...result.capabilities];
-      applicationPermissionDefaultsNotice = 'Employer board permission defaults saved. These selections apply to new employer permission records only.';
+      applicationPermissionDefaultsNotice = 'Workspace grants saved and applied to all existing employer records. New supported employer records will inherit these grants.';
     } catch (error) {
       applicationPermissionDefaultsError = error instanceof Error ? error.message : 'Employer permission defaults could not be saved.';
     } finally {
