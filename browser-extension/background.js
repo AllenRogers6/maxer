@@ -96,10 +96,14 @@ async function extractCareerPage() {
     const cardLooksLikeJob = Boolean(anchor.closest('[data-job-id],[data-testid*="job" i],[data-qa*="job" i],[class*="job" i],[class*="posting" i],[class*="opening" i]'));
     if (!hrefLooksLikeJob && !cardLooksLikeJob) continue;
     const titleNode = card?.querySelector('h1,h2,h3,h4,[data-testid*="title" i],[class*="title" i]');
-    const anchorTitle = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
-    const title = /^(apply|apply now|view all|learn more|read more|search jobs|view job|details)$/i.test(anchorTitle)
-      ? clean(titleNode?.innerText || titleNode?.textContent, 500)
-      : anchorTitle || clean(titleNode?.innerText || titleNode?.textContent, 500);
+    const heading = clean(titleNode?.innerText || titleNode?.textContent, 500);
+    const anchorLabel = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title'), 500);
+    const genericTitle = /^(apply|apply now|view all|learn more|read more|search jobs|view job|view details|job details|details)$/i;
+    const title = heading && !genericTitle.test(heading)
+      ? heading
+      : !genericTitle.test(anchorLabel) && anchorLabel
+        ? anchorLabel
+        : clean(anchor.innerText || anchor.textContent, 500);
     if (title.length < 4 || title.length > 160 || title.split(/\s+/).length > 18 || /^(apply|apply now|view all|learn more|read more|search jobs)$/i.test(title)) continue;
     const descriptionText = clean(card?.innerText || '', 20000);
     addJob({ url, title, employerName: employer, locationText: '', descriptionText });
@@ -291,7 +295,7 @@ async function startCrawl(tabId) {
     running: true, status: 'running', tabId, origin: url.origin, currentUrl: tab.url,
     visitedUrls: [], jobUrls: [], pagesCrawled: 0, importedCount: 0, discoveredCount: 0,
     maxPages: MAX_PAGES, awaitingNavigation: false, startedAt: new Date().toISOString(),
-    rejectedCount: 0, maxPages: MAX_PAGES, awaitingNavigation: false, startedAt: new Date().toISOString(),
+    rejectedCount: 0,
     message: 'Scanning the current career page…'
   };
   await saveState(state);
@@ -331,23 +335,26 @@ async function resumeCrawl() {
   };
 }
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status !== 'complete' || !tab.url) return;
-  void loadState().then(async state => {
+  try {
+    const state = await loadState();
     if (!state || !state.running || !state.awaitingNavigation || state.tabId !== tabId) return;
     if (state.currentUrl !== tab.url) return;
     const ready = { ...state, awaitingNavigation: false };
     await saveState(ready);
-    void processCurrentPage(tabId);
-  }).catch(() => {});
+    await processCurrentPage(tabId);
+  } catch {}
 });
 
-chrome.tabs.onRemoved.addListener(tabId => {
-  void loadState().then(async state => {
+chrome.tabs.onRemoved.addListener(async tabId => {
+  try {
+    const state = await loadState();
     if (!state || state.tabId !== tabId || !state.running) return;
     const stopped = { ...state, running: false, status: 'paused', awaitingNavigation: false, message: 'Crawl paused because its tab was closed. Reopen the career page and start a new crawl.' };
-    await saveState(stopped); notify(stopped);
-  }).catch(() => {});
+    await saveState(stopped);
+    notify(stopped);
+  } catch {}
 });
 
 
