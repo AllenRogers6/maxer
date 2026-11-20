@@ -53,6 +53,7 @@
   let permissionNotes = '';
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
+  let inheritPermissionDefaults = true;
   type ApplicationPermissionCapability = PageData['applicationPermissionDefaults'][number];
   let capabilities: ApplicationPermissionCapability[] = [...data.applicationPermissionDefaults];
   const applicationPermissionOptions = [
@@ -127,7 +128,7 @@
         method: editingAdapterId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           platformId: adapterPlatform, employerName, host, evidenceUrl: evidenceUrl || null,
-          permissionNotes: permissionNotes || null, capabilities, permissionConfirmed: false,
+          permissionNotes: permissionNotes || null, capabilities, inheritPermissionDefaults, permissionConfirmed: false,
           maxDailySubmissions: adapterDailyQuota, maxConcurrency: adapterMaxConcurrency
         })
       });
@@ -146,7 +147,8 @@
     host = adapter.host;
     evidenceUrl = adapter.evidenceUrl ?? '';
     permissionNotes = adapter.permissionNotes ?? '';
-    capabilities = [...data.applicationPermissionDefaults];
+    inheritPermissionDefaults = adapter.inheritsPermissionDefaults;
+    capabilities = [...adapter.allowedCapabilities];
     adapterDailyQuota = adapter.maxDailySubmissions;
     adapterMaxConcurrency = adapter.maxConcurrency;
     notice = 'Review the existing permission evidence and re-confirm the exact operations before saving changes.';
@@ -333,17 +335,18 @@
       <label>Optional employer reference URL<input type="url" bind:value={evidenceUrl} placeholder="https://employer.example/terms" /></label>
       <label>Optional employer reference notes<textarea bind:value={permissionNotes} rows="3" maxlength="2000" placeholder="Notes about this employer or application host."></textarea></label>
       <fieldset>
-        <legend>Workspace-wide capabilities</legend>
+        <legend>Employer board permissions</legend>
+        <label class="check-option"><input type="checkbox" bind:checked={inheritPermissionDefaults} /><span>Use workspace permission defaults</span></label>
+        <p class="fine-print">{#if inheritPermissionDefaults}This board inherits the current Settings → Preferences defaults. Changes to those defaults will apply to this board.{:else}This board uses its own capability selections. Changes to workspace defaults will not affect it.{/if}</p>
         {#each applicationPermissionOptions as capability}
-          <label class="check-option"><input type="checkbox" checked={data.applicationPermissionDefaults.includes(capability.id)} disabled /><span>{capability.label}</span></label>
+          <label class="check-option"><input type="checkbox" value={capability.id} bind:group={capabilities} disabled={inheritPermissionDefaults} /><span>{capability.label}</span></label>
         {/each}
-        <p class="fine-print">These capabilities are granted or revoked for all employer records in Settings → Preferences. They cannot be changed on an individual record.</p>
       </fieldset>
       <div class="form-grid">
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Workspace-wide capabilities apply to this exact employer and host. This record preserves the employer identity and optional reference notes; it does not create an employer-issued authorization. Use workspace settings to change capabilities for all employer records. Automatic submission remains paused until each application has passed final review and receives your explicit approval.</p>
+      <p class="fine-print">Permissions apply only to this exact employer and host. Workspace defaults are inherited unless you choose a board-specific override. These are your permissions for Maxer, not employer-issued authorization; destination terms and restrictions still apply. Automatic submission, when enabled, still requires a fresh final review and your explicit approval for each application.</p>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
         {#if editingAdapter}<button class="quiet-button" type="button" disabled={busy} onclick={() => location.reload()}>Cancel edit</button>{/if}
@@ -355,7 +358,7 @@
           <article class="account-card">
             <h3>{adapter.employerName}</h3>
             <p>{adapter.platformId} · {adapter.host} · Record: {adapter.permissionStatus}</p>
-            <p class="fine-print">Workspace grant: {data.applicationPermissionDefaults.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
+            <p class="fine-print">{adapter.inheritsPermissionDefaults ? 'Inherited workspace defaults' : 'Board-specific override'} · Permissions: {adapter.allowedCapabilities.join(', ') || 'none'} · Daily limit: {adapter.maxDailySubmissions}</p>
             {#if adapter.evidenceUrl}<a class="text-link" href={adapter.evidenceUrl} target="_blank" rel="noopener noreferrer">Employer reference</a>{/if}
             <div class="account-card-actions"><button class="secondary" type="button" disabled={busy} onclick={() => editAdapter(adapter)}>Edit permissions</button></div>
           </article>
