@@ -1594,6 +1594,29 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   if (!isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
   }
+  const applicationControls = await session.page.locator('form input, form textarea, form select').evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
+      if (control.disabled || control.getClientRects().length === 0 ||
+          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password'].includes(type))) return [];
+      const form = control.closest('form');
+      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
+        .filter(Boolean).join(' ');
+      const label = [
+        ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
+        control.getAttribute('aria-label') ?? '',
+        control.getAttribute('placeholder') ?? '',
+        control.getAttribute('name') ?? '',
+        control.id
+      ].join(' ').replace(/[._-]+/g, ' ').replace(/\\s+/g, ' ').trim();
+      return [{ type, formSignal, label }];
+    })
+  );
+  const hasApplicationForm = applicationControls.some((field) => field.type === 'file') ||
+    applicationControls.some((field) => /\\b(application|candidate|job application|career)\\b/i.test(field.formSignal)) ||
+    applicationControls.filter((field) => /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(field.label)).length >= 2;
+  if (hasApplicationForm) return false;
   const selector = 'a, button, [role="button"]';
   const candidates = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
