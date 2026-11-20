@@ -35,7 +35,7 @@ def subset_cjk(source, destination, label):
     font = instantiate(source)
     cmap = font.getBestCmap() or {}
     ranges = [
-        (0x2E80, 0x2EFF), (0x2F00, 0x2FDF), (0x3000, 0x303F),
+        (0x2500, 0x257F), (0x2E80, 0x2EFF), (0x2F00, 0x2FDF), (0x3000, 0x303F),
         (0x3040, 0x30FF), (0x3100, 0x312F), (0x3130, 0x318F),
         (0x31A0, 0x31FF), (0x3200, 0x32FF), (0x3300, 0x33FF),
         (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xA960, 0xA97F),
@@ -46,6 +46,10 @@ def subset_cjk(source, destination, label):
         (0x31350, 0x323AF),
     ]
     unicodes = {codepoint for codepoint in cmap if in_ranges(codepoint, ranges)}
+    required_box_drawing = {0x2550, 0x2551, 0x2554, 0x2557, 0x255A, 0x255D, 0x256C}
+    missing_box_drawing = required_box_drawing.difference(unicodes)
+    if missing_box_drawing:
+        raise RuntimeError(label + " is missing required Box Drawing glyphs: " + ", ".join("U+" + format(point, "04X") for point in sorted(missing_box_drawing)))
     if len(unicodes) < 30000:
         raise RuntimeError(label + " has unexpectedly limited CJK coverage: " + str(len(unicodes)))
     options = Options()
