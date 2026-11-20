@@ -207,7 +207,8 @@ describe('user-controlled application question review', () => {
         required: true,
         options: ['Yes', 'No'],
         controlIndexes: [0, 1],
-        controlOptionLabels: ['Yes', 'No']
+        controlOptionLabels: ['Yes', 'No'],
+        answered: false
       },
       {
         id: questions[1]!.id,
@@ -216,13 +217,39 @@ describe('user-controlled application question review', () => {
         required: false,
         options: [],
         controlIndexes: [2],
-        controlOptionLabels: ['']
+        controlOptionLabels: [''],
+        answered: false
       }
     ]);
     expect(questions[0]!.id).toMatch(/^question-[a-f0-9]{20}-1$/);
     expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
     expect(questions[0]!.controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('tracks only whether required answers are present, never the answer text', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'radio', name: 'sponsorship', id: 'sponsorship-yes',
+        label: 'Yes', labels: ['Yes'], groupLabel: 'Will you require visa sponsorship?',
+        groupName: 'sponsorship', optionLabel: 'Yes', required: true, answered: false
+      },
+      {
+        tagName: 'input', type: 'radio', name: 'sponsorship', id: 'sponsorship-no',
+        label: 'No', labels: ['No'], groupLabel: 'Will you require visa sponsorship?',
+        groupName: 'sponsorship', optionLabel: 'No', required: true, answered: true
+      },
+      {
+        tagName: 'textarea', type: 'textarea', name: 'why', id: 'why',
+        label: 'Why are you interested?', labels: ['Why are you interested?'],
+        required: true, answered: false
+      }
+    ]);
+    expect(questions).toMatchObject([
+      { prompt: 'Will you require visa sponsorship?', answered: true, required: true },
+      { prompt: 'Why are you interested?', answered: false, required: true }
+    ]);
+    expect(JSON.stringify(questions)).not.toMatch(/yes|no|answer value/i);
   });
 
   it('captures multi-select choices for explicit answer review without reading selected values', () => {
@@ -315,6 +342,18 @@ describe('final application review field summary', () => {
 
     expect(fields).toHaveLength(4);
     expect(fields.every((field) => field.status === 'manual-review')).toBe(true);
+  });
+
+  it('treats an unanswered required custom field as missing and an answered one as reviewable', () => {
+    const fields = buildBrowserReviewFields([
+      { tagName: 'textarea', type: 'textarea', name: 'why', label: 'Why are you interested?', required: true, answered: false },
+      { tagName: 'select', type: 'select', name: 'workType', label: 'Preferred work type', required: true, answered: true }
+    ], new Set());
+    expect(fields).toMatchObject([
+      { label: 'Why are you interested?', required: true, status: 'empty' },
+      { label: 'Preferred work type', required: true, status: 'manual-review' }
+    ]);
+    expect(JSON.stringify(fields)).not.toMatch(/the actual answer/i);
   });
 
   it('omits hidden, file, password, and submit controls', () => {
