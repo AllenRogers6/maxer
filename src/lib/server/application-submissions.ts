@@ -39,7 +39,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     }
     if (review.additionalFieldCount > 0) reasons.push('Additional employer fields were omitted from the review. Review and submit manually.');
     const emptyRequired = review.fields.filter((field) => field.required && field.status === 'empty');
-    if (emptyRequired.length) reasons.push('Complete required profile fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
+    if (emptyRequired.length) reasons.push('Complete required employer fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
     const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
     if (missingAttachments.length) reasons.push('Select the required employer attachments manually: ' + missingAttachments.map((field) => field.label).join(', ') + '.');
     if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
