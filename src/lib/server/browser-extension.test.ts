@@ -23,6 +23,11 @@ describe('Maxer browser extension', () => {
     expect(background).toContain('/api/extension/jobs/import/bulk');
     expect(background).toContain('fillBlankFormFields');
     expect(background).toContain("targetAddressSpace: 'loopback'");
+    expect(background).toContain("credentials: 'omit'");
+    expect(background).toContain('await processCurrentPage(tabId);');
+    expect(background).toContain("message: 'Scanned page '");
+    expect(background).toContain('stableReadings < 2');
+    expect(background).toContain('job-details?');
     expect(manifest.optional_host_permissions).toContain('https://*/*');
     const popup = readFileSync(join(process.cwd(), 'browser-extension/popup.html'), 'utf8');
     expect(popup).toContain('Save current job');
