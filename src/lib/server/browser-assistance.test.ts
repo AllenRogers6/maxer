@@ -249,6 +249,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'family-name' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ type: 'email' }))).toBe('email');
     expect(classifyConfirmedProfileField(field({ type: 'tel' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ name: 'phone', autocomplete: 'off' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'City' }))).toBe('city');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
@@ -380,6 +381,17 @@ describe('user-controlled application question review', () => {
     expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
     expect(questions[0]!.controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('keeps identical unlabeled employer questions separate when their field identities differ', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', name: 'additional_info_1', id: 'additional-info-1', required: true },
+      { tagName: 'input', type: 'text', name: 'additional_info_2', id: 'additional-info-2', required: true }
+    ]);
+    expect(questions).toHaveLength(2);
+    expect(questions[0]!.prompt).toBe('Unlabeled required field');
+    expect(questions[1]!.prompt).toBe('Unlabeled required field');
+    expect(questions[0]!.id.split('-').slice(0, 2).join('-')).not.toBe(questions[1]!.id.split('-').slice(0, 2).join('-'));
   });
 
   it('asks for missing required profile fields inside Maxer', () => {
