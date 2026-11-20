@@ -305,13 +305,13 @@
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
     const blockers: string[] = [];
     if (application.browserAssistanceSupported) {
-      if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
+      if (data.autoTailorApplications && !data.hasConfirmedResumeProfile) blockers.push('Automatic resume tailoring needs a confirmed resume profile. Open Resumes → Local profile and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
       const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
       if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
       else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
       if (!application.browserPermissions.open.allowed && application.browserPermissions.open.reason) blockers.push(application.browserPermissions.open.reason);
-      if (!application.browserPermissions.autofill.allowed && application.browserPermissions.autofill.reason) blockers.push(application.browserPermissions.autofill.reason);
+
     }
     return [...new Set(blockers)];
   }
@@ -878,6 +878,7 @@
                   </div>
                   {#if autoApplyState.lastError}<p class="fine-print">{autoApplyState.lastError}</p>{/if}
                   {#if autoApplyState.status === 'paused'}
+                    <p><a class="text-link" href={'#application-materials-' + application.id}>Review default resume, cover letter, and attachments →</a></p>
                     <div class="account-card-actions">
                       <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
                       {#if data.browserHeadless}
