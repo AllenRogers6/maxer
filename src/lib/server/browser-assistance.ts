@@ -2161,7 +2161,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const controls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
       const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
@@ -2211,6 +2211,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             dataTestId: control.getAttribute('data-testid') ?? '',
             dataAutomationId: control.getAttribute('data-automation-id') ?? '',
             dataTest: control.getAttribute('data-test') ?? '',
+            ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+              .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+            placeholder: control.getAttribute('placeholder') ?? '',
             label: [
               Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
@@ -2231,15 +2234,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           value: option.value,
           label: option.label || option.textContent || ''
         })));
-        const normalize = (item: string) => item.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-        const target = normalize(value);
-        const aliases = new Set([target]);
-        if (['us', 'usa', 'unitedstatesofamerica', 'unitedstates'].includes(target)) {
-          for (const alias of ['us', 'usa', 'unitedstatesofamerica', 'unitedstates']) aliases.add(alias);
-        }
-        const match = options.find((option) => aliases.has(normalize(option.value)) || aliases.has(normalize(option.label)));
-        if (!match) continue;
-        await locator.selectOption(match.value, { timeout: 2500 });
+        const matches = options.filter((option) =>
+          applicationAnswerMatchesOption(field, value, option.label, option.value)
+        );
+        if (matches.length !== 1) continue;
+        await locator.selectOption(matches[0]!.value, { timeout: 2500 });
       } else {
         await locator.fill(value, { timeout: 2500 });
       }
