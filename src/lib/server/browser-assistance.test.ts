@@ -59,6 +59,7 @@ describe('supported browser-assistance URLs', () => {
     );
     expect(target).toContain('FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
     expect(target).toContain('FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
+    expect(target).toContain('FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC');
     expect(target).toContain('resolveSupportedApplicationUrlFromCandidates');
     expect(target).not.toContain('LIMIT 1');
   });
