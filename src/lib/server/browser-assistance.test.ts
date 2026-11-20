@@ -96,6 +96,9 @@ describe('supported browser-assistance URLs', () => {
     expect(advance).toContain('setApplicationBrowserAssistanceUrl(applicationId, destination.url)');
     expect(advance).toContain('session.details.provider = destination.provider');
     expect(advance).toContain('session.details.host = destination.host');
+    expect(advance).toContain('const hasApplicationForm =');
+    expect(advance).toContain('if (hasApplicationForm) return false;');
+    expect(advance).toContain('applicationControls.filter((field)');
   });
 
   it('only permits the active employer host and recognized ATS hosts during browser navigation', () => {
