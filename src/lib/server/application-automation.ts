@@ -22,6 +22,7 @@ export interface ApplicationAdapter {
   evidenceUrl: string | null;
   permissionNotes: string | null;
   allowedCapabilities: ApplicationCapability[];
+  inheritsPermissionDefaults: boolean;
   maxDailySubmissions: number;
   maxConcurrency: number;
   reviewedAt: string | null;
@@ -95,7 +96,7 @@ export function saveApplicationPermissionDefaults(capabilities: ApplicationCapab
     client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
     client.prepare('UPDATE preferences SET application_permission_defaults_json = ?, updated_at = ? WHERE id = 1')
       .run(JSON.stringify(unique), timestamp);
-    client.prepare('UPDATE application_adapters SET allowed_capabilities_json = ?, updated_at = ?')
+    client.prepare('UPDATE application_adapters SET allowed_capabilities_json = ?, updated_at = ? WHERE inherits_permission_defaults = 1')
       .run(JSON.stringify(unique), timestamp);
     audit('application_permission_defaults.updated', 'application_permission_defaults', 'workspace');
   })();
@@ -104,20 +105,26 @@ export function saveApplicationPermissionDefaults(capabilities: ApplicationCapab
 
 export function listApplicationAdapters(): ApplicationAdapter[] {
   const rows = getDatabase().sqlite.prepare('SELECT * FROM application_adapters ORDER BY employer_name COLLATE NOCASE, host').all() as Array<Record<string, unknown>>;
-  return rows.map((row) => ({
-    id: String(row.id), platformId: String(row.platform_id), employerName: String(row.employer_name),
-    host: String(row.host), permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
-    evidenceUrl: row.evidence_url === null ? null : String(row.evidence_url),
-    permissionNotes: row.permission_notes === null ? null : String(row.permission_notes),
-    allowedCapabilities: JSON.parse(String(row.allowed_capabilities_json)) as ApplicationCapability[],
-    maxDailySubmissions: Number(row.max_daily_submissions), maxConcurrency: Number(row.max_concurrency),
-    reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
-  }));
+  const defaults = getApplicationPermissionDefaults();
+  return rows.map((row) => {
+    const inheritsPermissionDefaults = Number(row.inherits_permission_defaults) === 1;
+    return {
+      id: String(row.id), platformId: String(row.platform_id), employerName: String(row.employer_name),
+      host: String(row.host), permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
+      evidenceUrl: row.evidence_url === null ? null : String(row.evidence_url),
+      permissionNotes: row.permission_notes === null ? null : String(row.permission_notes),
+      allowedCapabilities: inheritsPermissionDefaults ? [...defaults] : JSON.parse(String(row.allowed_capabilities_json)) as ApplicationCapability[],
+      inheritsPermissionDefaults,
+      maxDailySubmissions: Number(row.max_daily_submissions), maxConcurrency: Number(row.max_concurrency),
+      reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
+    };
+  });
 }
 
 export function saveApplicationAdapter(input: {
   platformId: string; employerName: string; host: string; evidenceUrl?: string | null;
   permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
+  inheritPermissionDefaults?: boolean;
   maxDailySubmissions?: number; maxConcurrency?: number; id?: string;
 }): ApplicationAdapter {
   if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
@@ -135,8 +142,10 @@ export function saveApplicationAdapter(input: {
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = input.id
-    ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined
-    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined;
+    ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined
+    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined;
+  const inheritsPermissionDefaults = input.inheritPermissionDefaults ?? (existing ? existing.inherits_permission_defaults === 1 : true);
+  const effectiveCapabilities = inheritsPermissionDefaults ? getApplicationPermissionDefaults() : capabilities;
   const status = existing?.permission_status === 'blocked'
     ? 'blocked'
     : existing?.permission_status === 'approved' && !input.permissionConfirmed
@@ -150,14 +159,14 @@ export function saveApplicationAdapter(input: {
   if (duplicate) throw new Error('Another permission record already uses this employer and application host.');
   const id = existing?.id ?? randomUUID();
   const timestamp = now();
-  const values = [input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp];
+  const values = [input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp];
   if (input.id) {
-    client.prepare('UPDATE application_adapters SET platform_id = ?, employer_name = ?, host = ?, permission_status = ?, evidence_url = ?, permission_notes = ?, allowed_capabilities_json = ?, max_daily_submissions = ?, max_concurrency = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
+    client.prepare('UPDATE application_adapters SET platform_id = ?, employer_name = ?, host = ?, permission_status = ?, evidence_url = ?, permission_notes = ?, allowed_capabilities_json = ?, inherits_permission_defaults = ?, max_daily_submissions = ?, max_concurrency = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
       .run(...values, id);
   } else {
     client.prepare(
-      'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
-    ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(capabilities), quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+      'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, inherits_permission_defaults, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, inherits_permission_defaults = excluded.inherits_permission_defaults, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+    ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
   }
   audit('application_adapter_permission_updated', 'application_adapter', id);
   const result = listApplicationAdapters().find((item) => item.id === id);
@@ -185,13 +194,12 @@ function adapterForApplication(applicationId: string): ApplicationAdapter | null
     'SELECT * FROM application_adapters WHERE platform_id = ? AND host = ? AND lower(employer_name) = lower(?)'
   ).get(target.platformId, target.host, target.employerName) as Record<string, unknown> | undefined;
   if (!adapter) {
-    const capabilities = getApplicationPermissionDefaults();
-    if (!capabilities.length) return null;
     return saveApplicationAdapter({
       platformId: target.platformId,
       employerName: target.employerName,
       host: target.host,
-      capabilities,
+      capabilities: getApplicationPermissionDefaults(),
+      inheritPermissionDefaults: true,
       permissionConfirmed: false
     });
   }
@@ -502,8 +510,10 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
     reason = 'No permission record matches the exact employer name "' + target.employerName + '" and host "' + target.host + '". Add a matching record under Application Sessions → Employer adapter permissions. A generic Greenhouse domain or another employer’s record does not count.';
   } else if (adapter.permissionStatus === 'blocked') {
     reason = 'Application automation is blocked for this employer record. Unblock it by editing the employer record before continuing.';
-  } else if (!getApplicationPermissionDefaults().includes(capability)) {
-    reason = 'The workspace-wide Employer board permissions do not include "' + capability + '". Enable it under Settings → Preferences → Employer board permission defaults.';
+  } else if (!adapter.allowedCapabilities.includes(capability)) {
+    reason = adapter.inheritsPermissionDefaults
+      ? 'The workspace Employer board permission defaults do not include "' + capability + '". Enable it under Settings → Preferences or override permissions for this board.'
+      : 'The permissions override for this employer board does not include "' + capability + '". Edit this board under Application Sessions → Employer adapter permissions.';
   }
 
   return {
@@ -514,7 +524,7 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
     host: target.host,
     platformId: target.platformId,
     permissionStatus: adapter?.permissionStatus ?? null,
-    allowedCapabilities: adapter ? getApplicationPermissionDefaults() : [],
+    allowedCapabilities: adapter?.allowedCapabilities ?? [],
     reason
   };
 }
