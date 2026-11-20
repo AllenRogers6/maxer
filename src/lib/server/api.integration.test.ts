@@ -248,8 +248,19 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
-      autoUseReviewedApplicationAnswers: true
+      autoUseReviewedApplicationAnswers: true,
+      browserDebugEnabled: false
     });
+    const enableBrowserDebugPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, browserDebugEnabled: true }
+    }).event);
+    expect(enableBrowserDebugPreference.status).toBe(200);
+    expect((await readJson(enableBrowserDebugPreference)).preferences.browserDebugEnabled).toBe(true);
+    const legacyApplicationPreparationPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
+    }).event);
+    expect(legacyApplicationPreparationPreference.status).toBe(200);
+    expect((await readJson(legacyApplicationPreparationPreference)).preferences.browserDebugEnabled).toBe(true);
     const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
       requestEvent('GET', '/api/preferences/application-preparation').event
     );
@@ -257,7 +268,8 @@ describe('authenticated API contracts and persistence', () => {
     expect((await readJson(reloadedApplicationPreparationPreferences)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
-      autoUseReviewedApplicationAnswers: true
+      autoUseReviewedApplicationAnswers: true,
+      browserDebugEnabled: true
     });
     const saveIdleTimeoutPreferences = await savePreferences(requestEvent('PUT', '/api/preferences', {
       body: { ...defaultPreferences, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
