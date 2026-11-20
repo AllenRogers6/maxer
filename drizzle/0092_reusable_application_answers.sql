@@ -1,5 +1,5 @@
 CREATE TABLE application_answer_library (
-  question_key TEXT PRIMARY KEY CHECK (length(question_key) = 30),
+  question_key TEXT PRIMARY KEY CHECK (length(question_key) = 29),
   ciphertext TEXT NOT NULL,
   reviewed_at TEXT NOT NULL,
   created_at TEXT NOT NULL,
