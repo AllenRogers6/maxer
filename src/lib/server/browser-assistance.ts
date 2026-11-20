@@ -213,6 +213,27 @@ export function confirmedProfileFieldValue(
   }
 }
 
+export interface ConfirmedProfileControlIdentity extends BrowserFormField {
+  dataTestId?: string;
+  dataAutomationId?: string;
+  dataTest?: string;
+}
+
+export function matchesConfirmedProfileControl(
+  expected: ConfirmedProfileControlIdentity,
+  candidate: ConfirmedProfileControlIdentity
+): boolean {
+  if (expected.tagName !== candidate.tagName || expected.type !== candidate.type) return false;
+  if (expected.dataAutomationId) return expected.dataAutomationId === candidate.dataAutomationId;
+  if (expected.dataTestId) return expected.dataTestId === candidate.dataTestId;
+  if (expected.id) return expected.id === candidate.id;
+  if (expected.name) return expected.name === candidate.name &&
+    (!expected.autocomplete || expected.autocomplete === candidate.autocomplete);
+  if (expected.autocomplete) return expected.autocomplete === candidate.autocomplete;
+  const normalize = (value: string | undefined) => (value ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  return Boolean(expected.label && normalize(expected.label) === normalize(candidate.label));
+}
+
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
 let recoveryInitialized = false;
@@ -2071,18 +2092,30 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     throw new BrowserAssistanceError('Confirm your resume profile before using autofill.', 409);
   }
 
-  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const controls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
       return {
         tagName: control.tagName.toLowerCase(),
         type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
         name: control.getAttribute('name') ?? '',
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
-        label: Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
-        ariaLabel: control.getAttribute('aria-label') ?? '',
+        label: [
+          Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+          labelledBy,
+          containerLabel
+        ].filter(Boolean).join(' '),
+        ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? '',
         value: control.value,
         disabled: control.disabled,
         readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
@@ -2092,15 +2125,34 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
 
   const fields = new Set<ConfirmedProfileField>();
   let filledCount = 0;
-  for (const [index, control] of controls.entries()) {
+  for (const control of controls) {
     if (control.disabled || control.readOnly || control.value.trim()) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
     const value = confirmedProfileFieldValue(field, profile);
     if (!value) continue;
 
-    const locator = session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index);
     try {
+      const currentControls = await session.page.locator(selector).evaluateAll((elements) =>
+        elements.map((element, index) => {
+          const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+          return {
+            index,
+            tagName: control.tagName.toLowerCase(),
+            type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
+            name: control.getAttribute('name') ?? '',
+            id: control.id,
+            autocomplete: control.getAttribute('autocomplete') ?? '',
+            dataTestId: control.getAttribute('data-testid') ?? '',
+            dataAutomationId: control.getAttribute('data-automation-id') ?? '',
+            dataTest: control.getAttribute('data-test') ?? '',
+            label: Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ')
+          };
+        })
+      );
+      const matches = currentControls.filter((candidate) => matchesConfirmedProfileControl(control, candidate));
+      if (matches.length !== 1) continue;
+      const locator = session.page.locator(selector).nth(matches[0]!.index);
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
       if ((await locator.inputValue()).trim()) continue;
       if (control.tagName.toLowerCase() === 'select') {
