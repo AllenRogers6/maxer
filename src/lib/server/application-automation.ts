@@ -127,7 +127,7 @@ export function saveApplicationAdapter(input: {
   inheritPermissionDefaults?: boolean | undefined;
   maxDailySubmissions?: number; maxConcurrency?: number; id?: string;
 }): ApplicationAdapter {
-  if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
+  if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported application platform.');
   const host = normalizedHost(input.host);
   if (!isApplicationAdapterHost(host, input.platformId)) throw new Error('The host does not match the selected application platform.');
   const employerName = input.employerName.trim();
@@ -244,7 +244,7 @@ export function createApplicationSession(input: {
     const target = resolveApplication(applicationId);
     const adapter = adapterForApplication(applicationId);
     const accountId = input.accountByApplication?.[applicationId] ?? null;
-    if (target.platformId && !accountId) throw new Error('Choose a connected destination account for each supported employer application.');
+    
     if (accountId) {
       const account = client.prepare('SELECT platform_id FROM connected_accounts WHERE id = ?').get(accountId) as { platform_id: string } | undefined;
       if (!account || (target.platformId && account.platform_id !== target.platformId)) throw new Error('Choose a connected account matching the application platform.');
@@ -308,7 +308,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
   if (!session) throw new Error('Application session was not found.');
   if (action !== 'stop') {
     const verification = client.prepare(
-      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id = i.account_id AND b.state = 'running') LIMIT 1"
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id IS i.account_id AND b.state = 'running') LIMIT 1"
     ).get(id);
     if (verification) throw new Error('Complete the employer verification in Applications before changing or resuming this queue.');
     const interrupted = client.prepare(
@@ -573,7 +573,7 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
   let reason: string | null = null;
 
   if (!target.host || !target.platformId) {
-    reason = 'The saved application URL is not a supported direct ATS application page. Save the exact employer application URL before requesting browser assistance.';
+    reason = 'The saved URL is not a direct employer application page. Use an employer-hosted application URL; job-board listings are not automated.';
   } else if (!adapter) {
     reason = 'No permission record matches the exact employer name "' + target.employerName + '" and host "' + target.host + '". Add a matching record under Application Sessions → Employer adapter permissions. A generic Greenhouse domain or another employer’s record does not count.';
   } else if (adapter.permissionStatus === 'blocked') {
