@@ -895,13 +895,20 @@
                     <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
                     {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
                   </div>
-                  {#if autoApplyState.lastError}<p class="fine-print">{autoApplyState.lastError}</p>{/if}
+                  {#if autoApplyState.status === 'paused'}
+                    <p class="fine-print">{application.browserAssistanceHeadless
+                      ? 'This session is headless, so the employer browser window is hidden. Open it in visible mode to enter or review information.'
+                      : 'Complete the requested items in the open employer browser, then continue Auto Apply.'}</p>
+                    {#if autoApplyState.lastError}<p><strong>What needs your input:</strong> {autoApplyState.lastError}</p>{/if}
+                  {:else if autoApplyState.lastError}
+                    <p class="fine-print">{autoApplyState.lastError}</p>
+                  {/if}
                   {#if autoApplyState.status === 'paused'}
                     <p><a class="text-link" href={'#application-materials-' + application.id}>Review default resume, cover letter, and attachments →</a></p>
                     <div class="account-card-actions">
                       <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
                       {#if application.browserAssistanceHeadless}
-                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Reopen in visible browser</button>
+                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser (headless off for this session)</button>
                       {/if}
                     </div>
                   {:else if autoApplyState.status === 'awaiting_approval'}
