@@ -131,13 +131,17 @@ export function saveApplicationAdapter(input: {
   if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
-  const status = input.permissionConfirmed && evidenceUrl && input.permissionNotes?.trim() ? 'approved' : 'declared';
   const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = input.id
-    ? client.prepare('SELECT id, platform_id, host, employer_name FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string } | undefined
-    : client.prepare('SELECT id, platform_id, host, employer_name FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string } | undefined;
+    ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined
+    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined;
+  const status = existing?.permission_status === 'blocked'
+    ? 'blocked'
+    : existing?.permission_status === 'approved' && !input.permissionConfirmed
+      ? 'approved'
+      : input.permissionConfirmed && evidenceUrl && input.permissionNotes?.trim() ? 'approved' : 'declared';
   if (input.id && !existing) throw new Error('The employer permission record no longer exists. Refresh the page and try again.');
   if (input.id && existing && (existing.platform_id !== input.platformId || existing.host !== host || existing.employer_name !== employerName)) {
     throw new Error('An existing permission record cannot be moved to another platform, employer, or host. Create a separate record for a different board.');
