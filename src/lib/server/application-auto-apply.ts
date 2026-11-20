@@ -130,7 +130,7 @@ function findOrCreateQueue(applicationId: string, accountId: string | null) {
     }
     if (active.status === 'paused') {
       setApplicationSessionState(active.sessionId, 'resume');
-      const item = claimNextApplicationSessionItem(active.sessionId);
+      const item = claimNextApplicationSessionItem(active.sessionId, false);
       if (!item) throw new Error('The application queue could not resume. Check the session status and resolve any verification or uncertain-submission state first.');
       active = getActiveApplicationSessionItemForApplication(applicationId);
     } else if (active.status === 'queued') {
