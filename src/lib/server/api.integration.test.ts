@@ -22,6 +22,7 @@ import { POST as createApplicationAdapter } from '../../routes/api/application-a
 import { PATCH as updateApplicationAdapter } from '../../routes/api/application-adapters/[id]/+server.js';
 import { POST as runSearch } from '../../routes/api/searches/+server.js';
 import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
+import { PUT as saveApplicationPreparationPreferences } from '../../routes/api/preferences/application-preparation/+server.js';
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
 import { GET as exportData } from '../../routes/api/data/export/+server.js';
 import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
@@ -240,11 +241,15 @@ describe('authenticated API contracts and persistence', () => {
       fullName: 'API Test Candidate', email: 'candidate@example.com', phone: '', location: '',
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
-    const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
-      body: { ...defaultPreferences, autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
+    const saveAutoTailoringPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
+      body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
-    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true
+    });
     const idleDisabledToken = createSession();
     const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
     getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
