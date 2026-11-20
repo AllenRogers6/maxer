@@ -463,6 +463,9 @@ describe('Auto Apply browser and form progression', () => {
     );
     expect(handoff).toContain('const url = await session.page.url()');
     expect(handoff).toContain('restoreBrowserHandoffState');
+    expect(handoff).toContain('scrollTo(state.scrollX, state.scrollY)');
+    expect(handoff).toContain('scrollX: scroll.x');
+    expect(handoff).toContain('scrollY: scroll.y');
     expect(handoff).toContain("'password', 'file'");
     expect(handoff).toContain('startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl)');
     expect(handoff).toContain('hadLiveSession');
