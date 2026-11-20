@@ -15,7 +15,7 @@ export const load: PageServerLoad = ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   const applications = listApplications().map((application) => {
     const browser = getApplicationBrowserAssistanceState(application.id);
-    const platform = detectApplicationPlatform(application.browserApplicationUrl ?? application.postingUrl);
+    const platform = detectApplicationPlatform(browser.url ?? application.browserApplicationUrl ?? application.postingUrl);
     const browserPermissions = {
       open: getApplicationCapabilityStatus(application.id, 'open'),
       autofill: getApplicationCapabilityStatus(application.id, 'autofill'),
