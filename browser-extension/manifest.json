@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Maxer Job Saver",
-  "version": "1.0.0",
-  "description": "Capture and import public job listings from the active career site with resumable same-origin pagination.",
+  "name": "Maxer Job & Application Companion",
+  "version": "1.1.0",
+  "description": "Save jobs, sync Maxer activity, autofill application forms, and create tailored resume drafts.",
   "permissions": [
     "activeTab",
     "scripting",
