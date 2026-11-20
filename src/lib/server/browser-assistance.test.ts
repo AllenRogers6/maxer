@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -590,6 +590,18 @@ describe('Auto Apply browser and form progression', () => {
       kind: 'multi-select',
       required: true
     });
+  });
+
+  it('matches country names and common country codes for employer multi-selects', () => {
+    expect(applicationAnswerMatchesOption(
+      'Please select the country or countries you anticipate working in.',
+      'United States',
+      'US',
+      'US'
+    )).toBe(true);
+    expect(applicationAnswerMatchesOption('Countries of work', 'USA', 'United States', 'US')).toBe(true);
+    expect(applicationAnswerMatchesOption('Countries of work', 'Canada', 'Canada', 'CA')).toBe(true);
+    expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
   });
 
   it('gives unlabeled required controls a reviewable fallback prompt', () => {
