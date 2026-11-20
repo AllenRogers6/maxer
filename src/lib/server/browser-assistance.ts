@@ -1095,7 +1095,6 @@ export async function fillReviewedApplicationAnswers(
         }
         const requested = [...new Set(saved.answer.split(/[\\r\\n;]+/).map((value) => value.trim()).filter(Boolean))];
         const matches = requested.map((answer) => {
-          const normalized = normalizeApplicationAnswerOption(answer);
           return meta[0]!.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
           );
