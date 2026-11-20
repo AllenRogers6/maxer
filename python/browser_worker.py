@@ -39,6 +39,8 @@ CUSTOM_BLOCKED_HOSTS = {
     "careerbuilder.com",
     "simplyhired.com",
     "dice.com",
+    "handshake.com",
+    "joinhandshake.com",
 }
 AUXILIARY_HOSTS = {
     "www.google.com",
