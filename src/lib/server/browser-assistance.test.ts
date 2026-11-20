@@ -437,6 +437,15 @@ describe('final application review field summary', () => {
 
 
 describe('Auto Apply browser and form progression', () => {
+  it('stores headless mode as a SQLite integer and closes browsers after startup failures', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const persistence = source.slice(source.indexOf('function persistBrowserSession'), source.indexOf('function persistedBrowserSession'));
+    const startup = source.slice(source.indexOf('export async function startApplicationBrowserAssistance'), source.indexOf('export async function inspectApplicationBrowserAssistanceSession'));
+    expect(persistence).toContain('details.headless ? 1 : 0');
+    expect(startup).toContain('await driverSession?.close().catch(() => undefined)');
+    expect(startup).toContain("details.status = 'interrupted'");
+  });
+
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
