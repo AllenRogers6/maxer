@@ -707,7 +707,8 @@
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
       savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: true } };
-      questionNotice = 'Reviewed answer saved to your encrypted Maxer application profile for future matching applications. Continue Auto Apply to fill it into this application.';
+      useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: true } };
+      questionNotice = 'Reviewed answer saved to your encrypted Maxer application profile and selected for this application. Continue Auto Apply to fill it into the employer form.';
       return true;
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Encrypted answer draft could not be saved.';
