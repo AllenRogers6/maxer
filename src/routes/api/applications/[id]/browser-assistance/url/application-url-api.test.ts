@@ -46,11 +46,11 @@ describe('application browser URL API', () => {
     expect(response.status).toBe(401);
   });
 
-  it('accepts public custom ATS and job-board URLs in manual mode', async () => {
+  it('accepts public employer-hosted application URLs for assisted browsing', async () => {
     const response = await POST(request(1, { url: 'https://jobs.example-company.com/careers/role-123?source=maxer#apply' }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, url: 'https://jobs.example-company.com/careers/role-123?source=maxer' });
-    expect(getApplicationBrowserAssistanceState(applicationId)).toMatchObject({ supported: false });
+    expect(getApplicationBrowserAssistanceState(applicationId)).toMatchObject({ supported: true, provider: 'custom' });
   });
 
   it('rejects local, private, and non-HTTPS destinations', async () => {
