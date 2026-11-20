@@ -251,12 +251,14 @@ export async function runApplicationAutoApply(input: {
     }
     const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
     const visibleSession = visibleHandoff.session;
-    await openEmployerApplicationForm(applicationId);
-    const progressMessage = visibleHandoff.restoredFieldCount
-      ? 'The visible browser is on the employer application form. Maxer restored ' + visibleHandoff.restoredFieldCount + ' confirmed contact/location field(s); screening, legal, consent answers, and file inputs remain manual.'
-      : visibleHandoff.hadLiveSession
-        ? 'The visible browser is on the employer application form. Review any screening, legal, consent, and document fields manually.'
-        : 'The previous browser process was no longer active. Maxer reopened the saved URL and followed the employer’s supported Apply link. Sign in again if requested.';
+    if (!visibleSession.attention) await openEmployerApplicationForm(applicationId);
+    const progressMessage = visibleSession.attention
+      ? 'The visible browser is paused for employer verification. Complete the employer’s requested step before continuing.'
+      : visibleHandoff.restoredFieldCount
+        ? 'The visible browser is on the employer application form. Maxer restored ' + visibleHandoff.restoredFieldCount + ' confirmed contact/location field(s); screening, legal, consent answers, and file inputs remain manual.'
+        : visibleHandoff.hadLiveSession
+          ? 'The visible browser is on the employer application form. Review any screening, legal, consent, and document fields manually.'
+          : 'The previous browser process was no longer active. Maxer reopened the saved URL and followed the employer’s supported Apply link. Sign in again if requested.';
     const attentionMessage = visibleSession.attention?.message ?? '';
     return {
       status: 'paused',
