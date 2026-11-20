@@ -65,6 +65,7 @@ export const preferences = sqliteTable('preferences', {
   recommendationSemanticEnabled: integer('recommendation_semantic_enabled', { mode: 'boolean' }).notNull().default(true),
   recommendationQualityTolerance: text('recommendation_quality_tolerance').notNull().default('balanced'),
   autoTailorApplications: integer('auto_tailor_applications', { mode: 'boolean' }).notNull().default(false),
+  applicationPermissionDefaultsJson: text('application_permission_defaults_json').notNull().default('["open","autofill","screening"]'),
   marketDataRefreshHours: integer('market_data_refresh_hours').notNull().default(24),
   marketDataProvider: text('market_data_provider').notNull().default('bls'),
   marketDataScope: text('market_data_scope').notNull().default('world'),
