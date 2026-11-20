@@ -66,10 +66,17 @@ def is_public_hostname(host: str) -> bool:
 
 def host_matches_provider(host: str, provider: str, expected_host: str | None = None) -> bool:
     normalized = host.lower()
+    supported_ats_host = any(
+        normalized == domain or normalized.endswith("." + domain)
+        for domains in PROVIDER_HOSTS.values()
+        for domain in domains
+    )
+    if supported_ats_host:
+        return True
     if provider == "custom":
         blocked = any(normalized == domain or normalized.endswith("." + domain) for domain in CUSTOM_BLOCKED_HOSTS)
         return bool(expected_host and normalized == expected_host.lower() and not blocked)
-    return any(normalized == domain or normalized.endswith("." + domain) for domain in PROVIDER_HOSTS.get(provider, set()))
+    return False
 
 def permitted_url(value: str, provider: str, expected_host: str | None = None) -> bool:
     if (provider not in PROVIDER_HOSTS and provider != "custom") or not isinstance(value, str) or len(value) > 2048:
