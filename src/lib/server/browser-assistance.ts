@@ -939,6 +939,10 @@ function normalizeApplicationCountryOption(value: string): string {
   return aliases[normalized] ?? normalized;
 }
 
+export function splitApplicationMultiSelectAnswer(value: string): string[] {
+  return [...new Set(value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean))];
+}
+
 export function applicationAnswerMatchesOption(
   prompt: string,
   answer: string,
@@ -1093,7 +1097,7 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control.' });
           continue;
         }
-        const requested = [...new Set(saved.answer.split(/[\\r\\n;]+/).map((value) => value.trim()).filter(Boolean))];
+        const requested = splitApplicationMultiSelectAnswer(saved.answer);
         const matches = requested.map((answer) => {
           return meta[0]!.options.filter((option) =>
             applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
