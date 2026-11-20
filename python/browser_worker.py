@@ -42,12 +42,14 @@ SELECTOR_REJECT_RE = re.compile(r"[\x00-\x1f]")
 CALLBACK_RE = re.compile(r"^(?:async\s*)?(?:function\b|\(?[\w\s,]*\)?\s*=>)", re.S)
 
 
-def host_matches_provider(host: str, provider: str) -> bool:
+def host_matches_provider(host: str, provider: str, expected_host: str | None = None) -> bool:
     normalized = host.lower()
+    if provider == "custom":
+        return bool(expected_host and normalized == expected_host.lower())
     return any(normalized == domain or normalized.endswith("." + domain) for domain in PROVIDER_HOSTS.get(provider, set()))
 
-def permitted_url(value: str, provider: str) -> bool:
-    if provider not in PROVIDER_HOSTS or not isinstance(value, str) or len(value) > 2048:
+def permitted_url(value: str, provider: str, expected_host: str | None = None) -> bool:
+    if (provider not in PROVIDER_HOSTS and provider != "custom") or not isinstance(value, str) or len(value) > 2048:
         return False
     try:
         parsed = urlsplit(value)
@@ -55,7 +57,7 @@ def permitted_url(value: str, provider: str) -> bool:
         return (
             parsed.scheme == "https"
             and bool(host)
-            and (host_matches_provider(host, provider) or host in AUXILIARY_HOSTS)
+            and (host_matches_provider(host, provider, expected_host) or host in AUXILIARY_HOSTS)
             and parsed.username is None
             and parsed.password is None
             and parsed.port is None
@@ -102,6 +104,7 @@ class BrowserWorker:
         self.tab: Any = None
         self.session_id: str | None = None
         self.provider: str | None = None
+        self.expected_host: str | None = None
         self.paused = False
         self.last_http_status: int | None = None
 
@@ -110,6 +113,7 @@ class BrowserWorker:
         self.tab = None
         self.session_id = None
         self.provider = None
+        self.expected_host = None
         self.paused = False
         if browser is not None:
             try:
@@ -136,9 +140,10 @@ class BrowserWorker:
         session_id = request.get("sessionId")
         provider = request.get("provider")
         url = request.get("url")
+        expected_host = request.get("expectedHost")
         if not isinstance(session_id, str) or SESSION_ID_RE.fullmatch(session_id) is None:
             raise ValueError("Invalid browser session identifier.")
-        if not isinstance(provider, str) or not permitted_url(url, provider):
+        if not isinstance(provider, str) or not permitted_url(url, provider, expected_host):
             raise ValueError("The browser destination is not permitted.")
         if self.browser is not None:
             raise ValueError("A browser session is already active.")
@@ -161,6 +166,7 @@ class BrowserWorker:
             self.tab = browser.main_tab
             self.session_id = session_id
             self.provider = provider
+            self.expected_host = expected_host if isinstance(expected_host, str) else None
             self.paused = False
             self.last_http_status = None
             tab = self.tab
@@ -168,7 +174,7 @@ class BrowserWorker:
                 try:
                     response = event.response
                     host = urlsplit(response.url).hostname
-                    if host and host_matches_provider(host, provider):
+                    if host and host_matches_provider(host, provider, self.expected_host):
                         status = int(response.status)
                         self.last_http_status = status if status in {401, 403, 429} else None
                 except Exception:
@@ -189,7 +195,7 @@ class BrowserWorker:
             await browser.send(cdp.target.set_discover_targets(discover=True))
 
             async def on_request(event: Any) -> None:
-                if permitted_url(event.request.url, provider):
+                if permitted_url(event.request.url, provider, self.expected_host):
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
                     await tab.send(
