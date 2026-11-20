@@ -1586,8 +1586,6 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   if (!isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
   }
-  const formControls = await session.page.locator('form input, form textarea, form select').count();
-  if (formControls > 0) return false;
   const selector = 'a, button, [role="button"]';
   const candidates = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
@@ -1629,8 +1627,11 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     (element as HTMLElement).click();
   });
   await new Promise((resolve) => setTimeout(resolve, 1200));
-  await requireRunningBrowserSession(session);
-  const nextUrl = new URL(await session.page.url());
+  let nextUrl = new URL(await session.page.url());
+  for (let attempt = 0; attempt < 8 && nextUrl.hostname.toLowerCase() === currentUrl.hostname.toLowerCase(); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    nextUrl = new URL(await session.page.url());
+  }
   if (nextUrl.hostname.toLowerCase() !== currentUrl.hostname.toLowerCase()) {
     const destination = resolveSupportedApplicationUrl(nextUrl.toString());
     if (!destination || destination.provider === 'custom') {
@@ -1644,6 +1645,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer Apply link moved outside the permitted application host.', 403);
   }
+  await requireRunningBrowserSession(session);
   return true;
 }
 
