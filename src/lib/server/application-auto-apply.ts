@@ -323,11 +323,13 @@ export async function runApplicationAutoApply(input: {
     const missingAttachments = review.attachments
       .filter((field) => field.required && field.files.length === 0)
       .map((field) => field.label);
-    const expectedSelectedDocuments = [
-      preparation.selectedDocuments.resume?.filename,
-      ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
-      ...preparation.selectedDocuments.attachments.map((item) => item.filename)
-    ].filter((filename): filename is string => Boolean(filename));
+    const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed
+      ? [
+          preparation.selectedDocuments.resume?.filename,
+          ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
+          ...preparation.selectedDocuments.attachments.map((item) => item.filename)
+        ].filter((filename): filename is string => Boolean(filename))
+      : [];
     const normalizeUploadedFilename = (filename: string) => filename
       .replace(/^\d{2}-/, '')
       .normalize('NFKD')
