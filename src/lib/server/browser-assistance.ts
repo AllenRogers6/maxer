@@ -1689,6 +1689,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           return path;
         });
         const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
+        if (await uploadInput.count() !== 1) {
+          throw new BrowserAssistanceError('The employer upload field changed before the document could be attached. Review the visible form and continue again.', 409);
+        }
         await uploadInput.setInputFiles(paths);
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
       }
