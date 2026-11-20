@@ -334,10 +334,10 @@ export function resolveEmployerApplicationLandingUrl(value: string | null | unde
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'https:' || !['stripe.com', 'www.stripe.com'].includes(url.hostname.toLowerCase()) ||
       url.username || url.password || url.port) return null;
-  const match = /^\\/careers\\/listing\\/([a-z0-9-]{1,120})\\/(\\d{1,20})\\/?$/i.exec(url.pathname);
+  const match = /^\/careers\/listing\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
   if (!match) return null;
   const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
-  if (!/^\\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
+  if (!/^\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
   url.pathname = '/careers/apply/' + encodeURIComponent(match[1]!) + '/' + jobId;
   url.search = '';
   url.hash = '';
