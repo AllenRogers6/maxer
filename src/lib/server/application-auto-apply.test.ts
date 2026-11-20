@@ -29,10 +29,19 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
   });
 
-  it('does not auto-click the final submit control or bypass the separate approval flow', () => {
-    expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit').allowed");
-    expect(run).not.toContain('submitReviewedBrowserApplication');
-    expect(run).not.toContain('approveAndSubmitApplication');
+  it('submits in the same Auto Apply run only when the exact employer grants submit capability and review is clean', () => {
+    expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
+    expect(run).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
+    expect(run).toContain('submissionPreview.canSubmit && !submissionPreview.requiresManualReview');
+    expect(run).toContain('approveAndSubmitApplication');
+    expect(run).toContain('confirmed: true');
+    expect(run).toContain('manualReviewConfirmed: true');
+  });
+
+  it('does not require a saved platform account or unlocked vault to open a fresh browser', () => {
+    expect(source).not.toContain('Unlock the credential vault before starting the isolated employer browser.');
+    expect(source).toContain('accountId: string | null');
+    expect(source).toContain("if (!isVaultUnlocked()) return { accountId: null, platformId }");
   });
 
   it('does not restart an existing final review or create a duplicate submission attempt', () => {
