@@ -32,7 +32,8 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('resumes paused 32-step batches without incrementing retry attempts', () => {
     expect(source).toContain('claimNextApplicationSessionItem(active.sessionId, false)');
-    expect(source).toContain('countAttempt && row.attempts < 10');
+    expect(source).toContain('countAttempt && row.attempts >= 10');
+    expect(source).toContain('const attempts = countAttempt ? row.attempts + 1 : row.attempts');
   });
 
   it('does not flag selected documents before an employer upload control is present', () => {
