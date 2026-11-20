@@ -889,6 +889,16 @@
                   {/if}
                 </section>
               {/if}
+            {#if data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled').length > 1}
+              <label class="compact-form">Destination account
+                <select bind:value={browserAccountInputs[application.id]}>
+                  <option value="">Choose account</option>
+                  {#each data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled') as account}
+                    <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
             <div class="account-card-actions">
               <button class="primary" type="button" disabled={autoApplyBusyId === application.id || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
             </div>
