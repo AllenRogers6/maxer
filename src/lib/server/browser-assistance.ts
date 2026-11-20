@@ -179,11 +179,18 @@ let recoveryInitialized = false;
 
 function initializeBrowserSessionRecovery(): void {
   if (recoveryInitialized) return;
+  const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  getDatabase().sqlite.prepare(
+  const interrupted = client.prepare(
+    "SELECT application_id AS applicationId FROM browser_assistance_sessions WHERE state IN ('running','paused')"
+  ).all() as Array<{ applicationId: string }>;
+  client.prepare(
     "UPDATE browser_assistance_sessions SET state = 'interrupted', attention_type = COALESCE(attention_type, 'session_interrupted'), attention_message = COALESCE(attention_message, 'The previous browser process ended unexpectedly. Start the assisted browser to restore its last encrypted profile checkpoint, then review the employer page manually.'), interrupted_at = ?, updated_at = ? WHERE state IN ('running','paused')"
   ).run(timestamp, timestamp);
   recoveryInitialized = true;
+  for (const applicationId of new Set(interrupted.map((item) => item.applicationId))) {
+    pauseApplicationSessionsForInterruption(applicationId, 'The previous browser process ended unexpectedly. Reopen the browser to restore its last encrypted checkpoint, inspect the live employer page, and continue this application.');
+  }
 }
 
 function persistBrowserSession(details: BrowserAssistanceSession): void {
