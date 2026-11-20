@@ -7,6 +7,7 @@ import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveAp
 import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
+import { getSearchPreferences } from './jobs.js';
 import { getConnectedAccount } from './connected-accounts.js';
 import { getConfirmedResumeProfile, getResumeDocument } from './resumes.js';
 import { getResumeTailoring } from './resume-tailorings.js';
@@ -374,7 +375,7 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
   return savedUrl;
 }
 
-export async function startApplicationBrowserAssistance(applicationId: string, accountId: string): Promise<BrowserAssistanceSession> {
+export async function startApplicationBrowserAssistance(applicationId: string, accountId: string, headlessOverride?: boolean): Promise<BrowserAssistanceSession> {
   initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
   if (!target) throw new BrowserAssistanceError('Browser assistance requires a supported ATS page and a matching employer-specific permission record.', 422);
@@ -415,7 +416,8 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     };
 
     try {
-      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId);
+      const headless = headlessOverride ?? getSearchPreferences().browserHeadless ?? false;
+      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, accountId, headless);
       const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
       activeSession = current;
       persistBrowserSession(details);
