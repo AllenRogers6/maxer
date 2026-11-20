@@ -23,6 +23,7 @@
     applyThemePreferences(themePreferences, window.matchMedia('(prefers-color-scheme: dark)').matches);
     applyMotionPreference(interfacePreferences.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     visualPreferencesReady = true;
+    void loadApplicationPreparationPreferences();
   });
 
   function persistTheme() {
@@ -293,37 +294,91 @@
   let scheduleError = '';
   let scheduleSaving = false;
 
+  type ApplicationPreparationPreferences = Pick<PageData['preferences'],
+    'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
+  type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
+
+  let applicationPreparationSaving = false;
+  let applicationPreparationNotice = '';
+  let applicationPreparationError = '';
+  let applicationPreparationSaveQueue: Promise<void> = Promise.resolve();
+  let applicationPreparationSaveVersion = 0;
+
+  function getApplicationPreparationPreferenceValues(): ApplicationPreparationPreferences {
+    return { autoTailorApplications, browserHeadless, autoUseReviewedApplicationAnswers };
+  }
+
+  async function loadApplicationPreparationPreferences() {
+    const version = applicationPreparationSaveVersion;
+    try {
+      const response = await fetch('/api/preferences/application-preparation');
+      const result = await response.json() as {
+        error?: string;
+        preferences?: ApplicationPreparationPreferences;
+      };
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Auto Apply settings could not be loaded.');
+      if (version !== applicationPreparationSaveVersion) return;
+      autoTailorApplications = result.preferences.autoTailorApplications;
+      browserHeadless = result.preferences.browserHeadless;
+      autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+    } catch (error) {
+      if (version === applicationPreparationSaveVersion) {
+        applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be loaded.';
+      }
+    }
+  }
+
+  function saveApplicationPreparationPreference(key: ApplicationPreparationPreferenceKey, value: boolean) {
+    if (key === 'autoTailorApplications') autoTailorApplications = value;
+    else if (key === 'browserHeadless') browserHeadless = value;
+    else autoUseReviewedApplicationAnswers = value;
+
+    const preferences = getApplicationPreparationPreferenceValues();
+    const version = ++applicationPreparationSaveVersion;
+    applicationPreparationSaving = true;
+    applicationPreparationNotice = '';
+    applicationPreparationError = '';
+
+    applicationPreparationSaveQueue = applicationPreparationSaveQueue.catch(() => undefined).then(async () => {
+      const response = await fetch('/api/preferences/application-preparation', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(preferences)
+      });
+      const result = await response.json() as {
+        error?: string;
+        preferences?: ApplicationPreparationPreferences;
+      };
+      if (!response.ok || !result.preferences) throw new Error(result.error ?? 'Auto Apply settings could not be saved.');
+      if (
+        result.preferences.autoTailorApplications !== preferences.autoTailorApplications ||
+        result.preferences.browserHeadless !== preferences.browserHeadless ||
+        result.preferences.autoUseReviewedApplicationAnswers !== preferences.autoUseReviewedApplicationAnswers
+      ) throw new Error('Auto Apply settings were not persisted. Try changing the setting again.');
+
+      if (version === applicationPreparationSaveVersion) {
+        autoTailorApplications = result.preferences.autoTailorApplications;
+        browserHeadless = result.preferences.browserHeadless;
+        autoUseReviewedApplicationAnswers = result.preferences.autoUseReviewedApplicationAnswers;
+        applicationPreparationNotice = 'Auto Apply settings saved.';
+      }
+    }).catch((error: unknown) => {
+      if (version === applicationPreparationSaveVersion) {
+        applicationPreparationError = error instanceof Error ? error.message : 'Auto Apply settings could not be saved.';
+      }
+    }).finally(() => {
+      if (version === applicationPreparationSaveVersion) applicationPreparationSaving = false;
+    });
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
     notice = '';
     errorMessage = '';
     saving = true;
     try {
-      const applicationResponse = await fetch('/api/preferences/application-preparation', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          autoTailorApplications,
-          browserHeadless,
-          autoUseReviewedApplicationAnswers
-        })
-      });
-      const applicationResult = await applicationResponse.json() as {
-        error?: string;
-        preferences?: Pick<PageData['preferences'], 'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
-      };
-      if (!applicationResponse.ok) throw new Error(applicationResult.error ?? 'Auto Apply settings could not be saved.');
-      const savedApplicationPreferences = applicationResult.preferences;
-      if (!savedApplicationPreferences ||
-        savedApplicationPreferences.autoTailorApplications !== autoTailorApplications ||
-        savedApplicationPreferences.browserHeadless !== browserHeadless ||
-        savedApplicationPreferences.autoUseReviewedApplicationAnswers !== autoUseReviewedApplicationAnswers) {
-        throw new Error('Auto Apply settings were not persisted. Reload the page and try again.');
-      }
-      autoTailorApplications = savedApplicationPreferences.autoTailorApplications;
-      browserHeadless = savedApplicationPreferences.browserHeadless;
-      autoUseReviewedApplicationAnswers = savedApplicationPreferences.autoUseReviewedApplicationAnswers;
-
+      await applicationPreparationSaveQueue;
+      if (applicationPreparationError) throw new Error(applicationPreparationError);
       const minimum = minimumPay.trim() === '' ? null : Number(minimumPay);
       if (minimum !== null && (!Number.isFinite(minimum) || minimum < 0)) {
         errorMessage = 'Enter a valid minimum amount, or leave it blank.';
@@ -1326,12 +1381,14 @@
     <section class="panel" id="auto-tailoring-setting">
       <h2>Application preparation</h2>
       <p class="muted">Automatically create and select a confirmed job-specific resume whenever you use Auto Apply. Maxer uses only your confirmed profile and will not add unverified qualifications.</p>
-      <label class="check-option"><input type="checkbox" name="autoTailorApplications" bind:checked={autoTailorApplications} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
+      <label class="check-option"><input type="checkbox" checked={autoTailorApplications} onchange={(event) => saveApplicationPreparationPreference('autoTailorApplications', event.currentTarget.checked)} /> Automatically tailor and select a job-specific resume for Auto Apply</label>
       <p class="fine-print">Uses your confirmed profile only. When enabled, Maxer confirms the generated version for that application and attaches that selected version where the employer permits it.</p>
-      <label class="check-option"><input type="checkbox" name="browserHeadless" bind:checked={browserHeadless} /> Run Auto Apply browser sessions headlessly</label>
+      <label class="check-option"><input type="checkbox" checked={browserHeadless} onchange={(event) => saveApplicationPreparationPreference('browserHeadless', event.currentTarget.checked)} /> Run Auto Apply browser sessions headlessly</label>
       <p class="fine-print">Headless sessions have no visible browser window. Maxer pauses when required information or human verification needs you; switch to visible mode to complete it. This setting does not bypass site restrictions or challenges.</p>
-      <label class="check-option"><input type="checkbox" name="autoUseReviewedApplicationAnswers" bind:checked={autoUseReviewedApplicationAnswers} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
+      <label class="check-option"><input type="checkbox" checked={autoUseReviewedApplicationAnswers} onchange={(event) => saveApplicationPreparationPreference('autoUseReviewedApplicationAnswers', event.currentTarget.checked)} /> Reuse previously reviewed screening answers when the employer asks the same question</label>
       <p class="fine-print">Only encrypted answers you previously wrote and marked as reviewed are eligible, and the employer board must permit both screening assistance and autofill. Matching is exact to the current question and its choices. New questions, changed choices, and unanswered required fields still pause Auto Apply. This does not invent or infer eligibility, demographic, or legal answers.</p>
+      {#if applicationPreparationSaving}<p class="fine-print" role="status">Saving Auto Apply settings…</p>{:else if applicationPreparationNotice}<p class="fine-print" role="status">{applicationPreparationNotice}</p>{/if}
+      {#if applicationPreparationError}<p class="error" role="alert">{applicationPreparationError}</p>{/if}
     </section>
     <DisclosureSection id="settings-search-intent" title="More options" summary={(targetTitlesText.trim() ? splitTerms(targetTitlesText).length + ' target titles' : 'No target titles') + ' · ' + (requiredKeywordsText.trim() ? splitTerms(requiredKeywordsText).length + ' required terms' : 'No required terms')} tier="more">
 <section class="panel">
