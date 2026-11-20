@@ -502,6 +502,7 @@ export interface BrowserApplicationQuestion {
   options: string[];
   controlIndexes: number[];
   controlOptionLabels: string[];
+  answered: boolean;
 }
 
 export interface BrowserQuestionControl extends BrowserFormField {
@@ -513,6 +514,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
   optionLabel?: string;
   choices?: string[];
   multiple?: boolean;
+  answered?: boolean;
 }
 
 function cleanQuestionText(value: string | undefined): string {
@@ -533,6 +535,7 @@ export function buildBrowserApplicationQuestions(
     options: string[];
     controlIndexes: number[];
     controlOptionLabels: string[];
+    answered: boolean;
   }>();
 
   for (const [index, control] of controls.entries()) {
@@ -582,6 +585,7 @@ export function buildBrowserApplicationQuestions(
 
     if (existing) {
       existing.required ||= control.required;
+      existing.answered ||= control.answered === true;
       existing.controlIndexes.push(controlIndex);
       existing.controlOptionLabels.push(cleanQuestionText(control.optionLabel || ''));
       for (const option of validOptions) {
@@ -594,7 +598,8 @@ export function buildBrowserApplicationQuestions(
         required: control.required,
         options: [...new Set(validOptions)],
         controlIndexes: [controlIndex],
-        controlOptionLabels: [cleanQuestionText(control.optionLabel || '')]
+        controlOptionLabels: [cleanQuestionText(control.optionLabel || '')],
+        answered: control.answered === true
       });
     }
     if (grouped.size >= 40) break;
@@ -607,7 +612,8 @@ export function buildBrowserApplicationQuestions(
     required: question.required,
     options: question.options,
     controlIndexes: question.controlIndexes,
-    controlOptionLabels: question.controlOptionLabels
+    controlOptionLabels: question.controlOptionLabels,
+    answered: question.answered
   }));
 }
 
@@ -851,7 +857,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         optionLabel: isChoice ? labels.join(' ') : '',
         choices,
         multiple: control instanceof HTMLSelectElement && control.multiple,
-        required: control.required
+        required: control.required,
+        answered: isChoice ? control instanceof HTMLInputElement && control.checked : control.value.trim().length > 0
       }];
     })
   );
@@ -891,6 +898,7 @@ export interface BrowserFinalApplicationReview {
 
 export interface BrowserReviewControl extends BrowserFormField {
   required: boolean;
+  answered?: boolean;
   visible?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
@@ -927,7 +935,7 @@ export function buildBrowserReviewFields(
       required: control.required,
       status: standardField
         ? populatedStandardFields.has(index) ? 'populated' : 'empty'
-        : 'manual-review',
+        : control.answered ? 'manual-review' : 'empty',
       ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
     };
     const groupKey = (type === 'radio' || type === 'checkbox') && control.name
@@ -971,6 +979,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         required: control.required,
+        answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked : control.value.trim().length > 0,
         visible: control.getClientRects().length > 0,
         disabled: control.disabled,
         readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
