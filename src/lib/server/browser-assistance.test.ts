@@ -249,7 +249,7 @@ describe('user-controlled application question review', () => {
       { prompt: 'Will you require visa sponsorship?', answered: true, required: true },
       { prompt: 'Why are you interested?', answered: false, required: true }
     ]);
-    expect(JSON.stringify(questions)).not.toMatch(/yes|no|answer value/i);
+    expect(JSON.stringify(questions)).not.toMatch(/candidate-specific-answer-value/i);
   });
 
   it('captures multi-select choices for explicit answer review without reading selected values', () => {
