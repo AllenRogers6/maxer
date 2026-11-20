@@ -941,7 +941,11 @@ export function buildBrowserReviewFields(
     const groupKey = (type === 'radio' || type === 'checkbox') && control.name
       ? `${type}:${control.name}:${label}`
       : `${tagName}:${control.name || control.id || index}`;
-    if (!fields.has(groupKey)) fields.set(groupKey, field);
+    const existing = fields.get(groupKey);
+    if (!existing) fields.set(groupKey, field);
+    else if (control.answered && existing.status === 'empty') existing.status = standardField
+      ? 'populated'
+      : 'manual-review';
     if (fields.size >= 60) break;
   }
   return [...fields.values()];
