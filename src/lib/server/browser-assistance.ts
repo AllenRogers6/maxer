@@ -1665,7 +1665,23 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       return [{ index, label, href }];
     })
   );
-  const safeCandidates = candidates.filter((candidate) => {
+  const applicationLinks = await session.page.locator('a[href]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const anchor = element as HTMLAnchorElement;
+      if (anchor.closest('form') || anchor.getAttribute('aria-disabled') === 'true' ||
+          anchor.getClientRects().length === 0 || getComputedStyle(anchor).visibility === 'hidden') return [];
+      const label = (anchor.innerText || anchor.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+      if (!/\\b(application|apply)\\b/i.test(label)) return [];
+      return [{ index, label, href: anchor.href }];
+    })
+  );
+  const resolvedApplicationLinks = applicationLinks.flatMap((link) => {
+    const destination = resolveSupportedApplicationUrl(link.href);
+    return destination && destination.provider !== 'custom'
+      ? [{ ...link, selector: 'a[href]', destinationUrl: destination.url }]
+      : [];
+  });
+  const safeApplyCandidates = candidates.filter((candidate) => {
     if (!candidate.href) return true;
     try {
       const destination = new URL(candidate.href);
@@ -1675,7 +1691,8 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     } catch {
       return false;
     }
-  });
+  }).map((candidate) => ({ ...candidate, selector }));
+  const safeCandidates = resolvedApplicationLinks.length ? resolvedApplicationLinks : safeApplyCandidates;
   if (!safeCandidates.length) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no supported Apply control found', { provider: session.details.provider, host: currentUrl.hostname }, 'warn');
     throw new BrowserAssistanceError('Maxer could not locate a supported Apply control on this employer page. Open the employer’s Apply control in the visible browser, wait for the application form to load, then select Continue Auto Apply.', 409);
@@ -1686,8 +1703,9 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Apply control selection ambiguous', { candidates: safeCandidates.length }, 'warn');
     throw new BrowserAssistanceError('Multiple equally likely Apply controls were found. Select the correct Apply control manually in the visible browser, then continue Auto Apply.', 409);
   }
-  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'clicking employer Apply control', { provider: session.details.provider, host: currentUrl.hostname, candidates: safeCandidates.length });
-  await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => {
+  const selected = best[0]!;
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'opening supported application destination', { provider: session.details.provider, host: currentUrl.hostname, candidates: safeCandidates.length });
+  await session.page.locator(selected.selector).nth(selected.index).evaluate((element) => {
     if (element instanceof HTMLAnchorElement) element.target = '_self';
     (element as HTMLElement).click();
   });
