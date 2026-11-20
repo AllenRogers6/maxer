@@ -53,7 +53,7 @@ export interface BrowserDriverSession {
 
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string): Promise<BrowserDriverSession>;
 }
 
 const AUXILIARY_HOSTS = new Set([
@@ -69,13 +69,23 @@ export function getBrowserDriverName(): BrowserDriverName {
   return value;
 }
 
-function validateTarget(urlValue: string, provider: BrowserProvider): URL {
+function validateTarget(urlValue: string, provider: BrowserProvider, expectedHost?: string): URL {
   const url = new URL(urlValue);
-  if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !isApplicationAdapterHost(url.hostname.toLowerCase(), provider)) {
+  const hostname = url.hostname.toLowerCase();
+  const allowedHost = provider === 'custom'
+    ? Boolean(expectedHost && hostname === expectedHost.toLowerCase() && isApplicationAdapterHost(hostname, 'custom'))
+    : isApplicationAdapterHost(hostname, provider);
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || !allowedHost) {
     throw new Error('The browser destination is not permitted.');
   }
   return url;
+}
+
+function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
+  const host = hostname.toLowerCase();
+  if (AUXILIARY_HOSTS.has(host)) return true;
+  if (provider === 'custom') return Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
+  return isApplicationAdapterHost(host, provider);
 }
 
 class PlaywrightLocator implements BrowserLocator {
@@ -146,8 +156,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false): Promise<BrowserDriverSession> {
-    const url = validateTarget(urlValue, provider);
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+    const url = validateTarget(urlValue, provider, expectedHost);
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
     let browser: Browser | null = null;
     try {
@@ -165,9 +175,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
-          !requestUrl.port &&
-          (isApplicationAdapterHost(requestUrl.hostname.toLowerCase(), provider) ||
-            AUXILIARY_HOSTS.has(requestUrl.hostname.toLowerCase()));
+          !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost);
         if (allowed) await route.continue();
         else await route.abort('blockedbyclient');
       });
@@ -180,7 +188,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       page.on('response', (response) => {
         try {
           const responseUrl = new URL(response.url());
-          if (response.request().resourceType() === 'document' && isApplicationAdapterHost(responseUrl.hostname.toLowerCase(), provider)) {
+          if (response.request().resourceType() === 'document' && isPermittedDriverHost(responseUrl.hostname, provider, expectedHost)) {
             lastHttpStatus = [401, 403, 429].includes(response.status()) ? response.status() : null;
           }
         } catch { /* Ignore malformed response URLs. */ }
@@ -584,8 +592,8 @@ class NodriverBrowserDriver implements BrowserDriver {
   readonly name = 'nodriver' as const;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false): Promise<BrowserDriverSession> {
-    const url = validateTarget(urlValue, provider);
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+    const url = validateTarget(urlValue, provider, expectedHost);
     if (this.activeSessionId) {
       const previous = this.activeSessionId;
       const status = await supervisor.request<{ active: boolean }>('status', { sessionId: previous }, 2000)
@@ -594,7 +602,7 @@ class NodriverBrowserDriver implements BrowserDriver {
       this.activeSessionId = null;
     }
     try {
-      await supervisor.request('start', { sessionId, url: url.toString(), provider, headless }, 30_000, profileAccountId);
+      await supervisor.request('start', { sessionId, url: url.toString(), provider, expectedHost: expectedHost ?? null, headless }, 30_000, profileAccountId);
     } catch (error) {
       supervisor.shutdown();
       throw error;
