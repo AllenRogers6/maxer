@@ -44,6 +44,12 @@ describe('resumable Auto Apply orchestration', () => {
     expect(source).toContain("if (!isVaultUnlocked()) return { accountId: null, platformId }");
   });
 
+  it('rechecks prepared applications when automatic submission is enabled later', () => {
+    expect(run).toContain("queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed");
+    expect(run).toContain('getApplicationSubmissionPreview(queue.sessionId, queue.itemId)');
+    expect(run).toContain('preview.canSubmit && !preview.requiresManualReview');
+  });
+
   it('does not restart an existing final review or create a duplicate submission attempt', () => {
     expect(run).toContain("['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)");
     expect(run).toContain("application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain')");
