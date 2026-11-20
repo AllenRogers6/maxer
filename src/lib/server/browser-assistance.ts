@@ -3,7 +3,8 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates } from '../application-adapters.js';
+import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
+export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
@@ -328,18 +329,6 @@ registerVaultLockHandler(async () => {
   catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
 });
 
-export function resolveEmployerApplicationLandingUrl(value: string | null | undefined): string | null {
-  if (!value || value.length > 2048) return null;
-  let url: URL;
-  try { url = new URL(value); } catch { return null; }
-  if (url.protocol !== 'https:' || !['stripe.com', 'www.stripe.com'].includes(url.hostname.toLowerCase()) ||
-      url.username || url.password || url.port) return null;
-  const match = /^\/careers\/(?:listing|apply)\/([a-z0-9-]{1,120})\/(\d{1,20})\/?$/i.exec(url.pathname);
-  if (!match) return null;
-  const jobId = url.searchParams.get('gh_jid') ?? match[2]!;
-  if (!/^\d{1,20}$/.test(jobId) || jobId !== match[2]) return null;
-  return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
-}
 
 export function resolveSupportedApplicationUrl(
   value: string | null | undefined,
