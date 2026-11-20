@@ -17,6 +17,17 @@ describe('Maxer browser extension', () => {
     const background = readFileSync(join(process.cwd(), 'browser-extension/background.js'), 'utf8');
     expect(background).toContain('awaitingNavigation');
     expect(background).toContain('clickPublicJobLoadMore');
+    expect(background).toContain('MAXER_SAVE_CURRENT_JOB');
+    expect(background).toContain('MAXER_AUTOFILL_PAGE');
+    expect(background).toContain('/api/extension/jobs/import/bulk');
+    expect(background).toContain('fillBlankFormFields');
+    expect(manifest.optional_host_permissions).toContain('https://*/*');
+    const popup = readFileSync(join(process.cwd(), 'browser-extension/popup.html'), 'utf8');
+    expect(popup).toContain('Save current job');
+    expect(popup).toContain('Fill blank fields');
+    expect(popup).toContain('Create tailored resume');
+    expect(popup).toContain('Mark as applied');
+
   });
 
   it('passes the Node JavaScript parser', () => {
