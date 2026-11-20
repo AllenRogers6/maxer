@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { isPublicAddress } from './public-address.js';
-export { isPublicAddress } from './public-address.js';
+export { isPublicAddress };
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { parse } from 'parse5';
 import { getDatabase } from './db/index.js';
