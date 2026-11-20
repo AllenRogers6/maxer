@@ -311,7 +311,7 @@
   async function loadApplicationPreparationPreferences() {
     const version = applicationPreparationSaveVersion;
     try {
-      const response = await fetch('/api/preferences/application-preparation');
+      const response = await fetch('/api/preferences/application-preparation', { cache: 'no-store' });
       const result = await response.json() as {
         error?: string;
         preferences?: ApplicationPreparationPreferences;
