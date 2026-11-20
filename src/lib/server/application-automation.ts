@@ -313,7 +313,7 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
   if (!session) throw new Error('Application session was not found.');
   if (action !== 'stop') {
     const verification = client.prepare(
-      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.account_id IS i.account_id AND b.state = 'running') LIMIT 1"
+      "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.last_error LIKE 'Verification required:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.state = 'running') LIMIT 1"
     ).get(id);
     if (verification) throw new Error('Complete the employer verification in Applications before changing or resuming this queue.');
     const interrupted = client.prepare(
