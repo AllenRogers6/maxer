@@ -239,10 +239,10 @@ describe('authenticated API contracts and persistence', () => {
       summary: '', skills: '', experience: '', education: '', certifications: ''
     });
     const saveAutoTailoringPreference = await savePreferences(requestEvent('PUT', '/api/preferences', {
-      body: { ...defaultPreferences, autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
+      body: { ...defaultPreferences, autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 }
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
-    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
+    expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({ autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, sessionIdleTimeoutMinutes: 0, vaultIdleTimeoutMinutes: 10 });
     const idleDisabledToken = createSession();
     const idleDisabledHash = createHash('sha256').update(idleDisabledToken).digest('hex');
     getDatabase().sqlite.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(new Date(Date.now() - 60 * 60 * 1000).toISOString(), idleDisabledHash);
