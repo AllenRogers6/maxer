@@ -1,0 +1,241 @@
+import { detectApplicationPlatform } from '../application-platforms.js';
+import {
+  claimNextApplicationSessionItem,
+  createApplicationSession,
+  getActiveApplicationSessionItemForApplication,
+  getApplicationCapabilityStatus,
+  pauseApplicationSessionItemForInput,
+  setApplicationSessionState,
+  updateApplicationSessionItem
+} from './application-automation.js';
+import { getApplicationPreparationReview, saveApplicationPreparation, updateApplicationReview } from './application-preparation.js';
+import {
+  autofillConfirmedProfile,
+  attachSelectedApplicationDocuments,
+  getApplicationBrowserAssistanceState,
+  getBrowserFinalApplicationReview,
+  startApplicationBrowserAssistance,
+  stopApplicationBrowserAssistance,
+  type BrowserFinalApplicationReview
+} from './browser-assistance.js';
+import { listConnectedAccounts } from './connected-accounts.js';
+import { getDatabase } from './db/index.js';
+import { getSearchPreferences } from './jobs.js';
+import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
+import { createResumeTailoring, listResumeTailorings, updateResumeTailoring } from './resume-tailorings.js';
+import { isVaultUnlocked } from './vault.js';
+
+export type AutoApplyAction = 'start' | 'continue' | 'visible';
+
+export interface AutoApplyResult {
+  status: 'paused' | 'awaiting_approval';
+  sessionId: string;
+  itemId: string;
+  applicationId: string;
+  message: string;
+  headless: boolean;
+  missingFields: string[];
+  review: BrowserFinalApplicationReview | null;
+}
+
+export function getApplicationAutoApplyState(applicationId: string) {
+  return getActiveApplicationSessionItemForApplication(applicationId);
+}
+
+function selectApplicationResume(applicationId: string): void {
+  const client = getDatabase().sqlite;
+  const row = client.prepare('SELECT job_posting_id AS jobId FROM applications WHERE id = ?').get(applicationId) as { jobId: string } | undefined;
+  if (!row) throw new Error('Application was not found.');
+  const preparation = getApplicationPreparationReview(applicationId);
+  const preferences = getSearchPreferences();
+  let resumeId = preparation.selection.resumeId;
+  let tailoringId = preparation.selection.tailoringId;
+
+  if (preferences.autoTailorApplications) {
+    const current = listResumeTailorings(row.jobId).find((item) => !item.stale.isStale);
+    const tailored = current ?? createResumeTailoring(row.jobId, 'standard', 'confirmed');
+    const confirmed = tailored.status === 'confirmed'
+      ? tailored
+      : updateResumeTailoring(tailored.id, tailored.content, 'confirmed', tailored.version, 'Automatically confirmed from the Auto Apply preference');
+    resumeId = null;
+    tailoringId = confirmed.id;
+  } else if (!resumeId && !tailoringId) {
+    resumeId = getConfirmedResumeSourceDocumentId();
+    if (!resumeId) throw new Error('No default resume is available. Confirm a source resume in Resumes or enable automatic resume tailoring in Preferences.');
+  }
+
+  if (resumeId !== preparation.selection.resumeId || tailoringId !== preparation.selection.tailoringId) {
+    saveApplicationPreparation(applicationId, {
+      resumeId,
+      tailoringId,
+      coverLetterId: preparation.selection.coverLetterId,
+      attachmentIds: preparation.selection.attachmentIds
+    });
+  }
+}
+
+function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string; platformId: string } {
+  const browser = getApplicationBrowserAssistanceState(applicationId);
+  if (!browser.supported || !browser.url) {
+    throw new Error('This application page is not supported by the browser automation adapters. Continue manually on the employer website.');
+  }
+  const platform = detectApplicationPlatform(browser.url);
+  const accounts = listConnectedAccounts().filter((account) => account.platformId === platform.id && account.status !== 'disabled');
+  const account = requestedAccountId
+    ? accounts.find((item) => item.id === requestedAccountId)
+    : accounts.length === 1 ? accounts[0] : undefined;
+  if (!account) {
+    if (!accounts.length) throw new Error('Add a saved ' + platform.label + ' account before starting Auto Apply.');
+    throw new Error('Choose which saved ' + platform.label + ' account to use for this application.');
+  }
+  return { accountId: account.id, platformId: platform.id };
+}
+
+function ensureApplicationReview(applicationId: string): void {
+  const review = getApplicationPreparationReview(applicationId);
+  if (review.finalReviewedAt) return;
+  updateApplicationReview(applicationId, 'approve');
+}
+
+function findOrCreateQueue(applicationId: string, accountId: string) {
+  let active = getActiveApplicationSessionItemForApplication(applicationId);
+  if (!active) {
+    const session = createApplicationSession({
+      applicationIds: [applicationId],
+      mode: 'prepare',
+      accountByApplication: { [applicationId]: accountId },
+      maxConcurrency: 1,
+      dailyQuota: 1
+    });
+    const item = claimNextApplicationSessionItem(session.id);
+    if (!item) throw new Error('The application queue could not start.');
+    active = getActiveApplicationSessionItemForApplication(applicationId);
+  } else {
+    if (active.accountId && active.accountId !== accountId) {
+      throw new Error('This application is already queued with a different destination account.');
+    }
+    if (active.status === 'paused') {
+      setApplicationSessionState(active.sessionId, 'resume');
+      const item = claimNextApplicationSessionItem(active.sessionId);
+      if (!item) throw new Error('The application queue could not resume. Check the session status and resolve any verification or uncertain-submission state first.');
+      active = getActiveApplicationSessionItemForApplication(applicationId);
+    } else if (active.status === 'queued') {
+      const item = claimNextApplicationSessionItem(active.sessionId);
+      if (!item) throw new Error('The application queue is not ready to continue.');
+      active = getActiveApplicationSessionItemForApplication(applicationId);
+    }
+  }
+  if (!active) throw new Error('The active Auto Apply queue item could not be loaded.');
+  return active;
+}
+
+export async function runApplicationAutoApply(input: {
+  applicationId: string;
+  accountId?: string | null;
+  action: AutoApplyAction;
+}): Promise<AutoApplyResult> {
+  const applicationId = input.applicationId;
+  if (!getConfirmedResumeProfile()) throw new Error('Confirm your local resume profile before starting Auto Apply.');
+  if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before starting the isolated employer browser.');
+
+  const account = resolveAccount(applicationId, input.accountId);
+  const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
+  const autofillPermission = getApplicationCapabilityStatus(applicationId, 'autofill');
+  if (!openPermission.allowed) throw new Error(openPermission.reason ?? 'The employer permission does not allow opening this application.');
+  if (!autofillPermission.allowed) throw new Error(autofillPermission.reason ?? 'The employer permission does not allow profile autofill.');
+
+  selectApplicationResume(applicationId);
+  ensureApplicationReview(applicationId);
+
+  let queue = getActiveApplicationSessionItemForApplication(applicationId);
+  if (input.action === 'visible' && queue) {
+    await stopApplicationBrowserAssistance(applicationId);
+    if (queue.status !== 'paused') {
+      throw new Error('The application must be paused before switching to a visible browser.');
+    }
+  }
+
+  queue = findOrCreateQueue(applicationId, account.accountId);
+  if (['awaiting_approval', 'submitting', 'submitted', 'needs_user'].includes(queue.status)) {
+    return {
+      status: 'awaiting_approval',
+      sessionId: queue.sessionId,
+      itemId: queue.itemId,
+      applicationId,
+      message: queue.status === 'awaiting_approval'
+        ? 'The form is prepared. Review the live application and confirm this individual submission in Application Sessions.'
+        : 'This application already has a submission or verification state. Resolve it in Application Sessions before continuing.',
+      headless: false,
+      missingFields: [],
+      review: null
+    };
+  }
+
+  const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
+  try {
+    await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+    await autofillConfirmedProfile(applicationId);
+    if (getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
+      await attachSelectedApplicationDocuments(applicationId);
+    }
+    const review = await getBrowserFinalApplicationReview(applicationId);
+    const missingFields = review.fields
+      .filter((field) => field.required && field.status === 'empty')
+      .map((field) => field.label);
+    const missingAttachments = review.attachments
+      .filter((field) => field.required && field.files.length === 0)
+      .map((field) => field.label);
+    const reasons = [
+      ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
+      ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
+      ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : [])
+    ];
+    if (reasons.length) {
+      const message = reasons.join(' ');
+      pauseApplicationSessionItemForInput(queue.itemId, message);
+      const visibleHint = requestedHeadless
+        ? ' Switch to visible browser mode to provide the missing information, then continue Auto Apply.'
+        : ' Complete these fields in the visible employer browser, then continue Auto Apply.';
+      return {
+        status: 'paused',
+        sessionId: queue.sessionId,
+        itemId: queue.itemId,
+        applicationId,
+        message: message + visibleHint,
+        headless: requestedHeadless,
+        missingFields: [...missingFields, ...missingAttachments],
+        review
+      };
+    }
+
+    updateApplicationSessionItem(queue.itemId, 'awaiting_approval');
+    return {
+      status: 'awaiting_approval',
+      sessionId: queue.sessionId,
+      itemId: queue.itemId,
+      applicationId,
+      message: getApplicationCapabilityStatus(applicationId, 'submit').allowed
+        ? 'The application is prepared. Review the live form and give the final confirmation for this submission.'
+        : 'The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.',
+      headless: requestedHeadless,
+      missingFields: [],
+      review
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
+    const current = getActiveApplicationSessionItemForApplication(applicationId);
+    if (current && current.status !== 'paused') {
+      pauseApplicationSessionItemForInput(current.itemId, message);
+    }
+    return {
+      status: 'paused',
+      sessionId: queue.sessionId,
+      itemId: queue.itemId,
+      applicationId,
+      message,
+      headless: requestedHeadless,
+      missingFields: [],
+      review: null
+    };
+  }
+}
