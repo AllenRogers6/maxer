@@ -231,7 +231,7 @@ export function matchesConfirmedProfileControl(
   if (expected.name) return expected.name === candidate.name &&
     (!expected.autocomplete || expected.autocomplete === candidate.autocomplete);
   if (expected.autocomplete) return expected.autocomplete === candidate.autocomplete;
-  const normalize = (value: string | undefined) => (value ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   return Boolean(expected.label && normalize(expected.label) === normalize(candidate.label));
 }
 
