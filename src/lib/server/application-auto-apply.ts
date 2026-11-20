@@ -1,4 +1,3 @@
-import { detectApplicationPlatform } from '../application-platforms.js';
 import {
   claimNextApplicationSessionItem,
   createApplicationSession,
@@ -31,11 +30,12 @@ import { getSearchPreferences } from './jobs.js';
 import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
 import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked } from './vault.js';
+import { approveAndSubmitApplication, getApplicationSubmissionPreview } from './application-submissions.js';
 
 export type AutoApplyAction = 'start' | 'continue' | 'visible';
 
 export interface AutoApplyResult {
-  status: 'paused' | 'awaiting_approval' | 'needs_user';
+  status: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
   sessionId: string;
   itemId: string;
   applicationId: string;
@@ -87,21 +87,19 @@ function selectApplicationResume(applicationId: string): void {
   }
 }
 
-function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string; platformId: string } {
+function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string | null; platformId: string } {
   const browser = getApplicationBrowserAssistanceState(applicationId);
-  if (!browser.supported || !browser.url) {
-    throw new Error('This application page is not supported by the browser automation adapters. Continue manually on the employer website.');
+  if (!browser.supported || !browser.url || !browser.provider) {
+    throw new Error('Open a direct employer application page. Job-board listings are not automated.');
   }
-  const platform = detectApplicationPlatform(browser.url);
-  const accounts = listConnectedAccounts().filter((account) => account.platformId === platform.id && account.status !== 'disabled');
+  const platformId = browser.provider;
+  const accounts = listConnectedAccounts().filter((account) => account.platformId === platformId && account.status !== 'disabled');
+  if (!isVaultUnlocked()) return { accountId: null, platformId };
   const account = requestedAccountId
     ? accounts.find((item) => item.id === requestedAccountId)
     : accounts.length === 1 ? accounts[0] : undefined;
-  if (!account) {
-    if (!accounts.length) throw new Error('Add a saved ' + platform.label + ' account before starting Auto Apply.');
-    throw new Error('Choose which saved ' + platform.label + ' account to use for this application.');
-  }
-  return { accountId: account.id, platformId: platform.id };
+  if (requestedAccountId && !account) throw new Error('The selected saved account does not match this application platform.');
+  return { accountId: account?.id ?? null, platformId };
 }
 
 function ensureApplicationReview(applicationId: string): void {
@@ -110,13 +108,13 @@ function ensureApplicationReview(applicationId: string): void {
   updateApplicationReview(applicationId, 'approve');
 }
 
-function findOrCreateQueue(applicationId: string, accountId: string) {
+function findOrCreateQueue(applicationId: string, accountId: string | null) {
   let active = getActiveApplicationSessionItemForApplication(applicationId);
   if (!active) {
     const session = createApplicationSession({
       applicationIds: [applicationId],
       mode: 'prepare',
-      accountByApplication: { [applicationId]: accountId },
+      accountByApplication: accountId ? { [applicationId]: accountId } : {},
       maxConcurrency: 1,
       dailyQuota: 1
     });
@@ -124,7 +122,7 @@ function findOrCreateQueue(applicationId: string, accountId: string) {
     if (!item) throw new Error('The application queue could not start.');
     active = getActiveApplicationSessionItemForApplication(applicationId);
   } else {
-    if (active.accountId && active.accountId !== accountId) {
+    if (active.accountId && accountId && active.accountId !== accountId) {
       throw new Error('This application is already queued with a different destination account.');
     }
     if (active.status === 'paused') {
@@ -148,8 +146,6 @@ export async function runApplicationAutoApply(input: {
   action: AutoApplyAction;
 }): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
-  if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before starting the isolated employer browser.');
-
   const account = resolveAccount(applicationId, input.accountId);
   const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
   const autofillPermission = getApplicationCapabilityStatus(applicationId, 'autofill');
@@ -259,7 +255,7 @@ export async function runApplicationAutoApply(input: {
     for (let step = 0; step < 8; step += 1) {
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
-      if (preferences.autoUseReviewedApplicationAnswers && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
+      if (preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
         const questions = await getApplicationBrowserQuestions(applicationId);
         const drafts = listApplicationAnswerDrafts(applicationId);
         const reviewedKeys = questions.filter((question) => {
@@ -343,17 +339,44 @@ export async function runApplicationAutoApply(input: {
     }
 
     updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval');
+    const submitPermission = getApplicationCapabilityStatus(applicationId, 'submit');
+    if (submitPermission.allowed) {
+      const submissionPreview = await getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId);
+      if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview) {
+        const submission = await approveAndSubmitApplication({
+          sessionId: activeQueue.sessionId,
+          itemId: activeQueue.itemId,
+          reviewHash: submissionPreview.reviewHash,
+          confirmed: true,
+          manualReviewConfirmed: true
+        });
+        if (submission.status === 'submitted') {
+          return {
+            status: 'submitted', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
+            message: submission.result ?? 'The employer confirmed receipt of the application.',
+            headless: requestedHeadless, missingFields: [], review
+          };
+        }
+        return {
+          status: 'needs_user', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
+          message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
+          headless: requestedHeadless, missingFields: [], review
+        };
+      }
+      const manualReviewMessage = submissionPreview.requiresManualReview
+        ? ' Required manual review: ' + submissionPreview.manualReviewFields.join(', ') + '.'
+        : '';
+      const readinessMessage = submissionPreview.reasons.length ? ' ' + submissionPreview.reasons.join(' ') : '';
+      return {
+        status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
+        message: 'The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage,
+        headless: requestedHeadless, missingFields: [], review
+      };
+    }
     return {
-      status: 'awaiting_approval',
-      sessionId: activeQueue.sessionId,
-      itemId: activeQueue.itemId,
-      applicationId,
-      message: getApplicationCapabilityStatus(applicationId, 'submit').allowed
-        ? 'The application is prepared. Review the live form and give the final confirmation for this submission.'
-        : 'The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.',
-      headless: requestedHeadless,
-      missingFields: [],
-      review
+      status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
+      message: 'The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.',
+      headless: requestedHeadless, missingFields: [], review
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
