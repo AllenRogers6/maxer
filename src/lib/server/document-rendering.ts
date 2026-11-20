@@ -270,7 +270,8 @@ function isInvisiblePdfFormat(codePoint: number): boolean {
 }
 
 function isCjkPdfCodePoint(codePoint: number): boolean {
-  return (codePoint >= 0x2e80 && codePoint <= 0x2eff) ||
+  return (codePoint >= 0x2500 && codePoint <= 0x257f) ||
+    (codePoint >= 0x2e80 && codePoint <= 0x2eff) ||
     (codePoint >= 0x2f00 && codePoint <= 0x2fdf) ||
     (codePoint >= 0x3000 && codePoint <= 0x303f) ||
     (codePoint >= 0x3040 && codePoint <= 0x30ff) ||
