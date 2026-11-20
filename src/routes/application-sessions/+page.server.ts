@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { listApplications } from '#lib/server/jobs.js';
 import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
-import { listApplicationAdapters, listApplicationSessions } from '#lib/server/application-automation.js';
+import { getApplicationPermissionDefaults, listApplicationAdapters, listApplicationSessions } from '#lib/server/application-automation.js';
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
 import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
 import { recoverInterruptedApplicationSubmissions } from '#lib/server/application-submissions.js';
@@ -23,6 +23,7 @@ export const load: PageServerLoad = ({ locals }) => {
     applications,
     accounts: listConnectedAccounts(),
     adapters: listApplicationAdapters(),
+    applicationPermissionDefaults: getApplicationPermissionDefaults(),
     sessions: listApplicationSessions()
   };
 };
