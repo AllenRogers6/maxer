@@ -914,7 +914,7 @@
               {/if}
             {#if data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled').length > 1}
               <label class="compact-form">Destination account
-                <select bind:value={browserAccountInputs[application.id]}>
+                <select bind:value={browserAccountInputs[application.id]} disabled={Boolean(autoApplyState) || autoApplyBusyId === application.id}>
                   <option value="">Choose account</option>
                   {#each data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled') as account}
                     <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
