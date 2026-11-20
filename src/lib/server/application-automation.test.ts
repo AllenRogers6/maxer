@@ -57,7 +57,7 @@ describe('resumable application queue attempts', () => {
     client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run('answer-library-application', 'answer-library-job', 'saved', timestamp, timestamp);
 
-    const reusableKey = 'question-12345678901234567890';
+    const reusableKey = 'question-1234567890abcdefabcd';
     expect(stableApplicationAnswerQuestionKey(reusableKey + '-1')).toBe(reusableKey);
     const recoveryKey = await createVault('test-vault-password-123');
     expect(recoveryKey).toBeTruthy();
