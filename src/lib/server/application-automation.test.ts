@@ -50,6 +50,25 @@ describe('resumable application queue attempts', () => {
     expect(url).toBe('https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686');
   });
 
+  it('uses the Greenhouse employer host for Stripe applications and queued permissions', () => {
+    const timestamp = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO job_postings (id, canonical_key, title, employer_name, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('stripe-host-job', 'stripe-host-job', 'Writer, Content Marketing', 'Stripe', 'https://stripe.com/careers/listing/writer-content-marketing/8265686', 'active', timestamp, timestamp);
+    client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('stripe-host-application', 'stripe-host-job', 'saved', timestamp, timestamp);
+
+    expect(getApplicationCapabilityStatus('stripe-host-application', 'open')).toMatchObject({
+      host: 'job-boards.greenhouse.io',
+      platformId: 'greenhouse'
+    });
+    const adapter = listApplicationAdapters().find((item) => item.employerName === 'Stripe');
+    expect(adapter).toMatchObject({ platformId: 'greenhouse', host: 'job-boards.greenhouse.io' });
+    const session = createApplicationSession({ applicationIds: ['stripe-host-application'], mode: 'prepare' });
+    const item = claimNextApplicationSessionItem(session.id);
+    expect(item).toMatchObject({ host: 'job-boards.greenhouse.io', adapterId: adapter?.id });
+  });
+
   it('does not count input pauses and resumptions as retry attempts', () => {
     const timestamp = new Date().toISOString();
     const client = getDatabase().sqlite;
