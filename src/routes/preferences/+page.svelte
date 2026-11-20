@@ -294,8 +294,11 @@
   let scheduleError = '';
   let scheduleSaving = false;
 
-  type ApplicationPreparationPreferences = Pick<PageData['preferences'],
-    'autoTailorApplications' | 'browserHeadless' | 'autoUseReviewedApplicationAnswers'>;
+  interface ApplicationPreparationPreferences {
+    autoTailorApplications: boolean;
+    browserHeadless: boolean;
+    autoUseReviewedApplicationAnswers: boolean;
+  }
   type ApplicationPreparationPreferenceKey = keyof ApplicationPreparationPreferences;
 
   let applicationPreparationSaving = false;
