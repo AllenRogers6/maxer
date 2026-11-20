@@ -37,7 +37,7 @@ class BrowserPolicyTests(unittest.TestCase):
     def test_public_hostname_rejects_private_and_reserved_dns_answers(self):
         with mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 0))]):
             self.assertTrue(is_public_hostname('careers.acme.com'))
-        with unittest.mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 0))]):
+        with mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 0))]):
             self.assertFalse(is_public_hostname('careers.acme.com'))
         with mock.patch('browser_worker.socket.getaddrinfo', side_effect=OSError('unresolved')):
             self.assertFalse(is_public_hostname('careers.acme.com'))
