@@ -298,7 +298,7 @@ async function monitorBrowserSession(session: ActiveBrowserSession): Promise<voi
 
 registerVaultLockHandler(async () => {
   const current = activeSession;
-  if (!current) return;
+  if (!current?.details.accountId) return;
   try { await stopApplicationBrowserAssistance(current.details.applicationId); }
   catch { /* Driver cleanup still runs; vault lock remains mandatory. */ }
 });
@@ -1253,7 +1253,6 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   } catch (error) {
     throw new BrowserAssistanceError(error instanceof Error ? error.message : 'The workspace grant for document attachments is not enabled.', 403);
   }
-  if (!isVaultUnlocked()) throw new BrowserAssistanceError('Unlock the credential vault before using the assisted browser.', 423);
   const current = activeSession;
   if (!current || current.details.applicationId !== applicationId) {
     throw new BrowserAssistanceError('Open the assisted employer browser for this application before attaching documents.', 409);
