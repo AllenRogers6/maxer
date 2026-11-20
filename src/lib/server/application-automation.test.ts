@@ -3,7 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from './application-automation.js';
+import type { ApplicationCapability } from './application-automation.js';
+import {
+  APPLICATION_CAPABILITIES,
+  DEFAULT_APPLICATION_PERMISSION_DEFAULTS,
+  getApplicationPermissionDefaults,
+  listApplicationAdapters,
+  saveApplicationAdapter,
+  saveApplicationPermissionDefaults
+} from './application-automation.js';
 import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -101,6 +109,16 @@ describe('employer application permission registry', () => {
       evidenceUrl: 'https://example.com/terms', permissionNotes: 'Written employer authorization.',
       capabilities: ['open'], permissionConfirmed: true
     })).toThrow('cannot be moved');
+  });
+
+  it('stores workspace employer permission defaults without changing existing records', () => {
+    expect(getApplicationPermissionDefaults()).toEqual(DEFAULT_APPLICATION_PERMISSION_DEFAULTS);
+    const saved = saveApplicationPermissionDefaults(['open', 'attach_documents']);
+    expect(saved).toEqual(['open', 'attach_documents']);
+    expect(getApplicationPermissionDefaults()).toEqual(['open', 'attach_documents']);
+    expect(() => saveApplicationPermissionDefaults(['open', 'open'] as ApplicationCapability[])).toThrow(/unique/i);
+    expect(() => saveApplicationPermissionDefaults(['unsupported'] as ApplicationCapability[])).toThrow(/supported/i);
+    saveApplicationPermissionDefaults([...DEFAULT_APPLICATION_PERMISSION_DEFAULTS]);
   });
 
   it('keeps automatic submission disabled in the default capability set', () => {
