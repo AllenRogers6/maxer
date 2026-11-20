@@ -87,6 +87,13 @@ describe('supported browser-assistance URLs', () => {
     expect(target).not.toContain('LIMIT 1');
   });
 
+  it('keeps same-host Apply links in the assisted browser tab', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const advance = source.slice(source.indexOf('export async function advanceToApplicationForm'), source.indexOf('export async function advanceApplicationFormStep'));
+    expect(advance).toContain("element.target = '_self'");
+    expect(advance).toContain('target.origin !== location.origin');
+  });
+
 
   it('uses the same direct ATS candidate resolution for employer permissions', () => {
     const source = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
