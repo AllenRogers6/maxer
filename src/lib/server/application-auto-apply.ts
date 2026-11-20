@@ -12,6 +12,7 @@ import {
 import { getApplicationPreparationReview, saveApplicationPreparation, updateApplicationReview } from './application-preparation.js';
 import {
   autofillConfirmedProfile,
+  advanceToApplicationForm,
   attachSelectedApplicationDocuments,
   fillReviewedApplicationAnswers,
   getApplicationBrowserAssistanceState,
@@ -177,6 +178,7 @@ export async function runApplicationAutoApply(input: {
   const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+    await advanceToApplicationForm(applicationId);
     await autofillConfirmedProfile(applicationId);
     const preferences = getSearchPreferences();
     if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
@@ -189,7 +191,10 @@ export async function runApplicationAutoApply(input: {
       if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
     }
     if (getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
-      await attachSelectedApplicationDocuments(applicationId);
+      try { await attachSelectedApplicationDocuments(applicationId); }
+      catch (error) {
+        if (!(error instanceof Error) || !error.message.includes('No file upload controls were found')) throw error;
+      }
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
     const missingFields = review.fields
@@ -201,7 +206,8 @@ export async function runApplicationAutoApply(input: {
     const reasons = [
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
-      ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : [])
+      ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
+      ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : [])
     ];
     if (reasons.length) {
       const message = reasons.join(' ');
