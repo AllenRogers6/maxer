@@ -277,7 +277,11 @@
         }
       };
       browserAssistanceNotice = result.message ?? 'Auto Apply paused and is waiting for your input.';
+      activeBrowserAssistanceId = id;
       await invalidateAll();
+      await refreshBrowserAssistance(id);
+      await reviewBrowserQuestions(id);
+      await loadFinalApplicationReview(id);
     } catch (error) {
       applicationErrors = {
         ...applicationErrors,
