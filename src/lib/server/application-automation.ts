@@ -143,7 +143,7 @@ export function saveApplicationAdapter(input: {
   const client = getDatabase().sqlite;
   const existing = input.id
     ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined
-    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus'] } | undefined;
+    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined;
   const inheritsPermissionDefaults = input.inheritPermissionDefaults ?? (existing ? existing.inherits_permission_defaults === 1 : true);
   const effectiveCapabilities = inheritsPermissionDefaults ? getApplicationPermissionDefaults() : capabilities;
   const status = existing?.permission_status === 'blocked'
