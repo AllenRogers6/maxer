@@ -30,7 +30,7 @@ beforeAll(() => {
 
 afterEach(() => {
   const client = getDatabase().sqlite;
-  client.exec('DELETE FROM applications; DELETE FROM job_postings; DELETE FROM application_adapters; DELETE FROM audit_events;');
+  client.exec('DELETE FROM applications; DELETE FROM job_postings; DELETE FROM application_adapters; DELETE FROM connected_accounts; DELETE FROM audit_events;');
   const timestamp = new Date().toISOString();
   client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
   client.prepare('UPDATE preferences SET application_permission_defaults_json = ? WHERE id = 1')
