@@ -1277,13 +1277,14 @@
               </div>
               {#if browserQuestionErrors[application.id]}
                 <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
+                <button class="quiet-button" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Retrying…' : 'Retry question scan'}</button>
               {/if}
               <p class="fine-print">Complete required questions here; you do not need to switch to a visible employer browser. Maxer reads prompt labels and available choices only, never existing employer answers. Mark each answer as verified and save it to your encrypted reusable application profile. Previously reviewed matching answers can be filled automatically during Auto Apply.</p>
               {#if !data.vaultUnlocked}
                 <p class="fine-print" role="status">Unlock your credential vault to save answers securely and reuse them on future applications. <a href="/vault">Unlock vault</a>.</p>
               {/if}
               {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
-              {#if browserQuestions[application.id]!.length}
+              {#if (browserQuestions[application.id]?.length ?? 0) > 0}
                 <div class="preparation-list">
                   {#each browserQuestions[application.id]! as question (question.id)}
                     <article class="job-card">
