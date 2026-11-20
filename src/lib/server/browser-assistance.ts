@@ -111,6 +111,7 @@ export type ConfirmedProfileField =
   | 'phone'
   | 'location'
   | 'city'
+  | 'cityState'
   | 'state'
   | 'postalCode'
   | 'country'
@@ -150,7 +151,12 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
   if (SENSITIVE_FIELD_SIGNAL.test(signal) || autocomplete.includes('off')) return null;
 
-  const countryField = autocomplete.includes('country-name') || /(?:^|\s)country(?:\s|$)/.test(signal);
+  const currentResidenceCountry = autocomplete.includes('country-name') ||
+    /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
+    /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
+  const futureWorkCountry = /\b(anticipate|expect|plan|intend|working|work|role|locations?)\b/.test(signal) &&
+    /\bcountr(?:y|ies)\b/.test(signal);
+  const countryField = currentResidenceCountry && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
   if (tagName === 'select' && !countryField && !referralField) return null;
   if (countryField) return 'country';
@@ -163,6 +169,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name)\b/.test(signal)) return 'fullName';
   if (/\bname\b/.test(signal)) return 'fullName';
 
+  if (/\bcity\s*(?:and|&)\s*state\b|\bcity state\b/.test(signal)) return 'cityState';
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
@@ -172,11 +179,15 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 }
 
 function profileLocationParts(profile: ExtractedResumeProfile): { city: string; state: string; postalCode: string } {
-  const match = /^(.+?),\s*([A-Z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(profile.location.trim());
+  const location = profile.location.trim();
+  const postalMatch = /\b(\d{5}(?:-\d{4})?)\s*$/.exec(location);
+  const withoutPostal = postalMatch ? location.slice(0, postalMatch.index).trim() : location;
+  const segments = withoutPostal.split(',').map((part) => part.trim()).filter(Boolean);
+  const stateFromSegments = segments.length > 1 ? segments[1]!.replace(/\s+United States$/i, '').trim() : '';
   return {
-    city: profile.city?.trim() || match?.[1]?.trim() || '',
-    state: profile.state?.trim() || match?.[2] || '',
-    postalCode: profile.postalCode?.trim() || match?.[3] || ''
+    city: profile.city?.trim() || segments[0] || '',
+    state: profile.state?.trim() || stateFromSegments,
+    postalCode: profile.postalCode?.trim() || postalMatch?.[1] || ''
   };
 }
 
@@ -194,6 +205,7 @@ export function confirmedProfileFieldValue(
     case 'phone': return profile.phone.trim();
     case 'location': return profile.location.trim();
     case 'city': return location.city;
+    case 'cityState': return location.city && location.state ? location.city + ', ' + location.state : '';
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
@@ -797,7 +809,8 @@ export function buildBrowserApplicationQuestions(
       control.ariaLabel ||
       (isChoice ? '' : control.label || control.labels.join(' ')) ||
       control.placeholder ||
-      (isChoice ? humanizeQuestionName(control.groupName || control.name || control.id) : '')
+      humanizeQuestionName(control.groupName || control.name || control.id) ||
+      (control.required ? 'Unlabeled required field' : 'Unlabeled field')
     );
     if (!prompt) continue;
 
@@ -1075,6 +1088,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
       const isChoice = type === 'radio' || type === 'checkbox';
@@ -1090,7 +1105,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         name,
         id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
-        label: labels.join(' '),
+        label: labels.join(' ') || containerLabel,
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
@@ -1924,8 +1939,15 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const label = (groupLabel || labels.join(' ') || control.getAttribute('aria-label') ||
-        control.getAttribute('placeholder') || control.getAttribute('name') || control.id || 'Required field')
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
+      const rawLabel = groupLabel || labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
+        containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
+      const label = (rawLabel || (control.required || control.getAttribute('aria-required') === 'true'
+        ? 'Unlabeled required field (' + type + ')'
+        : 'Unlabeled field (' + type + ')'))
         .replace(/\s+/g, ' ').trim().slice(0, 200);
       return [{
         label,
