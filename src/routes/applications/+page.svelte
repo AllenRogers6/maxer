@@ -224,6 +224,7 @@
       const blockers = getAutoApplyBlockers(application);
       if (blockers.length) {
         applicationErrors = { ...applicationErrors, [id]: 'Auto Apply needs: ' + blockers.join(' ') };
+        browserAssistanceNotice = 'Auto Apply needs: ' + blockers.join(' ');
         return;
       }
     }
@@ -306,7 +307,7 @@
     if (application.browserAssistanceSupported) {
       if (!data.hasConfirmedResumeProfile) blockers.push('Your local resume profile is not confirmed. Open Resumes → Local profile, complete the required fields, and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
-      const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider);
+      const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
       if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
       else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
       if (!application.browserPermissions.open.allowed && application.browserPermissions.open.reason) blockers.push(application.browserPermissions.open.reason);
@@ -863,6 +864,37 @@
               <span>{latestActivityLabel(application)}</span>
               {#if application.followUpAt}<span><strong>Follow-up</strong> <time datetime={application.followUpAt}>{new Date(application.followUpAt).toLocaleString()}</time></span>{/if}
             </div>
+              {#if applicationErrors[application.id]}
+                <section class="application-preparation" role="alert" aria-label="Auto Apply error">
+                  <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
+                  <p class="error">{applicationErrors[application.id]}</p>
+                </section>
+              {/if}
+              {#if autoApplyState}
+                <section class="application-preparation" aria-label="Auto Apply progress" aria-live="polite">
+                  <div class="preparation-heading">
+                    <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
+                    {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
+                  </div>
+                  {#if autoApplyState.lastError}<p class="fine-print">{autoApplyState.lastError}</p>{/if}
+                  {#if autoApplyState.status === 'paused'}
+                    <div class="account-card-actions">
+                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
+                      {#if data.browserHeadless}
+                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser</button>
+                      {/if}
+                    </div>
+                  {:else if autoApplyState.status === 'awaiting_approval'}
+                    <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
+                  {/if}
+                </section>
+              {/if}
+            <div class="account-card-actions">
+              <button class="primary" type="button" disabled={autoApplyBusyId === application.id || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Auto Apply' : 'Manual application only'}</button>
+            </div>
+            {#if getAutoApplyBlockers(application).length}
+              <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
+            {/if}
             <details class="application-details">
               <summary>Notes, follow-up and status history</summary>
               <div class="compact-form">
@@ -940,31 +972,8 @@
                 <span>{application.preparation.missing.length ? application.preparation.missing.length + ' required item(s) missing' : 'Required information ready'}</span>
               </div>
               <p><strong>{application.preparation.employerName}</strong> · {application.preparation.jobTitle}</p>
-              {#if applicationErrors[application.id]}
-                <section class="application-preparation" role="alert" aria-label="Auto Apply error">
-                  <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
-                  <p class="error">{applicationErrors[application.id]}</p>
-                </section>
-              {/if}
-              {#if autoApplyState}
-                <section class="application-preparation" aria-label="Auto Apply progress" aria-live="polite">
-                  <div class="preparation-heading">
-                    <h5>Auto Apply · {autoApplyState.status.replace(/_/g, ' ')}</h5>
-                    {#if autoApplyState.status === 'paused'}<span>Waiting for input</span>{/if}
-                  </div>
-                  {#if autoApplyState.lastError}<p class="fine-print">{autoApplyState.lastError}</p>{/if}
-                  {#if autoApplyState.status === 'paused'}
-                    <div class="account-card-actions">
-                      <button class="primary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'continue')}>{autoApplyBusyId === application.id ? 'Continuing…' : 'Continue Auto Apply'}</button>
-                      {#if data.browserHeadless}
-                        <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'visible')}>Open visible browser</button>
-                      {/if}
-                    </div>
-                  {:else if autoApplyState.status === 'awaiting_approval'}
-                    <p><a class="text-link" href="/application-sessions">Review this application and its final submission →</a></p>
-                  {/if}
-                </section>
-              {/if}
+
+
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
@@ -1017,7 +1026,7 @@
               <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
               <div class="account-card-actions">
                 <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => editApplicationReview(application.id)}><Icon iconKey="edit" name="edit" size={17}/>Edit review</button>
-                <button class="primary" type="button" disabled={savingPreparationId === application.id || autoApplyBusyId === application.id || !application.browserAssistanceSupported || getAutoApplyBlockers(application).length > 0} onclick={() => approveAndPrepareApplication(application.id)}><Icon iconKey="autoApply" name="task_alt" size={18}/>{autoApplyBusyId === application.id ? 'Starting…' : application.browserAssistanceSupported ? 'Start Auto Apply' : 'Manual application only'}</button>
+
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
