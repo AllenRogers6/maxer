@@ -27,9 +27,9 @@ function setBusy(busy) {
 
 function normalizedBaseUrl() {
   const base = new URL(baseUrlInput.value.trim());
-  const localHttp = base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
-  if ((base.protocol !== 'https:' && !localHttp) || base.username || base.password || base.search || base.hash) {
-    throw new Error('Use HTTPS for remote Maxer servers; HTTP is allowed only for localhost.');
+  const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
+  if (!localHost || !['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+    throw new Error('This Maxer build accepts local workspace URLs only (localhost, 127.0.0.1, or ::1).');
   }
   return base;
 }
@@ -53,12 +53,15 @@ async function requestMaxer(path, options = {}) {
   return payload;
 }
 
-async function requestHostPermission(base) {
+async function requestHostPermission(base, prompt = false) {
   const origins = [base.origin + '/*'];
+  if (prompt) {
+    const granted = await chrome.permissions.request({ origins });
+    if (!granted) throw new Error('Permission to contact this Maxer origin was not granted.');
+    return;
+  }
   const alreadyGranted = await chrome.permissions.contains({ origins });
-  if (alreadyGranted) return;
-  const granted = await chrome.permissions.request({ origins });
-  if (!granted) throw new Error('Permission to contact this Maxer origin was not granted.');
+  if (!alreadyGranted) throw new Error('Reconnect to Maxer to grant access to its local workspace URL.');
 }
 
 function renderActivity(data) {
@@ -116,9 +119,9 @@ async function refreshDashboard() {
   renderActivity(dashboard);
 }
 
-async function connect() {
+async function connect(requestPermission = false) {
   const base = normalizedBaseUrl();
-  await requestHostPermission(base);
+  await requestHostPermission(base, requestPermission);
   const status = await requestMaxer('/api/extension/status');
   await chrome.storage.local.set({
     maxerBaseUrl: base.origin,
@@ -168,7 +171,7 @@ function sendBackgroundMessage(type, payload = {}) {
 
 async function startCrawl(type) {
   const base = normalizedBaseUrl();
-  await requestHostPermission(base);
+  await requestHostPermission(base, false);
   if (!tokenInput.value.trim()) throw new Error('Enter your Maxer connection token.');
   await chrome.storage.local.set({ maxerBaseUrl: base.origin, maxerConnectionToken: tokenInput.value.trim() });
   if (type === 'MAXER_START_CRAWL') {
@@ -197,7 +200,7 @@ chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken', 'maxerCareerCr
 });
 
 connectButton.addEventListener('click', () => void runAction(async () => {
-  await connect();
+  await connect(true);
   return { message: 'Connected to Maxer.' };
 }));
 actionButtons.save.addEventListener('click', () => void runAction(async () => {
