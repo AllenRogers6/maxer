@@ -42,6 +42,17 @@ describe('supported browser-assistance URLs', () => {
     });
   });
 
+  it('accepts direct ATS application URLs discovered through job aggregators', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const target = source.slice(
+      source.indexOf('function getBrowserTarget'),
+      source.indexOf('export function getApplicationBrowserAssistanceState')
+    );
+    expect(target).toContain('resolveSupportedApplicationUrl(row.applicationUrl, null)');
+    expect(target).not.toContain('sourceKind');
+  });
+
+
   it('rejects unsupported, mismatched, non-HTTPS, and malformed destinations', () => {
     for (const value of [
       'http://boards.greenhouse.io/acme/jobs/12345',
