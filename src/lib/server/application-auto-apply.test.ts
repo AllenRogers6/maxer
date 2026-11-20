@@ -29,6 +29,12 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
   });
 
+  it('reuses an already running browser after resuming a paused Auto Apply queue', () => {
+    expect(run).toContain('let browserSessionReady = false');
+    expect(run).toContain("browserState?.status === 'running'");
+    expect(run).toContain('if (!browserSessionReady) await startApplicationBrowserAssistance');
+  });
+
   it('submits in the same Auto Apply run only when the exact employer grants submit capability and review is clean', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
     expect(run).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
