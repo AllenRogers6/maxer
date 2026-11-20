@@ -428,7 +428,8 @@ export function claimNextApplicationSessionItem(id: string, countAttempt = true)
       client.prepare("UPDATE application_sessions SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM application_session_items WHERE session_id = ? AND status NOT IN ('submitted','blocked','failed'))").run(now(), now(), id, id);
       return null;
     }
-    const attempts = countAttempt && row.attempts < 10 ? row.attempts + 1 : row.attempts;
+    if (countAttempt && row.attempts >= 10) throw new Error('The retry limit has been reached.');
+    const attempts = countAttempt ? row.attempts + 1 : row.attempts;
     const changed = client.prepare("UPDATE application_session_items SET status = 'preparing', attempts = ?, updated_at = ? WHERE id = ? AND status = 'queued'").run(attempts, now(), row.id).changes;
     if (!changed) return null;
     client.prepare("UPDATE application_sessions SET status = 'running', updated_at = ? WHERE id = ?").run(now(), id);
