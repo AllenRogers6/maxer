@@ -523,6 +523,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(resolver).toContain("['data-testid', expected.testId]");
     expect(resolver).toContain('page.locator(selector).first()');
     expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
+    expect(attachment).toContain('if (await uploadInput.count() !== 1)');
     expect(attachment).not.toContain('locator(\'input[type="file"]\').nth(inputIndex)');
   });
 
