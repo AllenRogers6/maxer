@@ -17,7 +17,7 @@ import {
   saveApplicationAdapter,
   saveApplicationPermissionDefaults
 } from './application-automation.js';
-import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '../application-adapters.js';
+import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -45,6 +45,11 @@ afterAll(() => {
 });
 
 describe('resumable application queue attempts', () => {
+  it('resolves Stripe career listings to the same Greenhouse host used by browser assistance', () => {
+    const url = resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686');
+    expect(url).toBe('https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686');
+  });
+
   it('does not count input pauses and resumptions as retry attempts', () => {
     const timestamp = new Date().toISOString();
     const client = getDatabase().sqlite;
