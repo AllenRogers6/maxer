@@ -68,6 +68,11 @@ describe('resumable application queue attempts', () => {
 
     expect(client.prepare('SELECT attempts FROM application_session_items WHERE id = ?').get(item.id))
       .toMatchObject({ attempts: 1 });
+
+    client.prepare('UPDATE application_session_items SET attempts = 10, status = \'paused\' WHERE id = ?').run(item.id);
+    client.prepare('UPDATE application_sessions SET status = \'paused\' WHERE id = ?').run(session.id);
+    setApplicationSessionState(session.id, 'resume');
+    expect(() => claimNextApplicationSessionItem(session.id)).toThrow('The retry limit has been reached.');
   });
 });
 
