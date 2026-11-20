@@ -76,6 +76,7 @@ const schema = z.object({
   recommendationQualityTolerance: z.enum(['strict','balanced','inclusive']).default('balanced'),
   autoTailorApplications: z.boolean().optional(),
   browserHeadless: z.boolean().optional(),
+  autoUseReviewedApplicationAnswers: z.boolean().optional(),
   sessionIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
   vaultIdleTimeoutMinutes: z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60),z.literal(120)]).optional(),
   marketDataRefreshHours: z.union([z.literal(6),z.literal(12),z.literal(24),z.literal(168),z.literal(720)]).default(24),
@@ -99,6 +100,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
     const {
       autoTailorApplications,
       browserHeadless,
+      autoUseReviewedApplicationAnswers,
       sessionIdleTimeoutMinutes,
       vaultIdleTimeoutMinutes,
       ...preferences
@@ -108,6 +110,7 @@ export const PUT: RequestHandler = async ({ locals, request }) => {
       matchScoringSignals: sanitizeMatchScoringSignals(preferences.matchScoringSignals ?? getSearchPreferences().matchScoringSignals),
       ...(autoTailorApplications === undefined ? {} : { autoTailorApplications }),
       ...(browserHeadless === undefined ? {} : { browserHeadless }),
+      ...(autoUseReviewedApplicationAnswers === undefined ? {} : { autoUseReviewedApplicationAnswers }),
       ...(sessionIdleTimeoutMinutes === undefined ? {} : { sessionIdleTimeoutMinutes }),
       ...(vaultIdleTimeoutMinutes === undefined ? {} : { vaultIdleTimeoutMinutes })
     });
