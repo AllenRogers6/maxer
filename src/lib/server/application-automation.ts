@@ -735,6 +735,7 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{ ques
   ).all(applicationId) as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
   for (const row of applicationRows) {
     const reusableKey = stableApplicationAnswerQuestionKey(row.questionKey);
+    if (answers.has(reusableKey) && !row.reviewedAt) continue;
     const questionDigest = createHash('sha256').update(row.questionKey).digest('hex');
     answers.set(reusableKey, {
       ...row,
