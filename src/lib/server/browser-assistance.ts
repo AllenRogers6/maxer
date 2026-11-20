@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl } from '../application-adapters.js';
+import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
@@ -315,11 +315,10 @@ export function resolveSupportedApplicationUrl(
 export function resolveSupportedApplicationUrlFromCandidates(
   values: readonly (string | null | undefined)[]
 ): { provider: BrowserProvider; url: string; host: string } | null {
-  for (const value of values) {
-    const resolved = resolveSupportedApplicationUrl(value, null);
-    if (resolved) return resolved;
-  }
-  return null;
+  const resolved = resolveApplicationAdapterUrlFromCandidates(values);
+  return resolved
+    ? { provider: resolved.adapter.id, url: resolved.url, host: resolved.host }
+    : null;
 }
 
 export function isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost?: string): boolean {
@@ -354,12 +353,17 @@ function getBrowserTarget(applicationId: string): BrowserTarget | null {
   const customFeedRecords = client.prepare(
     'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
   ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
+  const federatedRecords = client.prepare(
+    'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC, origin_node_id, remote_job_id'
+  ).all(row.jobId) as Array<{ applyUrl: string | null; sourceUrl: string | null }>;
   const resolved = resolveSupportedApplicationUrlFromCandidates([
     row.browserApplicationUrl,
     ...sourceRecords.map((record) => record.applyUrl),
     ...customFeedRecords.map((record) => record.applyUrl),
+    ...federatedRecords.map((record) => record.applyUrl),
     ...sourceRecords.map((record) => record.sourceUrl),
     ...customFeedRecords.map((record) => record.sourceUrl),
+    ...federatedRecords.map((record) => record.sourceUrl),
     row.manualUrl
   ]);
   if (!resolved) return null;
