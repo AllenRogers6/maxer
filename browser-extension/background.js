@@ -328,11 +328,11 @@ async function extensionApi(path, options = {}) {
 }
 
 function extractSingleJobFromPage() {
-  const clean = (value, limit = 40000) => String(value || '').replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+  const clean = (value, limit = 40000) => String(value || '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'").replace(/\\s+/g, ' ').trim().slice(0, limit);
+    .replace(/&#39;/gi, "'").replace(/\s+/g, ' ').trim().slice(0, limit);
   if (location.protocol !== 'https:' || location.username || location.password) {
     return { error: 'Open a public HTTPS job posting first.' };
   }
@@ -358,7 +358,7 @@ function extractSingleJobFromPage() {
   const address = asArray(posting?.jobLocation)[0]?.address || {};
   const employer = clean(typeof organization === 'string' ? organization : organization?.name ||
     document.querySelector('meta[property="og:site_name"]')?.content ||
-    location.hostname.replace(/^www\\./i, ''), 200);
+    location.hostname.replace(/^www\./i, ''), 200);
   const title = clean(posting?.title ||
     document.querySelector('h1')?.innerText ||
     document.querySelector('meta[property="og:title"]')?.content ||
@@ -407,8 +407,8 @@ function fillBlankFormFields(profile) {
     const type = field instanceof HTMLInputElement ? field.type : 'textarea';
     if (type === 'email' || /e.?mail/.test(hints)) return clean(profile.email);
     if (type === 'tel' || /phone|mobile|telephone/.test(hints)) return clean(profile.phone);
-    if (/first.?name|given.?name/.test(hints)) return clean(profile.fullName).split(/\\s+/)[0];
-    if (/last.?name|family.?name|surname/.test(hints)) return clean(profile.fullName).split(/\\s+/).slice(1).join(' ');
+    if (/first.?name|given.?name/.test(hints)) return clean(profile.fullName).split(/\s+/)[0];
+    if (/last.?name|family.?name|surname/.test(hints)) return clean(profile.fullName).split(/\s+/).slice(1).join(' ');
     if (/full.?name|your.?name|^name$|name.*candidate/.test(hints)) return clean(profile.fullName);
     if (/linkedin/.test(hints)) return clean(profile.linkedinUrl);
     if (/github/.test(hints)) return clean(profile.githubUrl);
@@ -448,7 +448,7 @@ function fillBlankFormFields(profile) {
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url || !/^https:\\/\\//i.test(tab.url)) throw new Error('Open a public HTTPS job or application page first.');
+  if (!tab?.id || !tab.url || !/^https:\/\//i.test(tab.url)) throw new Error('Open a public HTTPS job or application page first.');
   return tab;
 }
 
@@ -491,6 +491,7 @@ async function autofillActivePage(profile) {
   return result || { filled: 0, fields: [] };
 }
 
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'MAXER_SAVE_CURRENT_JOB') {
     saveActiveJob().then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to save the current job.' }));
     return true;
@@ -507,7 +508,7 @@ async function autofillActivePage(profile) {
     autofillActivePage(message.profile).then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to autofill this page.' }));
     return true;
   }
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+
   if (message?.type === 'MAXER_START_CRAWL' && Number.isInteger(message.tabId)) {
     startCrawl(message.tabId).then(sendResponse).catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Unable to start crawl.' }));
     return true;
