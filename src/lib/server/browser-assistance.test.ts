@@ -546,6 +546,18 @@ describe('Auto Apply browser and form progression', () => {
     expect(worker).toContain('headless=headless,');
   });
 
+  it('requires an application form context before advancing any continuation button', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const advance = source.slice(
+      source.indexOf('export async function advanceApplicationFormStep'),
+      source.indexOf('export async function autofillConfirmedProfile')
+    );
+    expect(advance).toContain('no application form detected; refusing to advance');
+    expect(advance).toContain('if (!hasApplicationForm)');
+    expect(advance).toContain('const hasApplicationContext');
+    expect(advance).toContain('if (!hasApplicationContext) return []');
+  });
+
   it('checks required form validity and never advances by clicking a submit control', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const advance = source.slice(
