@@ -780,6 +780,36 @@ export function getSearchPreferences(): StoredPreferences {
   };
 }
 
+export interface ApplicationPreparationPreferences {
+  autoTailorApplications: boolean;
+  browserHeadless: boolean;
+  autoUseReviewedApplicationAnswers: boolean;
+}
+
+export function updateApplicationPreparationPreferences(
+  input: ApplicationPreparationPreferences
+): Pick<StoredPreferences, keyof ApplicationPreparationPreferences> {
+  const client = getDatabase().sqlite;
+  const timestamp = nowIso();
+  client.transaction(() => {
+    client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
+    client.prepare(
+      'UPDATE preferences SET auto_tailor_applications = ?, browser_headless = ?, auto_use_reviewed_application_answers = ?, updated_at = ? WHERE id = 1'
+    ).run(
+      input.autoTailorApplications ? 1 : 0,
+      input.browserHeadless ? 1 : 0,
+      input.autoUseReviewedApplicationAnswers ? 1 : 0,
+      timestamp
+    );
+  })();
+  const saved = getSearchPreferences();
+  return {
+    autoTailorApplications: saved.autoTailorApplications,
+    browserHeadless: saved.browserHeadless,
+    autoUseReviewedApplicationAnswers: saved.autoUseReviewedApplicationAnswers
+  };
+}
+
 export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
