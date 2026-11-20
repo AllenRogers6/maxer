@@ -23,7 +23,7 @@ export const load: PageServerLoad = ({ locals }) => {
       attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
       submit: getApplicationCapabilityStatus(application.id, 'submit')
     };
-    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
+    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: browser.provider ?? platform.id, browserPermissions };
   });
   return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, autoTailorApplications: getSearchPreferences().autoTailorApplications ?? false, browserHeadless: getSearchPreferences().browserHeadless ?? false };
 };
