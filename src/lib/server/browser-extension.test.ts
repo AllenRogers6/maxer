@@ -25,6 +25,8 @@ describe('Maxer browser extension', () => {
     expect(background).toContain("targetAddressSpace: 'loopback'");
     expect(background).toContain("credentials: 'omit'");
     expect(background).toContain('await processCurrentPage(tabId);');
+    expect(background).toContain('async function scanAndContinue(tabId)');
+    expect(background).toContain('if (result?.nextUrl) await chrome.tabs.update(tabId, { url: result.nextUrl });');
     expect(background).toContain("message: 'Scanned page '");
     expect(background).toContain('stableReadings < 2');
     expect(background).toContain('job-details?');
