@@ -2,6 +2,7 @@ import {
   claimNextApplicationSessionItem,
   createApplicationSession,
   listApplicationAnswerDrafts,
+  stableApplicationAnswerQuestionKey,
   getActiveApplicationSessionItemForApplication,
   getApplicationCapabilityStatus,
   pauseApplicationSessionItemForInput,
@@ -323,12 +324,15 @@ export async function runApplicationAutoApply(input: {
       recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', { step: step + 1, limit: MAX_AUTOMATED_APPLICATION_STEPS });
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
-      if (preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
+      if (isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
         const questions = await getApplicationBrowserQuestions(applicationId);
         const drafts = listApplicationAnswerDrafts(applicationId);
+        const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
         const reviewedKeys = questions.filter((question) => {
-          const draft = drafts.find((item) => item.questionKey === question.id);
-          return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim());
+          const draft = draftsByKey.get(stableApplicationAnswerQuestionKey(question.id));
+          const reusable = draft?.reusable === true;
+          const applicationOptIn = preferences.autoUseReviewedApplicationAnswers && Boolean(draft?.reviewedAt);
+          return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim()) && (reusable || applicationOptIn);
         }).map((question) => question.id);
         if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
       }
@@ -390,14 +394,12 @@ export async function runApplicationAutoApply(input: {
       ...(exceededStepLimit ? [`This application exceeded the ${MAX_AUTOMATED_APPLICATION_STEPS}-step automation safety limit. Continue Auto Apply to process the next batch of supported steps.`] : []),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
       ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
-      ...(requestedHeadless && review.fields.some((field) => field.required && field.status === 'manual-review') ? ['Required answers need a visible final review. Switch to visible browser mode, then continue Auto Apply.'] : [])
+
     ];
     if (reasons.length) {
       const message = reasons.join(' ');
       pauseApplicationSessionItemForInput(activeQueue.itemId, message);
-      const visibleHint = requestedHeadless
-        ? ' Switch to visible browser mode to provide the missing information, then continue Auto Apply.'
-        : ' Complete these fields in the visible employer browser, then continue Auto Apply.';
+      const visibleHint = ' Complete the missing required questions in Maxer, then continue Auto Apply. The employer browser can remain headless.';
       return {
         status: 'paused',
         sessionId: activeQueue.sessionId,
