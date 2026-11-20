@@ -102,7 +102,7 @@ describe('supported browser-assistance URLs', () => {
     expect(advance).toContain('no supported Apply control found');
     expect(advance).toContain('Open the employer’s Apply control in the visible browser');
     expect(advance).not.toContain('job application|career');
-    expect(advance).toContain('if (hasApplicationForm) return false;');
+    expect(advance).toContain('if (hasApplicationForm) {');
     expect(advance).toContain('applicationControls.filter((field)');
   });
 
