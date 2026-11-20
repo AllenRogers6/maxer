@@ -1467,11 +1467,21 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         const explicitLabels = Array.from(document.querySelectorAll('label'))
           .filter((label) => label.htmlFor === input.id && Boolean(input.id))
           .map((label) => label.textContent ?? '');
-        const group = input.closest('label, fieldset, [role="group"]') ?? input.parentElement?.parentElement;
+        const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '');
+        const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"]');
+        const context = fieldContainer?.textContent ?? [
+          input.parentElement?.textContent,
+          input.parentElement?.parentElement?.textContent,
+          input.parentElement?.parentElement?.parentElement?.textContent
+        ].filter((value): value is string => Boolean(value) && value!.length <= 1200)
+          .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
         return {
           index,
-          label: [input.name, input.id, input.getAttribute('aria-label'), ...explicitLabels, group?.textContent ?? '']
-            .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
+          label: [
+            input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
+            input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy, context
+          ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
           accept: input.accept ?? '',
           multiple: input.multiple,
           hasFiles: Boolean(input.files?.length),
