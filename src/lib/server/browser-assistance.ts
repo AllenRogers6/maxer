@@ -58,6 +58,29 @@ interface ActiveBrowserSession {
   monitor: NodeJS.Timeout | null;
 }
 
+interface BrowserHandoffField {
+  index: number;
+  tagName: string;
+  type: string;
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  checked: boolean | null;
+  selectedValues: string[];
+}
+
+interface BrowserHandoffState {
+  url: string;
+  fields: BrowserHandoffField[];
+}
+
+const MAX_BROWSER_HANDOFF_FIELDS = 150;
+const MAX_BROWSER_HANDOFF_BYTES = 256 * 1024;
+const MAX_BROWSER_HANDOFF_FIELD_LENGTH = 8192;
+const MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024;
+
 export class BrowserAssistanceError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
@@ -411,10 +434,163 @@ export function setApplicationBrowserAssistanceUrl(applicationId: string, value:
   return savedUrl;
 }
 
-export async function startApplicationBrowserAssistance(applicationId: string, accountId: string | null = null, headlessOverride?: boolean): Promise<BrowserAssistanceSession> {
+async function captureBrowserHandoffState(session: ActiveBrowserSession): Promise<BrowserHandoffState> {
+  const url = await session.page.url();
+  if (!isPermittedBrowserRequestUrl(url, session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The active employer page is outside the permitted host; its page state cannot be transferred.', 403);
+  }
+  const controls = await session.page.locator('input, textarea, select').evaluateAll((elements) =>
+    elements.slice(0, MAX_BROWSER_HANDOFF_FIELDS).flatMap((element, index) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+      const identity = [control.id, control.getAttribute('name') ?? '', label].join(' ').toLowerCase();
+      if (!['input', 'textarea', 'select'].includes(tagName) ||
+          control.disabled ||
+          (control instanceof HTMLInputElement && (control.readOnly ||
+            ['hidden', 'password', 'file', 'submit', 'button', 'reset', 'image'].includes(type))) ||
+          (control instanceof HTMLTextAreaElement && control.readOnly) ||
+          control.getClientRects().length === 0 ||
+          getComputedStyle(control).visibility === 'hidden' ||
+          /(?:password|passwd|secret|token|captcha|one.?time.?code|otp|verification.?code)/i.test(identity) ||
+          control.value.length > MAX_BROWSER_HANDOFF_FIELD_LENGTH) return [];
+      return [{
+        index,
+        tagName,
+        type,
+        id: control.id,
+        name: control.getAttribute('name') ?? '',
+        label,
+        value: control.value,
+        checked: control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(type) ? control.checked : null,
+        selectedValues: control instanceof HTMLSelectElement && control.multiple
+          ? Array.from(control.selectedOptions, (option) => option.value).slice(0, 100)
+          : []
+      }];
+    })
+  ) as BrowserHandoffField[];
+  const state: BrowserHandoffState = { url, fields: controls };
+  while (state.fields.length && Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_BROWSER_HANDOFF_BYTES) {
+    state.fields.pop();
+  }
+  return state;
+}
+
+async function restoreBrowserHandoffState(session: ActiveBrowserSession, state: BrowserHandoffState): Promise<number> {
+  if (!isPermittedBrowserRequestUrl(state.url, session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The saved employer page URL is outside the permitted host.', 403);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const controls = session.page.locator('input, textarea, select');
+  const count = await controls.count();
+  let restored = 0;
+  for (const field of state.fields) {
+    if (field.index >= count) continue;
+    const locator = controls.nth(field.index);
+    try {
+      const identity = await locator.evaluate((element) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const tagName = control.tagName.toLowerCase();
+        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        const label = Array.from(control.labels ?? []).map((item) => item.textContent ?? '').join(' ').replace(/\\s+/g, ' ').trim().slice(0, 300);
+        return { tagName, type, id: control.id, name: control.getAttribute('name') ?? '', label, disabled: control.disabled };
+      });
+      if (identity.disabled || identity.tagName !== field.tagName || identity.type !== field.type ||
+          identity.id !== field.id || identity.name !== field.name ||
+          (field.label && identity.label !== field.label)) continue;
+
+      if (field.type === 'checkbox') {
+        const checked = await locator.evaluate((element) => (element as HTMLInputElement).checked);
+        if (checked !== field.checked) {
+          if (field.checked) await locator.evaluate((element) => {
+            const control = element as HTMLInputElement;
+            if (!control.checked && !control.disabled) control.click();
+          });
+          else await locator.evaluate((element) => {
+            const control = element as HTMLInputElement;
+            if (control.checked && !control.disabled) control.click();
+          });
+          restored += 1;
+        }
+        continue;
+      }
+      if (field.type === 'radio') {
+        if (field.checked) {
+          const checked = await locator.evaluate((element) => (element as HTMLInputElement).checked);
+          if (!checked) {
+            await locator.evaluate((element) => {
+              const control = element as HTMLInputElement;
+              if (!control.checked && !control.disabled) control.click();
+            });
+            restored += 1;
+          }
+        }
+        continue;
+      }
+      if (field.tagName === 'select') {
+        const selected = await locator.evaluate((element) => {
+          const control = element as HTMLSelectElement;
+          return control.multiple
+            ? Array.from(control.selectedOptions, (option) => option.value)
+            : [control.value];
+        });
+        if (selected.some((value) => value.trim())) continue;
+        if (field.selectedValues.length) {
+          await locator.selectOption(field.selectedValues);
+          restored += 1;
+        } else if (field.value) {
+          await locator.selectOption(field.value);
+          restored += 1;
+        }
+        continue;
+      }
+      if (!field.value || (await locator.inputValue()).trim()) continue;
+      await locator.fill(field.value);
+      restored += 1;
+    } catch {
+      continue;
+    }
+  }
+  return restored;
+}
+
+export async function reopenApplicationBrowserAssistanceVisible(
+  applicationId: string,
+  accountId: string | null = null
+): Promise<{ session: BrowserAssistanceSession; pageUrl: string; restoredFieldCount: number }> {
+  const target = getBrowserTarget(applicationId);
+  if (!target) throw new BrowserAssistanceError('Open a direct employer application page before reopening the visible browser.', 422);
+  let pageUrl = target.url;
+  let state: BrowserHandoffState | null = null;
+  const current = activeSession;
+  if (current?.details.applicationId === applicationId) {
+    try {
+      pageUrl = await current.page.url();
+      state = await captureBrowserHandoffState(current);
+    } catch {
+      state = null;
+    }
+  }
+  if (!isPermittedBrowserRequestUrl(pageUrl, target.provider, target.host)) {
+    throw new BrowserAssistanceError('The current employer page cannot be reopened because it is outside the permitted host.', 403);
+  }
+  await stopApplicationBrowserAssistance(applicationId);
+  const session = await startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl);
+  let restoredFieldCount = 0;
+  if (state && session.status === 'running' && !session.attention) {
+    const handoffSession = activeSession;
+    if (handoffSession?.details.applicationId === applicationId) {
+      restoredFieldCount = await restoreBrowserHandoffState(handoffSession, state).catch(() => 0);
+    }
+  }
+  return { session, pageUrl, restoredFieldCount };
+}
+
+export async function startApplicationBrowserAssistance(applicationId: string, accountId: string | null = null, headlessOverride?: boolean, startUrlOverride?: string): Promise<BrowserAssistanceSession> {
   initializeBrowserSessionRecovery();
   const target = getBrowserTarget(applicationId);
-  if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);
+  if (!target) throw new BrowserAssistanceError('Open a direct employer application page. Job-board listings are not automated.', 422);\n  const launchUrl = startUrlOverride ?? target.url;\n  if (!isPermittedBrowserRequestUrl(launchUrl, target.provider, target.host)) throw new BrowserAssistanceError('The requested employer page is outside the permitted host.', 403);
   let profileAccountId = accountId;
   if (profileAccountId) {
     const account = getConnectedAccount(profileAccountId);
@@ -457,7 +633,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
 
     let driverSession: BrowserDriverSession | null = null;
     try {
-      driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, profileAccountId ?? undefined, details.headless, target.host);
+      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
       const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
       activeSession = current;
       persistBrowserSession(details);
@@ -1249,11 +1425,28 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
     if (!attachment) throw new BrowserAssistanceError('One of the selected supporting files is no longer available.', 404);
     documents.push({ role: 'attachment', filename: attachment.document.filename, contentType: attachment.document.contentType, bytes: attachment.bytes });
   }
-  if (documents.length > 10) throw new BrowserAssistanceError('Select no more than ten total documents for one employer form.', 400);
-  const total = documents.reduce((sum, document) => sum + document.bytes.length, 0);
-  if (documents.some((document) => document.bytes.length > 10 * 1024 * 1024) || total > 30 * 1024 * 1024) {
+  if (documents.length > 10) {
     for (const document of documents) document.bytes.fill(0);
-    throw new BrowserAssistanceError('The selected documents exceed the 10 MB per-file or 30 MB combined upload limit.', 413);
+    throw new BrowserAssistanceError('Select no more than ten total documents for one employer form.', 400);
+  }
+  const total = documents.reduce((sum, document) => sum + document.bytes.length, 0);
+  const oversized = documents.filter((document) => document.bytes.length > MAX_EMPLOYER_UPLOAD_FILE_BYTES);
+  if (oversized.length || total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES) {
+    const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
+    const reasons = [
+      ...(oversized.length
+        ? ['Files over the 10 MiB per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
+        : []),
+      ...(total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES
+        ? ['Combined selected size: ' + formatSize(total) + ' (30 MiB maximum)']
+        : [])
+    ];
+    for (const document of documents) document.bytes.fill(0);
+    throw new BrowserAssistanceError(
+      'Selected employer documents exceed the upload limits. ' + reasons.join('. ') +
+      '. Remove or reduce the listed files in More options → Documents and attachments, then continue Auto Apply.',
+      413
+    );
   }
   return documents;
 }
