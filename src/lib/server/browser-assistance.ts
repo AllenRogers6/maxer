@@ -1400,7 +1400,10 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   const longestLabel = Math.max(...candidates.map((item) => item.label.length));
   const best = candidates.filter((item) => item.label.length === longestLabel);
   if (best.length !== 1) return false;
-  await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => (element as HTMLElement).click());
+  await session.page.locator(selector).nth(best[0]!.index).evaluate((element) => {
+    if (element instanceof HTMLAnchorElement) element.target = '_self';
+    (element as HTMLElement).click();
+  });
   await new Promise((resolve) => setTimeout(resolve, 1200));
   await requireRunningBrowserSession(session);
   return true;
