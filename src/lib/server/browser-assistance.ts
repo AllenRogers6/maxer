@@ -83,6 +83,8 @@ const MAX_BROWSER_HANDOFF_BYTES = 256 * 1024;
 const MAX_BROWSER_HANDOFF_FIELD_LENGTH = 8192;
 const MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024;
+const MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024;
 
 export class BrowserAssistanceError extends Error {
   constructor(message: string, readonly status: number) {
@@ -1554,15 +1556,21 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
 
     const uploadDocuments = [...assigned];
     const total = uploadDocuments.reduce((sum, document) => sum + document.bytes.length, 0);
-    const oversized = uploadDocuments.filter((document) => document.bytes.length > MAX_EMPLOYER_UPLOAD_FILE_BYTES);
-    if (oversized.length || total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES) {
+    const maxFileBytes = current.details.provider === 'greenhouse'
+      ? MAX_GREENHOUSE_UPLOAD_FILE_BYTES
+      : MAX_EMPLOYER_UPLOAD_FILE_BYTES;
+    const maxTotalBytes = current.details.provider === 'greenhouse'
+      ? MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES
+      : MAX_EMPLOYER_UPLOAD_TOTAL_BYTES;
+    const oversized = uploadDocuments.filter((document) => document.bytes.length > maxFileBytes);
+    if (oversized.length || total > maxTotalBytes) {
       const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
         ...(oversized.length
-          ? ['Files over the 10 MiB per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
+          ? ['Files over the ' + formatSize(maxFileBytes) + ' per-file limit: ' + oversized.map((document) => document.filename + ' (' + formatSize(document.bytes.length) + ')').join(', ')]
           : []),
-        ...(total > MAX_EMPLOYER_UPLOAD_TOTAL_BYTES
-          ? ['Combined upload size: ' + formatSize(total) + ' (30 MiB maximum)']
+        ...(total > maxTotalBytes
+          ? ['Combined upload size: ' + formatSize(total) + ' (' + formatSize(maxTotalBytes) + ' maximum)']
           : [])
       ];
       throw new BrowserAssistanceError(
