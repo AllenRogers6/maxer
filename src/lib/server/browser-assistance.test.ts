@@ -395,6 +395,33 @@ describe('Auto Apply browser and form progression', () => {
     expect(advance).not.toContain('requestSubmit(');
   });
 
+  it('pauses durable application queues when persisted browser sessions are recovered after restart', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const recovery = source.slice(
+      source.indexOf('function initializeBrowserSessionRecovery'),
+      source.indexOf('function persistBrowserSession')
+    );
+    expect(recovery).toContain("state IN ('running','paused')");
+    expect(recovery).toContain('pauseApplicationSessionsForInterruption');
+    expect(recovery).toContain('reopen the browser');
+  });
+
+  it('pauses instead of silently omitting selected documents', () => {
+    const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+    expect(source).toContain('expectedSelectedDocuments');
+    expect(source).toContain('uploadedDocumentNames');
+    expect(source).toContain('unattachedDocuments');
+    expect(source).toContain('Attach or clear the selected document:');
+  });
+
+  it('restores interrupted sessions and supports switching paused sessions to visible mode', () => {
+    const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
+    expect(source).toContain("browserState.status === 'interrupted'");
+    expect(source).toContain("input.action === 'visible'");
+    expect(source).toContain('startApplicationBrowserAssistance(applicationId, account.accountId, false)');
+    expect(source).toContain('resumeApplicationBrowserAssistance(applicationId)');
+  });
+
   it('keeps final submission in the per-application approval path', () => {
     const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
     expect(source).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
