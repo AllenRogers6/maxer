@@ -2,6 +2,7 @@ import { detectApplicationPlatform } from '../application-platforms.js';
 import {
   claimNextApplicationSessionItem,
   createApplicationSession,
+  listApplicationAnswerDrafts,
   getActiveApplicationSessionItemForApplication,
   getApplicationCapabilityStatus,
   pauseApplicationSessionItemForInput,
@@ -12,7 +13,9 @@ import { getApplicationPreparationReview, saveApplicationPreparation, updateAppl
 import {
   autofillConfirmedProfile,
   attachSelectedApplicationDocuments,
+  fillReviewedApplicationAnswers,
   getApplicationBrowserAssistanceState,
+  getApplicationBrowserQuestions,
   getBrowserFinalApplicationReview,
   startApplicationBrowserAssistance,
   stopApplicationBrowserAssistance,
@@ -175,6 +178,16 @@ export async function runApplicationAutoApply(input: {
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await autofillConfirmedProfile(applicationId);
+    const preferences = getSearchPreferences();
+    if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
+      const questions = await getApplicationBrowserQuestions(applicationId);
+      const drafts = listApplicationAnswerDrafts(applicationId);
+      const reviewedKeys = questions.filter((question) => {
+        const draft = drafts.find((item) => item.questionKey === question.id);
+        return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim());
+      }).map((question) => question.id);
+      if (reviewedKeys.length) await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
+    }
     if (getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
       await attachSelectedApplicationDocuments(applicationId);
     }
