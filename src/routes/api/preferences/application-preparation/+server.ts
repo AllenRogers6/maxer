@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { updateApplicationPreparationPreferences } from '#lib/server/jobs.js';
+import { getSearchPreferences, updateApplicationPreparationPreferences } from '#lib/server/jobs.js';
 import type { RequestHandler } from './$types.js';
 
 const schema = z.object({
@@ -8,6 +8,18 @@ const schema = z.object({
   browserHeadless: z.boolean(),
   autoUseReviewedApplicationAnswers: z.boolean()
 }).strict();
+
+export const GET: RequestHandler = ({ locals }) => {
+  if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
+  const preferences = getSearchPreferences();
+  return json({
+    preferences: {
+      autoTailorApplications: preferences.autoTailorApplications,
+      browserHeadless: preferences.browserHeadless,
+      autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers
+    }
+  });
+};
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
