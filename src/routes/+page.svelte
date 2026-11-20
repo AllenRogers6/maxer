@@ -766,8 +766,9 @@
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jobId: id })
     });
     const result = await response.json() as { id?: string; error?: string };
-    if (response.ok && result.id) location.href = '/applications#application-' + encodeURIComponent(result.id);
-    else notice = result.error ?? 'Could not create application tracker.';
+    if (response.ok && result.id) {
+      location.href = '/applications?autoApply=' + encodeURIComponent(result.id) + '#application-' + encodeURIComponent(result.id);
+    } else notice = result.error ?? 'Could not create application tracker.';
   }
 
   function toggleBulkJob(id: string, checked: boolean) {
