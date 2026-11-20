@@ -65,6 +65,18 @@ describe('supported browser-assistance URLs', () => {
   });
 
 
+  it('uses the same direct ATS candidate resolution for employer permissions', () => {
+    const source = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
+    const target = source.slice(
+      source.indexOf('function resolveApplication'),
+      source.indexOf('function adapterForApplication')
+    );
+    expect(target).toContain('resolveApplicationAdapterUrlFromCandidates');
+    expect(target).toContain('FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
+    expect(target).toContain('FROM custom_feed_job_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC');
+    expect(target).toContain('FROM federated_job_records WHERE job_posting_id = ? ORDER BY last_synced_at DESC');
+  });
+
   it('rejects unsupported, mismatched, non-HTTPS, and malformed destinations', () => {
     for (const value of [
       'http://boards.greenhouse.io/acme/jobs/12345',
