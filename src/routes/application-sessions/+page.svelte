@@ -451,7 +451,7 @@
                           {/if}
                           <p class="fine-print">Selected documents: Resume {submissionPreviews[item.id]!.selectedDocuments.resume?.filename ?? 'Missing'}{#if submissionPreviews[item.id]!.selectedDocuments.tailoring} (Tailored v{submissionPreviews[item.id]!.selectedDocuments.tailoring!.version}){:else} (Original){/if} · Cover letter {submissionPreviews[item.id]!.selectedDocuments.coverLetter ? 'v' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.version + ' (' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.status + ')' : 'None'} · Attachments {submissionPreviews[item.id]!.selectedDocuments.attachments.length}</p>
                           {#if submissionPreviews[item.id]!.requiresManualReview}
-                            <p class="fine-print">Complete these required fields yourself on the employer page, then confirm below that you reviewed every screening, eligibility, and legal response. Maxer will not read or change these values:</p>
+                            <p class="fine-print">Review these required employer fields on the live page. Maxer may reuse a previously reviewed answer only when you enabled that preference and the current question exactly matches. Confirm that every screening, eligibility, and legal response is accurate:</p>
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>
                           {/if}
                           {#if submissionPreviews[item.id]!.reasons.length}
@@ -459,7 +459,7 @@
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.reasons as reason}<li class="error">{reason}</li>{/each}</ul>
                           {:else}
                             <p class="fine-print">This destination permits submission. The next action will click the employer submit control once after your explicit approval.</p>
-                            <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the employer page and every screening answer, eligibility response, legal declaration, and required attachment. Maxer did not read or change those answers.</span></label>
+                            <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the live employer page, all screening answers, eligibility responses, legal declarations, and required attachments—including any previously reviewed answers Maxer reused—and confirm they are accurate.</span></label>
                             <button class="primary" type="button" disabled={!submissionAttested[item.id] || submissionBusyId === item.id} onclick={() => approveAndSubmit(session.id,item.id,item.employerName,item.title)}>{submissionBusyId === item.id ? 'Submitting…' : 'Approve & submit this application'}</button>
                           {/if}
                         </section>
