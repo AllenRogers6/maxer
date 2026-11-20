@@ -112,13 +112,15 @@ export function resolveApplicationAdapterUrl(value: string | null | undefined): 
 }
 
 export function resolveApplicationAdapterUrlFromCandidates(
-  values: readonly (string | null | undefined)[]
+  values: readonly (string | null | undefined)[],
+  allowCustom = true
 ): { adapter: ApplicationAdapterDefinition; url: string; host: string } | null {
   const candidates = values.filter((value): value is string => Boolean(value));
   for (const value of candidates) {
     const resolved = resolveApplicationAdapterUrl(value);
     if (resolved && resolved.adapter.id !== 'custom') return resolved;
   }
+  if (!allowCustom) return null;
   for (const value of candidates) {
     const resolved = resolveApplicationAdapterUrl(value);
     if (resolved?.adapter.id === 'custom') return resolved;
