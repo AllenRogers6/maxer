@@ -114,7 +114,7 @@
 
   const preparationItems = [
     { key: 'jobDetailsVerified', label: 'Employer, job title, and location match the intended role', help: 'Compare the employer, exact role title, and work location with the original job posting. Stop if the posting and application page refer to different roles.' },
-    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified', help: 'Open the saved application URL and confirm that it belongs to the employer and is the page for this exact job. A general careers homepage is not enough.' },
+    { key: 'applicationUrlVerified', label: 'The employer application page and destination are verified', help: 'Confirm that the saved employer page is for this exact job. Auto Apply can follow one unambiguous Apply control on the same host; job-board listing links remain manual-only.' },
     { key: 'contactDetailsVerified', label: 'Name, email, phone, and other contact details are current', help: 'Open your local profile and check your name, email, phone, and location. Update and reconfirm the profile before autofill if anything is wrong.' },
     { key: 'resumeAccuracyVerified', label: 'The selected resume has accurate dates, experience, and claims', help: 'Open the selected resume and check employment dates, job titles, responsibilities, education, and achievements. Do not keep claims that are inaccurate.' },
     { key: 'qualificationsVerified', label: 'Skills and qualifications are truthful and not overstated', help: 'Compare the job requirements with your actual experience. Only keep skills, licenses, qualifications, and years of experience that you can support.' },
@@ -844,10 +844,10 @@
     <ol class="preparation-list">
       <li><strong>Confirm your profile.</strong> In <a class="text-link" href="/resumes#profile">Resumes → Local profile</a>, check your name, email, phone, and location.</li>
       <li><strong>Use your defaults.</strong> Auto Apply selects the confirmed profile's source resume, or automatically tailors and selects a job-specific version when enabled in Preferences. Saved selected cover letters and attachments are retained.</li>
-      <li><strong>Verify the checklist.</strong> Read each instruction and check it only after you have verified the item. For optional documents or questions, check it after confirming the employer does not require them.</li>
-      <li><strong>Prepare the employer page.</strong> For supported ATS pages, unlock <a class="text-link" href="/vault">Vault</a> and select the matching saved account. Other destinations use manual mode.</li>
-      <li><strong>Complete only what is missing.</strong> Maxer reads the live form, fills permitted confirmed profile fields, attaches selected documents when permitted, and pauses only for required information it cannot safely supply. Continue the same queue item after answering.</li>
-      <li><strong>Confirm the final submission.</strong> When exact-employer permission allows submission, inspect the completed live form and confirm that one application. Otherwise finish on the employer website and record the result.</li>
+      <li><strong>Checklist is optional.</strong> It is a reminder only and never blocks Auto Apply. You do not need to check items before starting.</li>
+      <li><strong>Open the employer page.</strong> Auto Apply opens a restricted browser for supported ATS pages and public employer career pages. A saved login profile is optional; a fresh browser works without unlocking the vault.</li>
+      <li><strong>Use your saved information.</strong> Maxer selects your saved/default resume, generates a job-tailored resume when enabled, fills permitted confirmed profile fields, and attaches selected documents when the employer allows it.</li>
+      <li><strong>Submit in the same run.</strong> When workspace and employer permissions enable Submit and all form checks pass, Maxer submits automatically. Otherwise it pauses only for missing required information, sensitive answers, verification, or a manual-only destination.</li>
     </ol>
   </section>
 </DisclosureSection>
@@ -855,7 +855,7 @@
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Save application links from Indeed, LinkedIn, Workday, iCIMS, SmartRecruiters, Ashby, Workable, company career pages, and other sites. Any validated public HTTPS page can be opened manually. Optional assisted browser features support verified Greenhouse, Lever, Ashby, Workday, iCIMS, and SmartRecruiters application pages when employer-specific permission is recorded; platform-specific terms and controls always take priority.</p>
+  <p class="fine-print">Auto Apply supports the six recognized ATSs and public employer-hosted application pages using an exact-host browser. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
@@ -1010,7 +1010,7 @@
               <section class="application-preparation" aria-label="Auto Apply readiness">
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
-                  <p class="fine-print">Supported application page detected for {application.applicationPlatform}. This only identifies the ATS; it does not grant permission to automate it.</p>
+                  <p class="fine-print">Employer application destination detected for {application.applicationPlatform}. This identifies the destination; employer-specific permission still controls which actions Maxer may take.</p>
                   <p><strong>Permission match:</strong> {application.browserPermissions.open.employerName} · {application.browserPermissions.open.host ?? 'Unsupported host'}</p>
                   <ul class="preparation-list">
                     <li class:success={application.browserPermissions.open.allowed} class:error={!application.browserPermissions.open.allowed}><strong>Open employer page:</strong> {application.browserPermissions.open.allowed ? 'Approved' : application.browserPermissions.open.reason}</li>
@@ -1023,7 +1023,7 @@
                     <p class="fine-print">To resolve browser access, <a class="text-link" href={'/application-sessions?platform=' + encodeURIComponent(application.browserPermissions.open.platformId ?? 'greenhouse') + '&employer=' + encodeURIComponent(application.browserPermissions.open.employerName) + '&host=' + encodeURIComponent(application.browserPermissions.open.host ?? '') + '#employer-adapter-permissions'}>open the permission form with this employer and exact host prefilled</a>. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
                   {/if}
                 {:else}
-                  <p class="fine-print">This URL points to a job board or destination Maxer cannot safely automate. Job-board accounts remain manual-only. Use the direct employer application link; public employer career portals and ATS pages can be opened in a restricted, same-host browser.</p>
+                  <p class="fine-print">This saved URL does not identify a direct employer application page. Job-board listings remain manual-only. Save the employer's public HTTPS job or application page; supported employer career pages can be opened in a restricted, same-host browser.</p>
                 {/if}
                 {#if getAutoApplyBlockers(application).length}
                   <p><strong>Resolve these items before approval:</strong></p>
@@ -1091,7 +1091,7 @@
                 {#if application.finalReviewedAt}
                   <p class="fine-print" role="status">Final review confirmed {new Date(application.finalReviewedAt).toLocaleString()}.</p>
                 {:else}
-                  <p class="fine-print">Final review confirms that the employer, role, documents, and answers have been checked. Maxer will not submit the application.</p>
+                  <p class="fine-print">Final review confirms that the employer, role, documents, and answers have been checked. Auto Apply submits in the same run only when Submit permission is enabled and the live form passes all validation checks.</p>
                 {/if}
                 <p class="fine-print">Use the Application review section below to edit, approve, or cancel this application.</p>
               </div>
@@ -1103,7 +1103,7 @@
               <p><a class="text-link" href={application.postingUrl} target="_blank" rel="noopener noreferrer">Open original job posting</a></p>
             {/if}
             {#if !application.browserAssistanceSupported}
-              <p class="fine-print">Manual mode is used for job-board links, company career pages, and unsupported ATS platforms. Follow the employer's Apply link and save the final direct Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters application URL here. A supported ATS page still requires an exact employer-and-host permission record before assisted actions are allowed.</p>
+              <p class="fine-print">Manual mode is used for known job-board links and destinations that cannot be safely identified. Save a public HTTPS employer job or application page to enable Auto Apply. If its Apply link leaves the host, save the final ATS/application URL directly. Employer permissions still control autofill, attachments, screening answers, and submission.</p>
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
