@@ -142,6 +142,9 @@ class BrowserWorker:
             raise ValueError("The browser destination is not permitted.")
         if self.browser is not None:
             raise ValueError("A browser session is already active.")
+        headless = request.get("headless", False)
+        if not isinstance(headless, bool):
+            raise ValueError("Invalid browser visibility setting.")
 
         if not self.profile_dir:
             raise RuntimeError('The private browser profile directory is unavailable.')
@@ -149,7 +152,7 @@ class BrowserWorker:
             os.makedirs(self.profile_dir, mode=0o700, exist_ok=True)
             os.chmod(self.profile_dir, 0o700)
             browser = await uc.start(
-                headless=False,
+                headless=headless,
                 user_data_dir=self.profile_dir,
                 expert=False,
                 sandbox=True,
