@@ -150,7 +150,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
-  if (SENSITIVE_FIELD_SIGNAL.test(signal) || autocomplete.includes('off')) return null;
+  if (SENSITIVE_FIELD_SIGNAL.test(signal)) return null;
 
   const currentResidenceCountry = autocomplete.includes('country-name') ||
     /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
