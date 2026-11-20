@@ -103,6 +103,21 @@ describe('supported browser-assistance URLs', () => {
     expect(target).not.toContain('LIMIT 1');
   });
 
+  it('routes saved Stripe listing sessions through the official application landing page', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const advance = source.slice(
+      source.indexOf('export async function advanceToApplicationForm'),
+      source.indexOf('export async function advanceApplicationFormStep')
+    );
+    const handoff = source.slice(
+      source.indexOf('export async function reopenApplicationBrowserAssistanceVisible'),
+      source.indexOf('export async function startApplicationBrowserAssistance')
+    );
+    expect(advance).toContain('resolveEmployerApplicationLandingUrl(currentUrl.toString())');
+    expect(advance).toContain('await session.page.navigate(employerApplicationLandingUrl)');
+    expect(handoff).toContain('resolveEmployerApplicationLandingUrl(currentUrl) ?? currentUrl');
+  });
+
   it('follows same-host Apply links and adopts links to supported external ATS platforms', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const advance = source.slice(source.indexOf('export async function advanceToApplicationForm'), source.indexOf('export async function advanceApplicationFormStep'));
