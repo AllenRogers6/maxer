@@ -30,6 +30,16 @@ PROVIDER_HOSTS = {
     "icims": {"icims.com"},
     "smartrecruiters": {"jobs.smartrecruiters.com", "careers.smartrecruiters.com"},
 }
+CUSTOM_BLOCKED_HOSTS = {
+    "indeed.com",
+    "linkedin.com",
+    "ziprecruiter.com",
+    "glassdoor.com",
+    "monster.com",
+    "careerbuilder.com",
+    "simplyhired.com",
+    "dice.com",
+}
 AUXILIARY_HOSTS = {
     "www.google.com",
     "www.gstatic.com",
@@ -54,7 +64,8 @@ def is_public_hostname(host: str) -> bool:
 def host_matches_provider(host: str, provider: str, expected_host: str | None = None) -> bool:
     normalized = host.lower()
     if provider == "custom":
-        return bool(expected_host and normalized == expected_host.lower())
+        blocked = any(normalized == domain or normalized.endswith("." + domain) for domain in CUSTOM_BLOCKED_HOSTS)
+        return bool(expected_host and normalized == expected_host.lower() and not blocked)
     return any(normalized == domain or normalized.endswith("." + domain) for domain in PROVIDER_HOSTS.get(provider, set()))
 
 def permitted_url(value: str, provider: str, expected_host: str | None = None) -> bool:
@@ -153,7 +164,7 @@ class BrowserWorker:
         expected_host = request.get("expectedHost")
         if not isinstance(session_id, str) or SESSION_ID_RE.fullmatch(session_id) is None:
             raise ValueError("Invalid browser session identifier.")
-        if not isinstance(provider, str) or not await asyncio.to_thread(permitted_url, url, provider, expected_host):
+        if not isinstance(provider, str) or not await asyncio.wait_for(asyncio.to_thread(permitted_url, url, provider, expected_host), timeout=5):
             raise ValueError("The browser destination is not permitted.")
         if self.browser is not None:
             raise ValueError("A browser session is already active.")
@@ -205,7 +216,7 @@ class BrowserWorker:
             await browser.send(cdp.target.set_discover_targets(discover=True))
 
             async def on_request(event: Any) -> None:
-                if await asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host):
+                if await asyncio.wait_for(asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host), timeout=5):
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
                     await tab.send(
