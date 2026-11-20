@@ -672,10 +672,19 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
   audit('application_submission_verified_not_sent', 'application_session_item', itemId);
 }
 
+export function stableApplicationAnswerQuestionKey(questionKey: string): string {
+  const normalized = questionKey.trim();
+  const match = /^(question-[a-f0-9]{20})(?:-\\d{1,3})?$/.exec(normalized);
+  return match?.[1] ?? normalized;
+}
+
 export function saveApplicationAnswerDraft(applicationId: string, questionKey: string, answer: string, reviewed: boolean): void {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before saving screening-answer drafts.');
   const normalized = questionKey.trim();
-  if (!normalized || normalized.length > 160 || answer.length > 10000) throw new Error('The answer draft is too large or its question key is invalid.');
+  const reusableKey = stableApplicationAnswerQuestionKey(normalized);
+  if (!/^question-[a-f0-9]{20}$/.test(reusableKey) || normalized.length > 160 || answer.length > 10000) {
+    throw new Error('The answer draft is too large or its question key is invalid.');
+  }
   const id = randomUUID();
   const plaintext = Buffer.from(answer, 'utf8');
   let ciphertext: string;
@@ -683,19 +692,67 @@ export function saveApplicationAnswerDraft(applicationId: string, questionKey: s
   try { ciphertext = encryptVaultArtifact('application-answer-v1:' + applicationId + ':' + questionDigest, plaintext); }
   finally { plaintext.fill(0); }
   const timestamp = now();
-  getDatabase().sqlite.prepare(
-    'INSERT INTO application_answer_drafts (id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(application_id, question_key) DO UPDATE SET ciphertext = excluded.ciphertext, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
-  ).run(id, applicationId, normalized, ciphertext, reviewed ? timestamp : null, timestamp, timestamp);
+  const client = getDatabase().sqlite;
+  client.transaction(() => {
+    client.prepare(
+      'INSERT INTO application_answer_drafts (id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(application_id, question_key) DO UPDATE SET ciphertext = excluded.ciphertext, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+    ).run(id, applicationId, normalized, ciphertext, reviewed ? timestamp : null, timestamp, timestamp);
+    if (reviewed) {
+      const reusablePlaintext = Buffer.from(answer, 'utf8');
+      let reusableCiphertext: string;
+      try { reusableCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableKey, reusablePlaintext); }
+      finally { reusablePlaintext.fill(0); }
+      client.prepare(
+        'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(question_key) DO UPDATE SET ciphertext = excluded.ciphertext, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+      ).run(reusableKey, reusableCiphertext, timestamp, timestamp, timestamp);
+    }
+  })();
   audit(reviewed ? 'application_answer_reviewed' : 'application_answer_saved', 'application', applicationId);
 }
 
-export function listApplicationAnswerDrafts(applicationId: string): Array<{ questionKey: string; answer: string; reviewedAt: string | null }> {
+export function listApplicationAnswerDrafts(applicationId: string): Array<{ questionKey: string; answer: string; reviewedAt: string | null; reusable: boolean }> {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before viewing screening-answer drafts.');
-  const rows = getDatabase().sqlite.prepare('SELECT question_key AS questionKey, ciphertext, reviewed_at AS reviewedAt FROM application_answer_drafts WHERE application_id = ? ORDER BY question_key').all(applicationId) as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
-  return rows.map((row) => {
+  const client = getDatabase().sqlite;
+  const answers = new Map<string, {
+    questionKey: string;
+    ciphertext: string;
+    reviewedAt: string | null;
+    reusable: boolean;
+    purpose: string;
+  }>();
+  const reusableRows = client.prepare(
+    'SELECT question_key AS questionKey, ciphertext, reviewed_at AS reviewedAt FROM application_answer_library ORDER BY question_key'
+  ).all() as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
+  for (const row of reusableRows) {
+    answers.set(row.questionKey, {
+      ...row,
+      reusable: true,
+      purpose: 'reusable-application-answer-v1:' + row.questionKey
+    });
+  }
+  const applicationRows = client.prepare(
+    'SELECT question_key AS questionKey, ciphertext, reviewed_at AS reviewedAt FROM application_answer_drafts WHERE application_id = ? ORDER BY question_key'
+  ).all(applicationId) as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
+  for (const row of applicationRows) {
+    const reusableKey = stableApplicationAnswerQuestionKey(row.questionKey);
     const questionDigest = createHash('sha256').update(row.questionKey).digest('hex');
-    const bytes = decryptVaultArtifact('application-answer-v1:' + applicationId + ':' + questionDigest, row.ciphertext);
-    try { return { questionKey: row.questionKey, answer: bytes.toString('utf8'), reviewedAt: row.reviewedAt }; }
-    finally { bytes.fill(0); }
+    answers.set(reusableKey, {
+      ...row,
+      reusable: Boolean(row.reviewedAt),
+      purpose: 'application-answer-v1:' + applicationId + ':' + questionDigest
+    });
+  }
+  return [...answers.values()].map((row) => {
+    const bytes = decryptVaultArtifact(row.purpose, row.ciphertext);
+    try {
+      return {
+        questionKey: row.questionKey,
+        answer: bytes.toString('utf8'),
+        reviewedAt: row.reviewedAt,
+        reusable: row.reusable
+      };
+    } finally {
+      bytes.fill(0);
+    }
   });
 }
