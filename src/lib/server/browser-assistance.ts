@@ -925,6 +925,38 @@ function normalizeApplicationAnswerOption(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
+function normalizeApplicationCountryOption(value: string): string {
+  const normalized = normalizeApplicationAnswerOption(value);
+  const aliases: Record<string, string> = {
+    us: 'unitedstates',
+    usa: 'unitedstates',
+    unitedstatesofamerica: 'unitedstates',
+    uk: 'unitedkingdom',
+    greatbritain: 'unitedkingdom',
+    britain: 'unitedkingdom',
+    uae: 'unitedarabemirates'
+  };
+  return aliases[normalized] ?? normalized;
+}
+
+export function applicationAnswerMatchesOption(
+  prompt: string,
+  answer: string,
+  optionLabel: string,
+  optionValue: string
+): boolean {
+  const target = normalizeApplicationAnswerOption(answer);
+  if (target && (target === normalizeApplicationAnswerOption(optionLabel) ||
+      target === normalizeApplicationAnswerOption(optionValue))) return true;
+  if (!/\\bcountr(?:y|ies)\\b/i.test(prompt)) return false;
+  const countryTarget = normalizeApplicationCountryOption(answer);
+  return Boolean(countryTarget && (
+    countryTarget === normalizeApplicationCountryOption(optionLabel) ||
+    countryTarget === normalizeApplicationCountryOption(optionValue)
+  ));
+}
+
+
 export async function fillReviewedApplicationAnswers(
   applicationId: string,
   questionKeys: string[]
@@ -1023,7 +1055,7 @@ export async function fillReviewedApplicationAnswers(
             continue;
           }
           const matches = meta[0]!.options.filter((option) =>
-            normalizeApplicationAnswerOption(option.label) === target || normalizeApplicationAnswerOption(option.value) === target
+            applicationAnswerMatchesOption(question.prompt, saved.answer, option.label, option.value)
           );
           if (matches.length !== 1) {
             skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
@@ -1065,8 +1097,7 @@ export async function fillReviewedApplicationAnswers(
         const matches = requested.map((answer) => {
           const normalized = normalizeApplicationAnswerOption(answer);
           return meta[0]!.options.filter((option) =>
-            normalizeApplicationAnswerOption(option.label) === normalized ||
-            normalizeApplicationAnswerOption(option.value) === normalized
+            applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
           );
         });
         if (!requested.length || matches.some((options) => options.length !== 1)) {
