@@ -316,6 +316,7 @@ async function extensionApi(path, options = {}) {
   }
   const response = await fetch(new URL(path, settings.maxerBaseUrl), {
     ...options,
+    targetAddressSpace: 'loopback',
     headers: {
       authorization: 'Bearer ' + settings.maxerConnectionToken,
       ...(options.body ? { 'content-type': 'application/json' } : {}),
