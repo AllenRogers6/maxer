@@ -198,7 +198,7 @@ function persistBrowserSession(details: BrowserAssistanceSession): void {
   getDatabase().sqlite.prepare(
     'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
   ).run(
-    details.id, details.applicationId, details.accountId, details.provider, details.status, details.headless,
+    details.id, details.applicationId, details.accountId, details.provider, details.status, details.headless ? 1 : 0,
     details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
     details.status === 'interrupted' ? timestamp : null, timestamp
   );
@@ -455,8 +455,9 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false
     };
 
+    let driverSession: BrowserDriverSession | null = null;
     try {
-      const driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, profileAccountId ?? undefined, details.headless, target.host);
+      driverSession = await getBrowserDriver().start(details.id, target.url, target.provider, profileAccountId ?? undefined, details.headless, target.host);
       const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
       activeSession = current;
       persistBrowserSession(details);
@@ -465,9 +466,19 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       await inspectActiveBrowserSession(current);
       return details;
     } catch (error) {
-      if (activeSession?.details.id === details.id) activeSession = null;
+      const failedSession = activeSession?.details.id === details.id ? activeSession : null;
+      if (failedSession?.monitor) clearInterval(failedSession.monitor);
+      if (failedSession) activeSession = null;
+      await driverSession?.close().catch(() => undefined);
+      details.status = 'interrupted';
+      details.attention = {
+        kind: 'session_interrupted',
+        message: 'Browser startup did not complete. The browser process was closed; restore this session to continue.',
+        detectedAt: new Date().toISOString()
+      };
+      try { persistBrowserSession(details); } catch { /* Keep the original startup error. */ }
       throw new BrowserAssistanceError(
-        error instanceof Error ? error.message : 'A visible browser could not be started. Verify the selected driver and graphical desktop.',
+        error instanceof Error ? error.message : 'A browser could not be started. Verify the selected driver and graphical desktop.',
         503
       );
     }
