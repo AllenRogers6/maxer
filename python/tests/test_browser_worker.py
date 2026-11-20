@@ -34,6 +34,13 @@ class BrowserPolicyTests(unittest.TestCase):
             self.assertFalse(permitted_url('https://careers.acme.com/jobs/123', 'custom', 'careers.acme.com'))
         self.assertFalse(permitted_url('https://www.indeed.com/viewjob/123', 'custom', 'www.indeed.com'))
 
+    def test_employer_apply_redirects_allow_only_recognized_ats_hosts(self):
+        with mock.patch('browser_worker.is_public_hostname', return_value=True):
+            self.assertTrue(permitted_url('https://jobs.lever.co/acme/role', 'custom', 'careers.acme.com'))
+            self.assertTrue(permitted_url('https://jobs.ashbyhq.com/acme/role', 'greenhouse'))
+            self.assertFalse(permitted_url('https://apply.attacker.example/acme/role', 'custom', 'careers.acme.com'))
+            self.assertFalse(permitted_url('https://www.indeed.com/viewjob/123', 'custom', 'careers.acme.com'))
+
     def test_public_hostname_rejects_private_and_reserved_dns_answers(self):
         with mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 0))]):
             self.assertTrue(is_public_hostname('careers.acme.com'))
