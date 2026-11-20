@@ -35,6 +35,13 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('if (!browserSessionReady) await startApplicationBrowserAssistance');
   });
 
+  it('waits for the user after reopening the visible browser at the paused application step', () => {
+    expect(run).toContain('reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId)');
+    expect(run).toContain('visibleHandoff.restoredFieldCount');
+    expect(run).toContain('visibleHandoff.hadLiveSession');
+    expect(run).toContain('Review the visible employer page, then select Continue Auto Apply.');
+  });
+
   it('submits in the same Auto Apply run only when the exact employer grants submit capability and review is clean', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
     expect(run).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
