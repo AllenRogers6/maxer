@@ -202,12 +202,12 @@ async function processCurrentPage(tabId) {
     });
     let imported = 0;
     if (jobs.length) {
-      const settings = await new Promise(resolve => chrome.storage.local.get(['maxerBaseUrl', 'maxerImportToken'], resolve));
+      const settings = await new Promise(resolve => chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken'], resolve));
       const baseUrl = settings.maxerBaseUrl;
-      const token = settings.maxerImportToken;
+      const token = settings.maxerConnectionToken;
       if (!baseUrl || !token) throw new Error('Configure the Maxer URL and import token before crawling.');
       for (let start = 0; start < jobs.length; start += MAX_JOBS_PER_PAGE) {
-        const response = await fetch(new URL('/api/external/jobs/import/bulk', baseUrl), {
+        const response = await fetch(new URL('/api/extension/jobs/import/bulk', baseUrl), {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
           body: JSON.stringify({ jobs: jobs.slice(start, start + MAX_JOBS_PER_PAGE) })
@@ -306,6 +306,207 @@ chrome.tabs.onRemoved.addListener(tabId => {
   }).catch(() => {});
 });
 
+
+async function extensionApi(path, options = {}) {
+  const settings = await new Promise(resolve =>
+    chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken'], resolve)
+  );
+  if (!settings.maxerBaseUrl || !settings.maxerConnectionToken) {
+    throw new Error('Connect the extension to Maxer before using this action.');
+  }
+  const response = await fetch(new URL(path, settings.maxerBaseUrl), {
+    ...options,
+    headers: {
+      authorization: 'Bearer ' + settings.maxerConnectionToken,
+      ...(options.body ? { 'content-type': 'application/json' } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || 'Maxer request failed (' + response.status + ').');
+  return payload;
+}
+
+function extractSingleJobFromPage() {
+  const clean = (value, limit = 40000) => String(value || '').replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
+    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'").replace(/\\s+/g, ' ').trim().slice(0, limit);
+  if (location.protocol !== 'https:' || location.username || location.password) {
+    return { error: 'Open a public HTTPS job posting first.' };
+  }
+  const pageText = (document.body?.innerText || '').slice(0, 12000);
+  if (document.querySelector('input[type="password"]') ||
+    /captcha|verify (?:that )?you are human|access denied|unusual traffic|temporarily blocked|security check|request blocked/i.test(document.title + ' ' + pageText)) {
+    return { error: 'Maxer cannot capture a page that presents a login wall or access challenge.' };
+  }
+  const asArray = value => Array.isArray(value) ? value : value ? [value] : [];
+  const structured = [];
+  const visit = value => {
+    if (Array.isArray(value)) { value.forEach(visit); return; }
+    if (!value || typeof value !== 'object') return;
+    if (value['@graph']) visit(value['@graph']);
+    const types = asArray(value['@type']).map(type => String(type).toLowerCase().split('/').pop());
+    if (types.includes('jobposting')) structured.push(value);
+  };
+  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try { visit(JSON.parse(script.textContent || 'null')); } catch {}
+  }
+  const posting = structured[0] || null;
+  const organization = posting?.hiringOrganization;
+  const address = asArray(posting?.jobLocation)[0]?.address || {};
+  const employer = clean(typeof organization === 'string' ? organization : organization?.name ||
+    document.querySelector('meta[property="og:site_name"]')?.content ||
+    location.hostname.replace(/^www\\./i, ''), 200);
+  const title = clean(posting?.title ||
+    document.querySelector('h1')?.innerText ||
+    document.querySelector('meta[property="og:title"]')?.content ||
+    document.title, 500);
+  const description = clean(posting?.description ||
+    document.querySelector('meta[property="og:description"]')?.content ||
+    document.querySelector('meta[name="description"]')?.content ||
+    document.querySelector('main')?.innerText ||
+    document.body?.innerText, 40000);
+  const locationText = clean([
+    address.addressLocality, address.addressRegion, address.addressCountry
+  ].filter(Boolean).join(', ') ||
+    document.querySelector('[data-testid*="location" i],[class*="location" i]')?.textContent, 500);
+  if (title.length < 3 || !employer || !description) {
+    return { error: 'Could not identify a job title, employer, and description on this page.' };
+  }
+  return {
+    job: {
+      url: location.href,
+      title,
+      employerName: employer,
+      locationText,
+      descriptionText: description
+    }
+  };
+}
+
+function fillBlankFormFields(profile) {
+  const clean = value => String(value || '').trim();
+  const valueFor = field => {
+    const labels = field.labels ? [...field.labels].map(label => label.innerText || label.textContent || '') : [];
+    const hints = [
+      field.getAttribute('autocomplete'), field.getAttribute('aria-label'), field.getAttribute('placeholder'),
+      field.getAttribute('name'), field.id, ...labels
+    ].filter(Boolean).join(' ').toLowerCase();
+    if (/password|passcode|one.?time|otp|verification|security|ssn|social.?security|birth|dob|captcha|cover.?letter|screening|why.?do.?you|salary.?expectation|compensation.?expectation/.test(hints)) return null;
+    if (field.disabled || field.readOnly || field.getClientRects().length === 0) return null;
+    if (field instanceof HTMLInputElement) {
+      if (['hidden', 'password', 'file', 'checkbox', 'radio', 'submit', 'button', 'reset', 'image'].includes(field.type)) return null;
+      if (clean(field.value)) return null;
+    } else if (field instanceof HTMLTextAreaElement) {
+      if (clean(field.value)) return null;
+    } else {
+      return null;
+    }
+    const type = field instanceof HTMLInputElement ? field.type : 'textarea';
+    if (type === 'email' || /e.?mail/.test(hints)) return clean(profile.email);
+    if (type === 'tel' || /phone|mobile|telephone/.test(hints)) return clean(profile.phone);
+    if (/first.?name|given.?name/.test(hints)) return clean(profile.fullName).split(/\\s+/)[0];
+    if (/last.?name|family.?name|surname/.test(hints)) return clean(profile.fullName).split(/\\s+/).slice(1).join(' ');
+    if (/full.?name|your.?name|^name$|name.*candidate/.test(hints)) return clean(profile.fullName);
+    if (/linkedin/.test(hints)) return clean(profile.linkedinUrl);
+    if (/github/.test(hints)) return clean(profile.githubUrl);
+    if (/portfolio|personal.?website|website|web.?site/.test(hints)) return clean(profile.portfolioUrl);
+    if (/postal|zip.?code/.test(hints)) return clean(profile.postalCode);
+    if (/city|town/.test(hints)) return clean(profile.city || profile.location);
+    if (/state|province|region/.test(hints)) return clean(profile.state);
+    if (/country/.test(hints)) return clean(profile.country);
+    if (field instanceof HTMLTextAreaElement) {
+      if (/certification|license/.test(hints)) return clean(profile.certifications);
+      if (/education|degree|school/.test(hints)) return clean(profile.education);
+      if (/work.?history|employment.?history|experience/.test(hints)) return clean(profile.experience);
+      if (/skills|technical.?skills/.test(hints)) return clean(profile.skills);
+      if (/professional.?summary|summary|professional.?profile/.test(hints)) return clean(profile.summary);
+      if (/project/.test(hints)) return clean(profile.projects);
+      if (/language/.test(hints)) return clean(profile.languages);
+    }
+    return null;
+  };
+  let filled = 0;
+  const changed = [];
+  for (const field of document.querySelectorAll('input,textarea')) {
+    const value = valueFor(field);
+    if (!value) continue;
+    const setter = field instanceof HTMLInputElement
+      ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      : Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+    if (setter) setter.call(field, value);
+    else field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    filled += 1;
+    changed.push(field.getAttribute('aria-label') || field.getAttribute('name') || field.id || field.tagName.toLowerCase());
+  }
+  return { filled, fields: changed.slice(0, 30) };
+}
+
+async function activeTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url || !/^https:\\/\\//i.test(tab.url)) throw new Error('Open a public HTTPS job or application page first.');
+  return tab;
+}
+
+async function saveActiveJob() {
+  const tab = await activeTab();
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: extractSingleJobFromPage
+  });
+  if (!result?.job) throw new Error(result?.error || 'Unable to capture this job page.');
+  return extensionApi('/api/extension/jobs', {
+    method: 'POST',
+    body: JSON.stringify({ job: result.job })
+  });
+}
+
+async function createTailoredCurrentJob() {
+  const saved = await saveActiveJob();
+  return extensionApi('/api/extension/jobs/' + encodeURIComponent(saved.job.id) + '/tailor', {
+    method: 'POST',
+    body: JSON.stringify({ intensity: 'standard' })
+  });
+}
+
+async function markCurrentJobApplied() {
+  const saved = await saveActiveJob();
+  return extensionApi('/api/extension/jobs/' + encodeURIComponent(saved.job.id) + '/applied', {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+}
+
+async function autofillActivePage(profile) {
+  const tab = await activeTab();
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: fillBlankFormFields,
+    args: [profile]
+  });
+  return result || { filled: 0, fields: [] };
+}
+
+  if (message?.type === 'MAXER_SAVE_CURRENT_JOB') {
+    saveActiveJob().then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to save the current job.' }));
+    return true;
+  }
+  if (message?.type === 'MAXER_CREATE_TAILORED_JOB') {
+    createTailoredCurrentJob().then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to create a tailored resume.' }));
+    return true;
+  }
+  if (message?.type === 'MAXER_MARK_JOB_APPLIED') {
+    markCurrentJobApplied().then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to record this application.' }));
+    return true;
+  }
+  if (message?.type === 'MAXER_AUTOFILL_PAGE' && message.profile && typeof message.profile === 'object') {
+    autofillActivePage(message.profile).then(sendResponse).catch(error => sendResponse({ error: error instanceof Error ? error.message : 'Unable to autofill this page.' }));
+    return true;
+  }
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'MAXER_START_CRAWL' && Number.isInteger(message.tabId)) {
     startCrawl(message.tabId).then(sendResponse).catch(error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Unable to start crawl.' }));
