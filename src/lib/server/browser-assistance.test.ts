@@ -528,8 +528,8 @@ describe('Auto Apply browser and form progression', () => {
     );
     expect(source).toContain('MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024');
     expect(source).toContain('MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024');
-    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1024 * 1024');
-    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024');
+    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1000 * 1000');
+    expect(source).toContain('MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000');
     expect(validation).toContain("current.details.provider === 'greenhouse'");
     expect(validation).toContain('document.bytes.length > maxFileBytes');
     expect(validation).toContain('total > maxTotalBytes');
