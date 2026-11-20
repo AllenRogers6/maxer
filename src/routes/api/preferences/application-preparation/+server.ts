@@ -6,7 +6,8 @@ import type { RequestHandler } from './$types.js';
 const schema = z.object({
   autoTailorApplications: z.boolean(),
   browserHeadless: z.boolean(),
-  autoUseReviewedApplicationAnswers: z.boolean()
+  autoUseReviewedApplicationAnswers: z.boolean(),
+  browserDebugEnabled: z.boolean()
 }).strict();
 
 export const GET: RequestHandler = ({ locals }) => {
@@ -16,7 +17,8 @@ export const GET: RequestHandler = ({ locals }) => {
     preferences: {
       autoTailorApplications: preferences.autoTailorApplications,
       browserHeadless: preferences.browserHeadless,
-      autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers
+      autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers,
+      browserDebugEnabled: preferences.browserDebugEnabled
     }
   }, { headers: { 'cache-control': 'no-store' } });
 };
