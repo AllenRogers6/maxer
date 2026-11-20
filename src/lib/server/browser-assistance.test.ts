@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl } from './browser-assistance.js';
+import { buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
