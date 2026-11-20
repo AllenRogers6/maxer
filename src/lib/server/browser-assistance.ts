@@ -1168,7 +1168,6 @@ function employerAcceptsFile(accept: string, document: ApplicationUploadDocument
 function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadDocument[] {
   const preparation = getApplicationPreparationReview(applicationId);
   const selection = preparation.selection;
-  if (!selection.resumeId && !selection.tailoringId) throw new BrowserAssistanceError('Select one resume before attaching employer documents.', 409);
   if (selection.resumeId && selection.tailoringId) throw new BrowserAssistanceError('Select either an original or tailored resume, not both.', 409);
   const documents: ApplicationUploadDocument[] = [];
   if (selection.tailoringId) {
