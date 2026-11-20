@@ -7,6 +7,7 @@ import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
 import { getApplicationAutoApplyState } from '#lib/server/application-auto-apply.js';
+import { getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationPreparationReview } from '#lib/server/application-preparation.js';
 import type { PageServerLoad } from './$types.js';
 
@@ -23,5 +24,5 @@ export const load: PageServerLoad = ({ locals }) => {
     };
     return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: browser.session !== null, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: platform.id, browserPermissions };
   });
-  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null };
+  return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, browserHeadless: getSearchPreferences().browserHeadless ?? false };
 };
