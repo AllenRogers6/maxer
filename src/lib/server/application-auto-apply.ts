@@ -141,7 +141,6 @@ export async function runApplicationAutoApply(input: {
   const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
   const autofillPermission = getApplicationCapabilityStatus(applicationId, 'autofill');
   if (!openPermission.allowed) throw new Error(openPermission.reason ?? 'The employer permission does not allow opening this application.');
-  if (!autofillPermission.allowed) throw new Error(autofillPermission.reason ?? 'The employer permission does not allow profile autofill.');
 
   selectApplicationResume(applicationId);
   ensureApplicationReview(applicationId);
@@ -174,7 +173,7 @@ export async function runApplicationAutoApply(input: {
   try {
     await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await advanceToApplicationForm(applicationId);
-    if (getConfirmedResumeProfile()) await autofillConfirmedProfile(applicationId);
+    if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
     const preferences = getSearchPreferences();
     if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
       const questions = await getApplicationBrowserQuestions(applicationId);
