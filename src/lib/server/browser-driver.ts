@@ -85,9 +85,8 @@ function validateTarget(urlValue: string, provider: BrowserProvider, expectedHos
 
 function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
   const host = hostname.toLowerCase();
-  if (AUXILIARY_HOSTS.has(host)) return true;
-  if (provider === 'custom') return Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
-  return isApplicationAdapterHost(host, provider);
+  if (AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)) return true;
+  return provider === 'custom' && Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
 }
 
 class PlaywrightLocator implements BrowserLocator {
