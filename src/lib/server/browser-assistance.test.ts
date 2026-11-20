@@ -466,7 +466,11 @@ describe('Auto Apply browser and form progression', () => {
     expect(handoff).toContain('scrollTo(state.scrollX, state.scrollY)');
     expect(handoff).toContain('scrollX: scroll.x');
     expect(handoff).toContain('scrollY: scroll.y');
-    expect(handoff).toContain("'password', 'file'");
+    expect(handoff).toContain("!['input', 'select'].includes(tagName)");
+    expect(handoff).toContain("!['text', 'email', 'tel'].includes(type)");
+    expect(handoff).toContain("profileField !== 'applicationSource'");
+    expect(handoff).not.toContain('checked: control');
+    expect(handoff).not.toContain('selectedValues:');
     expect(handoff).toContain('startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl)');
     expect(handoff).toContain('hadLiveSession');
   });
