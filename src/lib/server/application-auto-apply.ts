@@ -155,6 +155,14 @@ export async function runApplicationAutoApply(input: {
   const requestedHeadless = input.action === 'visible' ? false : getSearchPreferences().browserHeadless ?? false;
   if (queue && ['awaiting_approval', 'submitting', 'needs_user'].includes(queue.status)) {
     if (queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed) {
+      const restored = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+      if (restored.status === 'paused' || restored.attention) {
+        return {
+          status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
+          message: restored.attention?.message ?? 'The employer browser needs attention before Maxer can verify and submit this application.',
+          headless: requestedHeadless, missingFields: [], review: null
+        };
+      }
       const preview = await getApplicationSubmissionPreview(queue.sessionId, queue.itemId);
       if (preview.canSubmit && !preview.requiresManualReview) {
         const submission = await approveAndSubmitApplication({
