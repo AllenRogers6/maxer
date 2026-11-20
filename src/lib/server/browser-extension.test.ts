@@ -22,12 +22,16 @@ describe('Maxer browser extension', () => {
     expect(background).toContain('MAXER_AUTOFILL_PAGE');
     expect(background).toContain('/api/extension/jobs/import/bulk');
     expect(background).toContain('fillBlankFormFields');
+    expect(background).toContain("targetAddressSpace: 'loopback'");
     expect(manifest.optional_host_permissions).toContain('https://*/*');
     const popup = readFileSync(join(process.cwd(), 'browser-extension/popup.html'), 'utf8');
     expect(popup).toContain('Save current job');
     expect(popup).toContain('Fill blank fields');
     expect(popup).toContain('Create tailored resume');
     expect(popup).toContain('Mark as applied');
+    const popupScript = readFileSync(join(process.cwd(), 'browser-extension/popup.js'), 'utf8');
+    expect(popupScript).toContain("name: 'loopback-network'");
+    expect(popupScript).toContain("targetAddressSpace: 'loopback'");
   });
 
   it('passes the Node JavaScript parser', () => {
