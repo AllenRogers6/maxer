@@ -19,6 +19,7 @@ export const load: PageServerLoad = ({ locals }) => {
     const browserPermissions = {
       open: getApplicationCapabilityStatus(application.id, 'open'),
       autofill: getApplicationCapabilityStatus(application.id, 'autofill'),
+      screening: getApplicationCapabilityStatus(application.id, 'screening'),
       attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
       submit: getApplicationCapabilityStatus(application.id, 'submit')
     };
