@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -602,6 +602,14 @@ describe('Auto Apply browser and form progression', () => {
     expect(applicationAnswerMatchesOption('Countries of work', 'USA', 'United States', 'US')).toBe(true);
     expect(applicationAnswerMatchesOption('Countries of work', 'Canada', 'Canada', 'CA')).toBe(true);
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
+  });
+
+  it('splits multi-select answers on line breaks and semicolons without splitting country names', () => {
+    expect(splitApplicationMultiSelectAnswer('United States\nCanada;United Kingdom')).toEqual([
+      'United States',
+      'Canada',
+      'United Kingdom'
+    ]);
   });
 
   it('gives unlabeled required controls a reviewable fallback prompt', () => {
