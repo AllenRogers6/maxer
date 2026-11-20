@@ -49,8 +49,8 @@ The discovery interface also includes a curated employer switchboard for common 
 - Integrate with established password managers through their official interfaces.
 - Run persistent, visible browser sessions for supported platform adapters.
 - Process user-selected application queues with pause, resume, retry, and per-platform limits.
-- Keep automatic submission disabled by default. Let the user explicitly grant the `submit` capability workspace-wide; apply that grant to existing and future exact employer/host records. Still require a fresh review and separate approval for every application. Never submit unattended or retry an uncertain outcome.
-- Support a full review-and-approval workflow, with manual submission whenever the workspace grant is disabled or destination restrictions/form checks require it. Workspace grants do not override provider terms, access controls, or explicit restrictions.
+- Keep automatic submission disabled in the initial defaults. Let the user enable the `submit` capability in workspace defaults or override it for an individual employer board. Existing and future boards inherit workspace defaults unless overridden; changing defaults updates inherited boards only. Still require a fresh review and separate approval for every application. Never submit unattended or retry an uncertain outcome.
+- Support a full review-and-approval workflow, with manual submission whenever the effective board permission is disabled or destination restrictions/form checks require it. Workspace defaults and board overrides do not override provider terms, access controls, or explicit restrictions.
 - Keep an accurate, privacy-conscious application and session history.
 - Make the job search motivating with verified-action achievements, activity streaks, configurable weekly/monthly/yearly goals, opt-in reminders, and private shareable progression cards.
 - Support user-authored, permission-scoped plugins that add custom pages, react to application/job lifecycle events, decorate existing UI, and invoke a small set of approved existing app actions.
