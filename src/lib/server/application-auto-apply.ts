@@ -148,7 +148,6 @@ export async function runApplicationAutoApply(input: {
   action: AutoApplyAction;
 }): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
-  assertApplicationCanAutoApply(applicationId);
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before starting the isolated employer browser.');
 
   const account = resolveAccount(applicationId, input.accountId);
