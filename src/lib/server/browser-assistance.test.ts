@@ -347,11 +347,13 @@ describe('final application review field summary', () => {
   it('treats an unanswered required custom field as missing and an answered one as reviewable', () => {
     const fields = buildBrowserReviewFields([
       { tagName: 'textarea', type: 'textarea', name: 'why', label: 'Why are you interested?', required: true, answered: false },
-      { tagName: 'select', type: 'select', name: 'workType', label: 'Preferred work type', required: true, answered: true }
+      { tagName: 'select', type: 'select', name: 'workType', label: 'Preferred work type', required: true, answered: true, valid: true },
+      { tagName: 'input', type: 'email', name: 'email', label: 'Email address', required: true, answered: true, valid: false }
     ], new Set());
     expect(fields).toMatchObject([
       { label: 'Why are you interested?', required: true, status: 'empty' },
-      { label: 'Preferred work type', required: true, status: 'manual-review' }
+      { label: 'Preferred work type', required: true, status: 'manual-review' },
+      { label: 'Email address', required: true, status: 'empty' }
     ]);
     expect(JSON.stringify(fields)).not.toMatch(/the actual answer/i);
   });
