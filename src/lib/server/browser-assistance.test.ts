@@ -446,6 +446,28 @@ describe('Auto Apply browser and form progression', () => {
     expect(startup).toContain("details.status = 'interrupted'");
   });
 
+  it('reports the exact oversized documents and combined employer upload size', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024');
+    expect(source).toContain('MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024');
+    expect(source).toContain('Files over the 10 MiB per-file limit:');
+    expect(source).toContain('Combined selected size:');
+    expect(source).toContain('document.filename + \' (\' + formatSize(document.bytes.length) + \')\'');
+  });
+
+  it('reopens the live employer URL and restores non-password form state for visible review', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const handoff = source.slice(
+      source.indexOf('async function captureBrowserHandoffState'),
+      source.indexOf('export async function startApplicationBrowserAssistance')
+    );
+    expect(handoff).toContain('const url = await session.page.url()');
+    expect(handoff).toContain('restoreBrowserHandoffState');
+    expect(handoff).toContain("'password', 'file'");
+    expect(handoff).toContain('startApplicationBrowserAssistance(applicationId, accountId, false, pageUrl)');
+    expect(handoff).toContain('hadLiveSession');
+  });
+
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
@@ -492,7 +514,7 @@ describe('Auto Apply browser and form progression', () => {
     const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
     expect(source).toContain("browserState.status === 'interrupted'");
     expect(source).toContain("input.action === 'visible'");
-    expect(source).toContain('startApplicationBrowserAssistance(applicationId, account.accountId, false)');
+    expect(source).toContain('reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId)');
     expect(source).toContain('resumeApplicationBrowserAssistance(applicationId)');
   });
 
