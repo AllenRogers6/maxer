@@ -241,7 +241,7 @@
       });
       const result = await response.json() as {
         error?: string;
-        status?: 'paused' | 'awaiting_approval' | 'needs_user';
+        status?: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
         sessionId?: string;
         itemId?: string;
         message?: string;
@@ -250,6 +250,11 @@
         throw new Error(result.error ?? 'Auto Apply could not continue.');
       }
       applicationErrors = { ...applicationErrors, [id]: '' };
+      if (result.status === 'submitted') {
+        browserAssistanceNotice = result.message ?? 'The employer confirmed receipt of the application.';
+        await invalidateAll();
+        return;
+      }
       if (result.status === 'awaiting_approval' || result.status === 'needs_user') {
         browserAssistanceNotice = result.message ?? (result.status === 'needs_user'
           ? 'Verify the previous submission outcome in Application Sessions before retrying.'
@@ -311,10 +316,6 @@
     }
     if (application.browserAssistanceSupported) {
       if (data.autoTailorApplications && !data.hasConfirmedResumeProfile) blockers.push('Automatic resume tailoring needs a confirmed resume profile. Open Resumes → Local profile and confirm it.');
-      if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
-      const matchingAccounts = data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled');
-      if (!matchingAccounts.length) blockers.push('No connected ' + application.applicationPlatform + ' account is saved. Add the destination account in Accounts first.');
-      else if (!browserAccountInputs[application.id]) blockers.push('Choose the saved ' + application.applicationPlatform + ' account for this application.');
       if (!application.browserPermissions.open.allowed && application.browserPermissions.open.reason) blockers.push(application.browserPermissions.open.reason);
 
     }
@@ -487,10 +488,9 @@
     browserAssistanceBusyId = id;
     try {
       const accountId = browserAccountInputs[id];
-      if (!accountId) throw new Error('Add a destination account before opening its persistent browser profile.');
       const response = await fetch('/api/applications/' + id + '/browser-assistance', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ accountId })
+        body: JSON.stringify(accountId ? { accountId } : {})
       });
       const result = await response.json() as { error?: string; session?: { provider: string; employerName: string; title: string; status: BrowserSessionState['status']; attention: BrowserAttention | null; recovered?: boolean } };
       if (!response.ok || !result.session) throw new Error(result.error ?? 'Unable to open the assisted browser.');
@@ -590,7 +590,7 @@
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       const application = data.applications.find((item) => item.id === autoApplyId);
       if (application?.browserAssistanceSupported) void runAutoApply(autoApplyId, 'start');
-      else browserAssistanceNotice = 'This employer does not have a supported assisted browser. Complete the application manually from the employer link.';
+      else browserAssistanceNotice = 'This job link is not a direct employer application page. Open the employer Apply link and save its public HTTPS destination to use assisted Auto Apply.';
     }
     const timer = window.setInterval(() => {
       if (activeBrowserAssistanceId) void refreshBrowserAssistance(activeBrowserAssistanceId);
@@ -1017,21 +1017,21 @@
                     <li class:success={application.browserPermissions.autofill.allowed} class:error={!application.browserPermissions.autofill.allowed}><strong>Autofill contact fields:</strong> {application.browserPermissions.autofill.allowed ? 'Approved' : 'Not enabled; required fields are left for you to complete'}</li>
                     <li class:success={application.browserPermissions.screening.allowed} class:error={!application.browserPermissions.screening.allowed}><strong>Reuse reviewed screening answers:</strong> {application.browserPermissions.screening.allowed && application.browserPermissions.autofill.allowed ? 'Available when enabled in Preferences' : 'Not permitted; answer these questions yourself'}</li>
                     <li class:success={application.browserPermissions.attachDocuments.allowed} class:error={!application.browserPermissions.attachDocuments.allowed}><strong>Attach selected documents:</strong> {application.browserPermissions.attachDocuments.allowed ? 'Approved' : application.browserPermissions.attachDocuments.reason}</li>
-                    <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Separately permissioned; still requires your per-application approval' : application.browserPermissions.submit.reason + ' Manual submission remains available.'}</li>
+                    <li class:success={application.browserPermissions.submit.allowed} class:error={!application.browserPermissions.submit.allowed}><strong>Submit application:</strong> {application.browserPermissions.submit.allowed ? 'Auto-submit is enabled when all required fields are complete and no sensitive review remains' : application.browserPermissions.submit.reason + ' Auto Apply will prepare the form; submit manually.'}</li>
                   </ul>
                   {#if !application.browserPermissions.open.allowed}
                     <p class="fine-print">To resolve browser access, <a class="text-link" href={'/application-sessions?platform=' + encodeURIComponent(application.browserPermissions.open.platformId ?? 'greenhouse') + '&employer=' + encodeURIComponent(application.browserPermissions.open.employerName) + '&host=' + encodeURIComponent(application.browserPermissions.open.host ?? '') + '#employer-adapter-permissions'}>open the permission form with this employer and exact host prefilled</a>. Cite the actual employer authorization and select only capabilities it explicitly permits. Do not mark permission approved based only on the fact that the job is publicly listed on Greenhouse.</p>
                   {/if}
                 {:else}
-                  <p class="fine-print">This saved URL is not a direct application page on a supported ATS. Open the posting, follow the employer's Apply link, and save the final Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters application URL below. A job-board or company careers page remains manual-only. Maxer will not inspect or automate unsupported pages.</p>
+                  <p class="fine-print">This URL points to a job board or destination Maxer cannot safely automate. Job-board accounts remain manual-only. Use the direct employer application link; public employer career portals and ATS pages can be opened in a restricted, same-host browser.</p>
                 {/if}
                 {#if getAutoApplyBlockers(application).length}
                   <p><strong>Resolve these items before approval:</strong></p>
                   <ul class="preparation-list">{#each getAutoApplyBlockers(application) as blocker}<li class="error">{blocker}</li>{/each}</ul>
                 {:else if application.browserAssistanceSupported}
-                  <p class="notice" role="status">Ready to start assisted preparation. Employer submission still requires a separate review and approval.</p>
+                  <p class="notice" role="status">Ready for one-click Auto Apply. When Submit permission is enabled and the form passes required checks, Maxer submits automatically.</p>
                 {:else}
-                  <p class="fine-print">The manual preparation queue can be started once the document review and checklist below are complete.</p>
+                  <p class="fine-print">Auto Apply needs a direct employer application URL before it can open the restricted browser. The checklist is a reminder and does not need to be completed first.</p>
                 {/if}
               </section>
               <h5>Confirmed profile values</h5>
@@ -1057,14 +1057,14 @@
                 <h5>Reminder items to review</h5>
                 <ul class="preparation-list">{#each preparationItems.filter((item) => !preparationInputs[application.id]?.[item.key]) as item}<li>{item.label}</li>{/each}</ul>
               {/if}
-              <p class="fine-print">Approval confirms your preparation review. For supported destinations, Maxer then opens the visible assisted browser and fills only blank, supported contact fields. Screening answers, legal or eligibility declarations, attachments, and the final Submit control remain under your control.</p>
+              <p class="fine-print">Auto Apply uses your selected or default resume, can create a confirmed job-tailored version when enabled, and fills permitted blank fields from your confirmed profile. It submits automatically only when the exact employer permission enables Submit and the form has no unresolved required or legal review.</p>
               <div class="account-card-actions">
                 <button class="secondary" type="button" disabled={savingPreparationId === application.id} onclick={() => editApplicationReview(application.id)}><Icon iconKey="edit" name="edit" size={17}/>Edit review</button>
 
                 <button class="quiet-button" type="button" disabled={savingPreparationId === application.id || application.status === 'withdrawn'} onclick={() => runReviewAction(application.id, 'cancel')}>Cancel application</button>
               </div>
               {#if application.finalReviewedAt}
-                <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. A separate submission approval is still required in Application Sessions, and automatic submission is available only for an employer host with documented submit permission.</p>
+                <p class="fine-print" role="status">Preparation approved {new Date(application.finalReviewedAt).toLocaleString()}. Auto Apply can submit in the same run when workspace and employer permissions enable Submit and no required human review remains.</p>
               {/if}
             </section>
 </DisclosureSection>
@@ -1107,7 +1107,7 @@
             {/if}
             {#if activeBrowserAssistanceId !== application.id}
               <form class="compact-form" onsubmit={(event) => saveBrowserApplicationUrl(application.id, event)}>
-                <label for={'browser-application-url-' + application.id}>Direct employer application URL (Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters)</label>
+                <label for={'browser-application-url-' + application.id}>Direct employer application URL</label>
                 <input
                   id={'browser-application-url-' + application.id}
                   type="url"
@@ -1127,7 +1127,7 @@
             <div class="job-actions">
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'interrupted'}
                 <p class="fine-print" role="status">The previous browser process ended. Restore its last encrypted profile checkpoint and review the employer page manually.</p>
-                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.vaultUnlocked} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
+                <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Restoring…' : 'Restore interrupted browser'}</button>
               {:else if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
@@ -1140,17 +1140,16 @@
                 {#if !data.hasConfirmedResumeProfile}<a class="text-link" href="/resumes">Confirm your profile to enable autofill</a>{/if}
               {:else}
                 {#if data.accounts.some((account) => account.platformId === application.browserProvider)}
-                  <label class="compact-form">Persistent browser account
+                  <label class="compact-form">Saved login profile (optional)
                     <select bind:value={browserAccountInputs[application.id]}>
-                      {#each data.accounts.filter((account) => account.platformId === application.browserProvider) as account}
+                      <option value="">Use a fresh browser</option>
+                      {#each data.accounts.filter((account) => account.platformId === application.browserProvider && account.status !== 'disabled') as account}
                         <option value={account.id}>{account.displayName} · {account.loginIdentifier ?? account.platformName}</option>
                       {/each}
                     </select>
                   </label>
-                  <button class="secondary" type="button" disabled={!data.vaultUnlocked || !browserAccountInputs[application.id] || Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
-                {:else if !data.accounts.some((account) => account.platformId === application.browserProvider)}
-                  <p class="fine-print">Add a {application.applicationPlatform} account before creating its isolated persistent browser profile. <a href="/accounts">Open account manager</a>.</p>
                 {/if}
+                <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
               {/if}
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'paused'}
                 <section class="application-preparation" aria-label="Browser session manual attention" role="alert">
