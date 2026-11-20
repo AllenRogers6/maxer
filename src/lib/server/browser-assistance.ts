@@ -1824,13 +1824,31 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   const longestLabel = Math.max(...buttons.map((button) => button.label.length));
   const best = buttons.filter((button) => button.label.length === longestLabel);
   if (best.length !== 1) return { advanced: false, missingFields: [] };
+  const beforeInspection = await session.page.inspect();
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
   await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
     .evaluate((element) => (element as HTMLElement).click());
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  await requireRunningBrowserSession(session);
-  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+  let afterInspection = beforeInspection;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await requireRunningBrowserSession(session);
+    afterInspection = await session.page.inspect();
+    if (afterInspection.url !== beforeInspection.url ||
+        afterInspection.title !== beforeInspection.title ||
+        afterInspection.text !== beforeInspection.text) break;
+  }
+  if (!isPermittedBrowserRequestUrl(afterInspection.url, session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer form moved outside the permitted host. Automation stopped.', 403);
+  }
+  const advanced = afterInspection.url !== beforeInspection.url ||
+    afterInspection.title !== beforeInspection.title ||
+    afterInspection.text !== beforeInspection.text;
+  if (!advanced) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form did not advance', {
+      provider: session.details.provider,
+      fields: fields.length
+    }, 'warn');
+    return { advanced: false, missingFields: [] };
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form advanced', { provider: session.details.provider });
   return { advanced: true, missingFields: [] };
