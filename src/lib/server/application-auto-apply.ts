@@ -207,7 +207,8 @@ export async function runApplicationAutoApply(input: {
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
-      ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : [])
+      ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
+      ...(requestedHeadless && review.fields.some((field) => field.required && field.status === 'manual-review') ? ['Required answers need a visible final review. Switch to visible browser mode, then continue Auto Apply.'] : [])
     ];
     if (reasons.length) {
       const message = reasons.join(' ');
