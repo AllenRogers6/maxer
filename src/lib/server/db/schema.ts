@@ -771,6 +771,7 @@ export const applicationAdapters = sqliteTable('application_adapters', {
   evidenceUrl: text('evidence_url'),
   permissionNotes: text('permission_notes'),
   allowedCapabilitiesJson: text('allowed_capabilities_json').notNull().default('[]'),
+  inheritsPermissionDefaults: integer('inherits_permission_defaults', { mode: 'boolean' }).notNull().default(true),
   maxDailySubmissions: integer('max_daily_submissions').notNull().default(3),
   maxConcurrency: integer('max_concurrency').notNull().default(1),
   reviewedAt: text('reviewed_at'),
