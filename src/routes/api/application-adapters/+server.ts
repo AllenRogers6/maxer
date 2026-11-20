@@ -11,6 +11,7 @@ const inputSchema = z.object({
   evidenceUrl: z.string().url().max(2048).nullable().optional(),
   permissionNotes: z.string().max(2000).nullable().optional(),
   capabilities: z.array(z.enum(APPLICATION_CAPABILITIES)).max(APPLICATION_CAPABILITIES.length),
+  inheritPermissionDefaults: z.boolean().optional(),
   permissionConfirmed: z.boolean(),
   maxDailySubmissions: z.number().int().min(1).max(25).optional(),
   maxConcurrency: z.number().int().min(1).max(2).optional()
