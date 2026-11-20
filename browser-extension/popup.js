@@ -70,16 +70,6 @@ async function requestHostPermission(base, prompt = false) {
   if (!alreadyGranted) throw new Error('Reconnect to Maxer to grant access to its local workspace URL.');
 }
 
-async function hasLoopbackAccess() {
-  if (!navigator.permissions?.query) return false;
-  try {
-    const permission = await navigator.permissions.query({ name: 'loopback-network' });
-    return permission.state === 'granted';
-  } catch {
-    return false;
-  }
-}
-
 function renderActivity(data) {
   activityNode.replaceChildren();
   const entries = [
@@ -207,12 +197,9 @@ chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken', 'maxerCareerCr
   if (!values.maxerBaseUrl || !values.maxerConnectionToken) return;
   try {
     const base = normalizedBaseUrl();
-    const [hostPermission, loopbackAccess] = await Promise.all([
-      chrome.permissions.contains({ origins: [base.origin + '/*'] }),
-      hasLoopbackAccess()
-    ]);
-    if (!hostPermission || !loopbackAccess) {
-      setMessage('Click Connect to Maxer to grant local workspace access.');
+    const hostPermission = await chrome.permissions.contains({ origins: [base.origin + '/*'] });
+    if (!hostPermission) {
+      setMessage('Click Connect to Maxer to grant access to this local workspace.');
       return;
     }
     await connect();
