@@ -99,6 +99,9 @@ describe('supported browser-assistance URLs', () => {
     expect(advance).toContain('resolveSupportedApplicationUrl(currentUrl.toString())');
     expect(advance).toContain('setApplicationBrowserAssistanceUrl(applicationId, destination.url)');
     expect(advance).toContain('const hasApplicationForm =');
+    expect(advance).toContain('no supported Apply control found');
+    expect(advance).toContain('Open the employer’s Apply control in the visible browser');
+    expect(advance).not.toContain('job application|career');
     expect(advance).toContain('if (hasApplicationForm) return false;');
     expect(advance).toContain('applicationControls.filter((field)');
   });
