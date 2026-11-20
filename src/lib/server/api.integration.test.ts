@@ -22,7 +22,7 @@ import { POST as createApplicationAdapter } from '../../routes/api/application-a
 import { PATCH as updateApplicationAdapter } from '../../routes/api/application-adapters/[id]/+server.js';
 import { POST as runSearch } from '../../routes/api/searches/+server.js';
 import { GET as getPreferences, PUT as savePreferences } from '../../routes/api/preferences/+server.js';
-import { PUT as saveApplicationPreparationPreferences } from '../../routes/api/preferences/application-preparation/+server.js';
+import { GET as getApplicationPreparationPreferences, PUT as saveApplicationPreparationPreferences } from '../../routes/api/preferences/application-preparation/+server.js';
 import { GET as getSchedule, PUT as saveSchedule } from '../../routes/api/schedule/+server.js';
 import { GET as exportData } from '../../routes/api/data/export/+server.js';
 import { POST as deleteData } from '../../routes/api/data/delete/+server.js';
@@ -246,6 +246,15 @@ describe('authenticated API contracts and persistence', () => {
     }).event);
     expect(saveAutoTailoringPreference.status).toBe(200);
     expect((await readJson(saveAutoTailoringPreference)).preferences).toMatchObject({
+      autoTailorApplications: true,
+      browserHeadless: true,
+      autoUseReviewedApplicationAnswers: true
+    });
+    const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
+      requestEvent('GET', '/api/preferences/application-preparation').event
+    );
+    expect(reloadedApplicationPreparationPreferences.status).toBe(200);
+    expect((await readJson(reloadedApplicationPreparationPreferences)).preferences).toMatchObject({
       autoTailorApplications: true,
       browserHeadless: true,
       autoUseReviewedApplicationAnswers: true
