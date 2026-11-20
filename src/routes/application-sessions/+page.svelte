@@ -1,6 +1,6 @@
 <script lang="ts">
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
-  import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES } from '#lib/application-adapters.js';
+  import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
   import { page } from '$app/state';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -54,7 +54,7 @@
   let permissionConfirmed = false;
   let editingAdapter = false;
   let editingAdapterId: string | null = null;
-  let capabilities: string[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
+  let capabilities: string[] = [...data.applicationPermissionDefaults];
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
@@ -336,7 +336,7 @@
         <label>Employer daily submission limit<input type="number" min="1" max="25" bind:value={adapterDailyQuota} /></label>
         <label>Employer concurrent submissions<input type="number" min="1" max="2" bind:value={adapterMaxConcurrency} /></label>
       </div>
-      <p class="fine-print">Automatic submission is off by default. Enable it only when the exact employer host permits it and you want Maxer to submit after a separate review and confirmation for each application. Leave it unchecked to keep submission manual.</p>
+      <p class="fine-print">Workspace defaults only preselect capabilities for this new employer record. They do not grant access. Confirm only actions that the exact employer host explicitly authorizes; every application submission still requires a separate live review and approval. Leave it unchecked to keep submission manual.</p>
       <label class="check-option"><input type="checkbox" bind:checked={permissionConfirmed} /><span>I reviewed the cited employer permission and confirm these capabilities are allowed.</span></label>
       <div class="account-card-actions">
         <button class="primary" type="submit" disabled={busy || !employerName.trim() || !host.trim()}>{editingAdapter ? 'Update employer permission' : 'Save employer permission'}</button>
