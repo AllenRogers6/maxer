@@ -304,6 +304,9 @@
 
   function getAutoApplyBlockers(application: PageData['applications'][number]): string[] {
     const blockers: string[] = [];
+    if (!['saved', 'preparing', 'ready'].includes(application.status)) {
+      blockers.push('This application is already submitted or has moved beyond the application stage.');
+    }
     if (application.browserAssistanceSupported) {
       if (data.autoTailorApplications && !data.hasConfirmedResumeProfile) blockers.push('Automatic resume tailoring needs a confirmed resume profile. Open Resumes → Local profile and confirm it.');
       if (!data.vaultUnlocked) blockers.push('The credential vault is locked. Open Vault and unlock it before starting the isolated browser.');
