@@ -27,6 +27,14 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
   });
 
+  it('explains why required answers were not applied instead of hiding permission or fill failures', () => {
+    expect(run).toContain('reviewedAnswerSkips');
+    expect(run).toContain('Maxer could not fill "');
+    expect(run).toContain("const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening')");
+    expect(run).toContain('Maxer cannot display or fill these employer questions until Screening is allowed');
+    expect(run).toContain('Unlock the credential vault, review and save the required answers in Maxer');
+  });
+
   it('pauses the same durable queue item for missing information and bounds form progression', () => {
     expect(source).toContain('const MAX_AUTOMATED_APPLICATION_STEPS = 32');
     expect(run).toContain('step < MAX_AUTOMATED_APPLICATION_STEPS');
