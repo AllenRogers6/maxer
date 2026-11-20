@@ -794,6 +794,7 @@ export function updateApplicationPreparationPreferences(
 ): ApplicationPreparationPreferences {
   const client = getDatabase().sqlite;
   const timestamp = nowIso();
+  const browserDebugEnabled = input.browserDebugEnabled ?? getSearchPreferences().browserDebugEnabled ?? false;
   client.transaction(() => {
     client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
     client.prepare(
@@ -802,7 +803,7 @@ export function updateApplicationPreparationPreferences(
       input.autoTailorApplications ? 1 : 0,
       input.browserHeadless ? 1 : 0,
       input.autoUseReviewedApplicationAnswers ? 1 : 0,
-      input.browserDebugEnabled ? 1 : 0,
+      browserDebugEnabled ? 1 : 0,
       timestamp
     );
   })();
