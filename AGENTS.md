@@ -59,11 +59,12 @@ Do not add dependencies or runtimes without verifying maintenance, licensing, No
 
 ## 6. Application automation rules
 
-- Use per-platform/per-employer adapters that declare capabilities and permission evidence.
-- Browser automation is not restricted to APIs, but may only perform actions permitted by the actual destination.
-- Keep the `submit` capability disabled in the default employer-permission form. Automatic submission is available only when the user explicitly enables it for the exact employer/host and records evidence that the destination permits that operation.
+- Use exact per-employer/platform/host records to bind browser sessions and application actions to the intended destination.
+- Workspace-wide employer capability grants are explicit user settings and apply to every existing employer record; new records inherit the current grants. These grants express the user's authorization for Maxer, not authorization from the destination.
+- Browser automation is not restricted to APIs, but may only perform actions permitted by the actual destination. Workspace grants never override site terms, access restrictions, or provider controls.
+- Keep the `submit` capability disabled by default. When enabled workspace-wide, it only makes an application eligible for the final approval flow; it does not authorize unattended or bulk submission.
 - Require a fresh live-form review, user attestation, and separate per-application confirmation immediately before any automated submission. Never submit queued applications unattended or infer consent from queue creation, preparation approval, or a prior application.
-- When the user leaves submission disabled, destination permission is missing, or a form is ambiguous/restricted, preserve manual submission as the default fallback.
+- When the user leaves submission disabled, the exact employer/host record is missing, or a form is ambiguous/restricted, preserve manual submission as the default fallback.
 - User approval does not override provider restrictions.
 - Never bypass CAPTCHA, MFA, bot detection, rate limits, access controls, or explicit restrictions.
 - Do not use stealth, fingerprint concealment, proxy-based identity disguise, locale/timezone spoofing, TLS impersonation, cookie replay, or cross-client cookie transfer.
