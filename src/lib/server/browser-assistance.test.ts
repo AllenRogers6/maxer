@@ -409,7 +409,7 @@ describe('Auto Apply browser and form progression', () => {
   it('pauses instead of silently omitting selected documents', () => {
     const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
     expect(source).toContain('expectedSelectedDocuments');
-    expect(source).toContain('uploadedDocumentNames');
+    expect(source).toContain('uploadedDocumentCounts');
     expect(source).toContain('unattachedDocuments');
     expect(source).toContain('Attach or clear the selected document:');
   });
