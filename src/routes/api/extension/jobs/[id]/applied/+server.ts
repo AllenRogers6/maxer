@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { authenticateBrowserExtension } from '#lib/server/browser-extension-connections.js';
-import { createApplication, updateApplication, updateDisposition } from '#lib/server/jobs.js';
+import { createApplication, updateApplication } from '#lib/server/jobs.js';
 import { trackAnalyticsEvent } from '#lib/server/analytics.js';
 import type { RequestHandler } from './$types.js';
 
@@ -12,11 +12,9 @@ export const POST: RequestHandler = ({ request, params }) => {
   if (!z.string().uuid().safeParse(params.id).success) return json({ error: 'Invalid job ID.' }, { status: 400 });
   try {
     const application = createApplication(params.id);
-    updateApplication(application.id, {
-      status: 'applied',
-      notes: 'Marked as applied from the Maxer browser extension.'
-    });
-    if (!updateDisposition(params.id, 'applied')) return json({ error: 'The job could not be marked as applied.' }, { status: 404 });
+    if (!updateApplication(application.id, { status: 'applied' })) {
+      return json({ error: 'The application could not be updated.' }, { status: 404 });
+    }
     if (!application.existing) trackAnalyticsEvent('job_application_created', params.id, { origin: 'browser-extension' });
     return json({ ok: true, applicationId: application.id, existing: application.existing });
   } catch (error) {
