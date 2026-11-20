@@ -225,16 +225,17 @@ export function matchesConfirmedProfileControl(
   candidate: ConfirmedProfileControlIdentity
 ): boolean {
   if (expected.tagName !== candidate.tagName || expected.type !== candidate.type) return false;
-  if (expected.dataAutomationId) return expected.dataAutomationId === candidate.dataAutomationId;
-  if (expected.dataTestId) return expected.dataTestId === candidate.dataTestId;
-  if (expected.id) return expected.id === candidate.id;
-  if (expected.name) return expected.name === candidate.name &&
-    (!expected.autocomplete || expected.autocomplete === candidate.autocomplete);
-  if (expected.autocomplete) return expected.autocomplete === candidate.autocomplete;
+  if (expected.dataAutomationId && expected.dataAutomationId === candidate.dataAutomationId) return true;
+  if (expected.dataTestId && expected.dataTestId === candidate.dataTestId) return true;
+  if (expected.id && expected.id === candidate.id) return true;
+  if (expected.name && expected.name === candidate.name &&
+    (!expected.autocomplete || expected.autocomplete === candidate.autocomplete)) return true;
+  if (expected.autocomplete && expected.autocomplete === candidate.autocomplete) return true;
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  return Boolean(expected.label && normalize(expected.label) === normalize(candidate.label));
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder].map(normalize).filter(Boolean);
+  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder].map(normalize).filter(Boolean);
+  return expectedLabels.some((label) => candidateLabels.includes(label));
 }
-
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
 let recoveryInitialized = false;
