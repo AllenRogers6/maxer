@@ -387,7 +387,7 @@ describe('Auto Apply browser and form progression', () => {
       source.indexOf('export async function autofillConfirmedProfile')
     );
     expect(advance).toContain('control.checkValidity()');
-    expect(advance).toContain("['next', 'next step', 'continue'");
+    expect(advance).toContain('next step|continue');
     expect(advance).not.toMatch(/submit application/i);
     expect(advance).not.toContain('form.submit(');
     expect(advance).not.toContain('requestSubmit(');
