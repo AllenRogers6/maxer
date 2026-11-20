@@ -24,9 +24,14 @@ describe('resumable Auto Apply orchestration', () => {
   });
 
   it('pauses the same durable queue item for missing information and bounds form progression', () => {
-    expect(run).toContain('step < 8');
+    expect(run).toContain('MAX_AUTOMATED_APPLICATION_STEPS = 32');
+    expect(run).toContain('step < MAX_AUTOMATED_APPLICATION_STEPS');
     expect(run).toContain('pauseApplicationSessionItemForInput(activeQueue.itemId, message)');
     expect(run).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
+  });
+
+  it('does not flag selected documents before an employer upload control is present', () => {
+    expect(run).toContain('review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
   });
 
   it('reuses an already running browser after resuming a paused Auto Apply queue', () => {
