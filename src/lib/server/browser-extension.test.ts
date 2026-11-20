@@ -30,6 +30,9 @@ describe('Maxer browser extension', () => {
     expect(background).toContain("message: 'Scanned page '");
     expect(background).toContain('stableReadings < 2');
     expect(background).toContain('job-details?');
+    expect(background).toContain('function isSafeCrawlJobUrl(value)');
+    expect(background).toContain("parsed.protocol === 'https:' && !parsed.username && !parsed.password");
+    expect(background).toContain('if (url.origin !== origin || /login|logout|signin|signout|register|apply/i.test(url.pathname)) continue;');
     expect(manifest.optional_host_permissions).toContain('https://*/*');
     const popup = readFileSync(join(process.cwd(), 'browser-extension/popup.html'), 'utf8');
     expect(popup).toContain('Save current job');
