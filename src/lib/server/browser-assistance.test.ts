@@ -25,6 +25,7 @@ describe('supported browser-assistance URLs', () => {
       provider: 'custom', host: 'careers.acme.com'
     });
     expect(resolveSupportedApplicationUrl('https://www.indeed.com/viewjob/123', null)).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://app.joinhandshake.com/jobs/123', 'custom')).toBeNull();
     expect(isPermittedBrowserRequestUrl('https://careers.acme.com/jobs/123', 'custom', 'careers.acme.com')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://other.acme.com/jobs/123', 'custom', 'careers.acme.com')).toBe(false);
     expect(isPermittedBrowserRequestUrl('https://careers.acme.com:8443/jobs/123', 'custom', 'careers.acme.com')).toBe(false);
