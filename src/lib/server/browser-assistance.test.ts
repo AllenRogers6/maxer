@@ -306,6 +306,17 @@ describe('confirmed-profile autofill field selection', () => {
     )).toBe(false);
   });
 
+  it('matches profile controls exposed only through accessible labels', () => {
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'text', ariaLabel: 'Phone' },
+      { tagName: 'input', type: 'text', ariaLabel: 'Phone' }
+    )).toBe(true);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'text', placeholder: 'Phone number' },
+      { tagName: 'input', type: 'text', placeholder: 'Phone number' }
+    )).toBe(true);
+  });
+
   it('derives only values explicitly present in the confirmed profile', () => {
     const profile = {
       fullName: 'Morgan Lee',
