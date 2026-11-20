@@ -18,7 +18,7 @@ The extension requests host access only for the local Maxer origin you enter. Th
 - **Fill blank fields** reads only the confirmed profile fields you authorized and fills visible, empty, recognized contact/profile fields on the active page. Existing field values are never overwritten.
 - **Create tailored resume** saves the current job if needed and creates a standard tailored resume draft in Maxer for review.
 - **Mark as applied** creates or updates the Maxer application record and changes the job disposition to applied. It does not submit the employer application.
-- **Career page capture** scans public career listings, follows same-origin pagination, and imports visible job postings in bounded batches. The original tab must remain open while pagination runs.
+- **Career page capture** scans the current listing page before navigating, waits for client-rendered listings to settle, follows pagination only on the original site, and imports HTTPS job links even when the employer sends applicants to a separate ATS domain. Imports are sent to Maxer in bounded batches, and the popup reports how many jobs were found and saved. Keep the original tab open while pagination runs.
 
 The popup can also display recent jobs and application activity from Maxer when the connection has read permission.
 
