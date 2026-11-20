@@ -116,6 +116,9 @@ describe('supported browser-assistance URLs', () => {
     expect(source).toContain('const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;');
     expect(source).toContain('application document');
     expect(source).toContain('supporting documents?');
+    expect(source).toContain("input.getAttribute('aria-labelledby')");
+    expect(source).toContain('data-automation-id="formField"');
+    expect(source).toContain('input.parentElement?.parentElement?.parentElement?.textContent');
   });
 
 
