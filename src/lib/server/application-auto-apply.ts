@@ -232,10 +232,10 @@ export async function runApplicationAutoApply(input: {
     const visibleHandoff = await reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId);
     const visibleSession = visibleHandoff.session;
     const progressMessage = visibleHandoff.restoredFieldCount
-      ? 'Reopened the employer page where Auto Apply paused and restored ' + visibleHandoff.restoredFieldCount + ' form field(s) or selection(s). Selected documents will be reattached when you continue.'
+      ? 'Reopened the last active employer URL and restored ' + visibleHandoff.restoredFieldCount + ' matching contact/location field(s). Screening, legal, consent answers, and file inputs remain manual. Selected documents will be reattached when you continue.'
       : visibleHandoff.hadLiveSession
-        ? 'Reopened the last active employer page, but no form values could be restored. Inspect the visible page and complete any missing fields.'
-        : 'The previous browser process was no longer active. Maxer reopened the saved application URL; unsaved form values from the earlier process could not be recovered.';
+        ? 'Reopened the last active employer URL, but no matching contact/location fields could be restored. Screening, legal, consent answers, and file inputs remain manual; inspect the visible page.'
+        : 'The previous browser process was no longer active. Maxer reopened the saved application URL; unsaved form values could not be recovered. Sign in again if the employer requests it.';
     const attentionMessage = visibleSession.attention?.message ?? '';
     return {
       status: 'paused',
