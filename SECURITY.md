@@ -115,7 +115,7 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 
 ### 4.7 Browser and application automation threats
 
-- Browser automation must be user-triggered, visible, and restricted to adapter-declared capabilities and reviewed destination permissions. Job-feed grants do not confer candidate-form permissions; each application operation requires its own destination-specific capability and evidence.
+- Browser automation must be user-triggered and restricted to adapter-declared capabilities and reviewed destination permissions. Visible mode is the default; users may explicitly enable headless mode in Preferences. When an application requires user input, human verification, or review of truth-sensitive answers, pause and reopen the same queue item in a genuine visible browser. Headless mode is not a way to bypass user action or destination restrictions. Job-feed grants do not confer candidate-form permissions; each application operation requires its own destination-specific capability and evidence.
 - The existing Playwright helper is a limited prototype. The proposed nodriver/Chrome worker requires separate security review; no migration is implied by this document.
 - Persistent profiles are permitted for the user's convenience and explicit account choice. Never use persistent profiles, residential proxies, sticky IPs, locale/timezone changes, or browser fingerprint changes to disguise automation.
 - Use the user's actual browser locale/timezone by default. Optional proxies are allowed only for legitimate connectivity/privacy reasons where the destination permits them.
