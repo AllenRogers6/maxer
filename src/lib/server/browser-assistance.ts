@@ -204,7 +204,7 @@ function persistBrowserSession(details: BrowserAssistanceSession): void {
   );
 }
 
-function persistedBrowserSession(applicationId: string, target: BrowserTarget | null): BrowserAssistanceSession | null {
+function persistedBrowserSession(applicationId: string, target: BrowserTarget | null = getBrowserTarget(applicationId)): BrowserAssistanceSession | null {
   initializeBrowserSessionRecovery();
   const row = getDatabase().sqlite.prepare(
     'SELECT b.id, b.application_id AS applicationId, b.account_id AS accountId, b.provider, b.state, b.headless, b.attention_type AS attentionType, b.attention_message AS attentionMessage, b.started_at AS startedAt, j.employer_name AS employerName, j.title FROM browser_assistance_sessions b JOIN applications a ON a.id = b.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE b.application_id = ? ORDER BY b.updated_at DESC LIMIT 1'
