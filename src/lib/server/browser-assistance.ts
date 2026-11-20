@@ -588,6 +588,7 @@ export async function reopenApplicationBrowserAssistanceVisible(
       restoredFieldCount = await restoreBrowserHandoffState(handoffSession, state).catch(() => 0);
     }
   }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'visible browser handoff completed', { hadLiveSession, restoredFields: restoredFieldCount, host: new URL(pageUrl).hostname });
   return { session, pageUrl, restoredFieldCount, hadLiveSession };
 }
 
