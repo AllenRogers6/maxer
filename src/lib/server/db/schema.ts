@@ -767,6 +767,7 @@ export const browserAssistanceSessions = sqliteTable('browser_assistance_session
   accountId: text('account_id').notNull().references(() => connectedAccounts.id, { onDelete: 'cascade' }),
   provider: text('provider').notNull(),
   state: text('state').notNull(),
+  headless: integer('headless', { mode: 'boolean' }).notNull().default(false),
   attentionType: text('attention_type'),
   attentionMessage: text('attention_message'),
   startedAt: text('started_at').notNull(),
