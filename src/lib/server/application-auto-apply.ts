@@ -34,6 +34,8 @@ import { approveAndSubmitApplication, getApplicationSubmissionPreview } from './
 
 export type AutoApplyAction = 'start' | 'continue' | 'visible';
 
+const MAX_AUTOMATED_APPLICATION_STEPS = 32;
+
 export interface AutoApplyResult {
   status: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
   sessionId: string;
@@ -300,7 +302,7 @@ export async function runApplicationAutoApply(input: {
     let stepMissingFields: string[] = [];
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
-    for (let step = 0; step < 8; step += 1) {
+    for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
       if (preferences.autoUseReviewedApplicationAnswers && isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
@@ -324,7 +326,7 @@ export async function runApplicationAutoApply(input: {
       const stepResult = await advanceApplicationFormStep(applicationId);
       stepMissingFields = stepResult.missingFields;
       if (stepMissingFields.length || !stepResult.advanced) break;
-      if (step === 7) exceededStepLimit = true;
+      if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
     const missingFields = [...new Set([
@@ -334,7 +336,7 @@ export async function runApplicationAutoApply(input: {
     const missingAttachments = review.attachments
       .filter((field) => field.required && field.files.length === 0)
       .map((field) => field.label);
-    const expectedSelectedDocuments = getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed
+    const expectedSelectedDocuments = review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed
       ? [
           preparation.selectedDocuments.resume?.filename,
           ...(preparation.selection.coverLetterId ? [(preparation.jobTitle || 'application') + '-cover-letter.pdf'] : []),
@@ -365,7 +367,7 @@ export async function runApplicationAutoApply(input: {
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
       ...unattachedDocuments.map((filename) => 'Attach or clear the selected document: ' + filename + '.'),
-      ...(exceededStepLimit ? ['This application has more than eight supported form steps. Continue the remaining steps manually in the employer browser.'] : []),
+      ...(exceededStepLimit ? [`This application exceeded the ${MAX_AUTOMATED_APPLICATION_STEPS}-step automation safety limit. Continue Auto Apply to process the next batch of supported steps.`] : []),
       ...(review.additionalFieldCount > 0 ? ['The form contains additional fields beyond the safe review limit; inspect them manually.'] : []),
       ...(review.fields.length === 0 && review.submitControlCount === 0 ? ['The employer page does not appear to be an application form yet. Open the employer Apply control and continue Auto Apply.'] : []),
       ...(requestedHeadless && review.fields.some((field) => field.required && field.status === 'manual-review') ? ['Required answers need a visible final review. Switch to visible browser mode, then continue Auto Apply.'] : [])
