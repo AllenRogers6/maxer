@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrl, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
@@ -63,6 +63,41 @@ function normalizedHost(value: string): string {
   const host = value.trim().toLowerCase();
   if (host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) throw new Error('Enter an exact application host.');
   return host;
+}
+
+export const DEFAULT_APPLICATION_PERMISSION_DEFAULTS: ApplicationCapability[] = [...DEFAULT_APPLICATION_ADAPTER_CAPABILITIES];
+
+export function getApplicationPermissionDefaults(): ApplicationCapability[] {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT application_permission_defaults_json AS defaults FROM preferences WHERE id = 1'
+  ).get() as { defaults: string } | undefined;
+  if (!row) return [...DEFAULT_APPLICATION_PERMISSION_DEFAULTS];
+  try {
+    const parsed: unknown = JSON.parse(row.defaults);
+    if (!Array.isArray(parsed) || parsed.some((capability) => typeof capability !== 'string' || !(APPLICATION_CAPABILITIES as readonly string[]).includes(capability))) {
+      return [...DEFAULT_APPLICATION_PERMISSION_DEFAULTS];
+    }
+    return [...new Set(parsed as ApplicationCapability[])];
+  } catch {
+    return [...DEFAULT_APPLICATION_PERMISSION_DEFAULTS];
+  }
+}
+
+export function saveApplicationPermissionDefaults(capabilities: ApplicationCapability[]): ApplicationCapability[] {
+  if (!Array.isArray(capabilities) || capabilities.some((capability) => !(APPLICATION_CAPABILITIES as readonly string[]).includes(capability))) {
+    throw new Error('Choose only supported employer permission defaults.');
+  }
+  const unique = [...new Set(capabilities)];
+  if (unique.length !== capabilities.length) throw new Error('Employer permission defaults must be unique.');
+  const client = getDatabase().sqlite;
+  const timestamp = now();
+  client.transaction(() => {
+    client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
+    client.prepare('UPDATE preferences SET application_permission_defaults_json = ?, updated_at = ? WHERE id = 1')
+      .run(JSON.stringify(unique), timestamp);
+    audit('application_permission_defaults.updated', 'application_permission_defaults', 'workspace');
+  })();
+  return getApplicationPermissionDefaults();
 }
 
 export function listApplicationAdapters(): ApplicationAdapter[] {
