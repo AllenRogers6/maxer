@@ -25,11 +25,14 @@ describe('supported browser-assistance URLs', () => {
     expect(resolveSupportedApplicationUrl('https://job-boards.greenhouse.io/embed/job_app?for=stripe')).toBeNull();
   });
 
-  it('maps Stripe listing URLs to Stripe’s application landing route', () => {
+  it('routes Stripe career URLs directly to the matching Greenhouse application form', () => {
+    const greenhouseUrl = 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686';
     expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686'))
-      .toBe('https://stripe.com/careers/apply/writer-content-marketing/8265686');
+      .toBe(greenhouseUrl);
+    expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/apply/writer-content-marketing/8265686'))
+      .toBe(greenhouseUrl);
     expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686?gh_jid=8265686'))
-      .toBe('https://stripe.com/careers/apply/writer-content-marketing/8265686');
+      .toBe(greenhouseUrl);
     expect(resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686?gh_jid=1'))
       .toBeNull();
     expect(resolveEmployerApplicationLandingUrl('https://attacker.example/careers/listing/writer-content-marketing/8265686'))
