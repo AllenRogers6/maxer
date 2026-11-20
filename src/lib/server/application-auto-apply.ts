@@ -323,7 +323,13 @@ export async function runApplicationAutoApply(input: {
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
       recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', { step: step + 1, limit: MAX_AUTOMATED_APPLICATION_STEPS });
-      if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
+      if (getConfirmedResumeProfile() && autofillPermission.allowed) {
+        const profileFill = await autofillConfirmedProfile(applicationId);
+        recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
+          filledCount: profileFill.filledCount,
+          fields: profileFill.fields
+        });
+      }
       const preferences = getSearchPreferences();
       if (isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
         const questions = await getApplicationBrowserQuestions(applicationId);
