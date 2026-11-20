@@ -458,17 +458,20 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
       const identity = [control.id, name, autocomplete, label, control.getAttribute('aria-label') ?? '', control.getAttribute('placeholder') ?? '']
         .join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._\[\]-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
       const autocompleteTokens = autocomplete.toLowerCase().split(/\s+/);
-      const excluded = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|question|preferred|desired|relocation|commute)\b/i.test(identity);
+      const excluded = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|question|preferred|desired|relocation|commute|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|street address|work location)\b/i.test(identity);
       const emailField = type === 'email' || autocompleteTokens.includes('email') || /\b(e mail|email)\b/i.test(identity);
       const phoneField = type === 'tel' || autocompleteTokens.includes('tel') || /\b(phone|telephone|mobile)\b/i.test(identity);
       const nameField = ['name', 'given-name', 'family-name'].some((token) => autocompleteTokens.includes(token)) ||
         /\b(full name|first name|given name|last name|family name|surname|applicant name|candidate name)\b/i.test(identity);
-      const locationField = ['street-address', 'address-line1', 'address-line2', 'address-level2', 'address-level1', 'postal-code', 'country-name'].some((token) => autocompleteTokens.includes(token)) ||
-        /\b(address|street|city|town|state|province|postal code|zip|country|current location)\b/i.test(identity);
+      const locationField = ['address-level2', 'address-level1', 'postal-code', 'country-name'].some((token) => autocompleteTokens.includes(token)) ||
+        /\b(city|town|state|province|postal code|zip|country|current location)\b/i.test(identity);
       const countrySelect = tagName === 'select' &&
         (autocompleteTokens.includes('country-name') || /\bcountry\b/i.test(identity));
       if (excluded || control.disabled || control.getClientRects().length === 0 ||
           getComputedStyle(control).visibility === 'hidden' || control.value.length > 8192 ||
+          (control instanceof HTMLInputElement && control.readOnly) ||
+          (control instanceof HTMLSelectElement && control.multiple) ||
+          autocompleteTokens.includes('off') ||
           !(emailField || phoneField || nameField || locationField) ||
           (tagName === 'select' && !countrySelect) ||
           (tagName === 'input' && !['text', 'email', 'tel'].includes(type)) ||
@@ -489,14 +492,13 @@ async function captureBrowserHandoffState(session: ActiveBrowserSession): Promis
     url,
     scrollX: scroll.x,
     scrollY: scroll.y,
-    fields: controls.filter((field) => classifyConfirmedProfileField({
-      tagName: field.tagName,
-      type: field.type,
-      id: field.id,
-      name: field.name,
-      autocomplete: field.autocomplete,
-      label: field.label
-    }) !== null).slice(0, MAX_BROWSER_HANDOFF_FIELDS)
+    fields: controls.filter((field) => {
+      const profileField = classifyConfirmedProfileField({
+        tagName: field.tagName, type: field.type, id: field.id, name: field.name,
+        autocomplete: field.autocomplete, label: field.label
+      });
+      return profileField !== null && profileField !== 'applicationSource' && field.value.length <= MAX_BROWSER_HANDOFF_FIELD_LENGTH;
+    }).slice(0, MAX_BROWSER_HANDOFF_FIELDS)
   };
   while (state.fields.length && Buffer.byteLength(JSON.stringify(state), 'utf8') > MAX_BROWSER_HANDOFF_BYTES) {
     state.fields.pop();
