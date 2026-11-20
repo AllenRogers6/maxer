@@ -1404,6 +1404,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         name: control.getAttribute('name') ?? control.id,
         type,
         required: control.required || control.getAttribute('aria-required') === 'true',
+        valid: control.checkValidity(),
         answered: control instanceof HTMLInputElement && type === 'radio'
           ? control.checked
           : control instanceof HTMLInputElement && type === 'file'
@@ -1415,20 +1416,21 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     })
   );
   const missing = new Set<string>();
-  const radioGroups = new Map<string, { required: boolean; answered: boolean; label: string }>();
+  const radioGroups = new Map<string, { required: boolean; answered: boolean; valid: boolean; label: string }>();
   for (const field of fields) {
     if (field.type === 'radio') {
       const key = field.name || field.label;
-      const group = radioGroups.get(key) ?? { required: false, answered: false, label: field.label };
+      const group = radioGroups.get(key) ?? { required: false, answered: false, valid: false, label: field.label };
       group.required ||= field.required;
       group.answered ||= field.answered;
+      group.valid ||= field.valid;
       radioGroups.set(key, group);
-    } else if (field.required && !field.answered) {
+    } else if (field.required && (!field.answered || !field.valid)) {
       missing.add(field.label);
     }
   }
   for (const group of radioGroups.values()) {
-    if (group.required && !group.answered) missing.add(group.label);
+    if (group.required && (!group.answered || !group.valid)) missing.add(group.label);
   }
   if (missing.size) return { advanced: false, missingFields: [...missing] };
 
