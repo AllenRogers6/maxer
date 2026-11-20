@@ -38,7 +38,7 @@ async function extractCareerPage() {
   const safeJobUrl = value => {
     try {
       const url = new URL(value || location.href, location.href);
-      return url.protocol === 'https:' && url.origin === origin ? url.href : '';
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
     } catch { return ''; }
   };
   const jobs = [];
@@ -122,11 +122,11 @@ async function extractCareerPage() {
     const candidate = safeJobUrl(anchor.href);
     if (!candidate || candidate === location.href) continue;
     const url = new URL(candidate);
-    if (/login|logout|signin|signout|register|apply/i.test(url.pathname)) continue;
+    if (url.origin !== origin || /login|logout|signin|signout|register|apply/i.test(url.pathname)) continue;
     nextUrl = candidate;
     break;
   }
-  const loadMore = !nextUrl && [...document.querySelectorAll('button[type="button"],[role="button"]')]
+  const loadMore = !nextUrl && [...document.querySelectorAll('button,[role="button"]')]
     .some(button => {
       if (button.disabled || button.closest('form') || button.getClientRects().length === 0) return false;
       const label = clean(button.getAttribute('aria-label') || button.innerText || button.textContent, 100);
@@ -165,6 +165,12 @@ function sameCrawlOrigin(url, origin) {
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' && parsed.origin === origin && !parsed.username && !parsed.password;
+  } catch { return false; }
+}
+function isSafeCrawlJobUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
   } catch { return false; }
 }
 
@@ -212,7 +218,7 @@ async function processCurrentPage(tabId) {
     result = { ...result, jobs: accumulatedJobs };
     const knownJobs = new Set(state.jobUrls || []);
     const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter(job => {
-      if (!job || !sameCrawlOrigin(job.url, state.origin) || knownJobs.has(job.url)) return false;
+      if (!job || !isSafeCrawlJobUrl(job.url) || knownJobs.has(job.url)) return false;
       knownJobs.add(job.url);
       return true;
     });
