@@ -6,12 +6,14 @@ import { listSearchPresets } from '#lib/server/search-presets.js';
 import { getLocalAiOverview } from '#lib/server/local-ai.js';
 import { getCurrencyRateStatus } from '#lib/server/exchange-rates.js';
 import { getWorldBankCountryOptions } from '#lib/server/world-labor-market.js';
+import { getSourceAccessDefaults } from '#lib/server/source-access.js';
 import type { PageServerLoad } from './$types.js';
 
 export const load: PageServerLoad = async ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
   return {
     preferences: getSearchPreferences(),
+    sourceAccessDefaults: getSourceAccessDefaults(),
     currencyRateStatus: getCurrencyRateStatus(),
     marketCountries: await getWorldBankCountryOptions(),
     schedule: getSearchSchedule(),

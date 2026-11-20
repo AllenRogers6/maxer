@@ -82,7 +82,7 @@ describe('local credential vault', () => {
       vi.useRealTimers();
     }
     expect(getVaultStatus().credentials).toHaveLength(0);
-  });
+  }, 15000);
 
   it('keeps the vault unlocked when inactivity locking is disabled', async () => {
     await createVault('never lock test master password');

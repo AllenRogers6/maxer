@@ -10,11 +10,16 @@ export const SOURCE_ACCESS_TYPES = [
 ] as const;
 export type SourceAccessType = (typeof SOURCE_ACCESS_TYPES)[number];
 
-export const SOURCE_CAPABILITIES = [
+export const SOURCE_JOB_CAPABILITIES = [
   'jobs.discover',
   'jobs.fetch_details',
   'jobs.store',
-  'jobs.display',
+  'jobs.display'
+] as const;
+export type SourceJobCapability = (typeof SOURCE_JOB_CAPABILITIES)[number];
+
+export const SOURCE_CAPABILITIES = [
+  ...SOURCE_JOB_CAPABILITIES,
   'applications.open',
   'applications.browser_assist',
   'applications.autofill',
@@ -41,7 +46,7 @@ export interface SourceAdapter {
   readonly accessType: SourceAccessType;
   readonly endpointHost: string;
   readonly documentationUrl: string;
-  readonly capabilities: readonly SourceCapability[];
+  readonly capabilities: readonly SourceJobCapability[];
   readonly defaultRequestsPerMinute: number;
   readonly maxPages: number;
   fetch(config: SourceConfig, options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]>;

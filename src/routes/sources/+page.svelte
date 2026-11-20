@@ -63,6 +63,13 @@
   let feedNotice = '';
   let feedTested: { feedUrl: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
   let savedFeedPreview: { id: string; detectedFormat: string; count: number; preview: Array<{ title: string; employerName: string; locationText: string | null; postedAt: string | null; sourceUrl: string | null }> } | null = null;
+  type FeedPermission = PageData['customFeeds'][number]['permissions'][number];
+  let feedPermissionDrafts = Object.fromEntries(data.customFeeds.map((feed) => [
+    feed.id, feed.permissions.map((item) => ({ ...item }))
+  ])) as Record<string, FeedPermission[]>;
+  let feedPermissionSavingId = '';
+  let feedPermissionNotice = '';
+
   let previewingFeedId = '';
   type PublicPagePreviewItem = { title: string; employerName: string; locationText: string | null; employmentType: string | null; workArrangement: string | null; postedAt: string | null; sourceUrl: string | null };
   type PublicPageTestResult = { count: number; pagesFetched: number; requestLimitReached: boolean; pageLimitReached: boolean; timeLimitReached: boolean; preview: PublicPagePreviewItem[] };
@@ -371,6 +378,34 @@
   }
 
 
+  async function saveSourcePermissions(id: string, event: SubmitEvent) {
+    event.preventDefault();
+    const draft = policyDrafts[id];
+    if (!draft) return;
+    policySavingId = id;
+    policyNotice = '';
+    try {
+      const response = await fetch('/api/sources/' + id + '/permissions', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          capabilities: draft.capabilities.map((item) => ({
+            capability: item.capability,
+            usesDefault: item.usesDefault,
+            allowed: item.allowed
+          }))
+        })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Source permissions could not be saved.');
+      location.reload();
+    } catch (error) {
+      policyNotice = error instanceof Error ? error.message : 'Source permissions could not be saved.';
+    } finally {
+      policySavingId = '';
+    }
+  }
+
   async function addAtsSource(event: SubmitEvent) {
     event.preventDefault();
     atsBusy = true;
@@ -525,6 +560,29 @@
       feedNotice = error instanceof Error ? error.message : 'Unable to save this feed.';
     } finally {
       feedBusy = false;
+    }
+  }
+
+  async function saveFeedPermissions(id: string, event: SubmitEvent) {
+    event.preventDefault();
+    const permissions = feedPermissionDrafts[id];
+    if (!permissions) return;
+    feedPermissionSavingId = id;
+    feedPermissionNotice = '';
+    try {
+      const response = await fetch('/api/custom-feeds/' + id + '/permissions', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ permissions })
+      });
+      const result = await response.json() as { error?: string; permissions?: FeedPermission[] };
+      if (!response.ok || !result.permissions) throw new Error(result.error ?? 'Custom feed permissions could not be saved.');
+      feedPermissionDrafts[id] = result.permissions.map((item) => ({ ...item }));
+      feedPermissionNotice = 'Permissions saved for this feed.';
+    } catch (error) {
+      feedPermissionNotice = error instanceof Error ? error.message : 'Custom feed permissions could not be saved.';
+    } finally {
+      feedPermissionSavingId = '';
     }
   }
 
@@ -1050,6 +1108,24 @@
                 <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => requestDelete('feed', feed.id, feed.displayName)}>Remove</button>
               </div>
             </div>
+            <details class="source-permission-details">
+              <summary>Source permissions</summary>
+              <p class="fine-print">Each operation inherits the workspace default from Settings unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>
+              <form class="compact-form" onsubmit={(event) => saveFeedPermissions(feed.id, event)}>
+                {#each feedPermissionDrafts[feed.id] ?? [] as permission}
+                  <div class="compact-form">
+                    <label class="check-option"><input type="checkbox" bind:checked={permission.usesDefault} /> Use global default · {permission.capability}</label>
+                    {#if permission.usesDefault}
+                      <p class="fine-print">Current default: {data.sourceAccessDefaults[permission.capability] ? 'Allowed' : 'Denied'}.</p>
+                    {:else}
+                      <label class="check-option"><input type="checkbox" bind:checked={permission.allowed} /> Allow this operation for this feed</label>
+                    {/if}
+                  </div>
+                {/each}
+                <button class="secondary" type="submit" disabled={feedPermissionSavingId === feed.id}>{feedPermissionSavingId === feed.id ? 'Saving…' : 'Save feed permissions'}</button>
+              </form>
+              {#if feedPermissionNotice}<p class="fine-print" role="status">{feedPermissionNotice}</p>{/if}
+            </details>
             {#if savedFeedPreview?.id === feed.id}
               <div class="source-feed-preview">
                 <strong>{savedFeedPreview.detectedFormat.toUpperCase()} · {savedFeedPreview.count} available jobs</strong>
@@ -1165,7 +1241,7 @@
                   <button class="primary" type="button" disabled={publicSearchBusyId === source.id} onclick={() => searchPublicPage(source.id)}>{publicSearchBusyId === source.id ? 'Searching…' : 'Search this source'}</button>
                 {/if}
               {/if}
-              <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>Edit board permissions</button>
+              <button class="secondary" type="button" onclick={() => policyDialogSourceId = source.id}>Edit source permissions</button>
               <button class="secondary" disabled={savingId === source.id} onclick={() => setEnabled(source.id, !source.enabled)}>{source.enabled ? 'Disable' : 'Enable'}</button>
             </div>
           </div>
@@ -1187,11 +1263,11 @@
               </div>
             {/if}
           {/if}
-          <Dialog open={policyDialogSourceId === source.id} title={'Board permissions · ' + source.displayName} description="Edit the documented board permissions and allowed discovery operations." onclose={() => policyDialogSourceId = ''}>
-            {#if source.accessPolicy && draft}
+          <Dialog open={policyDialogSourceId === source.id} title={'Source permissions · ' + source.displayName} description="Choose whether this source inherits global permission defaults or uses source-specific settings." onclose={() => policyDialogSourceId = ''}>
+            {#if source.accessPolicy && draft && source.requiresAccessReview}
               <div class="source-policy-dialog">
                 <h3>Access policy · {source.accessPolicy.status}</h3>
-              <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Only capabilities explicitly approved with evidence may be used. All grants start denied.</p>
+              <p class="fine-print">{source.accessPolicy.accessType} · {source.accessPolicy.host}. Global defaults preselect operations, but this source still requires its own approval, permission basis, and HTTPS evidence before access is allowed.</p>
               <div class="source-board-permissions">
                             <form class="compact-form" onsubmit={(event) => saveAccessPolicy(source.id, event)} oninput={(event) => invalidatePolicyConfirmation(source.id, event)} onchange={(event) => invalidatePolicyConfirmation(source.id, event)}>
                 <label for={'policy-status-' + source.id}>Review status</label>
@@ -1220,7 +1296,12 @@
                 <h4>Operation permissions</h4>
                 {#each draft.capabilities as capability}
                   <div class="compact-form">
-                    <label><input type="checkbox" bind:checked={capability.allowed} /> {capability.capability}</label>
+                    <label class="check-option"><input type="checkbox" bind:checked={capability.usesDefault} /> Use global default · {capability.capability}</label>
+                    {#if capability.usesDefault}
+                      <p class="fine-print">Global default: {data.sourceAccessDefaults[capability.capability] ? 'Allowed' : 'Denied'}. Source approval and evidence still apply.</p>
+                    {:else}
+                      <label class="check-option"><input type="checkbox" bind:checked={capability.allowed} /> Allow this operation for this source</label>
+                    {/if}
                     <label for={'policy-permission-' + source.id + '-' + capability.capability}>Permission basis</label>
                     <select id={'policy-permission-' + source.id + '-' + capability.capability} bind:value={capability.permissionBasis}>
                       <option value={null}>Not granted</option>
@@ -1241,8 +1322,26 @@
               </form>
               </div>
               </div>
+            {:else if source.accessPolicy && draft}
+              <div class="source-policy-dialog">
+                <h3>Source permission defaults</h3>
+                <p class="fine-print">This adapter does not require a separate access-policy review. Operations inherit global defaults unless you create a source-specific override. These settings do not grant consent to submit an application.</p>
+                <form class="compact-form" onsubmit={(event) => saveSourcePermissions(source.id, event)}>
+                  {#each draft.capabilities as capability}
+                    <div class="compact-form">
+                      <label class="check-option"><input type="checkbox" bind:checked={capability.usesDefault} /> Use global default · {capability.capability}</label>
+                      {#if capability.usesDefault}
+                        <p class="fine-print">Current global default: {data.sourceAccessDefaults[capability.capability] ? 'Allowed' : 'Denied'}.</p>
+                      {:else}
+                        <label class="check-option"><input type="checkbox" bind:checked={capability.allowed} /> Allow this operation for this source</label>
+                      {/if}
+                    </div>
+                  {/each}
+                  <button class="secondary" type="submit" disabled={policySavingId === source.id}>{policySavingId === source.id ? 'Saving…' : 'Save source overrides'}</button>
+                </form>
+              </div>
             {:else}
-              <p class="fine-print">This source uses a trusted API or feed configuration and does not have a manual access-policy editor.</p>
+              <p class="fine-print">No source permission policy is available for this adapter.</p>
             {/if}
               <section class="source-history" aria-label={'Health history for ' + source.displayName}>
             <div class="section-heading"><h4>Health history</h4><span class="fine-print">Newest first</span></div>

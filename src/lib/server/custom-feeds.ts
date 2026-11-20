@@ -3,12 +3,21 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getDatabase } from './db/index.js';
+import { getSourceAccessDefaults, type SourceAccessDefaults } from './source-access.js';
+import { SOURCE_JOB_CAPABILITIES, type SourceJobCapability } from './source-adapter.js';
 import type { RemoteJob } from './sources.js';
 
 export const CUSTOM_FEED_FORMATS = ['auto', 'rss', 'atom', 'json'] as const;
 export type CustomFeedFormat = (typeof CUSTOM_FEED_FORMATS)[number];
 export const CUSTOM_FEED_PERMISSION_BASES = ['api_documentation', 'terms_of_service', 'partner_agreement', 'written_authorization'] as const;
 export type CustomFeedPermissionBasis = (typeof CUSTOM_FEED_PERMISSION_BASES)[number];
+export const CUSTOM_FEED_CAPABILITIES = SOURCE_JOB_CAPABILITIES;
+export type CustomFeedCapability = SourceJobCapability;
+export interface CustomFeedPermission {
+  capability: CustomFeedCapability;
+  usesDefault: boolean;
+  allowed: boolean;
+}
 
 export interface CustomFeed {
   id: string;
@@ -18,6 +27,7 @@ export interface CustomFeed {
   permissionBasis: CustomFeedPermissionBasis;
   termsUrl: string;
   accessConfirmed: boolean;
+  permissions: CustomFeedPermission[];
   enabled: boolean;
   lastCheckedAt: string | null;
   lastError: string | null;
@@ -26,10 +36,34 @@ export interface CustomFeed {
   updatedAt: string;
 }
 
-type StoredFeed = Omit<CustomFeed, 'accessConfirmed' | 'enabled'> & { accessConfirmed: number; enabled: number };
+type StoredFeed = Omit<CustomFeed, 'accessConfirmed' | 'enabled' | 'permissions'> & {
+  accessConfirmed: number;
+  enabled: number;
+  permissionsJson: string;
+};
 
-function mapFeed(row: StoredFeed): CustomFeed {
-  return { ...row, accessConfirmed: row.accessConfirmed === 1, enabled: row.enabled === 1 };
+function mapFeed(row: StoredFeed, defaults: SourceAccessDefaults = getSourceAccessDefaults()): CustomFeed {
+  const { permissionsJson, ...feed } = row;
+  let stored: Array<{ capability?: string; usesDefault?: boolean; allowed?: boolean }> = [];
+  try {
+    const parsed: unknown = JSON.parse(permissionsJson);
+    if (Array.isArray(parsed)) stored = parsed.filter((item): item is { capability?: string; usesDefault?: boolean; allowed?: boolean } => Boolean(item) && typeof item === 'object');
+  } catch { /* Existing feeds inherit the workspace defaults. */ }
+  const byCapability = new Map(stored.map((item) => [item.capability, item]));
+  return {
+    ...feed,
+    accessConfirmed: row.accessConfirmed === 1,
+    enabled: row.enabled === 1,
+    permissions: CUSTOM_FEED_CAPABILITIES.map((capability) => {
+      const saved = byCapability.get(capability);
+      const usesDefault = saved?.usesDefault !== false;
+      return {
+        capability,
+        usesDefault,
+        allowed: usesDefault ? defaults[capability] : saved?.allowed === true
+      };
+    })
+  };
 }
 
 function safeJobUrl(value: unknown): string | null {
@@ -273,26 +307,34 @@ export async function previewCustomFeed(input: {
 }
 
 export async function fetchCustomFeedJobs(feed: CustomFeed): Promise<RemoteJob[]> {
+  const current = getCustomFeed(feed.id);
+  if (!current || !current.enabled || !current.accessConfirmed) throw new Error('This custom feed is not enabled or permission-confirmed.');
+  const denied = current.permissions.filter((item) => !item.allowed).map((item) => item.capability);
+  if (denied.length) throw new Error('Custom feed permissions block these operations: ' + denied.join(', ') + '.');
   const result = await previewCustomFeed({
-    feedUrl: feed.feedUrl,
-    feedFormat: feed.feedFormat,
-    displayName: feed.displayName
+    feedUrl: current.feedUrl,
+    feedFormat: current.feedFormat,
+    displayName: current.displayName
   });
   return result.jobs;
 }
 
 const SELECT_FEEDS = `SELECT id, display_name AS displayName, feed_url AS feedUrl,
   feed_format AS feedFormat, permission_basis AS permissionBasis, terms_url AS termsUrl,
-  access_confirmed AS accessConfirmed, enabled, last_checked_at AS lastCheckedAt,
+  access_confirmed AS accessConfirmed, permissions_json AS permissionsJson, enabled, last_checked_at AS lastCheckedAt,
   last_error AS lastError, last_job_count AS lastJobCount, created_at AS createdAt,
   updated_at AS updatedAt FROM custom_feeds`;
 
 export function listCustomFeeds(): CustomFeed[] {
-  return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
+  const rows = getDatabase().sqlite.prepare(SELECT_FEEDS + ' ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[];
+  const defaults = getSourceAccessDefaults();
+  return rows.map((row) => mapFeed(row, defaults));
 }
 
 export function listEnabledCustomFeeds(): CustomFeed[] {
-  return (getDatabase().sqlite.prepare(SELECT_FEEDS + ' WHERE enabled = 1 AND access_confirmed = 1 ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[]).map(mapFeed);
+  const rows = getDatabase().sqlite.prepare(SELECT_FEEDS + ' WHERE enabled = 1 AND access_confirmed = 1 ORDER BY display_name COLLATE NOCASE').all() as StoredFeed[];
+  const defaults = getSourceAccessDefaults();
+  return rows.map((row) => mapFeed(row, defaults));
 }
 
 export function getCustomFeed(id: string): CustomFeed | null {
@@ -336,10 +378,36 @@ export function addCustomFeed(input: {
   return getCustomFeed(id)!;
 }
 
+export function saveCustomFeedPermissions(
+  id: string,
+  permissions: Array<{ capability: CustomFeedCapability; usesDefault: boolean; allowed: boolean }>
+): CustomFeed {
+  const current = getCustomFeed(id);
+  if (!current) throw new Error('Custom feed was not found.');
+  if (!current.accessConfirmed) throw new Error('Review and confirm feed permissions before editing source overrides.');
+  if (permissions.length !== CUSTOM_FEED_CAPABILITIES.length ||
+      new Set(permissions.map((item) => item.capability)).size !== CUSTOM_FEED_CAPABILITIES.length ||
+      CUSTOM_FEED_CAPABILITIES.some((capability) => !permissions.some((item) => item.capability === capability))) {
+    throw new Error('Every custom feed operation needs a default or a source-specific override.');
+  }
+  const client = getDatabase().sqlite;
+  const now = new Date().toISOString();
+  client.transaction(() => {
+    client.prepare('UPDATE custom_feeds SET permissions_json = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(permissions), now, id);
+    client.prepare('INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(randomUUID(), 'custom_feed_permissions.updated', 'custom_feed', id, now);
+  })();
+  const saved = getCustomFeed(id);
+  if (!saved) throw new Error('Custom feed permissions could not be saved.');
+  return saved;
+}
+
 export function updateCustomFeed(id: string, input: { enabled?: boolean | undefined; displayName?: string | undefined }): boolean {
   const current = getCustomFeed(id);
   if (!current) return false;
   if (input.enabled === true && !current.accessConfirmed) throw new Error('Review and confirm feed permissions before enabling this feed.');
+  if (input.enabled === true && current.permissions.some((item) => !item.allowed)) throw new Error('Enable the required job-source permissions in Settings or add source-specific overrides before enabling this feed.');
   if (input.enabled === true && !current.enabled && (!current.lastCheckedAt || current.lastError)) {
     throw new Error('Test and preview the feed successfully before enabling it.');
   }

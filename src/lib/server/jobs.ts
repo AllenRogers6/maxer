@@ -8,7 +8,7 @@ import { getDatabase } from './db/index.js';
 import { distanceFromSearchOrigin, isRemoteLocation, nearbyUsPostalCodes, resolveSearchOrigin } from './geo.js';
 import { isSafeJobUrl, type RemoteJob, type SourceConfig } from './sources.js';
 import { fetchSourceJobs } from './source-adapters.js';
-import { assertSourceCapabilities, ensureSourceAccessPolicy, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
+import { assertSourceCapabilities, ensureSourceAccessPolicy, getSourceAccessDefaults, requiresSourceAccessPolicy, SourcePermissionError } from './source-access.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { fetchCustomFeedJobs, listEnabledCustomFeeds, recordCustomFeedCheck, type CustomFeed } from './custom-feeds.js';
 import { createUserNotification } from './notifications.js';
@@ -840,6 +840,22 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   }
 }
 
+export function updateMatchScoringSignals(value: unknown): MatchScoringSignal[] {
+  const signals = sanitizeMatchScoringSignals(value);
+  if (!signals.some((signal) => signal.enabled && signal.weight > 0)) {
+    throw new Error('Enable at least one match signal with a positive weight.');
+  }
+  const client = getDatabase().sqlite;
+  const now = nowIso();
+  client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+  client.prepare('UPDATE preferences SET match_signals_json = ?, updated_at = ? WHERE id = 1')
+    .run(JSON.stringify(signals), now);
+  client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  invalidateRecommendationCache();
+  enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:match-signals', {}, 8);
+  return signals;
+}
+
 export function rescoreStaleJobMatches(limit = 50): number {
   const client = getDatabase().sqlite;
   const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
@@ -909,7 +925,7 @@ export function updateSourceEnabled(id: string, enabled: boolean): boolean {
   const source = client.prepare('SELECT kind, last_tested_at AS lastTestedAt, last_test_error AS lastTestError FROM source_configurations WHERE id = ?')
     .get(id) as { kind: SourceConfig['kind']; lastTestedAt: string | null; lastTestError: string | null } | undefined;
   if (!source) return false;
-  if (enabled && requiresSourceAccessPolicy(source.kind)) {
+  if (enabled) {
     if (source.kind === 'public_page') {
       const testedAt = source.lastTestedAt ? Date.parse(source.lastTestedAt) : NaN;
       if (!Number.isFinite(testedAt) || Date.now() - testedAt > 7 * 86400000 || source.lastTestError) {
@@ -1096,7 +1112,10 @@ export function addSource(input: { kind: SourceConfig['kind']; displayName: stri
   if (!identifier || input.kind !== 'public_page' && !validIdentifier) {
     throw new Error(input.kind === 'public_page' ? 'Enter a public HTTPS career-page URL.' : 'Enter a valid employer board identifier.');
   }
-  const enabled = input.enabled === undefined ? Number(!requiresSourceAccessPolicy(input.kind)) : Number(input.enabled);
+  const permissionDefaults = getSourceAccessDefaults();
+  const defaultsAllowSourceOperations = permissionDefaults['jobs.discover'] &&
+    permissionDefaults['jobs.fetch_details'] && permissionDefaults['jobs.store'] && permissionDefaults['jobs.display'];
+  const enabled = Number(!requiresSourceAccessPolicy(input.kind) && defaultsAllowSourceOperations && (input.enabled ?? true));
   const result = getDatabase().sqlite.prepare(`
     INSERT INTO source_configurations (id, kind, display_name, identifier, enabled, created_at)
     SELECT ?, ?, ?, ?, ?, ?

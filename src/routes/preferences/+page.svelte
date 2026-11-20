@@ -4,6 +4,7 @@
   import { onDestroy, onMount } from 'svelte';
   import type { PageData } from './$types.js';
   import Dialog from '#lib/components/ui/Dialog.svelte';
+  import { applyMatchScoringPreset, MATCH_SCORING_PRESETS, type MatchPresetId } from '#lib/match-scoring-presets.js';
   import { ICON_KEYS, ICON_LABELS, ICON_OPTIONS, ICON_STYLES, loadIconPreferences, saveIconPreferences, type IconPreferences } from '#lib/ui/icons.js';
   import { applyThemePreferences, defaultThemePreferences, loadThemePreferences, saveThemePreferences, THEME_PRESETS, type ThemePreset, type ThemePreferences } from '#lib/ui/theme.js';
   import { applyMotionPreference, defaultInterfacePreferences, loadInterfacePreferences, saveInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
@@ -142,6 +143,71 @@
   let currencyRateError = '';
   let currencyRateSaving = false;
   let currencyRateStatus = data.currencyRateStatus;
+  type SourcePermissionDefaults = PageData['sourceAccessDefaults'];
+  let sourceAccessDefaults: SourcePermissionDefaults = { ...data.sourceAccessDefaults };
+  let sourceDefaultsSaving = false;
+  let sourceDefaultsNotice = '';
+  let sourceDefaultsError = '';
+  const sourcePermissionGroups = [
+    {
+      label: 'Job source operations',
+      permissions: [
+        { capability: 'jobs.discover', label: 'Discover job listings' },
+        { capability: 'jobs.fetch_details', label: 'Fetch job details' },
+        { capability: 'jobs.store', label: 'Store job records' },
+        { capability: 'jobs.display', label: 'Display collected jobs' }
+      ]
+    }
+  ] as const;
+  let matchPresetSaving = false;
+  let matchPresetNotice = '';
+  let matchPresetError = '';
+  async function saveSourcePermissionDefaults() {
+    sourceDefaultsSaving = true;
+    sourceDefaultsNotice = '';
+    sourceDefaultsError = '';
+    try {
+      const response = await fetch('/api/sources/policy-defaults', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ defaults: sourceAccessDefaults })
+      });
+      const result = await response.json() as { defaults?: SourcePermissionDefaults; error?: string };
+      if (!response.ok || !result.defaults) throw new Error(result.error ?? 'Source permission defaults could not be saved.');
+      sourceAccessDefaults = { ...result.defaults };
+      sourceDefaultsNotice = 'Global source permission defaults saved. Sources using inherited defaults will follow these choices.';
+    } catch (error) {
+      sourceDefaultsError = error instanceof Error ? error.message : 'Source permission defaults could not be saved.';
+    } finally {
+      sourceDefaultsSaving = false;
+    }
+  }
+
+  async function useMatchScoringPreset(presetId: MatchPresetId) {
+    matchPresetSaving = true;
+    matchPresetNotice = '';
+    matchPresetError = '';
+    const nextSignals = applyMatchScoringPreset(matchScoringSignals, presetId);
+    try {
+      const response = await fetch('/api/preferences/match-signals', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ signals: nextSignals })
+      });
+      const result = await response.json() as { signals?: MatchSignalPreference[]; error?: string };
+      if (!response.ok || !result.signals) throw new Error(result.error ?? 'Match scoring preset could not be saved.');
+      matchScoringSignals = result.signals.map((signal) => ({
+        ...signal, ...(signal.terms ? { terms: [...signal.terms] } : {})
+      }));
+      const preset = MATCH_SCORING_PRESETS.find((item) => item.id === presetId);
+      matchPresetNotice = (preset?.label ?? 'Match scoring') + ' preset applied and saved. Custom signals were preserved.';
+    } catch (error) {
+      matchPresetError = error instanceof Error ? error.message : 'Match scoring preset could not be saved.';
+    } finally {
+      matchPresetSaving = false;
+    }
+  }
+
   function splitTerms(value: string): string[] {
     return [...new Set(value.split(/[\r\n,;]+/).map((term) => term.trim()).filter(Boolean))].slice(0, 30);
   }
@@ -1285,37 +1351,70 @@
           <option value={180}>No practical limit (180 minutes)</option>
         </select>
       </label>
-      <h3>Match score signals</h3>
-      <p class="muted">These signals calculate each job’s match score. Higher weights have more influence; disabled or zero-weight signals are ignored. Qualification fit compares required skills, education, credentials, and dated, role-relevant experience. A confirmed shortfall in a required experience or education threshold can cap the score at 49. Missing keyword evidence lowers fit but is not treated as proof that you are unqualified; unknown evidence also lowers match confidence.</p>
+      <h3>Source permission defaults</h3>
+      <p class="muted">Set the workspace defaults for ATS boards, public career pages, and custom RSS, Atom, or JSON feeds. Each source can inherit these choices or use its own overrides on the Sources page. Defaults never approve a protected source or replace its required permission evidence and review. Employer-specific browser and application permissions remain separately controlled under Application Sessions.</p>
       <div class="form-grid">
-        {#each matchScoringSignals as signal (signal.id)}
+        {#each sourcePermissionGroups as group}
+          <fieldset class="panel">
+            <legend>{group.label}</legend>
+            {#each group.permissions as permission}
+              <label class="check-option">
+                <input type="checkbox" bind:checked={sourceAccessDefaults[permission.capability]} />
+                {permission.label}
+              </label>
+            {/each}
+          </fieldset>
+        {/each}
+      </div>
+      {#if sourceDefaultsNotice}<p class="notice" role="status">{sourceDefaultsNotice}</p>{/if}
+      {#if sourceDefaultsError}<p class="error" role="alert">{sourceDefaultsError}</p>{/if}
+      <button class="secondary" type="button" onclick={saveSourcePermissionDefaults} disabled={sourceDefaultsSaving}>{sourceDefaultsSaving ? 'Saving…' : 'Save source defaults'}</button>
+      <h3>Match scoring presets</h3>
+      <p class="muted">Choose a ready-to-use scoring profile. Presets update and save the built-in signals immediately, recalculate match scores, and leave your custom signals untouched. Fine-grained weights and custom signals remain available under Advanced match scoring.</p>
+      <div class="form-grid">
+        {#each MATCH_SCORING_PRESETS as preset (preset.id)}
           <div class="panel">
-            <label class="check-option"><input type="checkbox" bind:checked={signal.enabled} /> {signal.label}</label>
-            <label>Priority weight · {signal.weight}
-              <input type="range" min="0" max="100" step="1" bind:value={signal.weight} />
-            </label>
-            {#if signal.type === 'custom'}
-              <label>Signal name
-                <input bind:value={signal.label} maxlength="60" />
-              </label>
-              <label>Match terms (one per line)
-                <textarea rows="2" value={(signal.terms ?? []).join('\n')} oninput={(event) => updateMatchSignalTerms(signal.id, event.currentTarget.value)}></textarea>
-              </label>
-              <button class="quiet-button" type="button" onclick={() => removeMatchSignal(signal.id)}>Remove signal</button>
-            {/if}
+            <strong>{preset.label}</strong>
+            <p class="fine-print">{preset.description}</p>
+            <button class="secondary" type="button" onclick={() => useMatchScoringPreset(preset.id)} disabled={matchPresetSaving}>{matchPresetSaving ? 'Applying…' : 'Use preset'}</button>
           </div>
         {/each}
       </div>
-      <div class="form-grid">
-        <label>Custom signal name
-          <input bind:value={newMatchSignalLabel} maxlength="60" placeholder="Portfolio work" />
-        </label>
-        <label>Terms to detect (one per line)
-          <textarea bind:value={newMatchSignalTerms} rows="2" maxlength="1200" placeholder="portfolio\ncase study\nshipped design"></textarea>
-        </label>
-      </div>
-      {#if matchSignalError}<p class="error" role="alert">{matchSignalError}</p>{/if}
-      <button class="secondary" type="button" onclick={addMatchSignal}>Add custom signal</button>
+      {#if matchPresetNotice}<p class="notice" role="status">{matchPresetNotice}</p>{/if}
+      {#if matchPresetError}<p class="error" role="alert">{matchPresetError}</p>{/if}
+      <DisclosureSection id="settings-match-signals" title="Advanced match scoring" summary="Tune individual scoring signals and define custom signals" tier="advanced">
+        <h3>Match score signals</h3>
+        <p class="muted">These signals calculate each job’s match score. Higher weights have more influence; disabled or zero-weight signals are ignored. Qualification fit compares required skills, education, credentials, and dated, role-relevant experience. A confirmed shortfall in a required experience or education threshold can cap the score at 49. Missing keyword evidence lowers fit but is not treated as proof that you are unqualified; unknown evidence also lowers match confidence.</p>
+        <div class="form-grid">
+          {#each matchScoringSignals as signal (signal.id)}
+            <div class="panel">
+              <label class="check-option"><input type="checkbox" bind:checked={signal.enabled} /> {signal.label}</label>
+              <label>Priority weight · {signal.weight}
+                <input type="range" min="0" max="100" step="1" bind:value={signal.weight} />
+              </label>
+              {#if signal.type === 'custom'}
+                <label>Signal name
+                  <input bind:value={signal.label} maxlength="60" />
+                </label>
+                <label>Match terms (one per line)
+                  <textarea rows="2" value={(signal.terms ?? []).join('\n')} oninput={(event) => updateMatchSignalTerms(signal.id, event.currentTarget.value)}></textarea>
+                </label>
+                <button class="quiet-button" type="button" onclick={() => removeMatchSignal(signal.id)}>Remove signal</button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <div class="form-grid">
+          <label>Custom signal name
+            <input bind:value={newMatchSignalLabel} maxlength="60" placeholder="Portfolio work" />
+          </label>
+          <label>Terms to detect (one per line)
+            <textarea bind:value={newMatchSignalTerms} rows="2" maxlength="1200" placeholder="portfolio\ncase study\nshipped design"></textarea>
+          </label>
+        </div>
+        {#if matchSignalError}<p class="error" role="alert">{matchSignalError}</p>{/if}
+        <button class="secondary" type="button" onclick={addMatchSignal}>Add custom signal</button>
+      </DisclosureSection>
       <h3>Recommendation ranking</h3>
       <p class="muted">These controls change how Maxer orders eligible jobs. They never override your hard exclusions.</p>
       <label>Prioritize

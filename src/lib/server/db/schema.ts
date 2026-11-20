@@ -323,6 +323,7 @@ export const customFeeds = sqliteTable('custom_feeds', {
   permissionBasis: text('permission_basis').notNull(),
   termsUrl: text('terms_url').notNull(),
   accessConfirmed: integer('access_confirmed', { mode: 'boolean' }).notNull().default(false),
+  permissionsJson: text('permissions_json').notNull().default('{}'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
   lastCheckedAt: text('last_checked_at'),
   lastError: text('last_error'),

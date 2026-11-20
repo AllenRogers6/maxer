@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
-import { addSource } from './jobs.js';
+import { addSource, updateSourceEnabled } from './jobs.js';
 import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
 import { claimDueSourceCrawl, completeSourceCrawl, getSearchSchedule, updateSearchSchedule } from './scheduler.js';
 
@@ -110,6 +110,7 @@ describe('tiered source crawler', () => {
           evidenceUrl
         }))
       });
+      expect(updateSourceEnabled(source.id, true)).toBe(true);
     }
     updateSearchSchedule(true, 60);
     const now = Date.now();

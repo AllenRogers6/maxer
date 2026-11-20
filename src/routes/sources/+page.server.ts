@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { listSources, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
 import { listCustomFeeds } from '#lib/server/custom-feeds.js';
-import { getSourceAccessPolicy, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
+import { getSourceAccessDefaults, getSourceAccessPolicy, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL, EMPLOYER_BOARD_DIRECTORY_LICENSE_URL, EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT, EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT, EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT } from '#lib/employer-board-directory.js';
 import type { PageServerLoad } from './$types.js';
@@ -15,8 +15,10 @@ export const load: PageServerLoad = ({ locals }) => {
       ...source,
       healthHistory: listSourceHealthHistory(source.id, 5),
       ingestionStats: getSourceIngestionStats(source.id, 30),
-      accessPolicy: requiresSourceAccessPolicy(source.kind) ? getSourceAccessPolicy(source.id) : null
+      accessPolicy: getSourceAccessPolicy(source.id),
+      requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
+    sourceAccessDefaults: getSourceAccessDefaults(),
     employerBoards: employerBoardDirectory.boards,
     employerBoardTotal: employerBoardDirectory.total,
     employerBoardPageCount: employerBoardDirectory.pageCount,
