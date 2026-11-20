@@ -161,6 +161,7 @@ describe('supported browser-assistance URLs', () => {
 
   it('limits browser requests to the selected provider and supported challenge resources', () => {
     expect(isPermittedBrowserRequestUrl('https://boards.greenhouse.io/acme/jobs/12345', 'greenhouse')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://job-boards.cdn.greenhouse.io/assets/application.css', 'greenhouse')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://www.google.com/recaptcha/api.js', 'greenhouse')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://jobs.lever.co/acme/role', 'lever')).toBe(true);
     expect(isPermittedBrowserRequestUrl('https://jobs.ashbyhq.com/acme/role', 'ashby')).toBe(true);
