@@ -242,7 +242,7 @@ export async function runApplicationAutoApply(input: {
     for (let step = 0; step < 8; step += 1) {
       if (getConfirmedResumeProfile() && autofillPermission.allowed) await autofillConfirmedProfile(applicationId);
       const preferences = getSearchPreferences();
-      if (preferences.autoUseReviewedApplicationAnswers && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
+      if (preferences.autoUseReviewedApplicationAnswers && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed) {
         const questions = await getApplicationBrowserQuestions(applicationId);
         const drafts = listApplicationAnswerDrafts(applicationId);
         const reviewedKeys = questions.filter((question) => {
