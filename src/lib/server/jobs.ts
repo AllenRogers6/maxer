@@ -81,6 +81,7 @@ export interface SearchPreferences {
   recommendationQualityTolerance?: 'strict' | 'balanced' | 'inclusive';
   autoTailorApplications?: boolean;
   browserHeadless?: boolean;
+  browserDebugEnabled?: boolean;
   autoUseReviewedApplicationAnswers?: boolean;
   marketDataRefreshHours?: number;
   marketDataProvider?: 'bls' | 'world-bank';
@@ -698,7 +699,7 @@ function parseStringArray(value: string | null | undefined): string[] {
 
 export function getSearchPreferences(): StoredPreferences {
   const row = getDatabase().sqlite.prepare(
-    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers FROM preferences WHERE id = 1'
+    'SELECT location_label, postal_code, radius_miles, employment_types_json, include_remote, preferred_work_arrangement, include_contract, include_government_jobs, minimum_pay_cents, search_query, target_titles_json, required_keywords_json, preferred_keywords_json, excluded_keywords_json, max_posting_age_days, soft_required_keywords_json, soft_excluded_keywords_json, allowed_companies_json, preferred_companies_json, blocked_companies_json, preferred_industries_json, preferred_shifts_json, match_signals_json, max_commute_minutes, minimum_pay_hard, max_posting_age_hard, max_commute_hard, work_arrangement_hard, preferred_industries_hard, preferred_shifts_hard, recommendation_focus, include_stretch_roles, recommendation_exploration_percent, recommendation_relevance_weight, recommendation_qualification_weight, recommendation_pay_weight, recommendation_commute_weight, recommendation_freshness_weight, recommendation_company_weight, recommendation_quality_weight, recommendation_behavior_decay_days, recommendation_feedback_decay_days, recommendation_max_per_company, recommendation_max_per_source, recommendation_exploration_strategy, recommendation_semantic_enabled, recommendation_quality_tolerance, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1'
   ).get() as {
     location_label: string; postal_code: string | null; radius_miles: number; employment_types_json: string;
     include_remote: number; preferred_work_arrangement: string; include_contract: number; include_government_jobs: number; minimum_pay_cents: number | null;
@@ -712,7 +713,7 @@ export function getSearchPreferences(): StoredPreferences {
     recommendation_commute_weight: number; recommendation_freshness_weight: number; recommendation_company_weight: number;
     recommendation_quality_weight: number; recommendation_behavior_decay_days: number; recommendation_feedback_decay_days: number;
     recommendation_max_per_company: number; recommendation_max_per_source: number; recommendation_exploration_strategy: string;
-    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number;
+    recommendation_semantic_enabled: number; recommendation_quality_tolerance: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number; browser_debug_enabled: number;
   } | undefined;
   let employmentTypes = ['fulltime', 'parttime'];
   try {
@@ -770,6 +771,7 @@ export function getSearchPreferences(): StoredPreferences {
     recommendationQualityTolerance: ['strict','inclusive'].includes(row?.recommendation_quality_tolerance ?? '') ? row!.recommendation_quality_tolerance as 'strict' | 'inclusive' : 'balanced',
     autoTailorApplications: Boolean(row?.auto_tailor_applications),
     browserHeadless: Boolean(row?.browser_headless),
+    browserDebugEnabled: Boolean(row?.browser_debug_enabled),
     autoUseReviewedApplicationAnswers: Boolean(row?.auto_use_reviewed_application_answers),
     marketDataRefreshHours: [6,12,24,168,720].includes(row?.market_data_refresh_hours ?? 24) ? (row?.market_data_refresh_hours ?? 24) : 24,
     marketDataProvider: row?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls',
@@ -784,6 +786,7 @@ export interface ApplicationPreparationPreferences {
   autoTailorApplications: boolean;
   browserHeadless: boolean;
   autoUseReviewedApplicationAnswers: boolean;
+  browserDebugEnabled: boolean;
 }
 
 export function updateApplicationPreparationPreferences(
@@ -794,11 +797,12 @@ export function updateApplicationPreparationPreferences(
   client.transaction(() => {
     client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(timestamp, timestamp);
     client.prepare(
-      'UPDATE preferences SET auto_tailor_applications = ?, browser_headless = ?, auto_use_reviewed_application_answers = ?, updated_at = ? WHERE id = 1'
+      'UPDATE preferences SET auto_tailor_applications = ?, browser_headless = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, updated_at = ? WHERE id = 1'
     ).run(
       input.autoTailorApplications ? 1 : 0,
       input.browserHeadless ? 1 : 0,
       input.autoUseReviewedApplicationAnswers ? 1 : 0,
+      input.browserDebugEnabled ? 1 : 0,
       timestamp
     );
   })();
@@ -806,7 +810,8 @@ export function updateApplicationPreparationPreferences(
   return {
     autoTailorApplications: Boolean(saved.autoTailorApplications),
     browserHeadless: Boolean(saved.browserHeadless),
-    autoUseReviewedApplicationAnswers: Boolean(saved.autoUseReviewedApplicationAnswers)
+    autoUseReviewedApplicationAnswers: Boolean(saved.autoUseReviewedApplicationAnswers),
+    browserDebugEnabled: Boolean(saved.browserDebugEnabled)
   };
 }
 
@@ -814,7 +819,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
   const now = nowIso();
   client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
-  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number } | undefined;
+  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; auto_use_reviewed_application_answers: number; browser_debug_enabled: number } | undefined;
   const autoTailorApplications = input.autoTailorApplications === undefined
     ? Number(storedPreferences?.auto_tailor_applications ?? 0)
     : input.autoTailorApplications ? 1 : 0;
@@ -828,6 +833,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
   const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(input.vaultIdleTimeoutMinutes ?? -1) ? input.vaultIdleTimeoutMinutes! : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
   const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
   const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
+  const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
   const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
   const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
   const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(storedPreferences?.market_data_country_code ?? '') ? storedPreferences!.market_data_country_code : 'USA';
@@ -835,7 +841,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     (marketDataProvider === 'world-bank' &&
       (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
   client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, auto_use_reviewed_application_answers = ?, match_signals_json = ?, updated_at = ?'
+    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, match_signals_json = ?, updated_at = ?'
   ).run(
     input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
     input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
@@ -860,7 +866,7 @@ export function updateSearchPreferences(input: StoredPreferences): void {
     Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
     ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
     input.recommendationSemanticEnabled === false ? 0 : 1,
-    ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, autoUseReviewedApplicationAnswers,
+    ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, autoUseReviewedApplicationAnswers, browserDebugEnabled,
     JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
   );
   client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
