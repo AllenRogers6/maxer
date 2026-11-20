@@ -786,7 +786,7 @@ export interface ApplicationPreparationPreferences {
   autoTailorApplications: boolean;
   browserHeadless: boolean;
   autoUseReviewedApplicationAnswers: boolean;
-  browserDebugEnabled: boolean;
+  browserDebugEnabled?: boolean;
 }
 
 export function updateApplicationPreparationPreferences(
