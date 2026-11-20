@@ -304,6 +304,8 @@ class BrowserWorker:
             }
         if op == "scroll":
             tab = self._require_session(request)
+            if self.paused:
+                raise ValueError("Browser assistance is paused for manual attention.")
             x = request.get("x")
             y = request.get("y")
             if (
