@@ -18,7 +18,7 @@ export const GET: RequestHandler = ({ locals }) => {
       browserHeadless: preferences.browserHeadless,
       autoUseReviewedApplicationAnswers: preferences.autoUseReviewedApplicationAnswers
     }
-  });
+  }, { headers: { 'cache-control': 'no-store' } });
 };
 
 export const PUT: RequestHandler = async ({ locals, request }) => {
