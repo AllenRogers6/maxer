@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent
+from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent, upload_limits_for_provider
 
 
 class BrowserPolicyTests(unittest.TestCase):
@@ -24,6 +24,11 @@ class BrowserPolicyTests(unittest.TestCase):
         self.assertTrue(permitted_url("https://careers-example.icims.com/jobs/123", "icims"))
         self.assertTrue(permitted_url("https://jobs.smartrecruiters.com/Acme/123", "smartrecruiters"))
         self.assertTrue(permitted_url("https://www.google.com/recaptcha/api.js", "greenhouse"))
+
+    def test_greenhouse_upload_limits_match_vendor_cap_without_raising_other_ats_limits(self):
+        self.assertEqual(upload_limits_for_provider("greenhouse"), (100_000_000, 100_000_000))
+        self.assertEqual(upload_limits_for_provider("lever"), (10 * 1024 * 1024, 30 * 1024 * 1024))
+        self.assertEqual(upload_limits_for_provider("custom"), (10 * 1024 * 1024, 30 * 1024 * 1024))
 
     def test_custom_employer_hosts_are_exact_and_public_only(self):
         with mock.patch('browser_worker.is_public_hostname', return_value=True):
