@@ -1263,6 +1263,7 @@
               <button class="quiet-button" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>Refresh final review</button>
               <p class="fine-print">Maxer can activate the final Submit control only after you separately approve this reviewed application in Application Sessions and the exact employer host has approved submit permission. Otherwise, submit directly on the employer website and record the outcome here.</p>
             </section>
+            </DisclosureSection>
           {/if}
           {#if browserQuestions[application.id]}
             <section class="application-preparation" aria-label="Employer questions to complete in Maxer">
