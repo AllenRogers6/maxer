@@ -255,12 +255,12 @@ describe('authenticated API contracts and persistence', () => {
       body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true, browserDebugEnabled: true }
     }).event);
     expect(enableBrowserDebugPreference.status).toBe(200);
-    expect((await readJson(enableBrowserDebugPreference)).preferences.browserDebugEnabled).toBe(true);
+    expect(((await readJson(enableBrowserDebugPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
     const legacyApplicationPreparationPreference = await saveApplicationPreparationPreferences(requestEvent('PUT', '/api/preferences/application-preparation', {
       body: { autoTailorApplications: true, browserHeadless: true, autoUseReviewedApplicationAnswers: true }
     }).event);
     expect(legacyApplicationPreparationPreference.status).toBe(200);
-    expect((await readJson(legacyApplicationPreparationPreference)).preferences.browserDebugEnabled).toBe(true);
+    expect(((await readJson(legacyApplicationPreparationPreference)).preferences as Record<string, unknown>).browserDebugEnabled).toBe(true);
     const reloadedApplicationPreparationPreferences = await getApplicationPreparationPreferences(
       requestEvent('GET', '/api/preferences/application-preparation').event
     );
