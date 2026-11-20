@@ -15,8 +15,12 @@ import {
   setApplicationSessionState,
   listApplicationAdapters,
   saveApplicationAdapter,
-  saveApplicationPermissionDefaults
+  saveApplicationPermissionDefaults,
+  stableApplicationAnswerQuestionKey,
+  saveApplicationAnswerDraft,
+  listApplicationAnswerDrafts
 } from './application-automation.js';
+import { createVault, lockVault } from './vault.js';
 import { APPLICATION_ADAPTER_IDS, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
