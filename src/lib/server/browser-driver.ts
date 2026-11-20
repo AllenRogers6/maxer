@@ -40,6 +40,7 @@ export interface BrowserPage {
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
+  navigate(url: string): Promise<void>;
   scrollTo(x: number, y: number): Promise<void>;
   close(): Promise<void>;
 }
@@ -136,6 +137,10 @@ class PlaywrightLocator implements BrowserLocator {
 class PlaywrightPage implements BrowserPage {
   constructor(private readonly page: Page, private readonly isPaused: () => boolean, private readonly responseStatus: () => number | null) {}
   async url(): Promise<string> { return this.page.url(); }
+  async navigate(url: string): Promise<void> {
+    if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
+    await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+  }
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
   locator(selector: string): BrowserLocator {
     return new PlaywrightLocator(this.page.locator(selector), () => {
@@ -578,6 +583,9 @@ class NodriverPage implements BrowserPage {
     const result = await supervisor.request<{ active: boolean; url: string }>('status', { sessionId: this.sessionId });
     if (!result.active) throw new Error('The browser session is closed.');
     return result.url;
+  }
+  async navigate(url: string): Promise<void> {
+    await supervisor.request('navigate', { sessionId: this.sessionId, url }, 30_000);
   }
   async inspect(): Promise<BrowserPageInspection> {
     return supervisor.request<BrowserPageInspection>('inspect', { sessionId: this.sessionId }, 5000);
