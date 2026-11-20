@@ -857,7 +857,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         optionLabel: isChoice ? labels.join(' ') : '',
         choices,
         multiple: control instanceof HTMLSelectElement && control.multiple,
-        required: control.required,
+        required: control.required || control.getAttribute('aria-required') === 'true',
         answered: isChoice ? control instanceof HTMLInputElement && control.checked : control.value.trim().length > 0
       }];
     })
@@ -935,7 +935,7 @@ export function buildBrowserReviewFields(
       required: control.required,
       status: standardField
         ? populatedStandardFields.has(index) ? 'populated' : 'empty'
-        : control.answered ? 'manual-review' : 'empty',
+        : control.answered === false ? 'empty' : 'manual-review',
       ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
     };
     const groupKey = (type === 'radio' || type === 'checkbox') && control.name
@@ -982,7 +982,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         label: groupLabel || labels.join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
-        required: control.required,
+        required: control.required || control.getAttribute('aria-required') === 'true',
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked : control.value.trim().length > 0,
         visible: control.getClientRects().length > 0,
         disabled: control.disabled,
@@ -1017,7 +1017,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         control.getAttribute('name') || control.id || 'File attachment';
       return {
         label: fieldLabel.trim().replaceAll('\n', ' ').replaceAll('\r', ' ').slice(0, 200),
-        required: control.required,
+        required: control.required || control.getAttribute('aria-required') === 'true',
         files: Array.from(control.files ?? []).slice(0, 10).map((file) => ({
           name: file.name.slice(0, 200),
           sizeBytes: file.size,
@@ -1348,7 +1348,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
           (control instanceof HTMLButtonElement && control.disabled) ||
           control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden') return [];
       const label = (control.innerText || control.getAttribute('aria-label') || '')
-        .replace(/\\s+/g, ' ').trim();
+        .replace(/\s+/g, ' ').trim();
       if (!/^(?:apply|apply now|apply for this job|apply to this job|start application|begin application|continue application)$/i.test(label)) return [];
       if (control instanceof HTMLAnchorElement) {
         try {
