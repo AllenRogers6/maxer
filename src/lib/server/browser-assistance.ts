@@ -1072,7 +1072,7 @@ export async function submitReviewedBrowserApplication(
 ): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
-    throw new BrowserAssistanceError('Open the visible employer browser before submitting.', 409);
+    throw new BrowserAssistanceError('Open the assisted employer browser before submitting.', 409);
   }
   const adapter = requireApplicationCapability(applicationId, 'submit');
   if (adapter.host !== expectedHost || adapter.platformId !== session.details.provider) {
