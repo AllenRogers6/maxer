@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from browser_worker import BrowserWorker, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent
+from browser_worker import BrowserWorker, is_public_hostname, permitted_url, selector_source, unpack_evaluation_result, valid_callback, valid_selector, serve_client, watch_parent
 
 
 class BrowserPolicyTests(unittest.TestCase):
@@ -23,6 +23,23 @@ class BrowserPolicyTests(unittest.TestCase):
         self.assertTrue(permitted_url("https://careers-example.icims.com/jobs/123", "icims"))
         self.assertTrue(permitted_url("https://jobs.smartrecruiters.com/Acme/123", "smartrecruiters"))
         self.assertTrue(permitted_url("https://www.google.com/recaptcha/api.js", "greenhouse"))
+
+    def test_custom_employer_hosts_are_exact_and_public_only(self):
+        with unittest.mock.patch('browser_worker.is_public_hostname', return_value=True):
+            self.assertTrue(permitted_url('https://careers.acme.com/jobs/123', 'custom', 'careers.acme.com'))
+            self.assertFalse(permitted_url('https://other.acme.com/jobs/123', 'custom', 'careers.acme.com'))
+            self.assertFalse(permitted_url('https://careers.acme.com.attacker.example/jobs/123', 'custom', 'careers.acme.com'))
+        with unittest.mock.patch('browser_worker.is_public_hostname', return_value=False):
+            self.assertFalse(permitted_url('https://careers.acme.com/jobs/123', 'custom', 'careers.acme.com'))
+        self.assertFalse(permitted_url('https://www.indeed.com/viewjob/123', 'custom', 'www.indeed.com'))
+
+    def test_public_hostname_rejects_private_and_reserved_dns_answers(self):
+        with unittest.mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 0))]):
+            self.assertTrue(is_public_hostname('careers.acme.com'))
+        with unittest.mock.patch('browser_worker.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 0))]):
+            self.assertFalse(is_public_hostname('careers.acme.com'))
+        with unittest.mock.patch('browser_worker.socket.getaddrinfo', side_effect=OSError('unresolved')):
+            self.assertFalse(is_public_hostname('careers.acme.com'))
 
     def test_untrusted_hosts_and_url_forms_are_rejected(self):
         values = [
