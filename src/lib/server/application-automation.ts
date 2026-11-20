@@ -124,7 +124,7 @@ export function listApplicationAdapters(): ApplicationAdapter[] {
 export function saveApplicationAdapter(input: {
   platformId: string; employerName: string; host: string; evidenceUrl?: string | null;
   permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
-  inheritPermissionDefaults?: boolean;
+  inheritPermissionDefaults?: boolean | undefined;
   maxDailySubmissions?: number; maxConcurrency?: number; id?: string;
 }): ApplicationAdapter {
   if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported ATS adapter.');
