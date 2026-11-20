@@ -224,6 +224,7 @@ export async function runApplicationAutoApply(input: {
   selectApplicationResume(applicationId);
   ensureApplicationReview(applicationId);
 
+  let browserSessionReady = false;
   if (input.action === 'visible') {
     if (!queue || queue.status !== 'paused') {
       throw new Error('Pause the Auto Apply queue before reopening it in a visible browser.');
@@ -243,12 +244,14 @@ export async function runApplicationAutoApply(input: {
         review: null
       };
     }
+    browserSessionReady = true;
     resumeApplicationSessionsAfterVerification(applicationId);
   } else if (queue?.status === 'paused') {
     const browserState = getApplicationBrowserAssistanceState(applicationId).session;
     if (browserState?.status === 'paused') {
       try {
         await resumeApplicationBrowserAssistance(applicationId);
+        browserSessionReady = true;
       } catch (error) {
         return {
           status: 'paused',
@@ -277,14 +280,17 @@ export async function runApplicationAutoApply(input: {
           review: null
         };
       }
+      browserSessionReady = true;
       resumeApplicationSessionsAfterVerification(applicationId);
+    } else if (browserState?.status === 'running') {
+      browserSessionReady = true;
     }
   }
 
   queue = findOrCreateQueue(applicationId, account.accountId);
   const activeQueue = queue;
   try {
-    await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+    if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await advanceToApplicationForm(applicationId);
     let stepMissingFields: string[] = [];
     let exceededStepLimit = false;
