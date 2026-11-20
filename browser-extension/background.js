@@ -11,12 +11,21 @@ function cleanText(value, limit = 40000) {
     .replace(/\s+/g, ' ').trim().slice(0, limit);
 }
 
-function extractCareerPage() {
+async function extractCareerPage() {
   const MAX_JOBS_PER_PAGE = 50;
   const clean = (value, limit = 40000) => String(value || '').replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
     .replace(/\s+/g, ' ').trim().slice(0, limit);
+  let previousSnapshot = null;
+  let stableReadings = 0;
+  for (let attempt = 0; attempt < 10 && stableReadings < 2; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    const snapshot = (document.body?.innerText || '').slice(0, 12000);
+    if (snapshot === previousSnapshot) stableReadings++;
+    else stableReadings = 0;
+    previousSnapshot = snapshot;
+  }
   const origin = location.origin;
   const employer = clean(document.querySelector('meta[property="og:site_name"]')?.content || location.hostname, 200);
   const pageText = (document.body?.innerText || '').slice(0, 12000);
@@ -82,14 +91,17 @@ function extractCareerPage() {
     if (!url) continue;
     const parsed = new URL(url);
     const card = anchor.closest('article,li,[data-job-id],[data-testid*="job" i],[data-qa*="job" i],[class*="job" i],[class*="posting" i],[class*="opening" i]') || anchor.parentElement;
-    const hrefLooksLikeJob = /(?:^|\/)(?:jobs?|requisitions?|positions?|openings?|opportunities|careers)(?:\/|$)/i.test(parsed.pathname)
+    const hrefLooksLikeJob = /(?:^|\/)(?:jobs?|job-details?|job-openings?|requisitions?|positions?|openings?|opportunities|careers?)(?:\/|$|-)/i.test(parsed.pathname)
       || /(?:gh_jid|jobid|job_id|requisitionid|reqid)=/i.test(parsed.search);
     const cardLooksLikeJob = Boolean(anchor.closest('[data-job-id],[data-testid*="job" i],[data-qa*="job" i],[class*="job" i],[class*="posting" i],[class*="opening" i]'));
     if (!hrefLooksLikeJob && !cardLooksLikeJob) continue;
-    const title = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
+    const titleNode = card?.querySelector('h1,h2,h3,h4,[data-testid*="title" i],[class*="title" i]');
+    const anchorTitle = clean(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent, 500);
+    const title = /^(apply|apply now|view all|learn more|read more|search jobs|view job|details)$/i.test(anchorTitle)
+      ? clean(titleNode?.innerText || titleNode?.textContent, 500)
+      : anchorTitle || clean(titleNode?.innerText || titleNode?.textContent, 500);
     if (title.length < 4 || title.length > 160 || title.split(/\s+/).length > 18 || /^(apply|apply now|view all|learn more|read more|search jobs)$/i.test(title)) continue;
     const descriptionText = clean(card?.innerText || '', 20000);
-    if (descriptionText.length < title.length) continue;
     addJob({ url, title, employerName: employer, locationText: '', descriptionText });
   }
 
@@ -120,10 +132,10 @@ function extractCareerPage() {
 }
 
 function clickPublicJobLoadMore() {
-  const buttons = [...document.querySelectorAll('button[type="button"],[role="button"]')];
+  const buttons = [...document.querySelectorAll('button,[role="button"]')];
   const button = buttons.find(item => {
     if (item.disabled || item.closest('form') || item.getClientRects().length === 0) return false;
-    const label = String(item.getAttribute('aria-label') || item.innerText || item.textContent || '').replace(/\\s+/g, ' ').trim();
+    const label = String(item.getAttribute('aria-label') || item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim();
     return /^(load more(?: jobs)?|show more(?: jobs)?|more jobs|view more jobs)$/i.test(label);
   });
   if (!button) return false;
@@ -201,26 +213,36 @@ async function processCurrentPage(tabId) {
       return true;
     });
     let imported = 0;
+    let rejected = 0;
     if (jobs.length) {
       const settings = await new Promise(resolve => chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken'], resolve));
       const baseUrl = settings.maxerBaseUrl;
       const token = settings.maxerConnectionToken;
       if (!baseUrl || !token) throw new Error('Configure the Maxer URL and import token before crawling.');
       for (let start = 0; start < jobs.length; start += MAX_JOBS_PER_PAGE) {
-        const response = await fetch(new URL('/api/extension/jobs/import/bulk', baseUrl), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-          body: JSON.stringify({ jobs: jobs.slice(start, start + MAX_JOBS_PER_PAGE) })
-        });
+        let response;
+        try {
+          response = await fetch(new URL('/api/extension/jobs/import/bulk', baseUrl), {
+            method: 'POST',
+            credentials: 'omit',
+            targetAddressSpace: 'loopback',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+            body: JSON.stringify({ jobs: jobs.slice(start, start + MAX_JOBS_PER_PAGE) })
+          });
+        } catch {
+          throw new Error('Could not send crawled jobs to Maxer. Check that the workspace is running and Loopback Network Access is allowed.');
+        }
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || 'Maxer rejected the job batch (' + response.status + ').');
         imported += Number(payload.imported) || 0;
+        rejected += Number(payload.rejected) || 0;
       }
     }
     state = {
       ...state,
       pagesCrawled: state.pagesCrawled + 1,
       importedCount: state.importedCount + imported,
+      rejectedCount: (state.rejectedCount || 0) + rejected,
       discoveredCount: state.discoveredCount + jobs.length,
       jobUrls: [...knownJobs].slice(-MAX_TOTAL_JOBS),
       visitedUrls: [...new Set([...(state.visitedUrls || []), tab.url])].slice(-MAX_PAGES),
@@ -229,7 +251,14 @@ async function processCurrentPage(tabId) {
     const nextUrl = result.nextUrl;
     if (!nextUrl || state.pagesCrawled >= state.maxPages || state.discoveredCount >= MAX_TOTAL_JOBS ||
       state.visitedUrls.includes(nextUrl) || !sameCrawlOrigin(nextUrl, state.origin)) {
-      state = { ...state, running: false, status: 'completed', message: 'Crawl completed: ' + state.pagesCrawled + ' pages, ' + state.importedCount + ' jobs imported.' };
+      state = {
+        ...state,
+        running: false,
+        status: 'completed',
+        message: state.discoveredCount
+          ? 'Crawl completed: scanned ' + state.pagesCrawled + ' pages, found ' + state.discoveredCount + ' jobs, and saved ' + state.importedCount + ' to Maxer.' + (state.rejectedCount ? ' ' + state.rejectedCount + ' could not be imported.' : '')
+          : 'Crawl completed: scanned ' + state.pagesCrawled + ' pages but found no recognizable job listings. Try the employer’s dedicated jobs or openings page.'
+      };
       await saveState(state); notify(state); return;
     }
     state = {
@@ -237,7 +266,7 @@ async function processCurrentPage(tabId) {
       status: 'running',
       awaitingNavigation: true,
       currentUrl: nextUrl,
-      message: 'Captured ' + state.discoveredCount + ' jobs. Loading page ' + (state.pagesCrawled + 1) + '…'
+      message: 'Scanned page ' + state.pagesCrawled + ': found ' + jobs.length + ' new jobs and saved ' + imported + ' to Maxer. Loading page ' + (state.pagesCrawled + 1) + '…'
     };
     await saveState(state);
     notify(state);
@@ -262,12 +291,20 @@ async function startCrawl(tabId) {
     running: true, status: 'running', tabId, origin: url.origin, currentUrl: tab.url,
     visitedUrls: [], jobUrls: [], pagesCrawled: 0, importedCount: 0, discoveredCount: 0,
     maxPages: MAX_PAGES, awaitingNavigation: false, startedAt: new Date().toISOString(),
-    message: 'Starting career-page crawl…'
+    rejectedCount: 0, maxPages: MAX_PAGES, awaitingNavigation: false, startedAt: new Date().toISOString(),
+    message: 'Scanning the current career page…'
   };
   await saveState(state);
   notify(state);
-  void processCurrentPage(tabId);
-  return { ok: true, message: 'Career-page crawl started. Keep the tab open to continue pagination.' };
+  await processCurrentPage(tabId);
+  const result = await loadState();
+  return {
+    ok: result?.status !== 'failed',
+    message: result?.message || 'Career-page crawl started.',
+    pagesCrawled: result?.pagesCrawled || 0,
+    discoveredCount: result?.discoveredCount || 0,
+    importedCount: result?.importedCount || 0
+  };
 }
 
 async function resumeCrawl() {
@@ -283,8 +320,15 @@ async function resumeCrawl() {
   const resumed = { ...state, running: true, status: 'running', awaitingNavigation: false, message: 'Resuming saved crawl…' };
   await saveState(resumed);
   notify(resumed);
-  void processCurrentPage(state.tabId);
-  return { ok: true, message: 'Resuming saved crawl.' };
+  await processCurrentPage(state.tabId);
+  const resumedState = await loadState();
+  return {
+    ok: resumedState?.status !== 'failed',
+    message: resumedState?.message || 'Career-page crawl resumed.',
+    pagesCrawled: resumedState?.pagesCrawled || 0,
+    discoveredCount: resumedState?.discoveredCount || 0,
+    importedCount: resumedState?.importedCount || 0
+  };
 }
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
