@@ -1,8 +1,10 @@
+import { detectApplicationPlatform, normalizePublicHttpsUrl } from './application-platforms.js';
+
 export const APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'attach_documents', 'screening', 'submit'] as const;
 export const DEFAULT_APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
 export type ApplicationAdapterCapability = typeof APPLICATION_ADAPTER_CAPABILITIES[number];
 
-export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters'] as const;
+export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters', 'custom'] as const;
 export type ApplicationAdapterId = typeof APPLICATION_ADAPTER_IDS[number];
 
 export interface ApplicationAdapterDefinition {
@@ -57,6 +59,13 @@ export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId,
     allowedDomains: ['jobs.smartrecruiters.com', 'careers.smartrecruiters.com'],
     capabilities: DEFAULT_CAPABILITIES,
     fieldSelectors: ['[data-test*="form"] input, [data-test*="form"] textarea, [data-test*="form"] select']
+  },
+  custom: {
+    id: 'custom',
+    displayName: 'Employer-hosted application',
+    allowedDomains: [],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select, input, textarea, select']
   }
 };
 
@@ -64,9 +73,14 @@ export function isApplicationAdapterHost(hostValue: string, platformId?: string)
   const host = hostValue.trim().toLowerCase();
   if (!host || host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) return false;
   if (platformId && !Object.hasOwn(APPLICATION_ADAPTER_REGISTRY, platformId)) return false;
+  if (platformId === 'custom') {
+    if (['example.com', 'example.net', 'example.org'].some((domain) => host === domain || host.endsWith('.' + domain))) return false;
+    const normalized = normalizePublicHttpsUrl('https://' + host + '/');
+    return Boolean(normalized && detectApplicationPlatform(normalized).category !== 'Job board');
+  }
   const adapters = platformId
     ? [APPLICATION_ADAPTER_REGISTRY[platformId as ApplicationAdapterId]]
-    : Object.values(APPLICATION_ADAPTER_REGISTRY);
+    : Object.values(APPLICATION_ADAPTER_REGISTRY).filter((adapter) => adapter.id !== 'custom');
   return adapters.some((adapter) => adapter.allowedDomains.some((domain) =>
     host === domain || host.endsWith('.' + domain)
   ));
@@ -100,9 +114,14 @@ export function resolveApplicationAdapterUrl(value: string | null | undefined): 
 export function resolveApplicationAdapterUrlFromCandidates(
   values: readonly (string | null | undefined)[]
 ): { adapter: ApplicationAdapterDefinition; url: string; host: string } | null {
-  for (const value of values) {
+  const candidates = values.filter((value): value is string => Boolean(value));
+  for (const value of candidates) {
     const resolved = resolveApplicationAdapterUrl(value);
-    if (resolved) return resolved;
+    if (resolved && resolved.adapter.id !== 'custom') return resolved;
+  }
+  for (const value of candidates) {
+    const resolved = resolveApplicationAdapterUrl(value);
+    if (resolved?.adapter.id === 'custom') return resolved;
   }
   return null;
 }
