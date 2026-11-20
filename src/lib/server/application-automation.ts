@@ -674,7 +674,7 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
 
 export function stableApplicationAnswerQuestionKey(questionKey: string): string {
   const normalized = questionKey.trim();
-  const match = /^(question-[a-f0-9]{20})(?:-\\d{1,3})?$/.exec(normalized);
+  const match = /^(question-[a-f0-9]{20})(?:-\d{1,3})?$/.exec(normalized);
   return match?.[1] ?? normalized;
 }
 
