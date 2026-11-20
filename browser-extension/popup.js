@@ -38,16 +38,22 @@ async function requestMaxer(path, options = {}) {
   const base = normalizedBaseUrl();
   const token = tokenInput.value.trim();
   if (!token) throw new Error('Create a connection token in Maxer → Browser extension and paste it here.');
-  const response = await fetch(new URL(path, base.origin), {
-    ...options,
-    mode: 'cors',
-    credentials: 'omit',
-    headers: {
+  let response;
+  try {
+    response = await fetch(new URL(path, base.origin), {
+      ...options,
+      mode: 'cors',
+      credentials: 'omit',
+      targetAddressSpace: 'loopback',
+      headers: {
       authorization: 'Bearer ' + token,
       ...(options.body ? { 'content-type': 'application/json' } : {}),
-      ...(options.headers || {})
-    }
-  });
+        ...(options.headers || {})
+      }
+    });
+  } catch {
+    throw new Error('Could not reach Maxer. Allow Loopback Network Access for the extension in Chrome site settings, then reconnect.');
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || 'Maxer request failed (' + response.status + ').');
   return payload;
@@ -62,6 +68,16 @@ async function requestHostPermission(base, prompt = false) {
   }
   const alreadyGranted = await chrome.permissions.contains({ origins });
   if (!alreadyGranted) throw new Error('Reconnect to Maxer to grant access to its local workspace URL.');
+}
+
+async function hasLoopbackAccess() {
+  if (!navigator.permissions?.query) return false;
+  try {
+    const permission = await navigator.permissions.query({ name: 'loopback-network' });
+    return permission.state === 'granted';
+  } catch {
+    return false;
+  }
 }
 
 function renderActivity(data) {
@@ -191,8 +207,14 @@ chrome.storage.local.get(['maxerBaseUrl', 'maxerConnectionToken', 'maxerCareerCr
   if (!values.maxerBaseUrl || !values.maxerConnectionToken) return;
   try {
     const base = normalizedBaseUrl();
-    const hasPermission = await chrome.permissions.contains({ origins: [base.origin + '/*'] });
-    if (!hasPermission) return;
+    const [hostPermission, loopbackAccess] = await Promise.all([
+      chrome.permissions.contains({ origins: [base.origin + '/*'] }),
+      hasLoopbackAccess()
+    ]);
+    if (!hostPermission || !loopbackAccess) {
+      setMessage('Click Connect to Maxer to grant local workspace access.');
+      return;
+    }
     await connect();
   } catch (error) {
     setMessage(error instanceof Error ? error.message : 'Unable to reconnect to Maxer.', true);
