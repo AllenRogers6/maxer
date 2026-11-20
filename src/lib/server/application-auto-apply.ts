@@ -87,20 +87,6 @@ function selectApplicationResume(applicationId: string): void {
   }
 }
 
-function assertApplicationCanAutoApply(applicationId: string): void {
-  const row = getDatabase().sqlite.prepare('SELECT status FROM applications WHERE id = ?').get(applicationId) as { status: string } | undefined;
-  if (!row) throw new Error('Application was not found.');
-  if (!['saved', 'preparing', 'ready'].includes(row.status)) {
-    throw new Error('Auto Apply is unavailable because this application is already submitted or has moved beyond the application stage.');
-  }
-  const previousSubmission = getDatabase().sqlite.prepare(
-    "SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1"
-  ).get(applicationId);
-  if (previousSubmission) {
-    throw new Error('A submission attempt already exists for this application. Verify the employer-side result before starting another attempt.');
-  }
-}
-
 function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string; platformId: string } {
   const browser = getApplicationBrowserAssistanceState(applicationId);
   if (!browser.supported || !browser.url) {
