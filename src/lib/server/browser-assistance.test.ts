@@ -18,6 +18,11 @@ describe('supported browser-assistance URLs', () => {
     }
     expect(resolveSupportedApplicationUrl('https://jobs.ashbyhq.com.attacker.example/acme/123')).toBeNull();
     expect(resolveSupportedApplicationUrl('https://nvidia.wd5.myworkdayjobs.com:444/en-US/Careers')).toBeNull();
+    expect(resolveSupportedApplicationUrl('https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686', 'greenhouse')).toMatchObject({
+      provider: 'greenhouse',
+      host: 'job-boards.greenhouse.io'
+    });
+    expect(resolveSupportedApplicationUrl('https://job-boards.greenhouse.io/embed/job_app?for=stripe')).toBeNull();
   });
 
   it('supports direct employer-hosted application pages without enabling job boards', () => {
@@ -543,9 +548,23 @@ describe('Auto Apply browser and form progression', () => {
     );
     expect(advance).toContain('control.checkValidity()');
     expect(advance).toContain('next step|continue');
+    expect(advance).toContain('beforeInspection');
+    expect(advance).toContain('application form did not advance');
     expect(advance).not.toMatch(/submit application/i);
     expect(advance).not.toContain('form.submit(');
     expect(advance).not.toContain('requestSubmit(');
+  });
+
+  it('follows a supported ATS application link instead of using unrelated employer forms', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const navigation = source.slice(
+      source.indexOf('export async function advanceToApplicationForm'),
+      source.indexOf('export async function advanceApplicationFormStep')
+    );
+    expect(navigation).toContain("session.page.locator('a[href]')");
+    expect(navigation).toContain('resolveSupportedApplicationUrl(link.href)');
+    expect(navigation).toContain('resolvedApplicationLinks.length ? resolvedApplicationLinks : safeApplyCandidates');
+    expect(navigation).toContain('destination.provider');
   });
 
   it('pauses durable application queues when persisted browser sessions are recovered after restart', () => {
