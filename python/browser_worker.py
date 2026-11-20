@@ -23,6 +23,8 @@ MAX_EVALUATION_BYTES = 24 * 1024
 MAX_FIELD_BYTES = 8192
 MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024
+MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100_000_000
+MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100_000_000
 PROVIDER_HOSTS = {
     "greenhouse": {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards.eu.greenhouse.io", "job-boards.eu.greenhouse.io", "job-boards.cdn.greenhouse.io"},
     "lever": {"jobs.lever.co", "jobs.eu.lever.co"},
@@ -95,6 +97,12 @@ def permitted_url(value: str, provider: str, expected_host: str | None = None) -
         )
     except ValueError:
         return False
+
+
+def upload_limits_for_provider(provider: str | None) -> tuple[int, int]:
+    if provider == "greenhouse":
+        return MAX_GREENHOUSE_UPLOAD_FILE_BYTES, MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES
+    return MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_TOTAL_BYTES
 
 
 def valid_selector(value: Any) -> bool:
@@ -435,6 +443,7 @@ class BrowserWorker:
             ):
                 raise ValueError("Invalid employer document upload request.")
             temp_root = os.path.realpath(tempfile.gettempdir())
+            max_upload_file_bytes, max_upload_total_bytes = upload_limits_for_provider(self.provider)
             safe_paths: list[str] = []
             total_size = 0
             for raw_path in files:
@@ -447,11 +456,11 @@ class BrowserWorker:
                 except (OSError, ValueError):
                     inside_temp = False
                     info = None
-                if not inside_temp or info is None or not stat.S_ISREG(info.st_mode) or info.st_size > MAX_UPLOAD_FILE_BYTES:
+                if not inside_temp or info is None or not stat.S_ISREG(info.st_mode) or info.st_size > max_upload_file_bytes:
                     raise ValueError("An employer upload file is outside the private temporary upload area or exceeds its size limit.")
                 total_size += info.st_size
                 safe_paths.append(path)
-            if total_size > MAX_UPLOAD_TOTAL_BYTES:
+            if total_size > max_upload_total_bytes:
                 raise ValueError("The selected employer documents exceed the combined upload limit.")
             from nodriver import cdp
             document = await tab.send(cdp.dom.get_document(depth=-1, pierce=True))
