@@ -141,6 +141,9 @@ export interface BrowserFormField {
   ariaLabel?: string;
   placeholder?: string;
   dataIntlTelInputId?: string;
+  dataTestId?: string;
+  dataAutomationId?: string;
+  optionValue?: string;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
@@ -866,6 +869,19 @@ export type BrowserApplicationQuestionKind =
   | 'date'
   | 'number';
 
+export interface BrowserQuestionControlIdentity {
+  id: string;
+  name: string;
+  testId: string;
+  automationId: string;
+  tagName: string;
+  type: string;
+  role: string;
+  label: string;
+  optionLabel: string;
+  optionValue: string;
+}
+
 export interface BrowserApplicationQuestion {
   id: string;
   prompt: string;
@@ -873,6 +889,7 @@ export interface BrowserApplicationQuestion {
   required: boolean;
   options: string[];
   controlIndexes: number[];
+  controlIdentities: BrowserQuestionControlIdentity[];
   controlOptionLabels: string[];
   answered: boolean;
 }
@@ -903,6 +920,7 @@ export function buildBrowserApplicationQuestions(
     required: boolean;
     options: string[];
     controlIndexes: number[];
+    controlIdentities: BrowserQuestionControlIdentity[];
     controlOptionLabels: string[];
     answered: boolean;
     identity: string;
@@ -954,8 +972,21 @@ export function buildBrowserApplicationQuestions(
         ? `checkbox:${control.groupName}`
         : `field:${control.id || control.name || index}`;
     const existing = grouped.get(groupingKey);
+    const optionLabel = cleanQuestionText(control.optionLabel || control.labels.join(' '));
+    const controlIdentity: BrowserQuestionControlIdentity = {
+      id: control.id ?? '',
+      name: control.name ?? '',
+      testId: control.dataTestId ?? '',
+      automationId: control.dataAutomationId ?? '',
+      tagName,
+      type,
+      role: control.role ?? '',
+      label: cleanQuestionText(control.label || control.ariaLabel || ''),
+      optionLabel,
+      optionValue: control.optionValue ?? ''
+    };
     const options = isChoice
-      ? [cleanQuestionText(control.optionLabel || control.labels.join(' '))]
+      ? [optionLabel]
       : (control.choices ?? []).map(cleanQuestionText);
     const validOptions = options.filter(Boolean).slice(0, 30);
 
@@ -963,7 +994,8 @@ export function buildBrowserApplicationQuestions(
       existing.required ||= control.required;
       existing.answered ||= control.answered === true;
       existing.controlIndexes.push(controlIndex);
-      existing.controlOptionLabels.push(cleanQuestionText(control.optionLabel || ''));
+      existing.controlIdentities.push(controlIdentity);
+      existing.controlOptionLabels.push(optionLabel);
       for (const option of validOptions) {
         if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
       }
@@ -974,7 +1006,8 @@ export function buildBrowserApplicationQuestions(
         required: control.required,
         options: [...new Set(validOptions)],
         controlIndexes: [controlIndex],
-        controlOptionLabels: [cleanQuestionText(control.optionLabel || '')],
+        controlIdentities: [controlIdentity],
+        controlOptionLabels: [optionLabel],
         answered: control.answered === true,
         identity: cleanQuestionText(control.groupName || control.name || control.id || '')
       });
@@ -1011,6 +1044,7 @@ export function buildBrowserApplicationQuestions(
       required: question.required,
       options: question.options,
       controlIndexes: question.controlIndexes,
+      controlIdentities: question.controlIdentities,
       controlOptionLabels: question.controlOptionLabels,
       answered: question.answered
     };
@@ -1661,6 +1695,9 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? '',
+        optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
         label: labels.join(' ') || containerLabel,
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
@@ -1677,15 +1714,6 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       }];
     })
   );
-
-  for (const control of controls) {
-    if (control.role !== 'combobox' || !control.required || control.answered) continue;
-    const menu = await readBrowserComboboxOptions(
-      session.page,
-      session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(control.controlIndex ?? 0)
-    );
-    if (menu.options.length) control.choices = menu.options.map((option) => option.label);
-  }
 
   return buildBrowserApplicationQuestions(controls);
 }
