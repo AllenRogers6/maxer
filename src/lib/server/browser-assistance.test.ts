@@ -497,7 +497,7 @@ describe('confirmed-profile autofill field selection', () => {
     );
     expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
     expect(autofill).toContain("let retainedValue = ''");
-    expect(autofill).toContain('if (!retainedValue)');
+    expect(autofill).toContain('if (!retainedValue || !readbackMatchesSource)');
     expect(autofill).toContain('if (!validity.valid)');
     expect(source).toContain("input.getAttribute('aria-invalid') === 'true'");
   });
