@@ -165,8 +165,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\b(phone|telephone|mobile)\b/.test(signal);
   if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip|postal code)\b/.test(signal)) return null;
 
-  const phoneCountry = field.role?.toLowerCase() === 'combobox' &&
-    field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal);
+  const phoneCountry = (field.role?.toLowerCase() === 'combobox' &&
+    field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal)) ||
+    /\bphone country\b/.test(signal);
   const currentResidenceCountry = autocomplete.includes('country-name') ||
     /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
@@ -174,7 +175,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\bcountr(?:y|ies)\b/.test(signal);
   const countryField = (currentResidenceCountry || phoneCountry) && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
-  if (tagName === 'select' && !countryField && !referralField) return null;
+  if (tagName === 'select' && !countryField && !referralField && !/\\b(city|town|state|province|zip|postal code)\\b/.test(signal)) return null;
   if (countryField) return 'country';
 
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
