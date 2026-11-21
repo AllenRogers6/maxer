@@ -2510,7 +2510,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         const currentPage = new URL(await session.page.url());
         const safeAction = action.protocol === 'https:' &&
           action.origin === currentPage.origin &&
-          action.hostname.toLowerCase() === session.details.host &&
+          action.hostname.toLowerCase() === session.details.host.toLowerCase() &&
           !action.username && !action.password && !action.port &&
           snapshot.method === 'POST' &&
           ['multipart/form-data', 'application/x-www-form-urlencoded'].includes(snapshot.enctype);
