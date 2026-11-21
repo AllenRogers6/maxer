@@ -2823,7 +2823,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
       if (control.disabled || control.getClientRects().length === 0 ||
-          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password'].includes(type))) return [];
+          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image'].includes(type))) return [];
       const form = control.closest('form');
       const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
         .filter(Boolean).join(' ');
@@ -2837,12 +2837,33 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       return [{ type, formSignal, label }];
     })
   );
-  const hasApplicationForm = applicationControls.some((field) => field.type === 'file') ||
-    applicationControls.some((field) => /\b(application|candidate|job application)\b/i.test(field.formSignal)) ||
-    applicationControls.filter((field) => /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(field.label)).length >= 2;
-  if (hasApplicationForm) {
+  const pageInspection = await session.page.inspect();
+  const pageKind = classifyBrowserPageKind(pageInspection, applicationControls);
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer page classified', {
+    provider: session.details.provider,
+    host: currentUrl.hostname,
+    pageKind,
+    controls: applicationControls.length,
+    hasMainDocumentStatus: pageInspection.httpStatus !== null
+  });
+  if (pageKind === 'application_form') {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form detected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
     return false;
+  }
+  if (pageKind === 'verification') {
+    throw new BrowserAssistanceError('The employer requires verification or has denied access. Complete the employer’s verification manually before continuing.', 423);
+  }
+  if (pageKind === 'login' || pageKind === 'account_creation') {
+    throw new BrowserAssistanceError('The employer requires sign-in or account creation. Complete that step in the visible browser, then continue Auto Apply.', 423);
+  }
+  if (pageKind === 'closed_posting') {
+    throw new BrowserAssistanceError('This employer posting appears to be closed or no longer accepting applications.', 410);
+  }
+  if (pageKind === 'confirmation') {
+    throw new BrowserAssistanceError('The employer page shows an application confirmation. Maxer will not submit the application again.', 409);
+  }
+  if (pageKind === 'error') {
+    throw new BrowserAssistanceError('The employer application page returned a server error. Maxer stopped without retrying.', 502);
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer posting inspected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
   const selector = 'a, button, [role="button"]';
@@ -3019,31 +3040,40 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
   }
 
-  const hasApplicationForm = await session.page.locator('form').evaluateAll((forms) =>
-    forms.some((element) => {
-      const form = element as HTMLFormElement;
-      if (form.querySelector('input[type="file"]')) return true;
-      const formSignal = [form.id, form.getAttribute('name'), form.className, form.getAttribute('action')]
+  const pageInspection = await session.page.inspect();
+  const pageControls = await session.page.locator('form input, form textarea, form select').evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
+      if (control.disabled || control.getClientRects().length === 0 ||
+          getComputedStyle(control).visibility === 'hidden' || getComputedStyle(control).display === 'none') return [];
+      const form = control.closest('form');
+      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
         .filter(Boolean).join(' ');
-      if (/\b(application|candidate|job application)\b/i.test(formSignal)) return true;
-      const profileFields = Array.from(form.querySelectorAll('input, textarea, select')).filter((control) => {
-        const field = control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-        if (field.disabled || field.getClientRects().length === 0 ||
-            getComputedStyle(field).visibility === 'hidden' || getComputedStyle(field).display === 'none') return false;
-        const label = [
-          ...Array.from(field.labels ?? []).map((item) => item.textContent ?? ''),
-          field.getAttribute('aria-label') ?? '',
-          field.getAttribute('placeholder') ?? '',
-          field.getAttribute('name') ?? '',
-          field.id
-        ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-        return /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(label);
-      });
-      return profileFields.length >= 2;
+      const label = [
+        ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
+        control.getAttribute('aria-label') ?? '',
+        control.getAttribute('placeholder') ?? '',
+        control.getAttribute('name') ?? '',
+        control.id
+      ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return [{ type, formSignal, label }];
     })
   );
-  if (!hasApplicationForm) {
-    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no application form detected; refusing to advance', { provider: session.details.provider }, 'warn');
+  const pageKind = classifyBrowserPageKind(pageInspection, pageControls);
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application step page classified', {
+    provider: session.details.provider,
+    pageKind,
+    controls: pageControls.length,
+    hasMainDocumentStatus: pageInspection.httpStatus !== null
+  });
+  if (pageKind !== 'application_form') {
+    if (pageKind === 'verification') throw new BrowserAssistanceError('Complete the employer verification manually before continuing.', 423);
+    if (pageKind === 'login' || pageKind === 'account_creation') throw new BrowserAssistanceError('Complete the employer sign-in or account creation in the visible browser, then continue Auto Apply.', 423);
+    if (pageKind === 'closed_posting') throw new BrowserAssistanceError('This employer posting is closed or no longer accepting applications.', 410);
+    if (pageKind === 'confirmation') throw new BrowserAssistanceError('The employer page shows an application confirmation. Maxer will not submit again.', 409);
+    if (pageKind === 'error') throw new BrowserAssistanceError('The employer application page returned a server error.', 502);
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no application form detected; refusing to advance', { provider: session.details.provider, pageKind }, 'warn');
     return { advanced: false, missingFields: [], validationErrors: [] };
   }
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
