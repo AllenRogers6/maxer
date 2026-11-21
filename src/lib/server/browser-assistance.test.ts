@@ -1468,7 +1468,8 @@ describe('user-controlled final application action', () => {
     expect(submit).toContain('review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('payloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('await session.page.armSubmissionPayloadGate(payloadSnapshot, session.submissionPayloadKey)');
-    expect(submit).toContain('await session.page.waitForSubmissionPayloadGate(8000)');
+    expect(submit).toContain('const payloadGatePromise = session.page.waitForSubmissionPayloadGate(8000)');
+    expect(submit).toContain('const payloadGate = await payloadGatePromise');
     expect(submit).toContain("if (payloadGate.status === 'rejected')");
     expect(submit).toContain("if (payloadGate.status !== 'matched')");
     expect(submit).toContain('const finalPayloadGate = await session.page.waitForSubmissionPayloadGate(1000)');
