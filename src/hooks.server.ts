@@ -57,6 +57,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   const response = await resolve(event);
   const durationMs = performance.now() - startedAt;
+  if (response.status >= 500) {
+    recordDiagnostic({
+      scope: 'http',
+      level: 'error',
+      event: 'http.request.server_error',
+      message: 'The request returned an HTTP server error response.',
+      requestId,
+      durationMs,
+      details: { method: event.request.method, status: response.status }
+    });
+  }
   if (durationMs >= 5000) {
     recordDiagnostic({
       scope: 'http',

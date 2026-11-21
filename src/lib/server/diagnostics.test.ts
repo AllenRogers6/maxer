@@ -49,4 +49,15 @@ describe('diagnostic redaction', () => {
     expect(output).not.toContain('Morgan Lee');
     expect(output).not.toContain('"email"');
   });
+
+  it('redacts credentials when the authorization scheme and token are separated by whitespace', () => {
+    const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
+    expect(output).not.toContain('abcdefghijklmnopqrstuv');
+    expect(output).not.toContain('anothersecret');
+  });
+
+  it('removes personal-name fields from nested diagnostic metadata', () => {
+    const output = sanitizeDiagnosticDetails({ provider: 'greenhouse', candidateName: 'Alex Morgan', firstName: 'Alex', fieldCount: 4 }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'greenhouse', fieldCount: 4 });
+  });
 });

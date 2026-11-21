@@ -38,13 +38,13 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_STACK_LENGTH = 16000;
 const MAX_DETAIL_DEPTH = 5;
 const MAX_DETAIL_KEYS = 40;
-const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credential|api.?key|private.?key|session.?id|csrf|xsrf|otp|one.?time.?code|access.?key|refresh.?token|signature|answer|field.?value|input.?value|form.?data|request.?body|response.?body|payload|content|resume.?text|cover.?letter.?text|email.?body|phone.?number|date.?of.?birth|social.?security|ssn)/i;
+const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credential|api.?key|private.?key|session.?id|csrf|xsrf|otp|one.?time.?code|access.?key|refresh.?token|signature|answer|field.?value|input.?value|form.?data|request.?body|response.?body|payload|content|resume.?text|cover.?letter.?text|email.?body|phone.?number|date.?of.?birth|social.?security|ssn|full.?name|first.?name|last.?name|middle.?name|candidate|applicant|person.?name|street.?address|postal.?code|zip.?code)/i;
 const IDENTIFIER_KEY = /^(?:value|raw|text|body|headers?|url|uri|path|filename|prompt|label|name|email|phone|address|query|selector|html|dom|source|content|answer|fieldvalue)$/i;
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
-const SECRET_ASSIGNMENT_RE = /\b(password|passwd|token|secret|authorization|cookie|api[_-]?key|csrf|xsrf|otp|access[_-]?key|refresh[_-]?token|signature|email|phone|ssn)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const LOCAL_PATH_RE = /(?:\/home\/|\/Users\/|\/private\/var\/|[A-Z]:\\Users\\)[^\s"'<>),;]*/gi;
 const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
@@ -56,9 +56,9 @@ let processHooksInstalled = false;
 
 export function sanitizeDiagnosticText(input: string, maximum = MAX_MESSAGE_LENGTH): string {
   let value = String(input ?? '').slice(0, Math.max(0, maximum * 4));
-  value = value.replace(SECRET_ASSIGNMENT_RE, '$1$2[redacted]');
   value = value.replace(BEARER_RE, 'Bearer [redacted]');
   value = value.replace(JWT_RE, '[redacted-token]');
+  value = value.replace(SECRET_ASSIGNMENT_RE, '$1$2[redacted]');
   value = value.replace(EMAIL_RE, '[redacted-email]');
   value = value.replace(PHONE_RE, '[redacted-phone]');
   value = value.replace(URL_RE, (url) => {

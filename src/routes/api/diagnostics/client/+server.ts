@@ -28,7 +28,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return json({ error: 'Invalid diagnostic payload.' }, { status: 400 });
   const payload = value as Record<string, unknown>;
-  if (payload.event !== 'window.error' && payload.event !== 'window.unhandledrejection') {
+  if (payload.event !== 'window.error' && payload.event !== 'window.unhandledrejection' && payload.event !== 'plugin.error') {
     return json({ error: 'Unsupported diagnostic event.' }, { status: 400 });
   }
   const name = typeof payload.name === 'string' ? payload.name.slice(0, 100) : 'ClientError';
@@ -36,13 +36,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const stack = typeof payload.stack === 'string' ? payload.stack.slice(0, 12_000) : null;
   window.count += 1;
   const entry = recordDiagnostic({
-    scope: 'client',
+    scope: payload.event === 'plugin.error' ? 'plugins' : 'client',
     level: 'error',
     event: payload.event,
     message: name + ': ' + message,
     stack,
     requestId: locals.requestId,
-    details: { source: 'window', exceptionType: name }
+    details: { source: payload.event === 'plugin.error' ? 'plugin' : 'window', exceptionType: name }
   });
   return json({ ok: true, id: entry.id }, { headers: { 'cache-control': 'no-store' } });
 };

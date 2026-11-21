@@ -773,8 +773,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           scope: 'browser',
           level: 'warn',
           event: 'browser.page.console_error',
-          message: message.text(),
-          details: { provider, driver: 'playwright' }
+          message: 'The employer page emitted a JavaScript console error.',
+          details: { provider, driver: 'playwright', consoleType: message.type() }
         });
       });
       page.on('requestfailed', (request) => {
