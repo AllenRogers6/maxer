@@ -275,7 +275,6 @@ export async function runApplicationAutoApply(input: {
           : 'A submission is already in progress. Check its outcome in Application Sessions; Auto Apply will not start another attempt.',
       headless: requestedHeadless,
       missingFields: [],
-          readinessWarnings: readiness.warnings,
       review: null
     };
   }
@@ -561,14 +560,14 @@ export async function runApplicationAutoApply(input: {
         if (submission.status === 'submitted') {
           return {
             status: 'submitted', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-            message: submission.result ?? 'The employer confirmed receipt of the application.',
+            message: withReadinessNotes(submission.result ?? 'The employer confirmed receipt of the application.'),
             headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings, review
           };
         }
         return {
           status: 'needs_user', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-          message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
+          message: withReadinessNotes(submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.'),
           headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings, review
         };
