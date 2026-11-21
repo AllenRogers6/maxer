@@ -128,7 +128,8 @@ export function hasStrongBrowserFieldIdentity(
   ];
   return (kinds.has('control_identifier') &&
     corroboratingKinds.some((kind) => kinds.has(kind as BrowserFieldSignalKind))) ||
-    (kinds.has('autocomplete') && kinds.has('accessible_name'));
+    (kinds.has('autocomplete') && kinds.has('accessible_name')) ||
+    (kinds.has('specialized_control') && kinds.has('accessible_name'));
 }
 
 export function mayWriteBrowserField(input: {
