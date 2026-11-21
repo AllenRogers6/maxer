@@ -177,8 +177,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
-  if (/\blinkedin\b/.test(signal)) return 'linkedinUrl';
-  if (/\bgithub\b/.test(signal)) return 'githubUrl';
+  if (/\blinkedin\b|\blinked\s+in\b/.test(signal)) return 'linkedinUrl';
+  if (/\bgithub\b|\bgit\s+hub\b/.test(signal)) return 'githubUrl';
   if (/\b(portfolio|personal website|personal site|website|web site)\b/.test(signal)) return 'portfolioUrl';
   if (referralField) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
