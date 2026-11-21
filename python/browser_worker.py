@@ -444,6 +444,43 @@ class BrowserWorker:
                 )
             result = await tab.evaluate(script, return_by_value=True)
             return {"value": unpack_evaluation_result(result)}
+        if op == "click":
+            tab = self._require_session(request)
+            selector = request.get("selector")
+            index = request.get("index", 0)
+            if (
+                not valid_selector(selector)
+                or not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index > 1000
+            ):
+                raise ValueError("Invalid browser click request.")
+            selector_json, visible_only = selector_source(selector)
+            filter_expression = (
+                "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
+                if visible_only else "all"
+            )
+            script = (
+                "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
+                "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
+                "if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return null; "
+                "const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null; "
+                "return {x:r.left + r.width / 2, y:r.top + r.height / 2}; })()"
+            )
+            coordinates = await tab.evaluate(script, return_by_value=True)
+            point = unpack_evaluation_result(coordinates)
+            if not isinstance(point, dict):
+                raise ValueError("The selected browser control is not visible or enabled.")
+            x = float(point.get("x", -1))
+            y = float(point.get("y", -1))
+            if not math.isfinite(x) or not math.isfinite(y) or x < 0 or y < 0:
+                raise ValueError("The selected browser control has invalid click coordinates.")
+            await tab.send(cdp.input.dispatch_mouse_event("mouseMoved", x, y))
+            await tab.send(cdp.input.dispatch_mouse_event("mousePressed", x, y, button="left", click_count=1))
+            await tab.send(cdp.input.dispatch_mouse_event("mouseReleased", x, y, button="left", click_count=1))
+            return {"clicked": True}
+
         if op == "press":
             tab = self._require_session(request)
             selector = request.get("selector")
