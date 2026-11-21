@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -260,6 +260,73 @@ describe('manual verification handoff detection', () => {
     }))).toBeNull();
   });
 });
+
+  it('classifies application forms, postings, login walls, and account creation', () => {
+    const inspection = (overrides: Partial<{
+      url: string;
+      title: string;
+      text: string;
+      httpStatus: number | null;
+      verificationSignals: { captchaChallengeVisible: boolean; otpInputVisible: boolean };
+    }> = {}) => ({
+      url: 'https://boards.greenhouse.io/acme/jobs/1',
+      title: 'Careers',
+      text: '',
+      httpStatus: null,
+      verificationSignals: { captchaChallengeVisible: false, otpInputVisible: false },
+      ...overrides
+    });
+    const profileControls = [
+      { type: 'text', formSignal: 'job_application', label: 'First Name' },
+      { type: 'email', formSignal: 'job_application', label: 'Email' }
+    ];
+    expect(classifyBrowserPageKind(inspection(), profileControls)).toBe('application_form');
+    expect(classifyBrowserPageKind(inspection(), [
+      { type: 'text', formSignal: 'job_posting', label: 'Search jobs' }
+    ])).toBe('job_posting');
+    expect(classifyBrowserPageKind(inspection(), [
+      { type: 'password', formSignal: 'application_login', label: 'Password' }
+    ])).toBe('login');
+    expect(classifyBrowserPageKind(inspection(), [
+      { type: 'password', formSignal: 'application_login', label: 'Password' },
+      { type: 'password', formSignal: 'application_login', label: 'Confirm password' }
+    ])).toBe('account_creation');
+  });
+
+  it('stops on closed postings, server errors, verification, and existing confirmations', () => {
+    const inspection = (overrides: Partial<{
+      url: string;
+      title: string;
+      text: string;
+      httpStatus: number | null;
+      verificationSignals: { captchaChallengeVisible: boolean; otpInputVisible: boolean };
+    }> = {}) => ({
+      url: 'https://boards.greenhouse.io/acme/jobs/1',
+      title: 'Careers',
+      text: '',
+      httpStatus: null,
+      verificationSignals: { captchaChallengeVisible: false, otpInputVisible: false },
+      ...overrides
+    });
+    expect(classifyBrowserPageKind(inspection({ httpStatus: 410 }), [])).toBe('closed_posting');
+    expect(classifyBrowserPageKind(inspection({ httpStatus: 503 }), [])).toBe('error');
+    expect(classifyBrowserPageKind(inspection({
+      verificationSignals: { captchaChallengeVisible: true, otpInputVisible: false }
+    }), [])).toBe('verification');
+    expect(classifyBrowserPageKind(inspection({
+      title: 'Application received',
+      text: 'Thank you for applying. We received your application.'
+    }), [])).toBe('confirmation');
+    expect(classifyBrowserPageKind(inspection({
+      text: 'This position is no longer accepting applications.'
+    }), [])).toBe('closed_posting');
+  });
+
+  it('uses the same classifier before navigation and form-step advancement', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('classifyBrowserPageKind(pageInspection, applicationControls)');
+    expect(source).toContain('classifyBrowserPageKind(pageInspection, pageControls)');
+  });
 
   it('only records main-frame navigation status and never treats subresource failures as verification', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
