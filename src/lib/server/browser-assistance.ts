@@ -69,6 +69,7 @@ interface ActiveBrowserSession {
   driverSession: BrowserDriverSession;
   page: BrowserPage;
   monitor: NodeJS.Timeout | null;
+  leaseHeartbeat: NodeJS.Timeout | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
   submissionPayloadKey: string;
   submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
@@ -99,6 +100,8 @@ const MAX_EMPLOYER_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_EMPLOYER_UPLOAD_TOTAL_BYTES = 30 * 1024 * 1024;
 const MAX_GREENHOUSE_UPLOAD_FILE_BYTES = 100 * 1000 * 1000;
 const MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES = 100 * 1000 * 1000;
+const BROWSER_SESSION_LEASE_MS = 45_000;
+const BROWSER_SESSION_HEARTBEAT_MS = 10_000;
 
 export class BrowserAssistanceError extends Error {
   constructor(message: string, readonly status: number) {
@@ -354,6 +357,7 @@ export function resolveConfirmedProfileControlIndex(
   return null;
 }
 
+const BROWSER_PROCESS_INSTANCE_ID = randomUUID();
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
 let recoveryInitialized = false;
@@ -362,27 +366,100 @@ function initializeBrowserSessionRecovery(): void {
   if (recoveryInitialized) return;
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const interrupted = client.prepare(
-    "SELECT application_id AS applicationId FROM browser_assistance_sessions WHERE state IN ('running','paused')"
-  ).all() as Array<{ applicationId: string }>;
-  client.prepare(
-    "UPDATE browser_assistance_sessions SET state = 'interrupted', attention_type = COALESCE(attention_type, 'session_interrupted'), attention_message = COALESCE(attention_message, 'The previous browser process ended unexpectedly. Start the assisted browser to restore its last encrypted profile checkpoint, then review the employer page manually.'), interrupted_at = ?, updated_at = ? WHERE state IN ('running','paused')"
-  ).run(timestamp, timestamp);
+  const interrupted = client.transaction(() => {
+    const expired = client.prepare(
+      "SELECT application_id AS applicationId FROM browser_assistance_sessions WHERE state IN ('running','paused') AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"
+    ).all(timestamp) as Array<{ applicationId: string }>;
+    client.prepare(
+      "UPDATE browser_assistance_sessions SET state = 'interrupted', instance_id = NULL, attention_type = COALESCE(attention_type, 'session_interrupted'), attention_message = COALESCE(attention_message, 'The previous browser process ended unexpectedly. Start the assisted browser to restore its last encrypted profile checkpoint, then review the employer page manually.'), interrupted_at = ?, heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE state IN ('running','paused') AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"
+    ).run(timestamp, timestamp, timestamp, timestamp, timestamp);
+    return expired;
+  }).immediate();
   recoveryInitialized = true;
   for (const applicationId of new Set(interrupted.map((item) => item.applicationId))) {
     pauseApplicationSessionsForInterruption(applicationId, 'The previous browser process ended unexpectedly. Reopen the browser to restore its last encrypted checkpoint, inspect the live employer page, and continue this application.');
   }
 }
 
-function persistBrowserSession(details: BrowserAssistanceSession): void {
+function claimBrowserSessionLease(details: BrowserAssistanceSession): void {
+  const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  getDatabase().sqlite.prepare(
-    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id, provider = excluded.provider, state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, updated_at = excluded.updated_at'
+  const leaseExpiresAt = new Date(Date.now() + BROWSER_SESSION_LEASE_MS).toISOString();
+  client.transaction(() => {
+    const active = client.prepare(
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND state IN ('running','paused') AND lease_expires_at > ? ORDER BY updated_at DESC LIMIT 1"
+    ).get(details.applicationId, timestamp) as { id: string } | undefined;
+    if (active) {
+      throw new BrowserAssistanceError('Another Maxer process currently owns this employer browser session. Close it there or wait for its lease to expire before reopening it.', 409);
+    }
+    const prior = client.prepare(
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
+    ).get(details.applicationId) as { id: string } | undefined;
+    if (prior) {
+      const changed = client.prepare(
+        "UPDATE browser_assistance_sessions SET account_id = ?, provider = ?, state = 'running', headless = ?, attention_type = NULL, attention_message = NULL, started_at = ?, interrupted_at = NULL, instance_id = ?, heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE id = ? AND state = 'interrupted'"
+      ).run(
+        details.accountId, details.provider, details.headless ? 1 : 0, details.startedAt,
+        BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp, prior.id
+      ).changes;
+      if (changed !== 1) throw new BrowserAssistanceError('The previous browser session was claimed by another Maxer process. Refresh its status before continuing.', 409);
+      details.id = prior.id;
+      return;
+    }
+    client.prepare(
+      'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, instance_id, heartbeat_at, lease_expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?, ?)'
+    ).run(
+      details.id, details.applicationId, details.accountId, details.provider, 'running', details.headless ? 1 : 0,
+      details.startedAt, BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp
+    );
+  }).immediate();
+}
+
+function persistBrowserSession(details: BrowserAssistanceSession): boolean {
+  const timestamp = new Date().toISOString();
+  const active = details.status === 'running' || details.status === 'paused';
+  const leaseExpiresAt = active
+    ? new Date(Date.now() + BROWSER_SESSION_LEASE_MS).toISOString()
+    : timestamp;
+  const result = getDatabase().sqlite.prepare(
+    'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, instance_id, heartbeat_at, lease_expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id, provider = excluded.provider, state = excluded.state, headless = excluded.headless, attention_type = excluded.attention_type, attention_message = excluded.attention_message, started_at = excluded.started_at, interrupted_at = excluded.interrupted_at, heartbeat_at = excluded.heartbeat_at, lease_expires_at = excluded.lease_expires_at, updated_at = excluded.updated_at WHERE browser_assistance_sessions.instance_id = excluded.instance_id'
   ).run(
     details.id, details.applicationId, details.accountId, details.provider, details.status, details.headless ? 1 : 0,
     details.attention?.kind ?? null, details.attention?.message ?? null, details.startedAt,
-    details.status === 'interrupted' ? timestamp : null, timestamp
+    details.status === 'interrupted' ? timestamp : null, BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp
   );
+  return result.changes === 1;
+}
+
+function refreshBrowserSessionLease(session: ActiveBrowserSession): boolean {
+  const timestamp = new Date().toISOString();
+  const leaseExpiresAt = new Date(Date.now() + BROWSER_SESSION_LEASE_MS).toISOString();
+  const changed = getDatabase().sqlite.prepare(
+    "UPDATE browser_assistance_sessions SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE id = ? AND instance_id = ? AND state IN ('running','paused') AND lease_expires_at > ?"
+  ).run(timestamp, leaseExpiresAt, timestamp, session.details.id, BROWSER_PROCESS_INSTANCE_ID, timestamp).changes;
+  return changed === 1;
+}
+
+async function handleLostBrowserSessionLease(session: ActiveBrowserSession): Promise<void> {
+  if (activeSession !== session) return;
+  activeSession = null;
+  if (session.monitor) clearInterval(session.monitor);
+  if (session.leaseHeartbeat) clearInterval(session.leaseHeartbeat);
+  session.monitor = null;
+  session.leaseHeartbeat = null;
+  const timestamp = new Date().toISOString();
+  const message = 'Another Maxer process acquired this employer browser session. This browser was closed to prevent two processes from acting on the same application.';
+  session.details.status = 'interrupted';
+  session.details.attention = {
+    kind: 'session_interrupted',
+    message,
+    detectedAt: timestamp
+  };
+  await session.driverSession.close().catch(() => undefined);
+  const changed = getDatabase().sqlite.prepare(
+    "UPDATE browser_assistance_sessions SET state = 'interrupted', attention_type = 'session_interrupted', attention_message = ?, interrupted_at = ?, heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE id = ? AND instance_id = ? AND state IN ('running','paused')"
+  ).run(message, timestamp, timestamp, timestamp, timestamp, session.details.id, BROWSER_PROCESS_INSTANCE_ID).changes;
+  if (changed) pauseApplicationSessionsForInterruption(session.details.applicationId, message);
 }
 
 function persistedBrowserSession(applicationId: string, target: BrowserTarget | null = getBrowserTarget(applicationId)): BrowserAssistanceSession | null {
