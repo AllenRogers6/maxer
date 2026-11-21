@@ -432,6 +432,13 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'City' }))).toBe('city');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
+    expect(classifyConfirmedProfileField(field({ label: 'Postcode' }))).toBe('postalCode');
+    expect(classifyConfirmedProfileField(field({ label: 'Region' }))).toBe('state');
+    expect(classifyConfirmedProfileField(field({ label: 'Cell phone number' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
+    expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ dataTestId: 'candidate-email' }))).toBe('email');
+    expect(classifyConfirmedProfileField(field({ title: 'LinkedIn profile URL' }))).toBe('linkedinUrl');
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
     expect(classifyConfirmedProfileField(field({ label: 'Location (City)' }))).toBe('city');
     expect(classifyConfirmedProfileField(field({ role: 'combobox', label: 'Location (City)' }))).toBe('city');
@@ -487,6 +494,14 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Who is your current or previous employer?' }))).toBe('employer');
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous job title?' }))).toBe('jobTitle');
     expect(classifyConfirmedProfileField(field({ label: 'Employer name' }))).toBeNull();
+  });
+
+  it('uses accessible descriptions and ATS metadata to identify profile controls', () => {
+    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(assistance).toContain("control.getAttribute('aria-describedby')");
+    expect(assistance).toContain("control.getAttribute('title')");
+    expect(assistance).toContain("control.getAttribute('data-test')");
+    expect(classifyConfirmedProfileField(field({ type: 'email', label: 'Email', title: 'Work authorization question' }))).toBeNull();
   });
 
   it('only reports profile autofill when the live employer field retains a valid value', () => {
