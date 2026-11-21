@@ -255,12 +255,16 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
 
-    let isTopLevelNavigation = false;
+    let isPermittedSubmissionTransport = false;
     try {
-      isTopLevelNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
-    } catch { /* Reject requests without a top-level navigation context. */ }
-    if (!isTopLevelNavigation) {
-      await this.reject(route, 'Only a top-level employer form navigation can release the reviewed application payload.');
+      const isMainFrame = request.frame().parentFrame() === null;
+      const isNavigation = request.isNavigationRequest();
+      const resourceType = request.resourceType();
+      isPermittedSubmissionTransport = isMainFrame &&
+        (isNavigation || resourceType === 'fetch' || resourceType === 'xhr');
+    } catch { /* Reject requests without a main-frame navigation or fetch/XHR context. */ }
+    if (!isPermittedSubmissionTransport) {
+      await this.reject(route, 'Only a top-level employer form navigation or main-frame fetch/XHR can release the reviewed application payload.');
       return 'abort';
     }
 
