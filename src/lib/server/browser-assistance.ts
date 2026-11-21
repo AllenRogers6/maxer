@@ -1427,13 +1427,20 @@ export interface BrowserReviewControl extends BrowserFormField {
 }
 
 function browserReviewFieldLabel(control: BrowserReviewControl): string {
+  const type = control.type.toLowerCase();
+  if (type === 'radio' || type === 'checkbox') {
+    return cleanQuestionText(control.groupLabel || control.label || control.ariaLabel || 'Unlabeled choice');
+  }
+  if (control.role === 'combobox' && control.groupLabel?.trim().toLowerCase() === 'phone' &&
+      /\bcountry\b/i.test([control.label, control.ariaLabel].filter(Boolean).join(' '))) return 'Phone country';
   return cleanQuestionText(
-    control.label ||
     control.ariaLabel ||
+    control.label ||
     control.placeholder ||
     humanizeQuestionName(control.name || control.id) ||
     'Unlabeled field'
   ) || 'Unlabeled field';
+}
 }
 
 export function buildBrowserReviewFields(
@@ -1451,22 +1458,30 @@ export function buildBrowserReviewFields(
 
     const standardField = classifyConfirmedProfileField(control);
     const label = browserReviewFieldLabel(control);
+    const isChoice = (type === 'radio' || type === 'checkbox') &&
+      Boolean(control.groupName || control.name) && Boolean(control.groupLabel);
+    const selected = control.answered === true;
     const field: BrowserReviewField = {
       label,
       type: tagName === 'input' ? type : tagName,
       required: control.required,
       status: standardField
-        ? populatedStandardFields.has(index) && control.valid !== false ? 'populated' : 'empty'
-        : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
+        ? (populatedStandardFields.has(index) || selected) && control.valid !== false ? 'populated' : 'empty'
+        : isChoice
+          ? selected ? 'manual-review' : control.required ? 'empty' : 'manual-review'
+          : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
       ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
     };
-    const groupKey = type === 'radio' && control.name
-      ? `radio:${control.name}:${label}`
-      : `${tagName}:${control.name || control.id || index}:${index}`;
+    const groupKey = isChoice
+      ? 'choice:' + type + ':' + (control.groupName || control.name) + ':' + label
+      : tagName + ':' + (control.name || control.id || index) + ':' + index;
     const existing = fields.get(groupKey);
     if (!existing) fields.set(groupKey, field);
-    else if (type === 'radio' && control.answered) existing.status = 'manual-review';
-    if (fields.size >= 60) break;
+    else {
+      existing.required ||= control.required;
+      if (selected) existing.status = standardField ? 'populated' : 'manual-review';
+    }
+    if (fields.size >= 60) break;    if (fields.size >= 60) break;
   }
   return [...fields.values()];
 }
