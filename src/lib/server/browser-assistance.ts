@@ -223,7 +223,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\b(?:current|previous|prior|former)\s+(?:employer|company|organization|organisation|job|position|role)\b|\bemployment\b/i.test(signal);
   const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study|stud(?:y|ied|ying))\b/i.test(signal);
   const asksForEducationDetail =
-    /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
+    /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\b(?:what|where) did you study\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
   const educationPresenceQuestion = /\b(?:have|has|did|do|are|were)\s+you\b/i.test(signal) && !asksForEducationDetail;
   if (educationPresenceQuestion) return null;
   const educationInstitutionField = educationContext &&
