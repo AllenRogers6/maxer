@@ -2302,7 +2302,38 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const associatedLabel = id
         ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === id)?.textContent ?? ''
         : '';
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+      const host = location.hostname.toLowerCase();
+      const providerContainerSelector = host.endsWith('.lever.co')
+        ? '.application-field, .application-question, .application-field__container'
+        : host === 'jobs.ashbyhq.com' || host.endsWith('.ashbyhq.com')
+          ? '[data-testid*="application-form-field"], [data-testid*="application-field"], [data-testid*="question"]'
+          : host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')
+            ? '[data-automation-id="formField"]'
+            : host.endsWith('.icims.com')
+              ? '.iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField, #jobapp .form-group, #icims_form .form-group'
+              : host === 'jobs.smartrecruiters.com' || host.endsWith('.smartrecruiters.com')
+                ? '[data-test*="field"], [data-test*="question"]'
+                : host.endsWith('.greenhouse.io')
+                  ? '#application_form .field, #application_form .application-field'
+                  : '';
+      const containerSelector = [
+        providerContainerSelector,
+        '[data-automation-id="formField"]',
+        '[data-testid*="field"]',
+        '[data-testid*="question"]',
+        '[data-test*="field"]',
+        '[data-test*="question"]',
+        '[data-qa*="field"]',
+        '[data-qa*="question"]',
+        '[data-field]',
+        '[data-field-id]',
+        '.field',
+        '.form-field',
+        '.form-group',
+        '.application-field',
+        '.application-question'
+      ].filter(Boolean).join(', ');
+      const container = control.closest(containerSelector);
       const isChoice = type === 'radio' || type === 'checkbox';
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
@@ -2316,9 +2347,18 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
           const candidate = item as HTMLInputElement;
           return candidate.type === type && candidate.name === name;
         });
+      const providerLabelSelector = host.endsWith('.lever.co')
+        ? '.application-field__label, .application-question__label'
+        : host.endsWith('.icims.com')
+          ? '.iCIMS_JobAppFormFieldLabel, .iCIMS_JobApplication_FormFieldLabel'
+          : '[data-automation-id="prompt"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]';
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
-        ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+        ? container.querySelector(providerLabelSelector + ', label, legend, [data-automation-id="label"]')?.textContent ?? ''
         : '';
+      const containerDescription = container?.querySelector(
+        '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
+      )?.textContent ?? '';
+      const ariaDescription = control.getAttribute('aria-description') ?? '';
       const choices = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
           .map((option) => option.label || option.textContent || '')
@@ -2339,12 +2379,14 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
-        dataTestId: control.getAttribute('data-testid') ?? '',
-        dataAutomationId: control.getAttribute('data-automation-id') ?? '',
-        dataTest: control.getAttribute('data-test') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
         title: control.getAttribute('title') ?? '',
         optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
-        label: [labels.join(' '), associatedLabel, ariaLabelledBy, ariaDescribedBy, containerLabel]
+        label: [labels.join(' '), associatedLabel, ariaLabelledBy, ariaDescribedBy, ariaDescription, containerLabel, containerDescription]
           .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
@@ -2355,7 +2397,9 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         selectedValue,
         choices,
         multiple: control instanceof HTMLSelectElement ? control.multiple : control.getAttribute('aria-multiselectable') === 'true',
-        required: control.required || control.getAttribute('aria-required') === 'true',
+        required: control.required || control.getAttribute('aria-required') === 'true' ||
+          container?.getAttribute('aria-required') === 'true' ||
+          Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
           : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
@@ -3735,7 +3779,38 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const role = control.getAttribute('role') ?? '';
       const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
           .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+        const host = location.hostname.toLowerCase();
+        const providerContainerSelector = host.endsWith('.lever.co')
+          ? '.application-field, .application-question, .application-field__container'
+          : host === 'jobs.ashbyhq.com' || host.endsWith('.ashbyhq.com')
+            ? '[data-testid*="application-form-field"], [data-testid*="application-field"], [data-testid*="question"]'
+            : host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')
+                ? '[data-automation-id="formField"]'
+                : host.endsWith('.icims.com')
+                  ? '.iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField, #jobapp .form-group, #icims_form .form-group'
+                  : host === 'jobs.smartrecruiters.com' || host.endsWith('.smartrecruiters.com')
+                    ? '[data-test*="field"], [data-test*="question"]'
+                    : host.endsWith('.greenhouse.io')
+                        ? '#application_form .field, #application_form .application-field'
+                        : '';
+        const containerSelector = [
+          providerContainerSelector,
+          '[data-automation-id="formField"]',
+          '[data-testid*="field"]',
+          '[data-testid*="question"]',
+          '[data-test*="field"]',
+          '[data-test*="question"]',
+          '[data-qa*="field"]',
+          '[data-qa*="question"]',
+          '[data-field]',
+          '[data-field-id]',
+          '.field',
+          '.form-field',
+          '.form-group',
+          '.application-field',
+          '.application-question'
+        ].filter(Boolean).join(', ');
+        const container = control.closest(containerSelector);
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
             item.getClientRects().length > 0 &&
@@ -3746,12 +3821,26 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const associatedLabel = control.id
         ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === control.id)?.textContent ?? ''
         : '';
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"], [data-test="label"]')?.textContent ?? '';
+      const providerLabelSelector = host.endsWith('.lever.co')
+        ? '.application-field__label, .application-question__label'
+        : host.endsWith('.icims.com')
+          ? '.iCIMS_JobAppFormFieldLabel, .iCIMS_JobApplication_FormFieldLabel'
+          : '[data-automation-id="prompt"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]';
+      const containerLabel = container?.querySelector(
+        providerLabelSelector + ', label, legend, [data-automation-id="label"]'
+      )?.textContent ?? '';
+      const containerDescription = container?.querySelector(
+        '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
+      )?.textContent ?? '';
+      const ariaDescription = control.getAttribute('aria-description') ?? '';
       const fieldLabel = [
         ...Array.from(control.labels ?? []).map((label) => label.textContent ?? ''),
         associatedLabel,
         labelledBy,
-        containerControls.length === 1 ? containerLabel : ''
+        control.getAttribute('aria-describedby') ?? '',
+        ariaDescription,
+        containerControls.length === 1 ? containerLabel : '',
+        containerControls.length === 1 ? containerDescription : ''
       ].filter(Boolean).join(' ');
       return {
         tagName: control.tagName.toLowerCase(),
@@ -3772,16 +3861,20 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         title: control.getAttribute('title') ?? '',
-        dataTestId: control.getAttribute('data-testid') ?? '',
-        dataAutomationId: control.getAttribute('data-automation-id') ?? '',
-        dataTest: control.getAttribute('data-test') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
         dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
           control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
-        required: control.required || control.getAttribute('aria-required') === 'true',
+        required: control.required || control.getAttribute('aria-required') === 'true' ||
+          container?.getAttribute('aria-required') === 'true' ||
+          Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         valid: control.checkValidity(),
         disabled: control.disabled,
         readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false
