@@ -210,7 +210,7 @@ class BrowserWorkerTests(unittest.TestCase):
             dispatch_key_event=lambda *args, **kwargs: ("key", args, kwargs),
         )
         nodriver = ModuleType("nodriver")
-        nodriver.cdp = SimpleNamespace(input=input_api)
+        nodriver.cdp = SimpleNamespace(input_=input_api)
         worker.browser = SimpleNamespace(stopped=False)
         worker.tab = SimpleNamespace(
             url="https://boards.greenhouse.io/acme/jobs/1",
