@@ -63,6 +63,7 @@ const AUXILIARY_HOSTS = new Set([
   'www.google.com', 'www.gstatic.com', 'www.recaptcha.net', 'recaptcha.net',
   'www.hcaptcha.com', 'hcaptcha.com'
 ]);
+const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
 
 export function getBrowserDriverName(): BrowserDriverName {
   const value = (process.env.MAXER_BROWSER_DRIVER ?? 'playwright').trim().toLowerCase();
@@ -86,7 +87,7 @@ function validateTarget(urlValue: string, provider: BrowserProvider, expectedHos
 
 function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
   const host = hostname.toLowerCase();
-  if (AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)) return true;
+  if (AUXILIARY_HOSTS.has(host) || (provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST) || isApplicationAdapterHost(host)) return true;
   return provider === 'custom' && Boolean(expectedHost && host === expectedHost.toLowerCase() && isApplicationAdapterHost(host, 'custom'));
 }
 
