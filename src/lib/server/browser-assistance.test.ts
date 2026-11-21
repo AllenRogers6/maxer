@@ -253,6 +253,14 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
   });
 
+  it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('async function ensureInternationalPhoneCountry'));
+    expect(combobox).toContain('inspection?.geocodingNetworkIssues?.slice(-5)');
+    expect(combobox).toContain('Greenhouse location service diagnostics:');
+    expect(combobox).toContain("diagnostics.join(', ')");
+  });
+
   it('recognizes Greenhouse question_* profile controls without treating their IDs as screening questions', () => {
     expect(classifyConfirmedProfileField(field({
       name: 'question_69718889',
