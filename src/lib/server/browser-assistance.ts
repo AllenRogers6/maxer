@@ -3463,6 +3463,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         let uploadFailure = '';
         let lastObservedInput: EmployerFileInput | undefined;
         let verificationPolls = 0;
+        let pageLevelUploadConfirmed = false;
+        let visibleLabelMatchCount = 0;
+        let nearbyRemoveSignalCount = 0;
+        let pageLevelPending = false;
+        let pageLevelErrorCategory = 'none';
         while (Date.now() < uploadDeadline) {
           const liveInputs = await inspectEmployerFileInputs(current.page);
           const liveInput = findEmployerFileInput(liveInputs, expectedInput);
@@ -3484,6 +3489,32 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             confirmedUpload = liveInput;
             break;
           }
+          if (current.details.provider === 'greenhouse' && verificationPolls % 4 === 0) {
+            const pageInspection = await current.page.inspect().catch(() => null);
+            const pageText = pageInspection?.text ?? '';
+            const lowerPageText = pageText.toLowerCase();
+            const nearbySignals = expectedMetadata.map((expected) => {
+              const index = lowerPageText.indexOf(expected.name.toLowerCase());
+              if (index < 0) return { visible: false, remove: false, pending: false };
+              const nearby = lowerPageText.slice(Math.max(0, index - 100), Math.min(lowerPageText.length, index + expected.name.length + 180));
+              return {
+                visible: true,
+                remove: /\b(remove|delete)\b/i.test(nearby),
+                pending: /\b(uploading|processing|scanning|pending)\b/i.test(nearby)
+              };
+            });
+            visibleLabelMatchCount = nearbySignals.filter((signal) => signal.visible).length;
+            nearbyRemoveSignalCount = nearbySignals.filter((signal) => signal.remove).length;
+            pageLevelPending = nearbySignals.some((signal) => signal.pending) ||
+              /\b(uploading|processing upload|scanning file|upload pending)\b/i.test(pageText);
+            const pageError = pageText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|maximum file size|invalid file type)[^.!\n]{0,180}/i)?.[0] ?? '';
+            pageLevelErrorCategory = !pageError ? 'none' :
+              /unsupported|invalid file type|type not allowed/i.test(pageError) ? 'unsupported_type' :
+              /too large|maximum file size/i.test(pageError) ? 'size_limit' : 'employer_validation';
+            pageLevelUploadConfirmed = nearbySignals.length === expectedMetadata.length &&
+              nearbySignals.every((signal) => signal.visible && signal.remove && !signal.pending);
+            if (pageLevelUploadConfirmed) break;
+          }
           await new Promise<void>((resolve) => setTimeout(resolve, 400));
         }
         if (uploadDiagnosticsStarted) {
@@ -3491,9 +3522,18 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           uploadDiagnosticsStarted = false;
         }
         recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
+        recordBrowserDebug(debugEnabled, 'browser', 'employer upload page state inspected', {
+          provider: current.details.provider,
+          visibleLabelMatchCount,
+          nearbyRemoveSignalCount,
+          pageLevelConfirmed: pageLevelUploadConfirmed,
+          pageLevelPending,
+          pageLevelErrorCategory
+        }, pageLevelErrorCategory !== 'none' ? 'warn' : 'info');
         recordBrowserDebug(debugEnabled, 'browser', 'employer document upload verification', {
           provider: current.details.provider,
-          confirmed: Boolean(confirmedUpload),
+          confirmed: Boolean(confirmedUpload) || pageLevelUploadConfirmed,
+          confirmationMethod: pageLevelUploadConfirmed ? 'page_label_and_remove_action' : confirmedUpload ? 'file_input_and_remove_action' : 'none',
           selectedDocumentCount: expectedMetadata.length,
           inputPresent: Boolean(lastObservedInput),
           selectedItemCount: lastObservedInput?.files.length ?? 0,
@@ -3511,7 +3551,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           verificationPolls,
           networkEventCount: uploadNetworkEvents.length
         }, confirmedUpload ? 'info' : 'warn');
-        if (!confirmedUpload) {
+        if (!confirmedUpload && !pageLevelUploadConfirmed) {
           recordBrowserDebug(debugEnabled, 'browser', 'employer upload confirmation missing', {
             provider: current.details.provider,
             expectedDocumentCount: expectedMetadata.length,
@@ -3525,6 +3565,10 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             advertisedMaxBytes: lastObservedInput?.advertisedMaxBytes ?? null,
             advertisedMaxCount: lastObservedInput?.advertisedMaxCount ?? null,
             networkEventCount: uploadNetworkEvents.length,
+            visibleLabelMatchCount,
+            nearbyRemoveSignalCount,
+            pageLevelPending,
+            pageLevelErrorCategory,
             elapsedMs: verificationPolls * 400
           }, 'warn');
           throw new BrowserAssistanceError(
