@@ -1438,6 +1438,29 @@ describe('Auto Apply browser and form progression', () => {
   });
 });
 
+describe('browser session lease recovery', () => {
+  it('only interrupts expired leases and requires an instance-owned heartbeat', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain("lease_expires_at IS NULL OR lease_expires_at <= ?");
+    expect(source).toContain("lease_expires_at > ?");
+    expect(source).toContain("instance_id = ?");
+    expect(source).toContain('BROWSER_SESSION_HEARTBEAT_MS = 10_000');
+    expect(source).toContain('Another Maxer process currently owns this employer browser session');
+    expect(source).toContain('handleLostBrowserSessionLease(current)');
+  });
+
+  it('adds persistent lease ownership and heartbeat columns', () => {
+    const migration = readFileSync(new URL('../../../drizzle/0093_browser_session_leases.sql', import.meta.url), 'utf8');
+    const schema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
+    expect(migration).toContain('ADD COLUMN instance_id TEXT');
+    expect(migration).toContain('ADD COLUMN heartbeat_at TEXT');
+    expect(migration).toContain('ADD COLUMN lease_expires_at TEXT');
+    expect(schema).toContain("instanceId: text('instance_id')");
+    expect(schema).toContain("heartbeatAt: text('heartbeat_at')");
+    expect(schema).toContain("leaseExpiresAt: text('lease_expires_at')");
+  });
+});
+
 describe('user-controlled final application action', () => {
   it('binds the approved review to the exact outgoing payload before clicking', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
