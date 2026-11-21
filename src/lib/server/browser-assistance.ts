@@ -2618,9 +2618,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         groupName: control.getAttribute('name') ?? control.id,
         selectedValue,
         label: [...new Set([
-          ...Array.from(control.labels ?? []).map((label) => (label.textContent ?? '').replace(/\\s+/g, ' ').trim()),
-          labelledBy.replace(/\\s+/g, ' ').trim(),
-          containerLabel.replace(/\\s+/g, ' ').trim()
+          ...Array.from(control.labels ?? []).map((label) => (label.textContent ?? '').replace(/\s+/g, ' ').trim()),
+          labelledBy.replace(/\s+/g, ' ').trim(),
+          containerLabel.replace(/\s+/g, ' ').trim()
         ].filter(Boolean))].join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
