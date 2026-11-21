@@ -131,12 +131,13 @@ function findRecentApplicationDuplicate(applicationId: string): string | null {
   if (!employerKey || !titleKey) return null;
   const currentSignals = applicationPostingSignals(current.jobId, current.manualUrl);
   const candidates = client.prepare(
-    "SELECT a.id, a.status, a.created_at AS createdAt, a.applied_at AS appliedAt, j.id AS jobId, j.title, j.location_text AS locationText, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id <> ? AND lower(trim(j.employer_name)) = lower(trim(?)) AND (julianday(a.created_at) >= julianday('now', '-90 days') OR a.applied_at IS NOT NULL OR EXISTS (SELECT 1 FROM application_submission_runs r WHERE r.application_id = a.id AND r.status IN ('approved','submitting','submitted','uncertain'))) ORDER BY COALESCE(a.applied_at, a.created_at) DESC LIMIT 100"
-  ).all(applicationId, current.employerName) as Array<{
+    "SELECT a.id, a.status, a.created_at AS createdAt, a.applied_at AS appliedAt, j.id AS jobId, j.employer_name AS employerName, j.title, j.location_text AS locationText, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id <> ? AND (julianday(a.created_at) >= julianday('now', '-90 days') OR a.applied_at IS NOT NULL OR EXISTS (SELECT 1 FROM application_submission_runs r WHERE r.application_id = a.id AND r.status IN ('approved','submitting','submitted','uncertain'))) ORDER BY COALESCE(a.applied_at, a.created_at) DESC LIMIT 500"
+  ).all(applicationId) as Array<{
     id: string; status: string; createdAt: string; appliedAt: string | null; jobId: string;
-    title: string; locationText: string | null; manualUrl: string | null
+    employerName: string; title: string; locationText: string | null; manualUrl: string | null
   }>;
   for (const candidate of candidates) {
+    if (normalizeDuplicateFingerprint(candidate.employerName) !== employerKey) continue;
     const candidateSignals = applicationPostingSignals(candidate.jobId, candidate.manualUrl);
     const exactSourceId = [...currentSignals.sourceIds].some((id) => candidateSignals.sourceIds.has(id));
     const exactApplyUrl = [...currentSignals.urls].some((url) => candidateSignals.urls.has(url));
