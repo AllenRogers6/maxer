@@ -1090,6 +1090,8 @@ export async function fillReviewedApplicationAnswers(
         return {
           tagName,
           type,
+          role: control.getAttribute('role') ?? '',
+          selectedValue: selectedBrowserComboboxValue(control),
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
           selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
@@ -1121,6 +1123,19 @@ export async function fillReviewedApplicationAnswers(
         const target = normalizeApplicationAnswerOption(saved.answer);
         if (!target) {
           skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
+          continue;
+        }
+        if (locators.length === 1 && meta[0]!.role === 'combobox') {
+          if (meta[0]!.selectedValue) {
+            skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+            continue;
+          }
+          const selected = await selectBrowserComboboxOption(session.page, locators[0]!, question.prompt, saved.answer);
+          if (!selected) {
+            skipped.push({ prompt: question.prompt, reason: 'The saved response does not uniquely match an available employer option.' });
+            continue;
+          }
+          filledQuestions.push(question.prompt);
           continue;
         }
         if (locators.length === 1 && meta[0]!.tagName === 'select') {
@@ -1267,7 +1282,8 @@ async function selectBrowserComboboxOption(
   page: BrowserPage,
   locator: BrowserLocator,
   prompt: string,
-  answer: string
+  answer: string,
+  profileField?: ConfirmedProfileField
 ): Promise<string> {
   const existing = await locator.evaluate(selectedBrowserComboboxValue);
   if (existing) return existing;
@@ -1276,8 +1292,10 @@ async function selectBrowserComboboxOption(
   await locator.fill(search, { timeout: 2500 });
   await new Promise((resolve) => setTimeout(resolve, 120));
   const options = await readBrowserComboboxOptions(page, locator);
+  const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   const matches = options.filter((option) =>
-    applicationAnswerMatchesOption(prompt, answer, option.label, option.value)
+    applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
+    (profileField === 'city' && normalize(option.label).startsWith(normalize(answer)))
   );
   if (matches.length !== 1) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
@@ -2548,7 +2566,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if (currentValue || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
       if (control.role === 'combobox') {
-        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value);
+        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field);
       } else if (control.tagName.toLowerCase() === 'select') {
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
