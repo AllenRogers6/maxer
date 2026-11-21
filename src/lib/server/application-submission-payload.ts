@@ -154,7 +154,18 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
     if (!name || name.length > MAX_FIELD_NAME_LENGTH) return null;
     const filename = dispositionParameter(disposition, 'filename');
     const contentStart = headerEnd + headerSeparator.length;
-    const nextBoundary = body.indexOf(partDelimiter, contentStart);
+    let nextBoundary = -1;
+    let searchFrom = contentStart;
+    while (searchFrom < body.length) {
+      const candidate = body.indexOf(partDelimiter, searchFrom);
+      if (candidate < 0) break;
+      const suffix = body.subarray(candidate + partDelimiter.length, candidate + partDelimiter.length + 2).toString('ascii');
+      if (suffix === '\r\n' || suffix === '--') {
+        nextBoundary = candidate;
+        break;
+      }
+      searchFrom = candidate + 2;
+    }
     if (nextBoundary < 0) return null;
     const contentEnd = nextBoundary;
     if (contentEnd < contentStart) return null;
