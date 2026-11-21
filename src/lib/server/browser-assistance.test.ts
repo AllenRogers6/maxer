@@ -815,6 +815,10 @@ describe('DOM-first ATS control handling', () => {
     const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('export async function getApplicationBrowserQuestions'));
     expect(combobox).toContain('readBrowserComboboxOptions(page, locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
+    expect(source).toContain('.slice(0, 300)');
+    expect(source).toContain('applicationStateOptionAliases(location.state)');
+    expect(source).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.country ??');
+    expect(source).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
     expect(source).toContain('expectedCurrentValue: currentValue');
   });
 });
