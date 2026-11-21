@@ -371,26 +371,35 @@ export async function runApplicationAutoApply(input: {
       if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
-    const unresolvedQuestions = (await getApplicationBrowserQuestions(applicationId)).filter((question) =>
-      question.required && !question.answered
-    );
-    const missingProfileQuestions = unresolvedQuestions.filter((question) => Boolean(classifyConfirmedProfileField({
-      tagName: question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'input',
-      type: question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : 'text',
-      label: question.prompt
-    })));
-    const missingScreeningQuestions = unresolvedQuestions.filter((question) => !missingProfileQuestions.includes(question));
+    const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening');
+    const unresolvedQuestions = screeningPermission.allowed
+      ? (await getApplicationBrowserQuestions(applicationId)).filter((question) => question.required && !question.answered)
+      : [];
+    const isConfirmedProfileQuestion = (label: string, type: string) => Boolean(classifyConfirmedProfileField({
+      tagName: type === 'select' ? 'select' : type === 'textarea' ? 'textarea' : 'input',
+      type,
+      label
+    }));
     const missingProfileFieldLabels = [...new Set([
-      ...missingProfileQuestions.map((question) => question.prompt),
-      ...review.fields.filter((field) => field.required && field.status === 'empty' && Boolean(classifyConfirmedProfileField({
-        tagName: field.type === 'select' ? 'select' : field.type === 'textarea' ? 'textarea' : 'input',
-        type: field.type,
-        label: field.label
-      }))).map((field) => field.label)
+      ...unresolvedQuestions.filter((question) => isConfirmedProfileQuestion(
+        question.prompt,
+        question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'text'
+      )).map((question) => question.prompt),
+      ...review.fields.filter((field) => field.required && field.status === 'empty' && isConfirmedProfileQuestion(field.label, field.type))
+        .map((field) => field.label)
+    ])];
+    const missingScreeningFieldLabels = [...new Set([
+      ...unresolvedQuestions.filter((question) => !isConfirmedProfileQuestion(
+        question.prompt,
+        question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'text'
+      )).map((question) => question.prompt),
+      ...review.fields.filter((field) => field.required && field.status === 'empty' && !isConfirmedProfileQuestion(field.label, field.type))
+        .map((field) => field.label)
     ])];
     recordBrowserDebug(debugEnabled, 'auto-apply', 'required application questions classified', {
       profileFieldCount: missingProfileFieldLabels.length,
-      screeningQuestionCount: missingScreeningQuestions.length
+      screeningQuestionCount: missingScreeningFieldLabels.length,
+      screeningPermission: screeningPermission.allowed
     });
     recordBrowserDebug(debugEnabled, 'auto-apply', 'final application review completed', { fields: review.fields.length, attachments: review.attachments.length, submitControls: review.submitControlCount, exceededStepLimit });
     const missingFields = [...new Set([
@@ -441,14 +450,13 @@ export async function runApplicationAutoApply(input: {
     if (reasons.length) {
       const message = reasons.join(' ');
       pauseApplicationSessionItemForInput(activeQueue.itemId, message);
-      const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening');
       const hints: string[] = [];
       if (missingProfileFieldLabels.length) {
         hints.push(!autofillPermission.allowed
           ? ' Confirmed profile autofill is disabled for this employer. Enable Autofill in workspace defaults or this employer board’s permissions.'
           : ' Maxer tried your confirmed profile for these fields but the employer still reports them as incomplete: ' + missingProfileFieldLabels.join(', ') + '. Check the saved values and field format; ordinary profile autofill does not require unlocking the vault.');
       }
-      if (missingScreeningQuestions.length) {
+      if (missingScreeningFieldLabels.length) {
         hints.push(!screeningPermission.allowed
           ? ' Maxer cannot display employer screening questions until Screening is allowed for this employer. ' + (screeningPermission.reason ?? '')
           : !isVaultUnlocked()
