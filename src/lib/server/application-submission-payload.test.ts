@@ -47,7 +47,7 @@ describe('application submission payload gate', () => {
   });
 
   it('matches multipart fields and the exact attachment bytes', () => {
-    const file = Buffer.from('%PDF-1.7\\nresume payload\\n%%EOF', 'utf8');
+    const file = Buffer.from('%PDF-1.7\nresume payload\n%%EOF', 'utf8');
     const expected = snapshot('multipart/form-data', [
       { name: 'name', kind: 'text', fingerprint: fingerprint('Ada Lovelace') },
       {
@@ -61,10 +61,10 @@ describe('application submission payload gate', () => {
     ]);
     const boundary = 'maxer-test-boundary';
     const body = Buffer.concat([
-      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="name"\\r\\n\\r\\nAda Lovelace\\r\\n'),
-      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="resume"; filename="resume.pdf"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n'),
+      Buffer.from('--' + boundary + '\\r\nContent-Disposition: form-data; name="name"\\r\n\\r\nAda Lovelace\\r\n'),
+      Buffer.from('--' + boundary + '\\r\nContent-Disposition: form-data; name="resume"; filename="resume.pdf"\\r\nContent-Type: application/pdf\\r\n\\r\n'),
       file,
-      Buffer.from('\\r\\n--' + boundary + '--\\r\\n')
+      Buffer.from('\\r\n--' + boundary + '--\\r\n')
     ]);
 
     expect(compareSubmissionPayloadRequest({
