@@ -368,8 +368,12 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
   try {
     parsed = parseRawEmailMessage(raw);
     if (!messageConfirmationScanned(mailboxKey, uid)) {
-      captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
-      markMessageConfirmationScanned(mailboxKey, uid);
+      try {
+        captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
+        markMessageConfirmationScanned(mailboxKey, uid);
+      } catch {
+        // Supplemental email matching must not block normal mailbox ingestion.
+      }
     }
     if (priorUidProcessed) return { checked: 0, imported: 0, failed: 0 };
     if ((priorHash === 'imported' || priorHash === 'ignored' || priorHash === 'rejected') && !priorUid) {
