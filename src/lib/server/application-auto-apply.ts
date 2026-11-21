@@ -94,8 +94,8 @@ function selectApplicationResume(applicationId: string): void {
 }
 
 function normalizeDuplicateFingerprint(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+  return (value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
 function applicationPostingSignals(jobId: string, manualUrl: string | null): { sourceIds: Set<string>; urls: Set<string> } {
@@ -112,7 +112,7 @@ function applicationPostingSignals(jobId: string, manualUrl: string | null): { s
       if (url.protocol !== 'https:' || url.username || url.password) continue;
       const requisition = ['gh_jid', 'job_id', 'jid', 'req', 'requisition_id', 'opening_id', 'posting_id']
         .map((key) => url.searchParams.get(key)?.trim()).find(Boolean);
-      urls.add(url.origin.toLowerCase() + url.pathname.replace(/\\/+$/, '').toLowerCase() +
+      urls.add(url.origin.toLowerCase() + url.pathname.replace(/\/+$/, '').toLowerCase() +
         (requisition ? '#' + requisition.toLowerCase() : ''));
     } catch { /* Ignore malformed source URLs. */ }
   }
