@@ -126,6 +126,7 @@ Arbitrary server-side fetching can expose localhost, private network services, c
 - Screening, eligibility, work authorization, demographic, compensation declarations, and legal answers must be user-authored or explicitly selected and reviewed. Never infer an answer.
 - A final review must show the employer, role, URL, populated values, chosen documents, missing fields, and warnings. Protect sensitive answers from unintended exposure, but allow the user to inspect what will be submitted.
 - Maxer may activate the employer's final Submit control only when the exact employer host has documented, reviewed submit permission and the user separately approves that specific application from a fresh live-form review.
+- While submission is armed, release only one request whose body matches the reviewed snapshot and which is a top-level main-frame form navigation; block background requests and nested-frame submissions even when their payload matches.
 - The review must show the employer, role, destination URL, populated values, selected documents, missing fields, and warnings. The user must attest that all required values and truth-sensitive answers are accurate.
 - Every submit action requires a separate user confirmation. Queue creation, application approval, profile autofill, or a prior submission must never imply consent to submit another application.
 - When host permission is missing, expired, unreviewed, or revoked, submission remains manual. Never bypass CAPTCHA, MFA, bot challenges, rate limits, or access controls.

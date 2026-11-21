@@ -31,7 +31,12 @@ function createPayloadGateFixture() {
   return { secretHex, pageUrl, snapshot, body };
 }
 
-function createInterceptedRequest(body: Buffer, options: { abortFails?: boolean; method?: string } = {}) {
+function createInterceptedRequest(body: Buffer, options: {
+  abortFails?: boolean;
+  method?: string;
+  navigation?: boolean;
+  childFrame?: boolean;
+} = {}) {
   const state = { continued: false, aborted: false };
   const route = {
     request: () => ({
@@ -39,8 +44,8 @@ function createInterceptedRequest(body: Buffer, options: { abortFails?: boolean;
       method: () => options.method ?? 'POST',
       headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
       postDataBuffer: () => body,
-      isNavigationRequest: () => true,
-      frame: () => ({ parentFrame: () => null })
+      isNavigationRequest: () => options.navigation ?? true,
+      frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
     }),
     continue: async () => { state.continued = true; },
     abort: async () => {
@@ -82,6 +87,19 @@ describe('Playwright submission payload gate', () => {
       expect(request.state.aborted).toBe(true);
     }
     expect((await gate.wait(1000)).status).toBe('rejected');
+  });
+
+  it('rejects matching payloads from background requests and nested frames', async () => {
+    const fixture = createPayloadGateFixture();
+    for (const options of [{ navigation: false }, { childFrame: true }]) {
+      const gate = new PlaywrightSubmissionPayloadGate();
+      gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+      const request = createInterceptedRequest(fixture.body, options);
+
+      expect(await gate.inspect(request.route as never)).toBe('abort');
+      expect(request.state.aborted).toBe(true);
+      expect((await gate.wait(1000)).status).toBe('rejected');
+    }
   });
 
   it('aborts a changed payload and unlocks only after reloading the same form URL', async () => {
@@ -137,7 +155,7 @@ describe('browser driver selection', () => {
     expect(source).toContain("context.routeWebSocket('**/*'");
     expect(source).toContain('submissionPayloadGate.blockWebSocketMessage()');
     expect(source).not.toContain('server.send(message)');
-    expect(source).toContain('Only the exact reviewed HTTPS POST payload is permitted while application submission is armed.');
+    expect(source).toContain('Only a top-level employer form navigation can release the reviewed application payload.');
     expect(source).toContain("gate.status = 'uncertain'");
   });
 

@@ -255,6 +255,15 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
 
+    let isTopLevelNavigation = false;
+    try {
+      isTopLevelNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
+    } catch { /* Reject requests without a top-level navigation context. */ }
+    if (!isTopLevelNavigation) {
+      await this.reject(route, 'Only a top-level employer form navigation can release the reviewed application payload.');
+      return 'abort';
+    }
+
     const contentLength = Number(request.headers()['content-length'] ?? 0);
     if (Number.isFinite(contentLength) && contentLength > 120_000_000) {
       await this.reject(route, 'The outgoing application request exceeds the payload verification limit.');

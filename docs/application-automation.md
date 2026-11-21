@@ -46,6 +46,8 @@ At the end of preparation, Maxer checks the current employer, role, exact host, 
 
 When all live checks pass, Maxer activates that one Submit control in the same run and records the employer's confirmation. Before the click it revalidates the live page, selected documents, required values, exact host, permission grant, and duplicate/rate limits. It does not silently invent screening, eligibility, demographic, or legal answers.
 
+The Playwright payload gate releases only one matching top-level form-navigation POST. Background fetch/XHR calls and submissions from nested frames are blocked even when their payload matches; JavaScript-driven flows that do not navigate the main frame require manual submission.
+
 If the effective board permission disables submission, required information is missing, a required sensitive answer needs review, the form is ambiguous, or a challenge/restriction is detected, Maxer pauses the same queue item. Complete only the outstanding item and select Continue Auto Apply; when the board does not permit submission, finish manually on the employer site. An uncertain result is never retried automatically.
 
 The separate **Application Sessions** bulk/preparation workflow retains an explicit final approval for each application.
