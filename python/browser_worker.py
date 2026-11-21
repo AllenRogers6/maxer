@@ -224,7 +224,19 @@ class BrowserWorker:
                     frame = event.frame
                     if getattr(frame, "parent_id", None) is None:
                         self.main_frame_id = str(frame.id)
+                except Exception:
+                    pass
+
+            async def on_request_will_be_sent(event: Any) -> None:
+                try:
+                    frame_id = str(getattr(event, "frame_id", ""))
+                    resource_type = str(getattr(event, "type_", "")).lower().rsplit(".", 1)[-1]
+                    if resource_type == "document" and frame_id and (
+                        self.main_frame_id is None or frame_id == self.main_frame_id
+                    ):
                         self.last_http_status = None
+                        if self.main_frame_id is None:
+                            self.main_frame_id = frame_id
                 except Exception:
                     pass
 
@@ -250,7 +262,10 @@ class BrowserWorker:
                         self.geocoding_network_issues = self.geocoding_network_issues[-5:]
                     resource_type = str(getattr(event, "type_", "")).lower().rsplit(".", 1)[-1]
                     frame_id = str(getattr(event, "frame_id", ""))
-                    if resource_type == "document" and frame_id and frame_id == self.main_frame_id:
+                    if resource_type == "document" and frame_id and (
+                        self.main_frame_id is None or frame_id == self.main_frame_id
+                    ):
+                        self.main_frame_id = frame_id
                         self.last_http_status = int(response.status) if host and host_matches_provider(host, provider, self.expected_host) else None
                 except Exception:
                     pass
@@ -268,6 +283,7 @@ class BrowserWorker:
                     pass
 
             tab.add_handler(cdp.page.FrameNavigated, on_frame_navigated)
+            tab.add_handler(cdp.network.RequestWillBeSent, on_request_will_be_sent)
             tab.add_handler(cdp.network.ResponseReceived, on_response)
             tab.add_handler(cdp.network.LoadingFailed, on_loading_failed)
             await tab.send(cdp.page.enable())
