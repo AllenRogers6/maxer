@@ -480,6 +480,16 @@
                       <button class="secondary" type="button" disabled={busy} onclick={() => recordManualSubmission(session.id,item.id,item.employerName,item.title)}>I submitted manually</button>
                     {/if}
                     {#if item.status === 'needs_user'}
+                      {#if item.emailEvidence.length}
+                        <section class="application-preparation" aria-label="Possible employer confirmation email">
+                          <h4>Possible confirmation email found</h4>
+                          {#each item.emailEvidence as evidence}
+                            <p class="fine-print">From {evidence.senderDomain} · {new Date(evidence.messageDate).toLocaleString()} · {evidence.subject || 'No subject'}</p>
+                            <p class="fine-print">Matched signals: {evidence.matchedSignals.map((signal) => signal.replaceAll('_', ' ')).join(', ')}</p>
+                          {/each}
+                          <p class="fine-print">This is supporting evidence only. Maxer has not marked the application submitted. Check the employer account or application portal, then confirm below only when you have verified the result. Do not retry while the outcome is uncertain.</p>
+                        </section>
+                      {/if}
                       <span class="fine-print">Manual verification required. Maxer will not retry this submission automatically.</span>
                       <button class="primary" type="button" disabled={busy} onclick={() => recordManualSubmission(session.id,item.id,item.employerName,item.title)}>I verified this was submitted</button>
                       <button class="quiet-button" type="button" disabled={busy} onclick={() => recordNotSubmitted(session.id,item.id,item.employerName,item.title)}>I verified it was not submitted</button>
