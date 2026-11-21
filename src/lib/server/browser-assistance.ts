@@ -1435,14 +1435,7 @@ async function readBrowserComboboxOptions(
       ...(element.getAttribute('aria-owns') ?? '').split(/\s+/)
     ].filter(Boolean))].slice(0, 8)
   }));
-  if (!state.expanded) {
-    await locator.evaluate((element) => {
-      (element as HTMLElement).focus();
-      element.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'ArrowDown', bubbles: true, cancelable: true
-      }));
-    });
-  }
+  if (!state.expanded) await locator.press('ArrowDown', { timeout: 1500 });
 
   const deadline = Date.now() + Math.max(0, Math.min(waitForOptionsMs, 5000));
   let options: BrowserComboboxOption[] = [];
@@ -1516,11 +1509,7 @@ async function readBrowserComboboxOptions(
     await new Promise((resolve) => setTimeout(resolve, 80));
   } while (Date.now() <= deadline);
 
-  if (!state.expanded) {
-    await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape', bubbles: true, cancelable: true
-    })));
-  }
+  if (!state.expanded) await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
   return { options, visibleOptionCount, visibleListboxCount, scopeMode };
 }
 
@@ -1636,8 +1625,7 @@ async function selectBrowserComboboxOption(
     };
   }
 
-  await page.locator('[role="option"]').nth(matches[0]!.index)
-    .evaluate((element) => (element as HTMLElement).click());
+  await page.locator('[role="option"]').nth(matches[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   while (Date.now() < selectedDeadline) {
@@ -1666,6 +1654,15 @@ async function ensureInternationalPhoneCountry(
   locator: BrowserLocator,
   confirmedCountry: string
 ): Promise<{ code: string; dialCode: string } | null> {
+  const widgetSelector = await locator.evaluate((element) => {
+    const id = element.getAttribute('data-intl-tel-input-id') ?? '';
+    return /^\\d{1,4}$/.test(id)
+      ? '.iti:has(input[data-intl-tel-input-id="' + id + '"]) .iti__selected-country'
+      : '';
+  });
+  if (!widgetSelector) return null;
+  const countryButton = page.locator(widgetSelector);
+  if (await countryButton.count() !== 1) return null;
   const readSelectedCountry = () => locator.evaluate((element) => {
     const button = element.closest('.iti')?.querySelector('.iti__selected-country');
     const flag = button?.querySelector('.iti__flag');
@@ -1676,9 +1673,7 @@ async function ensureInternationalPhoneCountry(
   if (!selected.hasButton) return null;
   if (!selected.code) {
     if (!confirmedCountry.trim()) return null;
-    await locator.evaluate((element) => {
-      (element.closest('.iti')?.querySelector('.iti__selected-country') as HTMLElement | null)?.click();
-    });
+    await countryButton.click({ timeout: 1500 });
     await new Promise((resolve) => setTimeout(resolve, 120));
     const countries = await page.locator('.iti__country[data-country-code]').evaluateAll((elements) =>
       elements.flatMap((element, index) => {
@@ -1696,13 +1691,10 @@ async function ensureInternationalPhoneCountry(
     const target = normalizeApplicationCountryOption(confirmedCountry);
     const matches = countries.filter((country) => normalizeApplicationCountryOption(country.label) === target);
     if (matches.length !== 1) {
-      await locator.evaluate((element) => {
-        (element.closest('.iti')?.querySelector('.iti__selected-country') as HTMLElement | null)?.click();
-      });
+      await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       return null;
     }
-    await page.locator('.iti__country[data-country-code]').nth(matches[0]!.index)
-      .evaluate((element) => (element as HTMLElement).click());
+    await page.locator('.iti__country[data-country-code]').nth(matches[0]!.index).click({ timeout: 1500 });
     await new Promise((resolve) => setTimeout(resolve, 100));
     selected = await readSelectedCountry();
   }
