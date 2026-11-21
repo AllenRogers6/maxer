@@ -161,11 +161,23 @@ const SAFE_EXCEPTION_MESSAGES = [
 ];
 
 export function sanitizeDiagnosticExceptionMessage(name: string, message: string, code?: string | null): string {
-  if (code && /^[A-Z0-9_.-]{1,80}$/i.test(code)) return sanitizeDiagnosticText(name, 100) + ' (' + code + ')';
+  const safeCode = safeErrorCode(code);
+  if (safeCode) return sanitizeDiagnosticText(name, 100) + ' (' + safeCode + ')';
   const safe = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
   return SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(safe))
     ? safe
     : 'Exception message withheld to protect personal data.';
+}
+
+function safeExceptionName(value: string): string {
+  return /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(value) ? value : 'Error';
+}
+
+function safeErrorCode(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return /^(?:E[A-Z0-9_.-]{1,79}|ERR_[A-Z0-9_.-]{1,76}|SQLITE_[A-Z0-9_.-]{1,70}|HTTP_[1-5]\d\d|MAXER_[A-Z0-9_.-]{1,70})$/i.test(value)
+    ? value
+    : null;
 }
 
 function errorParts(error: unknown): {
@@ -185,19 +197,19 @@ function errorParts(error: unknown): {
   for (let depth = 0; current && depth < 6 && !seen.has(current); depth += 1) {
     if (typeof current === 'object') seen.add(current);
     const item = current as { name?: unknown; message?: unknown; stack?: unknown; code?: unknown; cause?: unknown; errors?: unknown };
-    const name = typeof item?.name === 'string' ? item.name : current instanceof Error ? current.constructor.name : 'Error';
+    const name = safeExceptionName(typeof item?.name === 'string' ? item.name : current instanceof Error ? current.constructor.name : 'Error');
     const message = typeof item?.message === 'string' ? item.message : typeof current === 'string' ? current : 'No exception message was provided.';
     if (depth === 0) {
       primaryName = sanitizeDiagnosticText(name, 100);
       primaryMessage = sanitizeDiagnosticExceptionMessage(name, message, typeof item?.code === 'string' ? item.code : null);
       primaryStack = typeof item?.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null;
-      primaryCode = typeof item?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/i.test(item.code) ? item.code : null;
+      primaryCode = safeErrorCode(item?.code);
     } else {
       causes.push(name);
     }
     if (Array.isArray(item?.errors)) {
       for (const nested of item.errors.slice(0, 8)) {
-        const nestedName = nested instanceof Error ? nested.name : 'NestedError';
+        const nestedName = safeExceptionName(nested instanceof Error ? nested.name : 'NestedError');
         const nestedMessage = nested instanceof Error ? nested.message : 'Nested failure';
         causes.push(nestedName);
       }

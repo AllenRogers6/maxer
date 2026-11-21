@@ -100,4 +100,7 @@ describe('diagnostic redaction', () => {
     expect(sanitizeDiagnosticExceptionMessage('TimeoutError', 'Timeout 30000ms exceeded')).toBe('Timeout 30000ms exceeded');
     expect(sanitizeDiagnosticExceptionMessage('Error', 'A private failure', 'ECONNRESET')).toBe('Error (ECONNRESET)');
   });
+  it('rejects personal identifiers masquerading as exception names or error codes', () => {
+    expect(sanitizeDiagnosticExceptionMessage('Morgan Smith', 'private details', 'MORGAN_SMITH_123')).toBe('Exception message withheld to protect personal data.');
+  });
 });
