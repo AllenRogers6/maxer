@@ -563,7 +563,8 @@ class NodriverLocator implements BrowserLocator {
       throw new Error('Browser field changed before the confirmed replacement.');
     }
     await supervisor.request('fill', {
-      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value,
+      ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
     });
   }
   async selectOption(value: string | string[]): Promise<void> {
