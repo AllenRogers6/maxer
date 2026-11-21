@@ -1354,7 +1354,15 @@ async function selectBrowserComboboxOption(
   await locator.fill(search, { timeout: 4000 });
   const options = await readBrowserComboboxOptions(page, locator, 4000);
   if (!options.length) {
-    return { value: '', reason: 'The employer dropdown exposed no visible suggestions after the search. Its location or country lookup may be unavailable.' };
+    const inspection = profileField === 'city' ? await page.inspect().catch(() => null) : null;
+    const diagnostics = inspection?.geocodingNetworkIssues?.slice(-5) ?? [];
+    const diagnosticMessage = diagnostics.length
+      ? ' Greenhouse location service diagnostics: ' + diagnostics.join(', ') + '.'
+      : '';
+    return {
+      value: '',
+      reason: 'The employer dropdown exposed no visible suggestions after the search. Its location lookup may be unavailable.' + diagnosticMessage
+    };
   }
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
@@ -2609,11 +2617,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         groupLabel,
         groupName: control.getAttribute('name') ?? control.id,
         selectedValue,
-        label: [
-          Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
-          labelledBy,
-          containerLabel
-        ].filter(Boolean).join(' '),
+        label: [...new Set([
+          ...Array.from(control.labels ?? []).map((label) => (label.textContent ?? '').replace(/\\s+/g, ' ').trim()),
+          labelledBy.replace(/\\s+/g, ' ').trim(),
+          containerLabel.replace(/\\s+/g, ' ').trim()
+        ].filter(Boolean))].join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? '',
