@@ -332,7 +332,8 @@ export async function runApplicationAutoApply(input: {
           filledCount: profileFill.filledCount,
           fields: profileFill.fields.join(','),
           skippedCount: profileFill.skipped.length,
-          skippedFields: profileFill.skipped.map((item) => item.field).join(',')
+          skippedFields: profileFill.skipped.map((item) => item.field).join(','),
+          skippedReasons: profileFill.skipped.map((item) => item.reason).join('; ').slice(0, 500)
         });
       }
       const preferences = getSearchPreferences();
