@@ -97,7 +97,7 @@ export function createSubmissionPayloadSnapshot(
       entries.push({ name: entry.name, kind: 'text', fingerprint: hmac(secret, entry.value) });
     } else {
       if (!/^[a-f0-9]{64}$/i.test(entry.sha256) || !Number.isSafeInteger(entry.sizeBytes) ||
-          entry.sizeBytes < 0 || !entry.filename || entry.filename.length > 1024) return null;
+          entry.sizeBytes < 0 || entry.filename.length > 1024) return null;
       totalFileBytes += entry.sizeBytes;
       entries.push({
         name: entry.name,
