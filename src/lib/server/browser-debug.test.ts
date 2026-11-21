@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearBrowserDebugEntries, listBrowserDebugEntries, recordBrowserDebug } from './browser-debug.js';
 
+beforeEach(() => clearBrowserDebugEntries());
 afterEach(() => clearBrowserDebugEntries());
 
 describe('browser debug log buffer', () => {
