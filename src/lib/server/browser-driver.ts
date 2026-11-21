@@ -202,6 +202,17 @@ class PlaywrightSubmissionPayloadGate {
     };
   }
 
+  blockWebSocketMessage(): void {
+    const gate = this.active;
+    if (!gate || gate.status !== 'pending') return;
+    gate.status = 'rejected';
+    gate.result = {
+      status: 'rejected',
+      reason: 'The employer attempted a WebSocket submission while the payload gate was armed. The message was blocked before transmission.'
+    };
+    gate.resolve(gate.result);
+  }
+
   arm(snapshot: SubmissionPayloadSnapshot, secretHex: string, resetUrl: string): void {
     if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
     let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
@@ -503,7 +514,15 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
       await context.routeWebSocket('**/*', (socket) => {
-        socket.close({ code: 1008, reason: 'WebSocket connections are not permitted in assisted application sessions.' });
+        const server = socket.connectToServer();
+        socket.onMessage((message) => {
+          if (submissionPayloadGate.status().available) {
+            server.send(message);
+            return;
+          }
+          submissionPayloadGate.blockWebSocketMessage();
+          socket.close({ code: 1008, reason: 'WebSocket messages are blocked during application submission.' });
+        });
       });
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
