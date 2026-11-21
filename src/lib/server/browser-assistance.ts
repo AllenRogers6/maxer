@@ -1462,12 +1462,21 @@ async function readBrowserComboboxOptions(
       let scopedOptions: Element[] = [];
       let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty' = 'empty';
 
-      if (controlledIds.length) {
+      if (controlledRoots.length) {
         scopedOptions = visibleOptions.filter((option) => controlledRoots.some((root) =>
           root === option || root.contains(option) || root === option.closest('[role="listbox"]')
         ));
-        scopeMode = scopedOptions.length ? 'controlled-listbox' : controlledRoots.length ? 'empty' : 'ambiguous';
-      } else if (listboxes.length === 1) {
+        if (scopedOptions.length) {
+          scopeMode = 'controlled-listbox';
+        } else if (listboxes.length === 1 && expandedComboboxes.includes(combobox)) {
+          scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
+          scopeMode = 'single-listbox';
+        } else {
+          scopeMode = 'empty';
+        }
+      } else if (controlledIds.length && listboxes.length > 1) {
+        scopeMode = 'ambiguous';
+      } else if (listboxes.length === 1 && (!expandedComboboxes.length || expandedComboboxes.includes(combobox))) {
         scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
         scopeMode = 'single-listbox';
       } else if (listboxes.length > 1) {
