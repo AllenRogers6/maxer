@@ -8,7 +8,7 @@ describe('browser debug log buffer', () => {
     recordBrowserDebug(false, 'browser', 'disabled event');
     recordBrowserDebug(true, 'browser', 'navigation inspected', { host: 'stripe.com', controls: 4 });
     expect(listBrowserDebugEntries()).toHaveLength(1);
-    expect(listBrowserDebugEntries()[0]).toMatchObject({ scope: 'browser', event: 'navigation inspected', details: { host: 'stripe.com', controls: 4 } });
+    expect(listBrowserDebugEntries()[0]).toMatchObject({ scope: 'browser', event: 'navigation.inspected', details: { host: 'stripe.com', controls: 4 } });
   });
 
   it('always records warnings and errors even when verbose debugging is disabled', () => {
@@ -47,9 +47,9 @@ describe('browser debug log buffer', () => {
     });
   });
 
-  it('retains only the most recent 1000 entries', () => {
+  it('retains only the most recent 500 entries per scope', () => {
     for (let index = 0; index < 1005; index += 1) recordBrowserDebug(true, 'auto-apply', 'step', { step: index });
-    expect(listBrowserDebugEntries()).toHaveLength(1000);
-    expect(listBrowserDebugEntries()[0]?.details?.step).toBe(5);
+    expect(listBrowserDebugEntries()).toHaveLength(500);
+    expect(listBrowserDebugEntries()[0]?.details?.step).toBe(505);
   });
 });

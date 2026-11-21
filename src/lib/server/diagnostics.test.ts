@@ -100,6 +100,17 @@ describe('diagnostic redaction', () => {
     expect(sanitizeDiagnosticExceptionMessage('TimeoutError', 'Timeout 30000ms exceeded')).toBe('Timeout 30000ms exceeded');
     expect(sanitizeDiagnosticExceptionMessage('Error', 'A private failure', 'ECONNRESET')).toBe('Error (ECONNRESET)');
   });
+  it('validates exception labels and strings inside diagnostic arrays', () => {
+    const output = sanitizeDiagnosticDetails({
+      items: ['Alex Morgan', 4],
+      causes: ['TypeError', 'MorganError'],
+      codes: ['ECONNRESET', 'MORGAN_SMITH_123'],
+      errorType: 'AlexError',
+      errorCode: 'MORGAN_SMITH_123'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ items: [4], causes: ['TypeError'], codes: ['ECONNRESET'] });
+  });
+
   it('does not retain unvalidated exception metadata labels', () => {
     const output = sanitizeDiagnosticDetails({
       exceptionName: 'TypeError',

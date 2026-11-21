@@ -93,24 +93,61 @@ function safeEventName(value: string): string {
 }
 
 export function sanitizeDiagnosticDetails(value: unknown, depth = 0): unknown {
+  if (depth >= MAX_DETAIL_DEPTH) return undefined;
   if (value === null || typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string') return sanitizeDiagnosticText(value, 1000);
-  if (depth >= MAX_DETAIL_DEPTH) return '[max-depth]';
-  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeDiagnosticDetails(item, depth + 1));
+  if (Array.isArray(value)) {
+    return value.slice(0, 30).flatMap((item) => {
+      if (typeof item === 'string') return [];
+      const safeItem = sanitizeDiagnosticDetails(item, depth + 1);
+      return safeItem === undefined ? [] : [safeItem];
+    });
+  }
   if (typeof value !== 'object') return typeof value === 'undefined' ? undefined : sanitizeDiagnosticText(String(value), 300);
   const output: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, MAX_DETAIL_KEYS)) {
     if (SECRET_KEY.test(key) || IDENTIFIER_KEY.test(key)) continue;
-    if (typeof item === 'string' && !SAFE_STRING_DETAIL_KEYS.has(key)) continue;
-    if (Array.isArray(item) && !['causes','attempts','codes'].includes(key)) continue;
     const safeKey = key.replace(/[^a-zA-Z0-9_.:-]/g, '_').slice(0, 80);
+    if (Array.isArray(item)) {
+      if (!['causes','attempts','codes','items'].includes(key)) continue;
+      const safeItems: unknown[] = [];
+      for (const entry of item.slice(0, 30)) {
+        if (typeof entry === 'string') {
+          if (key === 'causes') {
+            const name = safeExceptionName(entry);
+            if (name === entry) safeItems.push(name);
+          } else if (key === 'codes') {
+            const code = safeErrorCode(entry);
+            if (code) safeItems.push(code);
+          }
+          continue;
+        }
+        if (key === 'causes' || key === 'codes') continue;
+        const safeEntry = sanitizeDiagnosticDetails(entry, depth + 1);
+        if (safeEntry !== undefined) safeItems.push(safeEntry);
+      }
+      if (safeItems.length) output[safeKey] = safeItems;
+      continue;
+    }
+    if (typeof item === 'string') {
+      if (key === 'exceptionName' || key === 'errorType') {
+        const name = safeExceptionName(item);
+        if (name === item) output[safeKey] = name;
+        continue;
+      }
+      if (key === 'errorCode') {
+        const code = safeErrorCode(item);
+        if (code) output[safeKey] = code;
+        continue;
+      }
+      if (!SAFE_STRING_DETAIL_KEYS.has(key)) continue;
+    }
     const safeValue = sanitizeDiagnosticDetails(item, depth + 1);
     if (safeValue !== undefined) output[safeKey] = safeValue;
   }
   return output;
 }
-
 export function sanitizeDiagnosticStack(stack: string | null | undefined): string | null {
   if (!stack) return null;
   const output: string[] = [];
