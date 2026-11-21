@@ -381,11 +381,11 @@ function initializeBrowserSessionRecovery(): void {
   }
 }
 
-function claimBrowserSessionLease(details: BrowserAssistanceSession): void {
+function claimBrowserSessionLease(details: BrowserAssistanceSession): boolean {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
   const leaseExpiresAt = new Date(Date.now() + BROWSER_SESSION_LEASE_MS).toISOString();
-  client.transaction(() => {
+  return client.transaction(() => {
     const active = client.prepare(
       "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND state IN ('running','paused') AND lease_expires_at > ? ORDER BY updated_at DESC LIMIT 1"
     ).get(details.applicationId, timestamp) as { id: string } | undefined;
@@ -404,7 +404,7 @@ function claimBrowserSessionLease(details: BrowserAssistanceSession): void {
       ).changes;
       if (changed !== 1) throw new BrowserAssistanceError('The previous browser session was claimed by another Maxer process. Refresh its status before continuing.', 409);
       details.id = prior.id;
-      return;
+      return true;
     }
     client.prepare(
       'INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, attention_type, attention_message, started_at, interrupted_at, instance_id, heartbeat_at, lease_expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?, ?)'
@@ -412,6 +412,7 @@ function claimBrowserSessionLease(details: BrowserAssistanceSession): void {
       details.id, details.applicationId, details.accountId, details.provider, 'running', details.headless ? 1 : 0,
       details.startedAt, BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp
     );
+    return false;
   }).immediate();
 }
 
@@ -583,7 +584,9 @@ export function classifyBrowserPageKind(
 
 async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Promise<void> {
   if (session.monitor) clearInterval(session.monitor);
+  if (session.leaseHeartbeat) clearInterval(session.leaseHeartbeat);
   session.monitor = null;
+  session.leaseHeartbeat = null;
   if (activeSession === session) activeSession = null;
   session.details.status = 'interrupted';
   session.details.attention = {
@@ -591,12 +594,16 @@ async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Pro
     message: 'The browser process stopped unexpectedly. Start the assisted browser to restore the last encrypted profile checkpoint. Review the employer page manually; unsaved form changes may not be recoverable.',
     detectedAt: new Date().toISOString()
   };
-  persistBrowserSession(session.details);
-  pauseApplicationSessionsForInterruption(session.details.applicationId, session.details.attention.message);
+  const persisted = persistBrowserSession(session.details);
+  if (persisted) pauseApplicationSessionsForInterruption(session.details.applicationId, session.details.attention.message);
 }
 
 async function inspectActiveBrowserSession(session: ActiveBrowserSession): Promise<void> {
   if (activeSession !== session) return;
+  if (!refreshBrowserSessionLease(session)) {
+    await handleLostBrowserSessionLease(session);
+    return;
+  }
   if (!(await session.driverSession.isConnected().catch(() => false))) {
     await markBrowserSessionInterrupted(session);
     return;
@@ -937,11 +944,8 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
   if (startingSession) throw new BrowserAssistanceError('A browser session is already starting. Try again after it opens.', 409);
 
   const launch = (async (): Promise<BrowserAssistanceSession> => {
-    const prior = getDatabase().sqlite.prepare(
-      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND account_id IS ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
-    ).get(applicationId, profileAccountId) as { id: string } | undefined;
     const details: BrowserAssistanceSession = {
-      id: prior?.id ?? randomUUID(),
+      id: randomUUID(),
       applicationId: target.applicationId,
       accountId: profileAccountId,
       provider: target.provider,
@@ -951,16 +955,26 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       startedAt: new Date().toISOString(),
       status: 'running',
       attention: null,
-      recovered: Boolean(prior),
+      recovered: false,
       headless: headlessOverride ?? getSearchPreferences().browserHeadless ?? false
     };
 
     let driverSession: BrowserDriverSession | null = null;
     try {
+      details.recovered = claimBrowserSessionLease(details);
       driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
-      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null, evidenceLedger: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null };
+      const current: ActiveBrowserSession = {
+        details, driverSession, page: driverSession.page, monitor: null, leaseHeartbeat: null,
+        evidenceLedger: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null
+      };
       activeSession = current;
-      persistBrowserSession(details);
+      if (!persistBrowserSession(details)) throw new BrowserAssistanceError('The employer browser session lease was lost during startup. Reopen it from this Maxer process.', 409);
+      current.leaseHeartbeat = setInterval(() => {
+        if (activeSession === current && !refreshBrowserSessionLease(current)) {
+          void handleLostBrowserSessionLease(current);
+        }
+      }, BROWSER_SESSION_HEARTBEAT_MS);
+      current.leaseHeartbeat.unref?.();
       current.monitor = setInterval(() => { void monitorBrowserSession(current); }, 3000);
       current.monitor.unref?.();
       await inspectActiveBrowserSession(current);
@@ -968,6 +982,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     } catch (error) {
       const failedSession = activeSession?.details.id === details.id ? activeSession : null;
       if (failedSession?.monitor) clearInterval(failedSession.monitor);
+      if (failedSession?.leaseHeartbeat) clearInterval(failedSession.leaseHeartbeat);
       if (failedSession) activeSession = null;
       await driverSession?.close().catch(() => undefined);
       details.status = 'interrupted';
@@ -1003,9 +1018,13 @@ export async function pauseApplicationBrowserAssistance(applicationId: string): 
     await markBrowserSessionInterrupted(current);
     throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
   }
+  await requireRunningBrowserSession(current);
   await current.driverSession.pause();
   current.details.status = 'paused';
-  persistBrowserSession(current.details);
+  if (!persistBrowserSession(current.details)) {
+    await handleLostBrowserSessionLease(current);
+    throw new BrowserAssistanceError('The browser session lease was lost. Reopen the employer page before continuing.', 503);
+  }
   return current.details;
 }
 
@@ -1016,19 +1035,27 @@ export async function resumeApplicationBrowserAssistance(applicationId: string):
     await markBrowserSessionInterrupted(current);
     throw new BrowserAssistanceError('The browser process stopped unexpectedly. Reopen it to restore the last encrypted profile checkpoint.', 503);
   }
+  if (!refreshBrowserSessionLease(current)) {
+    await handleLostBrowserSessionLease(current);
+    throw new BrowserAssistanceError('The browser session lease expired. Reopen the employer page before continuing.', 503);
+  }
   const attention = detectBrowserVerification(await current.page.inspect());
   if (attention) {
     current.details.attention = attention;
     current.details.status = 'paused';
     await current.driverSession.pause().catch(() => undefined);
-    persistBrowserSession(current.details);
-    pauseApplicationSessionsForVerification(applicationId, attention.message);
+    if (persistBrowserSession(current.details)) {
+      pauseApplicationSessionsForVerification(applicationId, attention.message);
+    }
     throw new BrowserAssistanceError(attention.message, 423);
   }
   await current.driverSession.resume();
   current.details.attention = null;
   current.details.status = 'running';
-  persistBrowserSession(current.details);
+  if (!persistBrowserSession(current.details)) {
+    await handleLostBrowserSessionLease(current);
+    throw new BrowserAssistanceError('The browser session lease was lost. Reopen the employer page before continuing.', 503);
+  }
   resumeApplicationSessionsAfterVerification(applicationId);
   return current.details;
 }
@@ -4076,7 +4103,9 @@ export async function stopApplicationBrowserAssistance(applicationId: string): P
   const current = activeSession;
   activeSession = null;
   if (current.monitor) clearInterval(current.monitor);
+  if (current.leaseHeartbeat) clearInterval(current.leaseHeartbeat);
   current.monitor = null;
+  current.leaseHeartbeat = null;
   await current.driverSession.close();
   current.details.status = 'stopped';
   current.details.attention = null;
