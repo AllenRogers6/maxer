@@ -897,7 +897,7 @@ export function buildBrowserApplicationQuestions(
     const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
     const phoneCountry = isCustomSelect && control.groupLabel?.trim().toLowerCase() === 'phone' &&
-      /\\bcountry\\b/i.test([control.label, control.ariaLabel].filter(Boolean).join(' '));
+      /\bcountry\b/i.test([control.label, control.ariaLabel].filter(Boolean).join(' '));
     const prompt = cleanQuestionText(
       isChoice
         ? control.groupLabel || control.ariaLabel || control.label || control.labels.join(' ')
@@ -1499,7 +1499,7 @@ export function buildBrowserReviewFields(
       existing.required ||= control.required;
       if (selected) existing.status = standardField ? 'populated' : 'manual-review';
     }
-    if (fields.size >= 60) break;    if (fields.size >= 60) break;
+    if (fields.size >= 60) break;
   }
   return [...fields.values()];
 }
