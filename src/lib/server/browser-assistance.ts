@@ -3100,6 +3100,23 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
   );
 }
 
+export function hasSuccessfulGreenhouseUploadStorageResponse(
+  events: readonly BrowserUploadNetworkDiagnostic[]
+): boolean {
+  return events.some((event) =>
+    /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/i.test(event.host) &&
+    event.phase === 'response' &&
+    event.routeClass === 'multipart' &&
+    event.method.toUpperCase() === 'POST' &&
+    ['xhr', 'fetch'].includes(event.resourceType.toLowerCase()) &&
+    event.status === 201 &&
+    event.requestMime.toLowerCase().split(';', 1)[0] === 'multipart/form-data' &&
+    event.responseMime.toLowerCase().split(';', 1)[0] === 'application/xml' &&
+    event.responseErrorCategory === null &&
+    event.failureCode === null
+  );
+}
+
 function recordEmployerUploadNetworkDiagnostics(
   enabled: boolean,
   provider: BrowserProvider,
@@ -3476,6 +3493,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         let lastObservedInput: EmployerFileInput | undefined;
         let verificationPolls = 0;
         let pageLevelUploadConfirmed = false;
+        let pageLevelFilenameVisible = false;
         let visibleItemMatchCount = 0;
         let nearbyRemoveSignalCount = 0;
         let pageLevelPending = false;
@@ -3516,6 +3534,8 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
               };
             });
             visibleItemMatchCount = nearbySignals.filter((signal) => signal.visible).length;
+            pageLevelFilenameVisible = nearbySignals.length === expectedMetadata.length &&
+              nearbySignals.every((signal) => signal.visible);
             nearbyRemoveSignalCount = nearbySignals.filter((signal) => signal.remove).length;
             pageLevelPending = nearbySignals.some((signal) => signal.pending) ||
               /\b(uploading|processing upload|scanning file|upload pending)\b/i.test(pageText);
@@ -3534,10 +3554,19 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           uploadDiagnosticsStarted = false;
         }
         recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
+        const greenhouseStorageResponseConfirmed = current.details.provider === 'greenhouse' &&
+          hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents);
+        const pageLevelStorageConfirmed = current.details.provider === 'greenhouse' &&
+          pageLevelFilenameVisible && !pageLevelPending && pageLevelErrorCategory === 'none' &&
+          greenhouseStorageResponseConfirmed;
+        pageLevelUploadConfirmed = pageLevelUploadConfirmed || pageLevelStorageConfirmed;
         recordBrowserDebug(debugEnabled, 'browser', 'employer upload page state inspected', {
           provider: current.details.provider,
           visibleItemMatchCount,
+          pageLevelFilenameVisible,
           nearbyRemoveSignalCount,
+          greenhouseStorageResponseConfirmed,
+          pageLevelStorageConfirmed,
           pageLevelConfirmed: pageLevelUploadConfirmed,
           pageLevelPending,
           pageLevelErrorCategory
@@ -3545,7 +3574,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         recordBrowserDebug(debugEnabled, 'browser', 'employer document upload verification', {
           provider: current.details.provider,
           confirmed: Boolean(confirmedUpload) || pageLevelUploadConfirmed,
-          confirmationMethod: pageLevelUploadConfirmed ? 'page_label_and_remove_action' : confirmedUpload ? 'file_input_and_remove_action' : 'none',
+          confirmationMethod: pageLevelStorageConfirmed ? 'page_filename_and_storage_response' :
+            pageLevelUploadConfirmed ? 'page_label_and_remove_action' :
+            confirmedUpload ? 'file_input_and_remove_action' : 'none',
           selectedDocumentCount: expectedMetadata.length,
           inputPresent: Boolean(lastObservedInput),
           selectedItemCount: lastObservedInput?.files.length ?? 0,
@@ -3578,7 +3609,9 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             advertisedMaxCount: lastObservedInput?.advertisedMaxCount ?? null,
             networkEventCount: uploadNetworkEvents.length,
             visibleItemMatchCount,
+            pageLevelFilenameVisible,
             nearbyRemoveSignalCount,
+            greenhouseStorageResponseConfirmed,
             pageLevelPending,
             pageLevelErrorCategory,
             elapsedMs: verificationPolls * 400
