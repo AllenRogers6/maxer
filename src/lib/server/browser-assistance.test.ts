@@ -1419,6 +1419,12 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('employer upload size requirements compared');
     expect(source).toContain('employer upload confirmation missing');
     expect(source).toContain('recordEmployerUploadNetworkDiagnostics');
+    expect(source).toContain("current.page.startUploadDiagnostics?.()");
+    expect(source).toContain('networkCaptureSupported');
+    expect(source).toContain('current.page.inspect().catch(() => null)');
+    expect(source).toContain('nearbyRemoveSignalCount');
+    expect(source).toContain('confirmationMethod');
+    expect(source).toContain('controlId: /^[a-z][a-z0-9_-]{0,40}$/i.test(input.id)');
   });
 
   it('does not wait indefinitely on a stale Playwright file input locator', () => {
