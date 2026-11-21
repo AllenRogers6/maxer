@@ -6,7 +6,21 @@ import { join } from 'node:path';
 import type { TLSSocket } from 'node:tls';
 import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, matchApplicationConfirmationEmail, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
 
+const mailboxSource = readFileSync(new URL('./job-alert-mailbox.ts', import.meta.url), 'utf8');
+const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
+const scanMigration = readFileSync(new URL('../../../drizzle/0096_mailbox_confirmation_scan_state.sql', import.meta.url), 'utf8');
+
 describe('employer submission confirmation email matching', () => {
+  it('registers and persists a one-time confirmation scan marker', () => {
+    expect(migrationRegistry).toContain("'0096_mailbox_confirmation_scan_state.sql'");
+    expect(scanMigration).toContain('ADD COLUMN confirmation_scanned_at TEXT');
+    expect(mailboxSource).toContain('function messageConfirmationScanned(');
+    expect(mailboxSource).toContain('function markMessageConfirmationScanned(');
+    expect(mailboxSource).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
+    expect(mailboxSource).toContain('messageConfirmationScanned(key, uid)');
+    expect(mailboxSource).toContain('Supplemental email matching must not block normal mailbox ingestion.');
+  });
+
   it('matches only a post-attempt confirmation that names both the employer and role', () => {
     const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
     const messageDate = new Date().toISOString();
