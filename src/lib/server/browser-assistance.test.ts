@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
+import { getReusableApplicationQuestionKey } from './application-question-intents.js';
 import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('Greenhouse upload confirmation', () => {
@@ -852,7 +853,8 @@ describe('user-controlled application question review', () => {
           { id: 'auth-no', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'No', optionLabel: 'No', optionValue: '' }
         ],
         controlOptionLabels: ['Yes', 'No'],
-        answered: false
+        answered: false,
+        profileKey: getReusableApplicationQuestionKey('Are you legally authorized to work in the United States?')!
       },
       {
         id: questions[1]!.id,
@@ -1444,7 +1446,8 @@ describe('Auto Apply browser and form progression', () => {
     expect(resolver).toContain("['name', match.name]");
     expect(resolver).toContain("['data-testid', match.testId]");
     expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
-    expect(attachment).toContain('findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput)');
+    expect(attachment).toContain('const liveInputs = await inspectEmployerFileInputs(current.page)');
+    expect(attachment).toContain('const liveInput = findEmployerFileInput(liveInputs, expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
     expect(attachment).toContain('current.details.provider === \'greenhouse\' ? renderedUploadConfirmed');
     expect(attachment).toContain('isConfirmedGreenhouseUploadAttachment(');

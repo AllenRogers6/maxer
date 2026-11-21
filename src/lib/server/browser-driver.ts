@@ -495,7 +495,7 @@ export function classifyUploadResponseStatus(status: number): string | null {
   return null;
 }
 
-function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
+export function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
   const path = url.pathname.toLowerCase();
   if (/(?:^|\/)uploads?(?:\/|$)/.test(path)) return 'upload';
   if (/(?:^|\/)attachments?(?:\/|$)/.test(path)) return 'attachment';

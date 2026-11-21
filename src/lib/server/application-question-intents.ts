@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export type ApplicationQuestionIntent =
   | 'prior_employee'
   | 'work_authorized'
@@ -5,6 +7,14 @@ export type ApplicationQuestionIntent =
   | 'needs_sponsorship'
   | 'does_not_need_sponsorship'
   | 'unknown';
+
+ 
+export type ReusableApplicationQuestionCategory =
+  | 'prior_employee'
+  | 'work_authorization'
+  | 'sponsorship'
+  | 'remote_work'
+  | 'anticipated_work_countries';
 
 function normalizeApplicationQuestionPrompt(prompt: string): string {
   return prompt.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -38,4 +48,40 @@ export function classifyApplicationQuestionIntent(prompt: string): ApplicationQu
 
 export function isEmployerScopedApplicationQuestion(prompt: string): boolean {
   return classifyApplicationQuestionIntent(prompt) === 'prior_employee';
+}
+
+export function classifyReusableApplicationQuestionCategory(prompt: string): ReusableApplicationQuestionCategory | null {
+  const intent = classifyApplicationQuestionIntent(prompt);
+  if (intent === 'prior_employee') return 'prior_employee';
+  if (intent === 'work_authorized' || intent === 'work_authorization_negated') return 'work_authorization';
+  if (intent === 'needs_sponsorship' || intent === 'does_not_need_sponsorship') return 'sponsorship';
+
+  const text = normalizeApplicationQuestionPrompt(prompt);
+  if (!text || text.length > 600) return null;
+  if (/\bcountr(?:y|ies)\b/.test(text) &&
+      /\b(?:work|working|employment|role|position)\b/.test(text) &&
+      /\b(?:anticipat|expect|plan|intend|where|which|location|select)\w*\b/.test(text)) {
+    return 'anticipated_work_countries';
+  }
+  if (/\b(?:remote|remotely|work from home|working from home|work at home)\b/.test(text) &&
+      /\b(?:work|working|role|position|location|arrangement)\b/.test(text)) {
+    return 'remote_work';
+  }
+  return null;
+}
+
+export function getReusableApplicationQuestionKey(prompt: string, employerName = ''): string | null {
+  const category = classifyReusableApplicationQuestionCategory(prompt);
+  if (!category) return null;
+  let scope = 'global';
+  if (category === 'prior_employee') {
+    const employer = normalizeApplicationQuestionPrompt(employerName).replace(/\s+/g, '');
+    if (!employer) return null;
+    scope = 'employer:' + employer.slice(0, 160);
+  }
+  const digest = createHash('sha256')
+    .update('maxer-application-profile-answer-v1:' + category + ':' + scope)
+    .digest('hex')
+    .slice(0, 20);
+  return 'question-' + digest;
 }

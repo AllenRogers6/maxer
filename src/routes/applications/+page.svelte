@@ -618,12 +618,16 @@
     kind: string;
     required: boolean;
     options: string[];
+    profileKey?: string;
+    employerScoped?: boolean;
   }
 
   type QuestionDraft = { answer: string; reviewed: boolean };
   function stableQuestionKey(value: string): string {
     return value.replace(/-\d{1,3}$/, '');
   }
+  let questionDialogOpen = false;
+  let questionDialogApplicationId = '';
   let browserQuestions: Record<string, BrowserQuestion[]> = {};
   let questionDrafts: Record<string, Record<string, QuestionDraft>> = {};
   let savedAnswerFlags: Record<string, Record<string, boolean>> = {};
@@ -632,6 +636,15 @@
   let questionNotice = '';
   let questionScanBusyId = '';
   let browserQuestionErrors: Record<string, string> = {};
+
+  function openBrowserQuestionReview(id: string) {
+    if (browserQuestions[id]) {
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
+      return;
+    }
+    void reviewBrowserQuestions(id);
+  }
 
   async function reviewBrowserQuestions(id: string) {
     questionNotice = '';
@@ -651,26 +664,28 @@
         }
       }
       const savedByKey = new Map(savedDrafts.map((draft) => [stableQuestionKey(draft.questionKey), draft]));
+      const savedForQuestion = (question: BrowserQuestion) =>
+        (question.profileKey ? savedByKey.get(question.profileKey) : undefined) ??
+        savedByKey.get(stableQuestionKey(question.id));
       questionDrafts = {
         ...questionDrafts,
         [id]: Object.fromEntries(result.questions.map((question) => {
-          const saved = savedByKey.get(stableQuestionKey(question.id));
-          return [question.id, { answer: saved?.answer ?? '', reviewed: Boolean(saved?.reviewedAt) }];
+          const saved = savedForQuestion(question);
+          return [question.id, { answer: saved?.answer ?? '', reviewed: false }];
         }))
       };
       savedAnswerFlags = {
         ...savedAnswerFlags,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, Boolean(savedByKey.get(stableQuestionKey(question.id))?.reviewedAt)]))
+        [id]: Object.fromEntries(result.questions.map((question) => [question.id, Boolean(savedForQuestion(question)?.reviewedAt)]))
       };
       useSavedAnswers = {
         ...useSavedAnswers,
-        [id]: Object.fromEntries(result.questions.map((question) => {
-          const saved = savedByKey.get(stableQuestionKey(question.id));
-          return [question.id, Boolean(saved?.reusable && saved.reviewedAt)];
-        }))
+        [id]: Object.fromEntries(result.questions.map((question) => [question.id, false]))
       };
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
       questionNotice = result.questions.length
-        ? 'Loaded ' + result.questions.length + ' employer question(s). Reviewed answers from your encrypted Maxer profile are prefilled and reused on matching future applications. New answers you verify are saved for future use.'
+        ? 'Loaded ' + result.questions.length + ' employer question(s). Saved profile answers are suggestions; verify each answer for this application before filling it.'
         : 'No visible screening or custom question fields were found on the current page.';
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to read application questions.';
@@ -1198,7 +1213,7 @@
               {:else if activeBrowserAssistanceId === application.id}
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !data.hasConfirmedResumeProfile || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => autofillBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Working…' : 'Autofill confirmed details'}</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
-                <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
+                <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => openBrowserQuestionReview(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
                 <p class="fine-print">Maxer automatically uses your confirmed local profile for compatible blank contact, location, and profile-link fields on supported applications when Autofill is enabled for the employer. This does not require unlocking the credential vault. For work authorization, sponsorship, employer history, acknowledgements, consent, and other sensitive questions, provide and verify your own answer in Maxer; reviewed answers require the vault for secure reuse. Maxer never infers these answers or overwrites a populated employer field. CAPTCHA, MFA, and unsupported controls still require manual attention.</p>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause for manual form entry / verification</button>
@@ -1302,109 +1317,9 @@
             </section>
             </DisclosureSection>
           {/if}
-          {#if browserQuestions[application.id] || browserQuestionErrors[application.id]}
-            <section class="application-preparation" aria-label="Employer questions to complete in Maxer">
-              <div class="preparation-heading">
-                <h4>Complete employer questions in Maxer</h4>
-                <span>{browserQuestions[application.id]?.length ?? 0} question(s)</span>
-              </div>
-              {#if browserQuestionErrors[application.id]}
-                <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
-                <button class="quiet-button" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Retrying…' : 'Retry question scan'}</button>
-              {/if}
-              <p class="fine-print">Complete required questions here; you do not need to switch to a visible employer browser. Maxer reads prompt labels and available choices only, never existing employer answers. Mark each answer as verified and save it to your encrypted reusable application profile. Previously reviewed matching answers can be filled automatically during Auto Apply.</p>
-              {#if !data.vaultUnlocked}
-                <p class="fine-print" role="status">Unlock your credential vault to save answers securely and reuse them on future applications. <a href="/vault">Unlock vault</a>.</p>
-              {/if}
-              {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
-              {#if (browserQuestions[application.id]?.length ?? 0) > 0}
-                <div class="preparation-list">
-                  {#each browserQuestions[application.id]! as question (question.id)}
-                    <article class="job-card">
-                      <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
-                      <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}</p>
-                      {#if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
-                        <p class="fine-print">Select every option that accurately describes your answer below.</p>
-                      {:else if question.kind === 'single-choice' && question.options.length}
-                        <p class="fine-print">Select one accurate option below.</p>
-                      {/if}
-                      {#if question.kind === 'single-choice' && question.options.length}
-                        <label for={'manual-answer-' + application.id + '-' + question.id}>Choose your verified answer</label>
-                        <select
-                          id={'manual-answer-' + application.id + '-' + question.id}
-                          value={questionDrafts[application.id]![question.id]!.answer}
-                          onchange={(event) => setQuestionAnswer(application.id, question.id, event.currentTarget.value)}
-                        >
-                          <option value="">Select an answer</option>
-                          {#each question.options as option}
-                            <option value={option}>{option}</option>
-                          {/each}
-                        </select>
-                      {:else if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
-                        <fieldset class="question-choice-list">
-                          <legend>Select all answers that are accurate</legend>
-                          {#each question.options as option}
-                            <label class="check-option">
-                              <input
-                                type="checkbox"
-                                checked={questionAnswerOptions(questionDrafts[application.id]![question.id]!.answer).includes(option)}
-                                onchange={(event) => setQuestionChoice(application.id, question.id, option, event.currentTarget.checked)}
-                              />
-                              <span>{option}</span>
-                            </label>
-                          {/each}
-                        </fieldset>
-                      {:else}
-                        <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (saved to Maxer when verified)</label>
-                        <textarea
-                          id={'manual-answer-' + application.id + '-' + question.id}
-                          bind:value={questionDrafts[application.id]![question.id]!.answer}
-                          oninput={() => resetQuestionReview(application.id, question.id)}
-                          maxlength="5000"
-                          rows="3"
-                          placeholder="Write and verify your own answer…"
-                        ></textarea>
-                      {/if}
-                      <label class="check-option">
-                        <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
-                        <span>I wrote this answer and verified it is accurate. Remember it for future applications.</span>
-                      </label>
-                      <label class="check-option">
-                        <input
-                          type="checkbox"
-                          bind:checked={useSavedAnswers[application.id]![question.id]}
-                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim() || !data.vaultUnlocked}
-                        />
-                        <span>Use this answer for this application now</span>
-                      </label>
-                      <div class="account-card-actions">
-                        <button
-                          class="secondary"
-                          type="button"
-                          disabled={!questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
-                          onclick={() => copyReviewedAnswer(application.id, question.id)}
-                        >Copy reviewed answer</button>
-                        <button
-                          class="quiet-button"
-                          type="button"
-                          disabled={!data.vaultUnlocked || !questionDrafts[application.id]![question.id]!.reviewed || !questionDrafts[application.id]![question.id]!.answer.trim()}
-                          onclick={() => saveScreeningAnswer(application.id, question.id)}
-                        >Save to Maxer profile</button>
-                      </div>
-                    </article>
-                  {/each}
-                </div>
-              {:else if !browserQuestionErrors[application.id]}
-                <p class="fine-print">No additional questions were detected.</p>
-              {/if}
-              <button
-                class="secondary"
-                type="button"
-                disabled={!data.vaultUnlocked || autofillAnswersBusyId === application.id || !(browserQuestions[application.id] ?? []).some((question) => useSavedAnswers[application.id]?.[question.id] && questionDrafts[application.id]?.[question.id]?.reviewed)}
-                onclick={() => fillReviewedApplicationAnswers(application.id)}
-              >{autofillAnswersBusyId === application.id ? 'Filling approved answers…' : 'Fill selected reviewed answers'}</button>
-              <p class="fine-print">Filling requires an unlocked, recently authenticated vault. Existing employer values are never overwritten.</p>
-            </section>
+          {#if browserQuestionErrors[application.id]}
+            <p class="fine-print" role="alert">Maxer could not load the employer questions: {browserQuestionErrors[application.id]}</p>
+            <button class="quiet-button" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Retrying…' : 'Retry question scan'}</button>
           {/if}
 
           <label class="status-select">Status
@@ -1418,6 +1333,103 @@
   {:else}
     <div class="empty-state"><h2>{data.applications.length ? 'No applications match' : 'No applications tracked'}</h2><p>{data.applications.length ? 'Try a different search term or status.' : 'Use the Track action on a job to create an application record.'}</p><a class="text-link" href="/">Find jobs</a></div>
   {/if}
+<Dialog bind:open={questionDialogOpen} title="Review application questions" description="Maxer detects common application questions across supported employers. Saved answers are suggestions: verify each answer for this specific application before allowing it to be filled.">
+    {#if questionDialogApplicationId}
+      <p class="fine-print">Questions for {data.applications.find((application) => application.id === questionDialogApplicationId)?.employerName ?? 'this employer'}.</p>
+      {#if browserQuestionErrors[questionDialogApplicationId]}
+        <p class="fine-print" role="alert">{browserQuestionErrors[questionDialogApplicationId]}</p>
+        <button class="quiet-button" type="button" disabled={questionScanBusyId === questionDialogApplicationId} onclick={() => reviewBrowserQuestions(questionDialogApplicationId)}>Retry question scan</button>
+      {:else if (browserQuestions[questionDialogApplicationId]?.length ?? 0) > 0}
+        <p class="fine-print">Answers from your encrypted Maxer profile are prefilled when a question matches a recognized category. Maxer never assumes a saved answer is still accurate; confirm it for every application.</p>
+        {#if !data.vaultUnlocked}
+          <p class="fine-print" role="status">Unlock your credential vault to view, save, and reuse encrypted application answers. <a href="/vault">Unlock vault</a>.</p>
+        {/if}
+        {#if questionNotice}<p class="fine-print" role="status">{questionNotice}</p>{/if}
+        <div class="preparation-list">
+          {#each browserQuestions[questionDialogApplicationId]! as question (question.id)}
+            <article class="job-card">
+              <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
+              <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}{#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]} · Saved answer suggestion{/if}</p>
+              {#if question.kind === 'single-choice' && question.options.length}
+                <label for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose your verified answer</label>
+                <select
+                  id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                  value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                  onchange={(event) => setQuestionAnswer(questionDialogApplicationId, question.id, event.currentTarget.value)}
+                >
+                  <option value="">Select an answer</option>
+                  {#each question.options as option}
+                    <option value={option}>{option}</option>
+                  {/each}
+                </select>
+              {:else if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
+                <fieldset class="question-choice-list">
+                  <legend>Select all answers that are accurate</legend>
+                  {#each question.options as option}
+                    <label class="check-option">
+                      <input
+                        type="checkbox"
+                        checked={questionAnswerOptions(questionDrafts[questionDialogApplicationId]![question.id]!.answer).includes(option)}
+                        onchange={(event) => setQuestionChoice(questionDialogApplicationId, question.id, option, event.currentTarget.checked)}
+                      />
+                      <span>{option}</span>
+                    </label>
+                  {/each}
+                </fieldset>
+              {:else}
+                <label for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Your answer</label>
+                <textarea
+                  id={'manual-answer-' + questionDialogApplicationId + '-' + question.id}
+                  bind:value={questionDrafts[questionDialogApplicationId]![question.id]!.answer}
+                  oninput={() => resetQuestionReview(questionDialogApplicationId, question.id)}
+                  maxlength="5000"
+                  rows="3"
+                  placeholder="Write your own answer or review the saved suggestion…"
+                ></textarea>
+              {/if}
+              <label class="check-option">
+                <input type="checkbox" bind:checked={questionDrafts[questionDialogApplicationId]![question.id]!.reviewed} />
+                <span>{question.employerScoped
+                  ? 'I verified this answer for this employer. Remember it only for future applications to this employer.'
+                  : 'I verified this answer is accurate. Remember it for matching questions in my Maxer profile.'}</span>
+              </label>
+              <label class="check-option">
+                <input
+                  type="checkbox"
+                  bind:checked={useSavedAnswers[questionDialogApplicationId]![question.id]}
+                  disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim() || !data.vaultUnlocked}
+                />
+                <span>Use this verified answer for this application now</span>
+              </label>
+              <div class="account-card-actions">
+                <button
+                  class="secondary"
+                  type="button"
+                  disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                  onclick={() => copyReviewedAnswer(questionDialogApplicationId, question.id)}
+                >Copy reviewed answer</button>
+                <button
+                  class="quiet-button"
+                  type="button"
+                  disabled={!data.vaultUnlocked || !questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                  onclick={() => saveScreeningAnswer(questionDialogApplicationId, question.id)}
+                >{question.employerScoped ? 'Save for this employer' : 'Save to reusable profile'}</button>
+              </div>
+            </article>
+          {/each}
+        </div>
+        <button
+          class="secondary"
+          type="button"
+          disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
+          onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
+        >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill selected verified answers'}</button>
+        <p class="fine-print">Filling requires an unlocked, recently authenticated vault. Existing employer values are never overwritten and nothing is submitted from this dialog.</p>
+      {:else}
+        <p class="fine-print">No additional screening questions were detected on the current employer form.</p>
+      {/if}
+    {/if}
+  </Dialog>
   <Dialog bind:open={cancelDialogOpen} title="Cancel application preparation?" description="This cancels the Maxer application tracker. It does not withdraw or change an application on the employer's website.">
     {#if pendingCancelApplication}
       <p>Cancel preparation for <strong>{pendingCancelApplication.title}</strong> at {pendingCancelApplication.employerName}?</p>

@@ -739,11 +739,12 @@ export function saveApplicationAnswerDraft(
   questionKey: string,
   answer: string,
   reviewed: boolean,
-  reuseGlobally = true
+  reuseGlobally = true,
+  reusableQuestionKey?: string
 ): void {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before saving screening-answer drafts.');
   const normalized = questionKey.trim();
-  const reusableKey = stableApplicationAnswerQuestionKey(normalized);
+  const reusableKey = reusableQuestionKey ?? stableApplicationAnswerQuestionKey(normalized);
   if (!/^question-[a-f0-9]{20}$/.test(reusableKey) || normalized.length > 160 || answer.length > 10000) {
     throw new Error('The answer draft is too large or its question key is invalid.');
   }

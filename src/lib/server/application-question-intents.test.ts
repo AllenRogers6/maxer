@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyApplicationQuestionIntent,
+  classifyReusableApplicationQuestionCategory,
+  getReusableApplicationQuestionKey,
   isEmployerScopedApplicationQuestion
 } from './application-question-intents.js';
 
@@ -27,5 +29,36 @@ describe('application question intents', () => {
     expect(classifyApplicationQuestionIntent('Are you authorized to work and will you require sponsorship?')).toBe('unknown');
     expect(classifyApplicationQuestionIntent('Do you have a valid driver license?')).toBe('unknown');
     expect(classifyApplicationQuestionIntent('')).toBe('unknown');
+  });
+
+  it('recognizes reusable profile questions across employers and ATS wording', () => {
+    expect(classifyReusableApplicationQuestionCategory(
+      'Are you authorized to work in the location selected above?'
+    )).toBe('work_authorization');
+    expect(classifyReusableApplicationQuestionCategory(
+      'Will you require sponsorship now or in the future?'
+    )).toBe('sponsorship');
+    expect(classifyReusableApplicationQuestionCategory(
+      'If this role offers remote work, do you plan to work remotely?'
+    )).toBe('remote_work');
+    expect(classifyReusableApplicationQuestionCategory(
+      'Select the country or countries you anticipate working in for this role.'
+    )).toBe('anticipated_work_countries');
+
+    const authorizationKey = getReusableApplicationQuestionKey('Are you authorized to work in the United States?');
+    expect(authorizationKey).toMatch(/^question-[a-f0-9]{20}$/);
+    expect(getReusableApplicationQuestionKey('Are you legally authorized to work in this position?'))
+      .toBe(authorizationKey);
+    expect(getReusableApplicationQuestionKey('Will you need visa sponsorship now or later?'))
+      .not.toBe(authorizationKey);
+  });
+
+  it('reuses prior-employment answers only for the same employer', () => {
+    const prompt = 'Have you ever been employed by this company or an affiliate?';
+    const stripeKey = getReusableApplicationQuestionKey(prompt, 'Stripe');
+    expect(stripeKey).toMatch(/^question-[a-f0-9]{20}$/);
+    expect(getReusableApplicationQuestionKey(prompt, 'Stripe')).toBe(stripeKey);
+    expect(getReusableApplicationQuestionKey(prompt, 'Example Corp')).not.toBe(stripeKey);
+    expect(getReusableApplicationQuestionKey(prompt)).toBeNull();
   });
 });

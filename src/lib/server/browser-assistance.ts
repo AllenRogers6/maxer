@@ -28,7 +28,7 @@ import {
 } from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
-import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
+import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import {
   buildBrowserFieldIdentitySignals,
   createBrowserFieldEvidenceRecord,
@@ -1147,6 +1147,8 @@ export interface BrowserApplicationQuestion {
   controlIdentities: BrowserQuestionControlIdentity[];
   controlOptionLabels: string[];
   answered: boolean;
+  profileKey?: string;
+  employerScoped?: boolean;
 }
 
 export interface BrowserQuestionControl extends BrowserFormField {
@@ -1167,7 +1169,8 @@ function humanizeQuestionName(value: string | undefined): string {
 }
 
 export function buildBrowserApplicationQuestions(
-  controls: readonly BrowserQuestionControl[]
+  controls: readonly BrowserQuestionControl[],
+  employerName = ''
 ): BrowserApplicationQuestion[] {
   const grouped = new Map<string, {
     prompt: string;
@@ -1297,6 +1300,8 @@ export function buildBrowserApplicationQuestions(
       : '';
     const hashInput = identity ? [...signature, identity] : signature;
     const hash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex').slice(0, 20);
+    const profileKey = getReusableApplicationQuestionKey(question.prompt, employerName);
+    const employerScoped = isEmployerScopedApplicationQuestion(question.prompt);
     return {
       id: 'question-' + hash + '-' + (index + 1),
       prompt: question.prompt,
@@ -1306,7 +1311,9 @@ export function buildBrowserApplicationQuestions(
       controlIndexes: question.controlIndexes,
       controlIdentities: question.controlIdentities,
       controlOptionLabels: question.controlOptionLabels,
-      answered: question.answered
+      answered: question.answered,
+      ...(profileKey ? { profileKey } : {}),
+      ...(employerScoped ? { employerScoped: true } : {})
     };
   });
 }
@@ -1476,12 +1483,13 @@ export async function fillReviewedApplicationAnswers(
         const matches = questions.filter((item) => stableApplicationAnswerQuestionKey(item.id) === stableApplicationAnswerQuestionKey(key));
         return matches.length === 1 ? matches[0] : undefined;
       })();
-    const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key));
+    const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key)) ??
+      (question?.profileKey ? draftsByKey.get(question.profileKey) : undefined);
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
       continue;
     }
-    if (isEmployerScopedApplicationQuestion(question.prompt) && saved?.scope === 'shared') {
+    if (isEmployerScopedApplicationQuestion(question.prompt) && saved?.scope === 'shared' && !question.profileKey) {
       skipped.push({
         prompt: question.prompt,
         reason: 'This prior-employment answer is employer-specific. Review and save it for this application before reuse.'
@@ -2474,7 +2482,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
     });
   }
 
-  return buildBrowserApplicationQuestions(controls);
+  return buildBrowserApplicationQuestions(controls, session.details.employerName);
 }
 
 

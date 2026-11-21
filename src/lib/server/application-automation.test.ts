@@ -64,13 +64,25 @@ describe('resumable application queue attempts', () => {
     try {
       saveApplicationAnswerDraft('answer-library-application', reusableKey + '-1', 'Yes', true);
       saveApplicationAnswerDraft('answer-library-application', reusableKey + '-2', 'Unreviewed change', false);
+      const profileKey = 'question-aaaaaaaaaaaaaaaaaaaa';
+      saveApplicationAnswerDraft(
+        'answer-library-application',
+        'question-bbbbbbbbbbbbbbbbbbbb-1',
+        'Authorized to work in the United States',
+        true,
+        true,
+        profileKey
+      );
 
-      expect(listApplicationAnswerDrafts('another-application-id')).toMatchObject([
-        { questionKey: reusableKey, answer: 'Yes', reusable: true, scope: 'shared' }
-      ]);
-      expect(listApplicationAnswerDrafts('answer-library-application')).toMatchObject([
-        { questionKey: reusableKey + '-1', answer: 'Yes', reusable: true }
-      ]);
+      const otherApplicationDrafts = listApplicationAnswerDrafts('another-application-id');
+      expect(otherApplicationDrafts.find((draft) => draft.questionKey === reusableKey)).toMatchObject({
+        answer: 'Yes', reusable: true, scope: 'shared'
+      });
+      expect(otherApplicationDrafts.find((draft) => draft.questionKey === profileKey)).toMatchObject({
+        answer: 'Authorized to work in the United States', reusable: true, scope: 'shared'
+      });
+      expect(listApplicationAnswerDrafts('answer-library-application').find((draft) => draft.questionKey === reusableKey + '-1'))
+        .toMatchObject({ answer: 'Yes', reusable: true });
     } finally {
       await lockVault();
       client.exec('DELETE FROM application_answer_library; DELETE FROM application_answer_drafts; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts;');

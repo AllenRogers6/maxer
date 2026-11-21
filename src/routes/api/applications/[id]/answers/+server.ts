@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField } from '#lib/server/browser-assistance.js';
-import { isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
+import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -71,14 +71,23 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   try { body = await request.json(); } catch { return json({ error: 'Invalid answer draft.' }, { status: 400 }); }
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Enter a valid answer draft.' }, { status: 400 });
-  if (!getDatabase().sqlite.prepare('SELECT 1 FROM applications WHERE id = ?').get(params.id)) return json({ error: 'Application not found.' }, { status: 404 });
+  const application = getDatabase().sqlite.prepare(
+    'SELECT job_postings.employer_name AS employerName FROM applications JOIN job_postings ON job_postings.id = applications.job_posting_id WHERE applications.id = ?'
+  ).get(params.id) as { employerName: string } | undefined;
+  if (!application) return json({ error: 'Application not found.' }, { status: 404 });
   try {
+    const prompt = parsed.data.prompt ?? '';
+    const reusableQuestionKey = prompt
+      ? getReusableApplicationQuestionKey(prompt, application.employerName)
+      : null;
+    const employerScoped = isEmployerScopedApplicationQuestion(prompt);
     saveApplicationAnswerDraft(
       params.id,
       parsed.data.questionKey,
       parsed.data.answer,
       parsed.data.reviewed,
-      Boolean(parsed.data.prompt) && !isEmployerScopedApplicationQuestion(parsed.data.prompt ?? '')
+      Boolean(prompt) && (!employerScoped || Boolean(reusableQuestionKey)),
+      reusableQuestionKey ?? undefined
     );
     if (parsed.data.reviewed) saveMissingProfileField(parsed.data.prompt, parsed.data.answer);
     return json({ ok: true });
