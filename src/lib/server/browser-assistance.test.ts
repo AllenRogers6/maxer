@@ -312,6 +312,29 @@ describe('confirmed-profile autofill field selection', () => {
     expect(autofill).toContain("input.getAttribute('aria-invalid') !== 'true'");
   });
 
+  it('ignores hidden duplicate controls when resolving profile fields', () => {
+    const expected = { tagName: 'select', type: 'select', label: 'Please select the country where you currently reside.' };
+    expect(resolveConfirmedProfileControlIndex(expected, [
+      { ...expected, visible: false },
+      { ...expected, visible: true }
+    ])).toBe(1);
+    expect(resolveConfirmedProfileControlIndex(expected, [
+      { ...expected, visible: false },
+      { ...expected, visible: false }
+    ])).toBeNull();
+  });
+
+  it('only reads a fallback label from a single-control field wrapper', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const autofill = source.slice(
+      source.indexOf('export async function autofillConfirmedProfile'),
+      source.indexOf('export async function handoffExternalCredentialToActiveBrowser')
+    );
+    expect(autofill).toContain('containerControls.length === 1');
+    expect(autofill).not.toContain('[class*="question"]');
+    expect(autofill).not.toContain('control.closest(\'fieldset, [role="group"]\')?.querySelector(\'legend\')');
+  });
+
   it('matches refreshed profile controls by stable identity rather than stale position', () => {
     expect(matchesConfirmedProfileControl(
       { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone' },
