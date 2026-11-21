@@ -2026,11 +2026,32 @@ async function loadGreenhouseApplicationSchema(
       }, 'warn');
       return null;
     }
-    const body = await response.text();
-    if (Buffer.byteLength(body, 'utf8') > 1_000_000) {
+    const maximumBytes = 1_000_000;
+    const declaredLength = Number(response.headers.get('content-length') ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) {
       recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema response exceeded size limit', {}, 'warn');
       return null;
     }
+    const reader = response.body?.getReader();
+    if (!reader) return null;
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maximumBytes) {
+          await reader.cancel().catch(() => undefined);
+          recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema response exceeded size limit', {}, 'warn');
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const body = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf8');
     const schema = parseGreenhouseJobBoardSchema(JSON.parse(body) as unknown);
     GREENHOUSE_SCHEMA_CACHE.set(cacheKey, { expiresAt: Date.now() + 5 * 60_000, schema });
     if (GREENHOUSE_SCHEMA_CACHE.size > 100) {
