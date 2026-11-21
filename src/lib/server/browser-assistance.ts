@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +6,7 @@ import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
+import type { SubmissionPayloadSnapshot } from './application-submission-payload.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
@@ -69,6 +70,8 @@ interface ActiveBrowserSession {
   page: BrowserPage;
   monitor: NodeJS.Timeout | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
+  submissionPayloadKey: string;
+  submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
 }
 
 interface BrowserHandoffField {
@@ -101,6 +104,13 @@ export class BrowserAssistanceError extends Error {
   constructor(message: string, readonly status: number) {
     super(message);
     this.name = 'BrowserAssistanceError';
+  }
+}
+
+export class BrowserSubmissionPayloadRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BrowserSubmissionPayloadRejectedError';
   }
 }
 
@@ -871,7 +881,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     let driverSession: BrowserDriverSession | null = null;
     try {
       driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
-      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null, evidenceLedger: [] };
+      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null, evidenceLedger: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null };
       activeSession = current;
       persistBrowserSession(details);
       current.monitor = setInterval(() => { void monitorBrowserSession(current); }, 3000);
@@ -2265,6 +2275,15 @@ export interface BrowserFinalApplicationReview {
   submitControlCount: number;
   submitControlIndex: number | null;
   submitControlLabel: string | null;
+  submissionPayloadGate: {
+    supported: boolean;
+    available: boolean;
+    method: string | null;
+    encoding: string | null;
+    fieldCount: number;
+    fingerprint: string | null;
+    reason: string | null;
+  };
 }
 
 export interface BrowserReviewControl extends BrowserFormField {
@@ -2465,6 +2484,59 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     })
   );
   const visibleSubmitControls = submitControls.filter((control) => control.visible);
+  const submitControlIndex = visibleSubmitControls.length === 1 && visibleSubmitControls[0]!.enabled
+    ? visibleSubmitControls[0]!.index
+    : null;
+  const gateStatus = session.page.getSubmissionPayloadGateStatus();
+  session.submissionPayloadSnapshot = null;
+  let submissionPayloadGate: BrowserFinalApplicationReview['submissionPayloadGate'] = {
+    supported: gateStatus.supported,
+    available: false,
+    method: null,
+    encoding: null,
+    fieldCount: 0,
+    fingerprint: null,
+    reason: gateStatus.reason
+  };
+  if (gateStatus.supported && gateStatus.available && submitControlIndex !== null) {
+    try {
+      const snapshot = await session.page.captureSubmissionPayload(
+        'form button[type="submit"], form input[type="submit"]',
+        submitControlIndex,
+        session.submissionPayloadKey
+      );
+      if (snapshot) {
+        const action = new URL(snapshot.action);
+        const currentPage = new URL(await session.page.url());
+        const safeAction = action.protocol === 'https:' &&
+          action.origin === currentPage.origin &&
+          action.hostname.toLowerCase() === session.details.host &&
+          !action.username && !action.password && !action.port &&
+          snapshot.method === 'POST' &&
+          ['multipart/form-data', 'application/x-www-form-urlencoded'].includes(snapshot.enctype);
+        if (safeAction && snapshot.entries.length > 0) {
+          session.submissionPayloadSnapshot = snapshot;
+          submissionPayloadGate = {
+            supported: true,
+            available: true,
+            method: snapshot.method,
+            encoding: snapshot.enctype,
+            fieldCount: snapshot.entries.length,
+            fingerprint: snapshot.fingerprint,
+            reason: null
+          };
+        } else {
+          submissionPayloadGate.reason = 'The employer form action is not a supported same-origin HTTPS POST. Submit manually.';
+        }
+      } else {
+        submissionPayloadGate.reason = 'Maxer could not capture a supported native form payload. Submit manually.';
+      }
+    } catch {
+      submissionPayloadGate.reason = 'Maxer could not safely inspect the employer form payload. Submit manually.';
+    }
+  } else if (gateStatus.supported && gateStatus.available && submitControlIndex === null) {
+    submissionPayloadGate.reason = 'A single enabled employer submit control is required before payload verification.';
+  }
   const url = new URL(await session.page.url());
   return {
     employerName: session.details.employerName,
@@ -2480,8 +2552,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     ).length - 60),
     attachments,
     submitControlCount: visibleSubmitControls.length,
-    submitControlIndex: visibleSubmitControls.length === 1 && visibleSubmitControls[0]!.enabled ? visibleSubmitControls[0]!.index : null,
-    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]!.label : null
+    submitControlIndex,
+    submitControlLabel: visibleSubmitControls.length === 1 ? visibleSubmitControls[0]!.label : null,
+    submissionPayloadGate
   };
 }
 
@@ -2491,7 +2564,7 @@ export async function submitReviewedBrowserApplication(
   expectedHost: string,
   expectedPageUrl: string,
   expectedControlIndex: number,
-  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel'>
+  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel' | 'submissionPayloadGate'>
 ): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -2519,6 +2592,15 @@ export async function submitReviewedBrowserApplication(
       review.submitControlLabel !== expectedReview.submitControlLabel) {
     throw new BrowserAssistanceError('The employer form or selected attachments changed after approval. Review the current page again.', 409);
   }
+  if (!review.submissionPayloadGate.supported || !review.submissionPayloadGate.available ||
+      !expectedReview.submissionPayloadGate.supported || !expectedReview.submissionPayloadGate.available ||
+      !session.submissionPayloadSnapshot ||
+      review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint ||
+      session.submissionPayloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint) {
+    throw new BrowserSubmissionPayloadRejectedError(
+      'The outgoing form payload no longer matches the reviewed application or cannot be inspected. No submission request was sent. Reload the employer form, review it again, or submit manually.'
+    );
+  }
   const selector = 'form button[type="submit"], form input[type="submit"]';
   const control = session.page.locator(selector).nth(expectedControlIndex);
   const submitReady = await control.evaluate((element) => {
@@ -2529,7 +2611,19 @@ export async function submitReviewedBrowserApplication(
   });
   if (!submitReady) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
   const beforeSubmitInspection = await session.page.inspect();
-  await control.click({ timeout: 2000 });
+  await session.page.armSubmissionPayloadGate(session.submissionPayloadSnapshot, session.submissionPayloadKey);
+  const payloadGatePromise = session.page.waitForSubmissionPayloadGate(8000);
+  try {
+    await control.click({ timeout: 2000 });
+  } catch {
+    // A matching intercepted request is authoritative even if the click action subsequently reports an error.
+  }
+  const payloadGate = await payloadGatePromise;
+  if (payloadGate.status !== 'matched') {
+    throw new BrowserSubmissionPayloadRejectedError(
+      payloadGate.reason ?? 'Maxer blocked the outgoing request because it did not match the reviewed form. No submission request was sent.'
+    );
+  }
   const confirmationStartedAt = Date.now();
   const confirmationDeadline = confirmationStartedAt + 10_000;
   let confirmationAttempts = 0;
