@@ -3110,6 +3110,7 @@ function recordEmployerUploadNetworkDiagnostics(
       resourceType: event.resourceType,
       phase: event.phase,
       status: event.status,
+      responseErrorCategory: event.responseErrorCategory,
       failureCode: event.failureCode,
       requestBytes: event.requestBytes,
       responseBytes: event.responseBytes,
