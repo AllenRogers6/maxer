@@ -25,6 +25,23 @@ class BrowserPolicyTests(unittest.TestCase):
         self.assertTrue(permitted_url("https://jobs.smartrecruiters.com/Acme/123", "smartrecruiters"))
         self.assertTrue(permitted_url("https://www.google.com/recaptcha/api.js", "greenhouse"))
 
+    def test_greenhouse_geocoding_is_allowed_only_on_the_exact_host(self):
+        self.assertTrue(permitted_url(
+            "https://api-geocode-earth-proxy.greenhouse.io/v1/autocomplete",
+            "greenhouse",
+            "job-boards.greenhouse.io",
+        ))
+        self.assertFalse(permitted_url(
+            "https://api-geocode-earth-proxy.greenhouse.io/v1/autocomplete",
+            "lever",
+            "jobs.lever.co",
+        ))
+        self.assertFalse(permitted_url(
+            "https://sub.api-geocode-earth-proxy.greenhouse.io/v1/autocomplete",
+            "greenhouse",
+            "job-boards.greenhouse.io",
+        ))
+
     def test_greenhouse_upload_limits_match_vendor_cap_without_raising_other_ats_limits(self):
         self.assertEqual(upload_limits_for_provider("greenhouse"), (100_000_000, 100_000_000))
         self.assertEqual(upload_limits_for_provider("lever"), (10 * 1024 * 1024, 30 * 1024 * 1024))
@@ -148,6 +165,31 @@ class BrowserWorkerTests(unittest.TestCase):
             with self.subTest(x=x, y=y):
                 with self.assertRaisesRegex(ValueError, "Invalid employer page scroll position"):
                     asyncio.run(worker.handle({"op": "scroll", "sessionId": worker.session_id, "x": x, "y": y}))
+
+    def test_fill_allows_replacement_only_when_the_exact_current_value_is_confirmed(self):
+        worker = BrowserWorker()
+        scripts = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            return SimpleNamespace(value=True)
+
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(url="https://job-boards.greenhouse.io/embed/job_app", evaluate=evaluate)
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+        result = asyncio.run(worker.handle({
+            "op": "fill",
+            "sessionId": worker.session_id,
+            "selector": "#phone",
+            "index": 0,
+            "value": "6125550133",
+            "expectedCurrentValue": "+1",
+        }))
+        self.assertEqual(result, {"filled": True})
+        self.assertIn('expected = "+1"', scripts[0])
+        self.assertIn('current !== String(expected).trim()', scripts[0])
+        self.assertIn('current.length > 0', scripts[0])
 
     def test_document_upload_rejects_paths_outside_temporary_storage(self):
         worker = BrowserWorker()
