@@ -184,7 +184,7 @@ class PlaywrightPage implements BrowserPage {
         if (!visible(frame)) return false;
         const source = frame.getAttribute('src') ?? '';
         const title = frame.getAttribute('title') ?? '';
-        return /recaptcha\\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\\.cloudflare\\.com\\/.*turnstile/i.test(source) ||
+        return /recaptcha\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\.cloudflare\.com\/.*turnstile/i.test(source) ||
           /captcha challenge|human verification/i.test(title);
       });
       const otpInputVisible = Array.from(document.querySelectorAll('input')).some((input) => {
@@ -196,7 +196,7 @@ class PlaywrightPage implements BrowserPage {
           input.getAttribute('placeholder')
         ].filter(Boolean).join(' ');
         const maxLength = input.maxLength;
-        return /one[- ]?time|verification|security|authentication|authenticator|passcode|\\botp\\b/i.test(hint) &&
+        return /one[- ]?time|verification|security|authentication|authenticator|passcode|\botp\b/i.test(hint) &&
           (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
           maxLength >= 4 && maxLength <= 8;
       });
