@@ -3023,11 +3023,11 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         .slice(0, 5);
       const constraintText = [helpText, context, contextText, ...globalAlerts].filter(Boolean).join(' ');
       const advertisedFormats = [...new Set([
-        ...Array.from((input.accept ?? '').matchAll(/\\.([a-z0-9]{2,8})\\b/gi)).map((match) => match[1]!.toLowerCase()),
-        ...Array.from(constraintText.matchAll(/\\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\\b/gi)).map((match) => match[1]!.toLowerCase())
+        ...Array.from((input.accept ?? '').matchAll(/\.([a-z0-9]{2,8})\b/gi)).map((match) => match[1]!.toLowerCase()),
+        ...Array.from(constraintText.matchAll(/\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\b/gi)).map((match) => match[1]!.toLowerCase())
       ])].slice(0, 12);
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
-      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\\n]{0,100})[^.!\\n]{0,180}/i)?.[0] ?? '';
+      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\n]{0,100})[^.!\n]{0,180}/i)?.[0] ?? '';
       const uploadErrorCategory = !uploadError ? '' :
         /unsupported|invalid file type|type not allowed|only (?:pdf|docx?|rtf|txt)/i.test(uploadError) ? 'unsupported_type' :
         /too large|exceeds|maximum file size/i.test(uploadError) ? 'size_limit' :
