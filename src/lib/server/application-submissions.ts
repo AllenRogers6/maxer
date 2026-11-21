@@ -180,7 +180,7 @@ export async function approveAndSubmitApplication(input: {
     if (!changed) throw new Error('The queue item is no longer awaiting your approval.');
     client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
-    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
+    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 
   let result: { clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string };
@@ -215,7 +215,7 @@ function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: st
       .run(error, timestamp, timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'awaiting_approval', submission_result = 'Outgoing request blocked before transmission.', last_error = ?, updated_at = ? WHERE id = ?")
       .run(error, timestamp, itemId);
-    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?")
+    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?")
       .run(timestamp, sessionId);
   }).immediate();
   createUserNotification({
@@ -260,7 +260,7 @@ function markUncertainSubmission(id: string, itemId: string, sessionId: string, 
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, updated_at = ? WHERE id = ?").run(error, timestamp, timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
   }).immediate();
   createUserNotification({
     kind: 'action_required',
@@ -286,7 +286,7 @@ export function recoverInterruptedApplicationSubmissions(): void {
     for (const row of interrupted) {
       client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = 'The app restarted during submission. Verify the employer outcome before any retry.', completed_at = ?, updated_at = ? WHERE id = ?").run(timestamp, timestamp, row.id);
       client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = 'The app restarted during submission. Verify the employer outcome before any retry.', updated_at = ? WHERE id = ?").run(timestamp, row.itemId);
-      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An interrupted submission needs manual verification', updated_at = ? WHERE id = ?").run(timestamp, row.sessionId);
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An interrupted submission needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(timestamp, row.sessionId);
     }
   }).immediate();
 }
