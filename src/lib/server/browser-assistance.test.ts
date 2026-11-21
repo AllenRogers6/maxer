@@ -448,6 +448,9 @@ describe('confirmed-profile autofill field selection', () => {
       title: 'Work authorization confirmation'
     }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
+    expect(classifyConfirmedProfileField(field({ label: 'Middle name' }))).toBe('middleName');
+    expect(classifyConfirmedProfileField(field({ label: 'Middle initial' }))).toBe('middleInitial');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'additional-name' }))).toBe('middleName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Last name' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Family name' }))).toBe('lastName');
@@ -657,7 +660,14 @@ describe('confirmed-profile autofill field selection', () => {
       certifications: ''
     };
     expect(confirmedProfileFieldValue('firstName', profile)).toBe('Morgan');
+    expect(confirmedProfileFieldValue('middleName', profile)).toBe('');
+    expect(confirmedProfileFieldValue('middleInitial', profile)).toBe('');
     expect(confirmedProfileFieldValue('lastName', profile)).toBe('Lee');
+    const profileWithMiddleName = { ...profile, fullName: 'Morgan Taylor Lee Jr.' };
+    expect(confirmedProfileFieldValue('firstName', profileWithMiddleName)).toBe('Morgan');
+    expect(confirmedProfileFieldValue('middleName', profileWithMiddleName)).toBe('Taylor');
+    expect(confirmedProfileFieldValue('middleInitial', profileWithMiddleName)).toBe('T');
+    expect(confirmedProfileFieldValue('lastName', profileWithMiddleName)).toBe('Lee');
     expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
     expect(confirmedProfileFieldValue('cityState', profile)).toBe('St. Paul, MN');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
