@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -80,6 +80,17 @@ describe('employer upload network diagnostics', () => {
       'fetch',
       'multipart/form-data'
     )).toBe('upload');
+  });
+
+  it('maps employer upload HTTP failures to actionable categories', () => {
+    expect(classifyUploadResponseStatus(413)).toBe('payload_too_large');
+    expect(classifyUploadResponseStatus(415)).toBe('unsupported_media_type');
+    expect(classifyUploadResponseStatus(401)).toBe('authentication_required');
+    expect(classifyUploadResponseStatus(403)).toBe('permission_denied');
+    expect(classifyUploadResponseStatus(422)).toBe('validation_rejected');
+    expect(classifyUploadResponseStatus(429)).toBe('rate_limited');
+    expect(classifyUploadResponseStatus(503)).toBe('server_error');
+    expect(classifyUploadResponseStatus(201)).toBeNull();
   });
 
   it('does not misclassify profile routes as file uploads', () => {
