@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { listApplicationAnswerDrafts, saveApplicationAnswerDraft } from '#lib/server/application-automation.js';
 import { getDatabase } from '#lib/server/db/index.js';
 import { classifyConfirmedProfileField } from '#lib/server/browser-assistance.js';
+import { isEmployerScopedApplicationQuestion } from '#lib/server/application-question-intents.js';
 import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/server/resumes.js';
 import type { RequestHandler } from './$types.js';
 
@@ -72,7 +73,13 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   if (!parsed.success) return json({ error: 'Enter a valid answer draft.' }, { status: 400 });
   if (!getDatabase().sqlite.prepare('SELECT 1 FROM applications WHERE id = ?').get(params.id)) return json({ error: 'Application not found.' }, { status: 404 });
   try {
-    saveApplicationAnswerDraft(params.id, parsed.data.questionKey, parsed.data.answer, parsed.data.reviewed);
+    saveApplicationAnswerDraft(
+      params.id,
+      parsed.data.questionKey,
+      parsed.data.answer,
+      parsed.data.reviewed,
+      Boolean(parsed.data.prompt) && !isEmployerScopedApplicationQuestion(parsed.data.prompt ?? '')
+    );
     if (parsed.data.reviewed) saveMissingProfileField(parsed.data.prompt, parsed.data.answer);
     return json({ ok: true });
   } catch (error) {
