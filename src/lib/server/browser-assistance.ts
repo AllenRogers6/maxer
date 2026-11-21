@@ -1092,9 +1092,9 @@ export interface BrowserQuestionControlIdentity {
   name: string;
   testId: string;
   automationId: string;
-  dataTest: string;
-  dataQa: string;
-  fieldId: string;
+  dataTest?: string;
+  dataQa?: string;
+  fieldId?: string;
   labelledBy?: string;
   tagName: string;
   type: string;
@@ -1372,7 +1372,7 @@ export function resolveBrowserQuestionControlIndices(
   };
   const resolved: number[] = [];
   for (const target of expected) {
-    const attributes: Array<[keyof BrowserQuestionControlIdentity, string]> = [
+    const attributes: Array<[keyof BrowserQuestionControlIdentity, string | undefined]> = [
       ['id', target.id],
       ['automationId', target.automationId],
       ['testId', target.testId],
