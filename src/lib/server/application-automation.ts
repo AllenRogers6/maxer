@@ -678,7 +678,13 @@ export function stableApplicationAnswerQuestionKey(questionKey: string): string 
   return match?.[1] ?? normalized;
 }
 
-export function saveApplicationAnswerDraft(applicationId: string, questionKey: string, answer: string, reviewed: boolean): void {
+export function saveApplicationAnswerDraft(
+  applicationId: string,
+  questionKey: string,
+  answer: string,
+  reviewed: boolean,
+  reuseGlobally = true
+): void {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before saving screening-answer drafts.');
   const normalized = questionKey.trim();
   const reusableKey = stableApplicationAnswerQuestionKey(normalized);
@@ -697,7 +703,7 @@ export function saveApplicationAnswerDraft(applicationId: string, questionKey: s
     client.prepare(
       'INSERT INTO application_answer_drafts (id, application_id, question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(application_id, question_key) DO UPDATE SET ciphertext = excluded.ciphertext, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
     ).run(id, applicationId, normalized, ciphertext, reviewed ? timestamp : null, timestamp, timestamp);
-    if (reviewed) {
+    if (reviewed && reuseGlobally) {
       const reusablePlaintext = Buffer.from(answer, 'utf8');
       let reusableCiphertext: string;
       try { reusableCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableKey, reusablePlaintext); }
@@ -710,7 +716,13 @@ export function saveApplicationAnswerDraft(applicationId: string, questionKey: s
   audit(reviewed ? 'application_answer_reviewed' : 'application_answer_saved', 'application', applicationId);
 }
 
-export function listApplicationAnswerDrafts(applicationId: string): Array<{ questionKey: string; answer: string; reviewedAt: string | null; reusable: boolean }> {
+export function listApplicationAnswerDrafts(applicationId: string): Array<{
+  questionKey: string;
+  answer: string;
+  reviewedAt: string | null;
+  reusable: boolean;
+  scope: 'shared' | 'application';
+}> {
   if (!isVaultUnlocked()) throw new Error('Unlock the credential vault before viewing screening-answer drafts.');
   const client = getDatabase().sqlite;
   const answers = new Map<string, {
@@ -718,6 +730,7 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{ ques
     ciphertext: string;
     reviewedAt: string | null;
     reusable: boolean;
+    scope: 'shared' | 'application';
     purpose: string;
   }>();
   const reusableRows = client.prepare(
@@ -727,6 +740,7 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{ ques
     answers.set(row.questionKey, {
       ...row,
       reusable: true,
+      scope: 'shared',
       purpose: 'reusable-application-answer-v1:' + row.questionKey
     });
   }
@@ -740,6 +754,7 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{ ques
     answers.set(reusableKey, {
       ...row,
       reusable: Boolean(row.reviewedAt),
+      scope: 'application',
       purpose: 'application-answer-v1:' + applicationId + ':' + questionDigest
     });
   }
@@ -750,7 +765,8 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{ ques
         questionKey: row.questionKey,
         answer: bytes.toString('utf8'),
         reviewedAt: row.reviewedAt,
-        reusable: row.reusable
+        reusable: row.reusable,
+        scope: row.scope
       };
     } finally {
       bytes.fill(0);
