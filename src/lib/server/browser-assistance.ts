@@ -3000,6 +3000,20 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           throw new BrowserAssistanceError('The employer upload field changed before the document could be attached. Review the visible form and continue again.', 409);
         }
         await uploadInput.setInputFiles(paths);
+        const attachedMetadata = await uploadInput.evaluate((element) => {
+          if (!(element instanceof HTMLInputElement) || element.type !== 'file') return null;
+          return Array.from(element.files ?? []).map((file) => ({ name: file.name, size: file.size }));
+        });
+        const expectedMetadata = assignedDocuments.map((item, index) => ({
+          name: safeEmployerFilename(item.filename, fileIndex - assignedDocuments.length + index + 1),
+          size: item.bytes.length
+        }));
+        if (!attachedMetadata || attachedMetadata.length !== expectedMetadata.length ||
+            expectedMetadata.some((expected, index) =>
+              attachedMetadata[index]?.name !== expected.name || attachedMetadata[index]?.size !== expected.size
+            )) {
+          throw new BrowserAssistanceError('The employer upload control did not retain the selected files. No application submission will be attempted; attach the required documents manually.', 409);
+        }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
       }
     } catch (error) {
