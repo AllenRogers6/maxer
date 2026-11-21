@@ -1153,7 +1153,8 @@ export function buildBrowserApplicationQuestions(
         : phoneCountry
           ? 'Phone country'
           : control.ariaLabel || control.label || control.labels.join(' ') ||
-            control.placeholder || humanizeQuestionName(control.groupName || control.name || control.id) ||
+            control.placeholder || control.title ||
+            humanizeQuestionName(control.dataAutomationId || control.dataTestId || control.dataTest || control.groupName || control.name || control.id) ||
             (control.required ? 'Unlabeled required field' : 'Unlabeled field')
     );
     if (!prompt) continue;
