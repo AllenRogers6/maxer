@@ -1183,8 +1183,8 @@ export async function fillReviewedApplicationAnswers(
             continue;
           }
           const selected = await selectBrowserComboboxOption(session.page, locators[0]!, question.prompt, saved.answer);
-          if (!selected) {
-            skipped.push({ prompt: question.prompt, reason: 'The saved response does not uniquely match an available employer option.' });
+          if (!selected.value) {
+            skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
           filledQuestions.push(question.prompt);
@@ -1343,9 +1343,9 @@ async function selectBrowserComboboxOption(
   answer: string,
   profileField?: ConfirmedProfileField,
   profile?: ExtractedResumeProfile
-): Promise<string> {
+): Promise<{ value: string; reason?: string }> {
   const existing = await locator.evaluate(selectedBrowserComboboxValue);
-  if (existing) return existing;
+  if (existing) return { value: existing };
   await locator.evaluate((element) => (element as HTMLElement).click());
   const location = profile ? profileLocationParts(profile) : null;
   const citySearch = profileField === 'city' && location?.city
@@ -1354,6 +1354,9 @@ async function selectBrowserComboboxOption(
   const search = applicationComboboxSearchValue(citySearch, prompt);
   await locator.fill(search, { timeout: 4000 });
   const options = await readBrowserComboboxOptions(page, locator, 4000);
+  if (!options.length) {
+    return { value: '', reason: 'The employer dropdown exposed no visible suggestions after the search. Its location or country lookup may be unavailable.' };
+  }
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
   if (profileField === 'city' && location?.city) {
@@ -1371,12 +1374,20 @@ async function selectBrowserComboboxOption(
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
     })));
-    return '';
+    return {
+      value: '',
+      reason: matches.length
+        ? 'Multiple employer suggestions matched the confirmed profile value; Maxer left the field unchanged.'
+        : 'No employer suggestion matched the confirmed profile value; Maxer left the field unchanged.'
+    };
   }
   await page.locator('[role="option"]').nth(matches[0]!.index)
     .evaluate((element) => (element as HTMLElement).click());
   await new Promise((resolve) => setTimeout(resolve, 100));
-  return locator.evaluate(selectedBrowserComboboxValue);
+  const selected = await locator.evaluate(selectedBrowserComboboxValue);
+  return selected
+    ? { value: selected }
+    : { value: '', reason: 'The employer dropdown did not retain the selected suggestion.' };
 }
 
 async function ensureInternationalPhoneCountry(
@@ -2708,7 +2719,12 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
       if (control.role === 'combobox') {
-        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
+        const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
+        retainedValue = selection.value;
+        if (!retainedValue) {
+          skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The employer dropdown did not retain the confirmed profile selection.' });
+          continue;
+        }
       } else if (control.tagName.toLowerCase() === 'select') {
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
