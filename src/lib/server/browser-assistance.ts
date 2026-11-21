@@ -2999,7 +2999,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
           break;
         }
       }
-      const contextText = (hasRemoveAction ? uploadContainer?.innerText : context).replace(/\s+/g, ' ').trim().slice(0, 1200);
+      const contextText = ((hasRemoveAction ? uploadContainer?.innerText : context) ?? context).replace(/\s+/g, ' ').trim().slice(0, 1200);
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
       const uploadError = contextText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size)[^.!\n]{0,180}/i)?.[0] ?? '';
       return {
