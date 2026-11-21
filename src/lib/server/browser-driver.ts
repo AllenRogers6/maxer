@@ -18,6 +18,7 @@ export interface BrowserPageInspection {
   title: string;
   text: string;
   httpStatus: number | null;
+  geocodingNetworkIssues?: string[];
 }
 
 export interface BrowserLocator {
@@ -140,7 +141,7 @@ class PlaywrightLocator implements BrowserLocator {
 }
 
 class PlaywrightPage implements BrowserPage {
-  constructor(private readonly page: Page, private readonly isPaused: () => boolean, private readonly responseStatus: () => number | null) {}
+  constructor(private readonly page: Page, private readonly isPaused: () => boolean, private readonly responseStatus: () => number | null, private readonly geocodingIssues: () => string[]) {}
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
@@ -157,7 +158,7 @@ class PlaywrightPage implements BrowserPage {
       title: document.title.slice(0, 300),
       text: (document.body?.innerText ?? '').slice(0, 8000)
     }));
-    return { url: this.page.url(), title: data.title, text: data.text, httpStatus: this.responseStatus() };
+    return { url: this.page.url(), title: data.title, text: data.text, httpStatus: this.responseStatus(), geocodingNetworkIssues: this.geocodingIssues() };
   }
   async scrollTo(x: number, y: number): Promise<void> {
     await this.page.evaluate(({ left, top }) => window.scrollTo(left, top), {
@@ -204,13 +205,30 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       const page = await context.newPage();
       let paused = false;
       let lastHttpStatus: number | null = null;
+      const geocodingNetworkIssues: string[] = [];
+      const recordGeocodingIssue = (issue: string) => {
+        geocodingNetworkIssues.push(issue);
+        if (geocodingNetworkIssues.length > 5) geocodingNetworkIssues.shift();
+      };
       page.on('response', (response) => {
         try {
           const responseUrl = new URL(response.url());
+          if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
+            recordGeocodingIssue('HTTP ' + response.status());
+          }
           if (response.request().resourceType() === 'document' && isPermittedDriverHost(responseUrl.hostname, provider, expectedHost)) {
             lastHttpStatus = [401, 403, 429].includes(response.status()) ? response.status() : null;
           }
         } catch { /* Ignore malformed response URLs. */ }
+      });
+      page.on('requestfailed', (request) => {
+        try {
+          const requestUrl = new URL(request.url());
+          if (provider === 'greenhouse' && requestUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
+            const failure = request.failure()?.errorText ?? '';
+            recordGeocodingIssue(/^[A-Z0-9_:-]{1,80}$/i.test(failure) ? failure : 'NETWORK_FAILURE');
+          }
+        } catch { /* Ignore malformed request URLs. */ }
       });
       await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 20_000 });
       let checkpointBusy = false;
@@ -252,7 +270,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         }
       });
       return {
-        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus),
+        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues]),
         isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
