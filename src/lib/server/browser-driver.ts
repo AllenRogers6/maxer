@@ -387,6 +387,7 @@ class PlaywrightPage implements BrowserPage {
       if (method !== 'POST' || !['multipart/form-data', 'application/x-www-form-urlencoded'].includes(enctype)) return null;
       const entries = Array.from(new FormData(form, submitter).entries());
       if (!entries.length || entries.length > 200) return null;
+      if (enctype === 'application/x-www-form-urlencoded' && entries.some(([, value]) => typeof value !== 'string')) return null;
       let totalFileBytes = 0;
       let totalTextBytes = 0;
       for (const [name, value] of entries) {
