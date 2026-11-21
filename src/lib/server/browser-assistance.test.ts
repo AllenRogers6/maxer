@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -553,6 +553,10 @@ describe('user-controlled application question review', () => {
         required: true,
         options: ['Yes', 'No'],
         controlIndexes: [0, 1],
+        controlIdentities: [
+          { id: 'auth-yes', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'Yes', optionLabel: 'Yes', optionValue: '' },
+          { id: 'auth-no', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'No', optionLabel: 'No', optionValue: '' }
+        ],
         controlOptionLabels: ['Yes', 'No'],
         answered: false
       },
@@ -563,6 +567,9 @@ describe('user-controlled application question review', () => {
         required: false,
         options: [],
         controlIndexes: [2],
+        controlIdentities: [
+          { id: 'additional-information', name: 'additional_information', testId: '', automationId: '', tagName: 'textarea', type: 'textarea', role: '', label: 'Why are you interested in this role?', optionLabel: '', optionValue: '' }
+        ],
         controlOptionLabels: [''],
         answered: false
       }
@@ -571,6 +578,23 @@ describe('user-controlled application question review', () => {
     expect(questions[1]!.id).toMatch(/^question-[a-f0-9]{20}-2$/);
     expect(questions[0]!.controlIndexes).toEqual([0, 1]);
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
+  });
+
+  it('re-identifies saved-answer controls after DOM reordering and rejects ambiguous matches', () => {
+    const expected = [
+      { id: 'auth-yes', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'Yes', optionLabel: 'Yes', optionValue: 'yes' },
+      { id: 'auth-no', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'No', optionLabel: 'No', optionValue: 'no' }
+    ];
+    const live = [
+      { ...expected[1]!, index: 0 },
+      { ...expected[0]!, index: 1 }
+    ];
+    expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([1, 0]);
+    expect(resolveBrowserQuestionControlIndices(expected, [
+      { ...expected[0]!, id: 'duplicate', index: 0 },
+      { ...expected[0]!, id: 'duplicate', index: 1 },
+      { ...expected[1]!, index: 2 }
+    ])).toBeNull();
   });
 
   it('keeps identical unlabeled employer questions separate when their field identities differ', () => {
@@ -595,6 +619,16 @@ describe('user-controlled application question review', () => {
       'Location (City)',
       'Please select the country where you currently reside.'
     ]);
+  });
+
+  it('scans custom combobox options lazily instead of opening every required menu', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const scan = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    expect(scan).not.toContain('readBrowserComboboxOptions');
+    expect(source).toContain('resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities)');
   });
 
   it('uses the enclosing field label for unlabeled radio and checkbox options', () => {
