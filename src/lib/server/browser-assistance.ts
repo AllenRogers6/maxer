@@ -1026,6 +1026,25 @@ function normalizeApplicationCityOption(value: string): string {
   return normalizeApplicationAnswerOption(value.replace(/\bst\.?\s/gi, 'saint '));
 }
 
+const US_STATE_OPTION_NAMES: Record<string, string> = {
+  al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado',
+  ct: 'connecticut', de: 'delaware', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho',
+  il: 'illinois', in: 'indiana', ia: 'iowa', ks: 'kansas', ky: 'kentucky', la: 'louisiana',
+  me: 'maine', md: 'maryland', ma: 'massachusetts', mi: 'michigan', mn: 'minnesota',
+  ms: 'mississippi', mo: 'missouri', mt: 'montana', ne: 'nebraska', nv: 'nevada',
+  nh: 'newhampshire', nj: 'newjersey', nm: 'newmexico', ny: 'newyork', nc: 'northcarolina',
+  nd: 'northdakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania',
+  ri: 'rhodeisland', sc: 'southcarolina', sd: 'southdakota', tn: 'tennessee', tx: 'texas',
+  ut: 'utah', vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'westvirginia',
+  wi: 'wisconsin', wy: 'wyoming', dc: 'districtofcolumbia'
+};
+
+function applicationStateOptionAliases(value: string): string[] {
+  const normalized = normalizeApplicationAnswerOption(value);
+  const fullName = US_STATE_OPTION_NAMES[normalized];
+  return [...new Set([normalized, fullName ?? ''].filter(Boolean))];
+}
+
 function normalizeApplicationCountryOption(value: string): string {
   const countryLabel = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ');
   const normalized = normalizeApplicationAnswerOption(countryLabel);
@@ -1283,7 +1302,7 @@ async function readBrowserComboboxOptions(
         const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
         if (!label) return [];
         return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
-      }).slice(0, 100)
+      }).slice(0, 300)
     );
     if (options.length || Date.now() >= deadline) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1339,8 +1358,12 @@ async function selectBrowserComboboxOption(
   let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
   if (profileField === 'city' && location?.city) {
     const cityMatches = options.filter((option) => normalizeApplicationCityOption(option.label).startsWith(normalizeApplicationCityOption(location.city)));
-    const stateMatches = location.state
-      ? cityMatches.filter((option) => normalize(option.label).includes(normalize(location.state)))
+    const stateAliases = location.state ? applicationStateOptionAliases(location.state) : [];
+    const stateMatches = stateAliases.length
+      ? cityMatches.filter((option) => {
+          const labelParts = option.label.split(/[,|·]/).map(normalizeApplicationAnswerOption);
+          return stateAliases.some((alias) => labelParts.includes(alias));
+        })
       : [];
     matches = stateMatches.length ? stateMatches : cityMatches;
   }
@@ -1354,6 +1377,64 @@ async function selectBrowserComboboxOption(
     .evaluate((element) => (element as HTMLElement).click());
   await new Promise((resolve) => setTimeout(resolve, 100));
   return locator.evaluate(selectedBrowserComboboxValue);
+}
+
+async function ensureInternationalPhoneCountry(
+  page: BrowserPage,
+  locator: BrowserLocator,
+  confirmedCountry: string
+): Promise<{ code: string; dialCode: string } | null> {
+  const readSelectedCountry = () => locator.evaluate((element) => {
+    const button = element.closest('.iti')?.querySelector('.iti__selected-country');
+    const flag = button?.querySelector('.iti__flag');
+    const countryClass = Array.from(flag?.classList ?? []).find((name) => /^iti__[a-z]{2}$/.test(name));
+    return { hasButton: Boolean(button), code: countryClass?.slice(5) ?? '' };
+  });
+  let selected = await readSelectedCountry();
+  if (!selected.hasButton) return null;
+  if (!selected.code) {
+    if (!confirmedCountry.trim()) return null;
+    await locator.evaluate((element) => {
+      (element.closest('.iti')?.querySelector('.iti__selected-country') as HTMLElement | null)?.click();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const countries = await page.locator('.iti__country[data-country-code]').evaluateAll((elements) =>
+      elements.flatMap((element, index) => {
+        const option = element as HTMLElement;
+        if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
+            getComputedStyle(option).display === 'none' || option.closest('[aria-hidden="true"]')) return [];
+        const label = option.querySelector('.iti__country-name')?.textContent?.trim() ?? '';
+        const code = option.getAttribute('data-country-code') ?? '';
+        const dialCode = option.getAttribute('data-dial-code') ?? '';
+        return label && /^[a-z]{2}$/.test(code) && /^\d{1,4}$/.test(dialCode)
+          ? [{ index, label, code, dialCode }]
+          : [];
+      }).slice(0, 300)
+    );
+    const target = normalizeApplicationCountryOption(confirmedCountry);
+    const matches = countries.filter((country) => normalizeApplicationCountryOption(country.label) === target);
+    if (matches.length !== 1) {
+      await locator.evaluate((element) => {
+        (element.closest('.iti')?.querySelector('.iti__selected-country') as HTMLElement | null)?.click();
+      });
+      return null;
+    }
+    await page.locator('.iti__country[data-country-code]').nth(matches[0]!.index)
+      .evaluate((element) => (element as HTMLElement).click());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    selected = await readSelectedCountry();
+  }
+  if (!selected.code) return null;
+  const dialCode = await page.locator(`.iti__country[data-country-code="${selected.code}"]`)
+    .evaluate((element) => element.getAttribute('data-dial-code') ?? '');
+  return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
+}
+
+function phoneWidgetNationalValue(value: string, dialCode: string): string {
+  const digits = value.replace(/\D/g, '');
+  return value.trim().startsWith('+') && dialCode && digits.startsWith(dialCode)
+    ? digits.slice(dialCode.length)
+    : digits;
 }
 
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
@@ -2614,6 +2695,14 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         skipped.push({ field: fieldLabel, reason: 'The matching employer field is hidden or disabled.' });
         continue;
       }
+      let phoneCountry: { code: string; dialCode: string } | null = null;
+      if (field === 'phone' && control.dataIntlTelInputId) {
+        phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.country ?? '');
+        if (!phoneCountry) {
+          skipped.push({ field: fieldLabel, reason: 'The phone control has no selected dialing country, and the confirmed profile country did not uniquely match its country list.' });
+          continue;
+        }
+      }
       const currentValue = (await locator.inputValue()).trim();
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
@@ -2635,11 +2724,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         await locator.selectOption(matches[0]!.value, { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
       } else {
-        const fillValue = (field === 'phone' && control.type.toLowerCase() === 'number')
-          ? value.replace(/\D/g, '')
-          : control.type.toLowerCase() === 'tel'
-            ? value.replace(/[^\d+]/g, '')
-            : value;
+        const fillValue = field === 'phone' && phoneCountry
+          ? phoneWidgetNationalValue(value, phoneCountry.dialCode)
+          : field === 'phone' && control.type.toLowerCase() === 'number'
+            ? value.replace(/\D/g, '')
+            : control.type.toLowerCase() === 'tel'
+              ? value.replace(/[^\d+]/g, '')
+              : value;
         await locator.fill(fillValue, currentPhoneDialCode
           ? { timeout: 2500, expectedCurrentValue: currentValue }
           : { timeout: 2500 });
