@@ -133,12 +133,13 @@ describe('supported browser-assistance URLs', () => {
     expect(advance).toContain('session.details.host = destination.host');
     expect(advance).toContain('resolveSupportedApplicationUrl(currentUrl.toString())');
     expect(advance).toContain('setApplicationBrowserAssistanceUrl(applicationId, destination.url)');
-    expect(advance).toContain('const hasApplicationForm =');
+    expect(advance).toContain('classifyBrowserPageKind(pageInspection, applicationControls)');
     expect(advance).toContain('no supported Apply control found');
     expect(advance).toContain('Open the employer’s Apply control in the visible browser');
     expect(advance).not.toContain('job application|career');
-    expect(advance).toContain('if (hasApplicationForm) {');
-    expect(advance).toContain('applicationControls.filter((field)');
+    expect(advance).toContain("if (pageKind === 'application_form')");
+    expect(source).toContain('function hasBrowserApplicationForm');
+    expect(source).toContain('controls.filter((control)');
   });
 
   it('only permits the active employer host and recognized ATS hosts during browser navigation', () => {
@@ -497,8 +498,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
     expect(autofill).toContain("let retainedValue = ''");
     expect(autofill).toContain('if (!retainedValue)');
-    expect(autofill).toContain('if (!valid)');
-    expect(autofill).toContain("input.getAttribute('aria-invalid') !== 'true'");
+    expect(autofill).toContain('if (!validity.valid)');
+    expect(source).toContain("input.getAttribute('aria-invalid') === 'true'");
   });
 
   it('ignores hidden duplicate controls when resolving profile fields', () => {
@@ -1316,9 +1317,9 @@ describe('Auto Apply browser and form progression', () => {
       source.indexOf('export async function autofillConfirmedProfile')
     );
     expect(advance).toContain('no application form detected; refusing to advance');
-    expect(advance).toContain('if (!hasApplicationForm)');
-    expect(advance).toContain('const hasApplicationContext');
-    expect(advance).toContain('if (!hasApplicationContext) return []');
+    expect(advance).toContain("if (pageKind !== 'application_form')");
+    expect(advance).toContain('classifyBrowserPageKind(pageInspection, pageControls)');
+    expect(source).toContain('async function getBrowserPageControlSignals');
   });
 
   it('checks required form validity and never advances by clicking a submit control', () => {
@@ -1406,7 +1407,8 @@ describe('user-controlled final application action', () => {
     expect(submit).toContain("requireApplicationCapability(applicationId, 'submit')");
     expect(submit).toContain('adapter.host !== expectedHost');
     expect(submit).toContain('JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields)');
-    expect(submit).toContain('button.click();');
+    expect(submit).toContain('await control.click({ timeout: 2000 });');
+    expect(submit).not.toContain('button.click();');
     expect(submit).not.toContain('form.submit(');
     expect(submit).not.toContain('requestSubmit(');
   });
