@@ -3502,7 +3502,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
                 pending: /\b(uploading|processing|scanning|pending)\b/i.test(nearby)
               };
             });
-            visibleLabelMatchCount = nearbySignals.filter((signal) => signal.visible).length;
+            visibleItemMatchCount = nearbySignals.filter((signal) => signal.visible).length;
             nearbyRemoveSignalCount = nearbySignals.filter((signal) => signal.remove).length;
             pageLevelPending = nearbySignals.some((signal) => signal.pending) ||
               /\b(uploading|processing upload|scanning file|upload pending)\b/i.test(pageText);
@@ -3523,7 +3523,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
         recordBrowserDebug(debugEnabled, 'browser', 'employer upload page state inspected', {
           provider: current.details.provider,
-          visibleLabelMatchCount,
+          visibleItemMatchCount,
           nearbyRemoveSignalCount,
           pageLevelConfirmed: pageLevelUploadConfirmed,
           pageLevelPending,
@@ -3564,7 +3564,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             advertisedMaxBytes: lastObservedInput?.advertisedMaxBytes ?? null,
             advertisedMaxCount: lastObservedInput?.advertisedMaxCount ?? null,
             networkEventCount: uploadNetworkEvents.length,
-            visibleLabelMatchCount,
+            visibleItemMatchCount,
             nearbyRemoveSignalCount,
             pageLevelPending,
             pageLevelErrorCategory,
