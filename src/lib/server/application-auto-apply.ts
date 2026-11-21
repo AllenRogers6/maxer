@@ -328,7 +328,9 @@ export async function runApplicationAutoApply(input: {
         const profileFill = await autofillConfirmedProfile(applicationId);
         recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
           filledCount: profileFill.filledCount,
-          fields: profileFill.fields.join(',')
+          fields: profileFill.fields.join(','),
+          skippedCount: profileFill.skipped.length,
+          skippedFields: profileFill.skipped.map((item) => item.field).join(',')
         });
       }
       const preferences = getSearchPreferences();
