@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -59,6 +59,51 @@ function createInterceptedRequest(body: Buffer, options: {
   };
   return { route, request, state };
 }
+
+describe('employer upload network diagnostics', () => {
+  it('classifies Greenhouse upload and storage requests without preserving URL paths or query strings', () => {
+    expect(classifyBrowserUploadRoute(
+      new URL('https://boards-api.greenhouse.io/v1/boards/acme/jobs/123/attachments?signature=private'),
+      'POST',
+      'xhr',
+      'application/json'
+    )).toBe('attachment');
+    expect(classifyBrowserUploadRoute(
+      new URL('https://storage.example.test/object/opaque-id?signature=private'),
+      'PUT',
+      'fetch',
+      'application/pdf'
+    )).toBe('object_storage');
+    expect(classifyBrowserUploadRoute(
+      new URL('https://boards-api.greenhouse.io/api/v1/upload'),
+      'POST',
+      'fetch',
+      'multipart/form-data'
+    )).toBe('upload');
+  });
+
+  it('does not misclassify profile routes as file uploads', () => {
+    expect(classifyBrowserUploadRoute(
+      new URL('https://boards-api.greenhouse.io/api/v1/profile'),
+      'POST',
+      'fetch',
+      'application/json'
+    )).toBe('api_write');
+  });
+
+  it('keeps diagnostic network events to metadata rather than request bodies or full URLs', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const diagnostics = source.slice(
+      source.indexOf('const uploadDiagnostics: BrowserUploadDiagnosticState'),
+      source.indexOf("await page.goto(url.toString()", source.indexOf('const uploadDiagnostics: BrowserUploadDiagnosticState'))
+    );
+    expect(diagnostics).toContain('requestMime');
+    expect(diagnostics).toContain('responseMime');
+    expect(diagnostics).toContain('failureCode');
+    expect(diagnostics).not.toContain('postDataBuffer');
+    expect(diagnostics).not.toContain('request.url()');
+  });
+});
 
 describe('Playwright submission payload gate', () => {
   it('releases only the exact reviewed request and blocks a second mutation', async () => {
