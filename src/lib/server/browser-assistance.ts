@@ -3384,7 +3384,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
 
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
-  const pageUrl = await session.page.url();
+  const currentPageUrl = new URL(await session.page.url());
+  const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const controls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
