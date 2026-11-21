@@ -9,6 +9,9 @@ const resumeSelection = source.slice(
   source.indexOf('\nfunction resolveAccount')
 );
 const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
+const browserAssistanceSource = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
+const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
 const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
@@ -48,6 +51,30 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('withReadinessNotes(');
     expect(run).toContain('readinessWarnings: readiness.warnings');
   });
+  it('persists only a hash of answered-control state and resumes only when the live form matches', () => {
+    const checkpoint = source.slice(
+      source.indexOf('const savedCheckpoint = getApplicationSessionItemCheckpoint'),
+      source.indexOf('let stepMissingFields: string[] = []')
+    );
+    const fingerprint = browserAssistanceSource.slice(
+      browserAssistanceSource.indexOf('export async function getApplicationFormCheckpointHash'),
+      browserAssistanceSource.indexOf('export async function advanceApplicationFormStep')
+    );
+    expect(checkpoint).toContain('savedCheckpoint?.answerHash !== initialFormHash');
+    expect(checkpoint).toContain('checkpointStep = 0');
+    expect(checkpoint).toContain('updateApplicationSessionItemCheckpoint(activeQueue.itemId, checkpointStep, initialFormHash)');
+    expect(source).toContain('updateApplicationSessionItemCheckpoint(activeQueue.itemId, checkpointStep, nextFormHash)');
+    expect(fingerprint).toContain('answered');
+    expect(fingerprint).not.toContain('value: control.value');
+    expect(automation).toContain('getApplicationSessionItemCheckpoint');
+    expect(automation).toContain('updateApplicationSessionItemCheckpoint');
+    expect(automationSchema).toContain("checkpointStep: integer('checkpoint_step')");
+    expect(automationSchema).toContain("checkpointAnswerHash: text('checkpoint_answer_hash')");
+    expect(checkpointMigration).toContain('ADD COLUMN checkpoint_step INTEGER NOT NULL DEFAULT 0');
+    expect(checkpointMigration).toContain('ADD COLUMN checkpoint_answer_hash TEXT');
+    expect(migrationRegistry).toContain("'0097_application_form_checkpoints.sql'");
+  });
+
   it('prewarms only the next queued resume when the existing Auto Tailor preference is enabled', () => {
     const prewarm = source.slice(
       source.indexOf('function scheduleNextQueuedResumePrewarm'),
