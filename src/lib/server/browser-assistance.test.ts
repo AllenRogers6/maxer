@@ -451,6 +451,7 @@ describe('confirmed-profile autofill field selection', () => {
       title: 'Work authorization confirmation'
     }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
+    expect(classifyConfirmedProfileField(field({ label: 'Forename' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Middle name' }))).toBe('middleName');
     expect(classifyConfirmedProfileField(field({ label: 'Middle initial' }))).toBe('middleInitial');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'additional-name' }))).toBe('middleName');
