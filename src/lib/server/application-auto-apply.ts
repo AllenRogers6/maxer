@@ -319,6 +319,7 @@ export async function runApplicationAutoApply(input: {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await openEmployerApplicationForm(applicationId);
     let stepMissingFields: string[] = [];
+    let stepValidationErrors: string[] = [];
     let reviewedAnswerSkips: Array<{ prompt: string; reason: string }> = [];
     let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
     let exceededStepLimit = false;
@@ -367,8 +368,14 @@ export async function runApplicationAutoApply(input: {
       }
       const stepResult = await advanceApplicationFormStep(applicationId);
       stepMissingFields = stepResult.missingFields;
-      recordBrowserDebug(debugEnabled, 'auto-apply', 'automation step result', { step: step + 1, advanced: stepResult.advanced, missingFields: stepMissingFields.length });
-      if (stepMissingFields.length || !stepResult.advanced) break;
+      stepValidationErrors = stepResult.validationErrors;
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'automation step result', {
+        step: step + 1,
+        advanced: stepResult.advanced,
+        missingFields: stepMissingFields.length,
+        validationErrors: stepValidationErrors.length
+      });
+      if (stepMissingFields.length || stepValidationErrors.length || !stepResult.advanced) break;
       if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
@@ -439,6 +446,7 @@ export async function runApplicationAutoApply(input: {
     }
     const reasons = [
       ...missingFields.map((field) => 'Complete the required field: ' + field + '.'),
+      ...stepValidationErrors.map((error) => 'Employer validation: ' + error),
       ...missingAttachments.map((field) => 'Attach the required document: ' + field + '.'),
       ...unattachedDocuments.map((filename) => 'Attach or clear the selected document: ' + filename + '.'),
       ...reviewedAnswerSkips.slice(0, 5).map(({ prompt, reason }) => 'Maxer could not fill "' + prompt + '": ' + reason),
