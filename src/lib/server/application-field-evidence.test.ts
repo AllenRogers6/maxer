@@ -34,6 +34,31 @@ describe('browser field evidence policy', () => {
     }))).toBe(true);
   });
 
+  it('uses provider-specific field identifiers when an accessible label corroborates them', () => {
+    const signals = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: 'text',
+      dataAutomationId: 'legalNameSection_firstName',
+      ariaLabel: 'First name'
+    });
+    expect(signals).toEqual([
+      { kind: 'control_identifier', value: 'data-automation-id:legalNameSection_firstName' },
+      { kind: 'accessible_name', value: 'First name' }
+    ]);
+    expect(hasStrongBrowserFieldIdentity(signals)).toBe(true);
+  });
+
+  it('does not treat generic ATS wrapper attributes as field identities', () => {
+    const signals = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: 'text',
+      dataAutomationId: 'formField',
+      dataTestId: 'application-form'
+    });
+    expect(signals).toEqual([]);
+    expect(hasStrongBrowserFieldIdentity(signals)).toBe(false);
+  });
+
   it('abstains when a field is identified by only one semantic signal', () => {
     expect(hasStrongBrowserFieldIdentity(buildBrowserFieldIdentitySignals({
       tagName: 'input',
