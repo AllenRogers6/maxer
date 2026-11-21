@@ -69,7 +69,7 @@ export function createSubmissionPayloadFingerprint(
 
 function dispositionParameter(value: string, parameter: string): string | null {
   const match = new RegExp('(?:^|;)\\s*' + parameter + '="((?:\\\\.|[^"])*)"', 'i').exec(value);
-  return match?.[1]?.replace(/\\\\(.)/g, '$1') ?? null;
+  return match?.[1]?.replace(/\\(.)/g, '$1') ?? null;
 }
 
 function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[] | null {
@@ -104,7 +104,7 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
     const nextBoundary = body.indexOf(delimiter, contentStart);
     if (nextBoundary < 0) return null;
     let contentEnd = nextBoundary;
-    if (body.subarray(contentEnd - 2, contentEnd).toString('ascii') === '\\r\\n') contentEnd -= 2;
+    if (body.subarray(contentEnd - 2, contentEnd).toString('ascii') === '\r\n') contentEnd -= 2;
     if (contentEnd < contentStart) return null;
     const bytes = body.subarray(contentStart, contentEnd);
     if (bytes.length > MAX_SUBMISSION_BODY_BYTES) return null;
