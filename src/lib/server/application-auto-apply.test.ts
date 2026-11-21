@@ -8,6 +8,7 @@ const resumeSelection = source.slice(
   source.indexOf('function selectApplicationResume'),
   source.indexOf('\nfunction resolveAccount')
 );
+const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
 const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
@@ -56,6 +57,11 @@ describe('resumable Auto Apply orchestration', () => {
       source.indexOf('function resolveAccount')
     );
     expect(readiness).toContain('findRecentApplicationDuplicate(applicationId)');
+  });
+
+  it('registers the new database migrations so existing installations receive the lease and pause fields', () => {
+    expect(migrationRegistry).toContain("'0093_browser_session_leases.sql'");
+    expect(migrationRegistry).toContain("'0094_application_pause_reason_codes.sql'");
   });
 
   it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
