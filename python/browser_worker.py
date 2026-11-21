@@ -477,9 +477,9 @@ class BrowserWorker:
             y = float(point.get("y", -1))
             if not math.isfinite(x) or not math.isfinite(y) or x < 0 or y < 0:
                 raise ValueError("The selected browser control has invalid click coordinates.")
-            await tab.send(cdp.input.dispatch_mouse_event("mouseMoved", x, y))
-            await tab.send(cdp.input.dispatch_mouse_event("mousePressed", x, y, button="left", click_count=1))
-            await tab.send(cdp.input.dispatch_mouse_event("mouseReleased", x, y, button="left", click_count=1))
+            await tab.send(cdp.input_.dispatch_mouse_event("mouseMoved", x, y))
+            await tab.send(cdp.input_.dispatch_mouse_event("mousePressed", x, y, button="left", click_count=1))
+            await tab.send(cdp.input_.dispatch_mouse_event("mouseReleased", x, y, button="left", click_count=1))
             return {"clicked": True}
 
         if op == "press":
@@ -513,8 +513,8 @@ class BrowserWorker:
             if unpack_evaluation_result(focused) is not True:
                 raise ValueError("The selected browser control could not receive keyboard focus.")
             code = key_codes[key]
-            await tab.send(cdp.input.dispatch_key_event("keyDown", key=key, code=key, windows_virtual_key_code=code))
-            await tab.send(cdp.input.dispatch_key_event("keyUp", key=key, code=key, windows_virtual_key_code=code))
+            await tab.send(cdp.input_.dispatch_key_event("keyDown", key=key, code=key, windows_virtual_key_code=code))
+            await tab.send(cdp.input_.dispatch_key_event("keyUp", key=key, code=key, windows_virtual_key_code=code))
             return {"pressed": True}
 
         if op == "fill":
