@@ -4,7 +4,44 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TLSSocket } from 'node:tls';
-import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
+import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, matchApplicationConfirmationEmail, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
+
+describe('employer submission confirmation email matching', () => {
+  it('matches only a post-attempt confirmation that names both the employer and role', () => {
+    const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    const messageDate = new Date().toISOString();
+    expect(matchApplicationConfirmationEmail({
+      subject: 'Application received — Senior Software Engineer at Example Systems',
+      text: 'Thank you for applying. We received your application for Senior Software Engineer at Example Systems.',
+      html: '',
+      employerName: 'Example Systems, Inc.',
+      jobTitle: 'Senior Software Engineer',
+      startedAt,
+      messageDate
+    })).toEqual(['confirmation_language', 'employer_name_match', 'job_title_match', 'message_after_submission_attempt']);
+  });
+
+  it('rejects generic receipts, unmatched employers, unmatched roles, and out-of-window mail', () => {
+    const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+    const messageDate = new Date().toISOString();
+    const base = {
+      subject: 'Application received',
+      text: 'We received your application for Senior Software Engineer at Example Systems.',
+      html: '',
+      employerName: 'Example Systems',
+      jobTitle: 'Senior Software Engineer',
+      startedAt,
+      messageDate
+    };
+    expect(matchApplicationConfirmationEmail({ ...base, text: 'Thanks for your message.' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({ ...base, employerName: 'Other Employer' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({ ...base, jobTitle: 'Product Designer' })).toBeNull();
+    expect(matchApplicationConfirmationEmail({
+      ...base,
+      messageDate: new Date(Date.now() - 16 * 24 * 60 * 60_000).toISOString()
+    })).toBeNull();
+  });
+});
 
 describe('job-alert mailbox protocol parsing', () => {
   it('extracts unique numeric IMAP UIDs from untagged search responses', () => {
