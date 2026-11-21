@@ -1439,6 +1439,18 @@ describe('Auto Apply browser and form progression', () => {
 });
 
 describe('user-controlled final application action', () => {
+  it('binds the approved review to the exact outgoing payload before clicking', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
+    expect(submit).toContain('review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
+    expect(submit).toContain('payloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
+    expect(submit).toContain('await session.page.armSubmissionPayloadGate(payloadSnapshot, session.submissionPayloadKey)');
+    expect(submit).toContain('await session.page.waitForSubmissionPayloadGate(8000)');
+    expect(submit).toContain("if (payloadGate.status === 'rejected')");
+    expect(submit).toContain("if (payloadGate.status !== 'matched')");
+    expect(submit.indexOf('await session.page.armSubmissionPayloadGate')).toBeLessThan(submit.indexOf('await control.click'));
+  });
+
   it('guards employer-control activation behind an exact-host submission permission', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
