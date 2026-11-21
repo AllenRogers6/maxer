@@ -44,6 +44,8 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     if (review.additionalFieldCount > 0) reasons.push('Additional employer fields were omitted from the review. Review and submit manually.');
     const emptyRequired = review.fields.filter((field) => field.required && field.status === 'empty');
     if (emptyRequired.length) reasons.push('Complete required employer fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
+    const failedEvidence = review.evidence.filter((entry) => entry.verifyResult !== 'passed');
+    if (failedEvidence.length) reasons.push('Profile autofill did not pass verification for: ' + failedEvidence.map((entry) => entry.label).join(', ') + '. Correct these fields in the employer form and review the application manually.');
     const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
     if (missingAttachments.length) reasons.push('Select the required employer attachments manually: ' + missingAttachments.map((field) => field.label).join(', ') + '.');
     if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
@@ -81,6 +83,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     review: review ? {
       pageUrl: review.pageUrl,
       fields: review.fields,
+      evidence: review.evidence,
       attachments: review.attachments,
       submitControlCount: review.submitControlCount,
       submitControlIndex: review.submitControlIndex,
@@ -97,13 +100,19 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     } : null,
     platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
     review: review ? {
-      pageUrl: review.pageUrl, fields: review.fields, attachments: review.attachments,
+      pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence, attachments: review.attachments,
       additionalFieldCount: review.additionalFieldCount,
       submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
     } : null,
     selectedDocuments: preparation.selectedDocuments,
-    requiresManualReview: Boolean(review?.fields.some((field) => field.required && field.status === 'manual-review')),
-    manualReviewFields: review?.fields.filter((field) => field.required && field.status === 'manual-review').map((field) => field.label) ?? [],
+    requiresManualReview: Boolean(
+      review?.fields.some((field) => field.required && field.status === 'manual-review') ||
+      review?.evidence.some((entry) => entry.verifyResult !== 'passed')
+    ),
+    manualReviewFields: [
+      ...(review?.fields.filter((field) => field.required && field.status === 'manual-review').map((field) => field.label) ?? []),
+      ...(review?.evidence.filter((entry) => entry.verifyResult !== 'passed').map((entry) => entry.label + ' (autofill verification failed)') ?? [])
+    ],
     canSubmit: reasons.length === 0,
     reasons: [...new Set(reasons)],
     reviewHash: snapshotHash(hashPayload)
