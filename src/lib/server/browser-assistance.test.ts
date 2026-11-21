@@ -805,6 +805,23 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'List your certifications and licenses' }))).toBe('certificationsSummary');
     expect(confirmedProfileFieldValue('skillsSummary', profile)).toBe('TypeScript\nPython\nLinux');
     expect(confirmedProfileFieldValue('certificationsSummary', profile)).toBe('AWS Certified Developer\nCompTIA Security+');
+    const skillRows = [
+      field({ name: 'skill_0', label: 'Skill' }),
+      field({ name: 'skill_1', label: 'Skill' }),
+      field({ name: 'skill_2', label: 'Skill' })
+    ];
+    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[0]!, profile, skillRows)).toBe('TypeScript');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[1]!, profile, skillRows)).toBe('Python');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[2]!, profile, skillRows)).toBe('Linux');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', field({ label: 'Skills' }), profile)).toBe('TypeScript, Python, Linux');
+    const certificationRows = [
+      field({ name: 'certification_0', label: 'Certification' }),
+      field({ name: 'certification_1', label: 'Certification' })
+    ];
+    expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[0]!, profile, certificationRows)).toBe('AWS Certified Developer');
+    expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[1]!, profile, certificationRows)).toBe('CompTIA Security+');
+    expect(classifyConfirmedProfileField(field({ label: 'What is your highest education level?' }))).toBe('educationDegree');
+    expect(classifyConfirmedProfileField(field({ label: 'What strengths do you bring?', tagName: 'textarea' }))).toBe('skillsSummary');
     expect(confirmedProfileFieldValue('profileSummary', profile)).toContain('Customer-focused professional');
     expect(classifyConfirmedProfileField(field({ label: 'Degree name' }))).toBe('educationDegree');
     expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBe('experienceSummary');

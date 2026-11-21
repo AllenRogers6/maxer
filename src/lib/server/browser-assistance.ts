@@ -281,7 +281,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:start|from|beginning)\s*(?:date|year)|\battended from\b/.test(signal)) return 'educationStartDate';
     if (/\b(?:end|to)\s*(?:date|year)|\battended to\b/.test(signal)) return 'educationEndDate';
     if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline|what did you study|what subject did you study)\b/.test(signal)) return 'educationField';
-    if (/\b(?:degree|qualification|credential)\b/.test(signal)) return 'educationDegree';
+    if (/\b(?:degree|qualification|credential)\b|\b(?:highest|level of) education\b|\beducation level\b/.test(signal)) return 'educationDegree';
     if (educationInstitutionField) return 'educationInstitution';
     if (textControl && /\b(?:education|educational|academic)\b/.test(signal)) return 'educationSummary';
   }
@@ -308,18 +308,18 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
   const certificationTarget = skillTarget ||
     /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
-  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|tools and technologies|technologies|programming languages)\b/.test(signal) &&
-      (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
+  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and technologies|technology stack|technologies|programming languages)\b/.test(signal) &&
+      (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
     return 'skillsSummary';
   }
   if (/\b(?:certifications?|certificates|licenses|licences|professional credentials)\b/.test(signal) &&
       (certificationTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
     return 'certificationsSummary';
   }
-  if (textControl && /\b(?:projects?|portfolio projects?)\b/.test(signal)) return 'projectsSummary';
-  if (textControl && /\bvolunteer(?:ing)? experience\b/.test(signal)) return 'volunteerSummary';
-  if (textControl && /\b(?:awards?|honors?|honours|achievements)\b/.test(signal)) return 'awardsSummary';
-  if (textControl && /\b(?:languages?|language proficiency)\b/.test(signal)) return 'languagesSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:projects?|portfolio projects?)\b/.test(signal)) return 'projectsSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b/.test(signal)) return 'volunteerSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements)\b/.test(signal)) return 'awardsSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency)\b/.test(signal)) return 'languagesSummary';
   if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
@@ -503,6 +503,33 @@ function profileCollectionValues(field: ConfirmedProfileField, profile: Extracte
   return [...new Set(value.replace(/\r\n?/g, '\n').split(/\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 100);
 }
 
+function profileCollectionValueForControl(
+  field: ConfirmedProfileField,
+  control: BrowserFormField | null,
+  profile: ExtractedResumeProfile,
+  controls: readonly BrowserFormField[]
+): string {
+  const values = profileCollectionValues(field, profile);
+  if (!values.length) return '';
+  if (!control || control.tagName.toLowerCase() === 'textarea' || control.multiple) {
+    return values.join(control?.tagName.toLowerCase() === 'textarea' ? '\n' : ', ');
+  }
+  const signal = fieldSignal(control);
+  const peers = controls.filter((candidate) => classifyConfirmedProfileField(candidate) === field);
+  const indexed = /(?:skill|certification|certificate)[a-z_-]{0,24}[_\[]\d{1,2}[\]_-]/i.test(
+    [control.name, control.id, control.dataAutomationId, control.dataTestId, control.dataTest, control.dataQa].filter(Boolean).join(' ')
+  );
+  const singular = field === 'skillsSummary'
+    ? /\bskill\b/.test(signal) && !/\bskills\b/.test(signal)
+    : /\bcertification\b|\bcertificate\b|\blicen[cs]e\b/.test(signal) &&
+      !/\bcertifications\b|\bcertificates\b|\blicenses\b|\blicences\b/.test(signal);
+  if (indexed || peers.length > 1 || singular) {
+    const index = profileRecordIndex(field, control, controls, values.length);
+    return index === null ? '' : values[index] ?? '';
+  }
+  return values.join(', ');
+}
+
 export function confirmedProfileFieldValueForControl(
   field: ConfirmedProfileField,
   control: BrowserFormField | null,
@@ -565,10 +592,10 @@ export function confirmedProfileFieldValueForControl(
       return entry.gpa;
     }
     case 'profileSummary': return profileTextValue(profile.summary, control);
-    case 'skillsSummary': return profileTextValue(profile.skills, control);
+    case 'skillsSummary':
+    case 'certificationsSummary': return profileCollectionValueForControl(field, control, profile, controls);
     case 'experienceSummary': return profileTextValue(profile.experience, control);
     case 'educationSummary': return profileTextValue(profile.education, control);
-    case 'certificationsSummary': return profileTextValue(profile.certifications, control);
     case 'projectsSummary': return profileTextValue(profile.projects, control);
     case 'volunteerSummary': return profileTextValue(profile.volunteerExperience, control);
     case 'awardsSummary': return profileTextValue(profile.awards, control);
