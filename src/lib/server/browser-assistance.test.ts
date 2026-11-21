@@ -824,6 +824,11 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[1]!, profile, certificationRows)).toBe('CompTIA Security+');
     expect(classifyConfirmedProfileField(field({ label: 'What is your highest education level?' }))).toBe('educationDegree');
     expect(classifyConfirmedProfileField(field({ label: 'What strengths do you bring?', tagName: 'textarea' }))).toBe('skillsSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'What technical capabilities do you have?', tagName: 'textarea' }))).toBe('skillsSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your previous roles and responsibilities', tagName: 'textarea' }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Describe your community service experience', tagName: 'textarea' }))).toBe('volunteerSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'List your honors and recognition', tagName: 'textarea' }))).toBe('awardsSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Which school did you attend for your work authorization?', tagName: 'input' }))).toBeNull();
     expect(confirmedProfileFieldValue('profileSummary', profile)).toContain('Customer-focused professional');
     expect(classifyConfirmedProfileField(field({ label: 'Degree name' }))).toBe('educationDegree');
     expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBe('experienceSummary');

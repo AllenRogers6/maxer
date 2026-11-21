@@ -236,6 +236,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
   const explicitlyProfileExperience = employmentContext && (employerField || jobTitleField);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
+  const sensitiveDecisionSignal = /\b(?:work authorization|authorized to work|authorised to work|eligible to work|work permit|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation|date of birth|birth date|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|password|attestation|consent|privacy|accommodation|relocation|preferred salary)\b/i;
+  if (sensitiveDecisionSignal.test(signal)) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
       !explicitlyProfileExperience && !educationInstitutionField) return null;
 
@@ -283,7 +285,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline|what did you study|what subject did you study)\b/.test(signal)) return 'educationField';
     if (/\b(?:degree|qualification|credential)\b|\b(?:highest|level of) education\b|\beducation level\b/.test(signal)) return 'educationDegree';
     if (educationInstitutionField) return 'educationInstitution';
-    if (textControl && /\b(?:education|educational|academic)\b/.test(signal)) return 'educationSummary';
+    if (textControl && /\b(?:education|educational|academic|schooling)\b/.test(signal)) return 'educationSummary';
   }
 
   if (employmentContext) {
@@ -296,8 +298,10 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   }
 
   const narrativeVerb = /\b(?:describe|tell us|summari[sz]e|outline|explain|provide details|discuss|walk us through)\b/.test(signal);
-  if (textControl && /\b(?:experience|work history|career background)\b/.test(signal) &&
-      narrativeVerb && !/\b(?:why|motivation|motivated|interest|interested|reason|passion)\b/.test(signal)) {
+  const experienceNarrativeContext =
+    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b/.test(signal);
+  if (textControl && experienceNarrativeContext && narrativeVerb &&
+      !/\b(?:why|motivation|motivated|interest|interested|reason|passion|why should we hire)\b/.test(signal)) {
     return 'experienceSummary';
   }
   if (textControl && /\b(?:about yourself|introduce yourself|professional background)\b/.test(signal) &&
@@ -308,7 +312,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
   const certificationTarget = skillTarget ||
     /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
-  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and technologies|technology stack|technologies|programming languages)\b/.test(signal) &&
+  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|technical capability|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
       (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
     return 'skillsSummary';
   }
@@ -317,9 +321,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     return 'certificationsSummary';
   }
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:projects?|portfolio projects?)\b/.test(signal)) return 'projectsSummary';
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b/.test(signal)) return 'volunteerSummary';
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements)\b/.test(signal)) return 'awardsSummary';
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency)\b/.test(signal)) return 'languagesSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement)\b/.test(signal)) return 'volunteerSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages)\b/.test(signal)) return 'languagesSummary';
   if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
