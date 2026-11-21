@@ -340,12 +340,12 @@ class PlaywrightPage implements BrowserPage {
       const submitter = element as HTMLButtonElement | HTMLInputElement;
       const form = submitter.form;
       if (!form || !(submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement && submitter.type === 'submit')) return null;
-      const target = form.target.trim().toLowerCase();
+      const target = (submitter.getAttribute('formtarget') ?? form.target).trim().toLowerCase();
       if (target && target !== '_self') return null;
-      const action = new URL(form.action);
+      const action = new URL(submitter.getAttribute('formaction') ? submitter.formAction : form.action);
       action.hash = '';
-      const method = form.method.toUpperCase();
-      const enctype = form.enctype.split(';', 1)[0]!.trim().toLowerCase();
+      const method = (submitter.getAttribute('formmethod') || form.method).toUpperCase();
+      const enctype = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]!.trim().toLowerCase();
       if (method !== 'POST' || !['multipart/form-data', 'application/x-www-form-urlencoded'].includes(enctype)) return null;
       const entries = Array.from(new FormData(form, submitter).entries());
       if (!entries.length || entries.length > 200) return null;
