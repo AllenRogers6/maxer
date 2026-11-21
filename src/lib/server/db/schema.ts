@@ -841,6 +841,8 @@ export const applicationSessionItems = sqliteTable('application_session_items', 
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
+  check('application_session_item_checkpoint_step_check', sql`${table.checkpointStep} between 0 and 10000`),
+  check('application_session_item_checkpoint_hash_check', sql`${table.checkpointAnswerHash} is null or length(${table.checkpointAnswerHash}) = 64`),
   uniqueIndex('application_session_item_unique').on(table.sessionId, table.applicationId),
   index('application_session_item_queue_idx').on(table.sessionId, table.status, table.createdAt),
   uniqueIndex('application_session_active_application_idx').on(table.applicationId)
