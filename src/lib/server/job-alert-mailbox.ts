@@ -256,12 +256,12 @@ function recordMessage(input: {
     input.error, input.receivedAt, new Date().toISOString());
 }
 function normalizeConfirmationText(value: string): string {
-  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
-    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ')
     .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
 export function matchApplicationConfirmationEmail(input: {
@@ -282,7 +282,7 @@ export function matchApplicationConfirmationEmail(input: {
   const content = normalizeConfirmationText(
     input.subject.slice(0, 1000) + ' ' + input.text.slice(0, 500_000) + ' ' + input.html.slice(0, 1_000_000)
   );
-  if (!/\\b(?:thank you for (?:applying|your application)|application (?:has been |was |is )?(?:successfully )?(?:received|submitted)|we (?:have |'ve )?received your application|successfully submitted your application)\\b/.test(content)) {
+  if (!/\b(?:thank you for (?:applying|your application)|application (?:has been |was |is )?(?:successfully )?(?:received|submitted)|we (?:have |'ve )?received your application|successfully submitted your application)\b/.test(content)) {
     return null;
   }
 
@@ -298,8 +298,8 @@ export function matchApplicationConfirmationEmail(input: {
 }
 
 function parseMessageDate(raw: string): string | null {
-  const headerBlock = raw.slice(0, Math.min(raw.length, 32_768)).split(/\\r?\\n\\r?\\n/, 1)[0] ?? '';
-  const dateHeader = /^date:\\s*(.+)$/im.exec(headerBlock)?.[1]?.trim();
+  const headerBlock = raw.slice(0, Math.min(raw.length, 32_768)).split(/\r?\n\r?\n/, 1)[0] ?? '';
+  const dateHeader = /^date:\s*(.+)$/im.exec(headerBlock)?.[1]?.trim();
   if (!dateHeader || dateHeader.length > 200) return null;
   const timestamp = Date.parse(dateHeader);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
@@ -340,7 +340,7 @@ function captureApplicationConfirmationEmail(input: {
     'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     randomUUID(), match.runId, match.applicationId, input.mailboxKey, input.uid, input.parsed.messageId,
-    input.contentHash, senderDomain, input.parsed.subject.replace(/[\\r\\n\\0]/g, ' ').slice(0, 240),
+    input.contentHash, senderDomain, input.parsed.subject.replace(/[\r\n\0]/g, ' ').slice(0, 240),
     messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
   );
 }
