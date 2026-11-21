@@ -55,7 +55,7 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
-const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|name|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const LOCAL_PATH_RE = /(?:\/(?:home|Users|private|tmp|var|mnt|etc|opt|root|run|workspace|workspaces|app|data)\/|[A-Z]:\\(?:Users|ProgramData)\\)[^\s"'<>),;]*/gi;
 const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
@@ -142,6 +142,32 @@ export function sanitizeDiagnosticStack(stack: string | null | undefined): strin
   return output.length ? output.join('\n').slice(0, MAX_STACK_LENGTH) : null;
 }
 
+const SAFE_EXCEPTION_MESSAGES = [
+  /^Cannot read properties of (?:undefined|null) \(reading '[A-Za-z_$][\w$]*'\)$/i,
+  /^Maximum call stack size exceeded$/i,
+  /^Unexpected end of JSON input$/i,
+  /^Invalid URL$/i,
+  /^Request failed with status code \d{3}$/i,
+  /^Timeout \d+(?:ms| milliseconds?) exceeded$/i,
+  /^net::ERR_[A-Z0-9_]+$/i,
+  /^E(?:ACCES|ADDRINUSE|CONNREFUSED|CONNRESET|HOSTUNREACH|NETUNREACH|PIPE|TIMEDOUT|ETIMEDOUT|ECONNABORTED)(?: .*)?$/i,
+  /^SQLITE_[A-Z_]+(?::.*)?$/i,
+  /^The browser has been closed\.?$/i,
+  /^Target page, context or browser has been closed\.?$/i,
+  /^The operation was aborted\.?$/i,
+  /^Aborted$/i,
+  /^Invalid JSON(?: response)?\.?$/i,
+  /^Unexpected token in JSON at position \d+$/i
+];
+
+export function sanitizeDiagnosticExceptionMessage(name: string, message: string, code?: string | null): string {
+  if (code && /^[A-Z0-9_.-]{1,80}$/i.test(code)) return sanitizeDiagnosticText(name, 100) + ' (' + code + ')';
+  const safe = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
+  return SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(safe))
+    ? safe
+    : 'Exception message withheld to protect personal data.';
+}
+
 function errorParts(error: unknown): {
   name: string;
   message: string;
@@ -163,7 +189,7 @@ function errorParts(error: unknown): {
     const message = typeof item?.message === 'string' ? item.message : typeof current === 'string' ? current : 'No exception message was provided.';
     if (depth === 0) {
       primaryName = sanitizeDiagnosticText(name, 100);
-      primaryMessage = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
+      primaryMessage = sanitizeDiagnosticExceptionMessage(name, message, typeof item?.code === 'string' ? item.code : null);
       primaryStack = typeof item?.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null;
       primaryCode = typeof item?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/i.test(item.code) ? item.code : null;
     } else {
@@ -373,4 +399,20 @@ export function installProcessDiagnostics(runtime: string): void {
   process.on('warning', (warning) => {
     recordException(warning, { scope: 'system', event: 'process.warning', level: 'warn', details: { runtime } });
   });
+  const originalConsoleError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    const exception = args.find((item): item is Error => item instanceof Error);
+    if (exception) {
+      recordException(exception, { scope: 'system', event: 'process.console_error', level: 'error', details: { runtime, argumentCount: args.length } });
+    } else {
+      recordDiagnostic({
+        scope: 'system',
+        level: 'error',
+        event: 'process.console_error',
+        message: 'Application console.error was called; raw arguments were withheld.',
+        details: { runtime, argumentCount: args.length }
+      });
+    }
+    originalConsoleError(...args);
+  };
 }

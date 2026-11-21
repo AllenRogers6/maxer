@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDiagnosticDetails, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticExceptionMessage, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
 
 describe('diagnostic redaction', () => {
   it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
@@ -94,5 +94,10 @@ describe('diagnostic redaction', () => {
       requestMime: 'application/pdf'
     }) as Record<string, unknown>;
     expect(output).toEqual({ provider: 'playwright', responseStatus: 422, requestMime: 'application/pdf' });
+  });
+  it('withholds arbitrary exception messages while preserving safe technical errors and codes', () => {
+    expect(sanitizeDiagnosticExceptionMessage('Error', 'Failed while processing candidate Morgan Lee')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('TimeoutError', 'Timeout 30000ms exceeded')).toBe('Timeout 30000ms exceeded');
+    expect(sanitizeDiagnosticExceptionMessage('Error', 'A private failure', 'ECONNRESET')).toBe('Error (ECONNRESET)');
   });
 });
