@@ -101,7 +101,8 @@ describe('employer upload network diagnostics', () => {
     expect(diagnostics).toContain('responseMime');
     expect(diagnostics).toContain('failureCode');
     expect(diagnostics).not.toContain('postDataBuffer');
-    expect(diagnostics).not.toContain('request.url()');
+    expect(diagnostics).not.toContain('url: requestUrl');
+    expect(diagnostics).not.toContain('requestUrl.href');
   });
 });
 
