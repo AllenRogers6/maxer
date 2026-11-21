@@ -1911,7 +1911,7 @@ async function ensureInternationalPhoneCountry(
     );
     const target = normalizeApplicationCountryOption(confirmedCountry);
     const matches = countries.filter((country) => normalizeApplicationCountryOption(country.label) === target);
-    if (matches.length !== 1) {
+    if (matches.length !== 1 || !/^[a-z]{2}$/.test(matches[0]!.code)) {
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       return null;
     }
