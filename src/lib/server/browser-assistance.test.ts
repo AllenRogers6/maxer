@@ -214,30 +214,62 @@ describe('supported browser-assistance URLs', () => {
 });
 
 describe('manual verification handoff detection', () => {
-  const inspect = (overrides: Partial<{ url: string; title: string; text: string; httpStatus: number | null }> = {}) => ({
+  const inspect = (overrides: Partial<{
+    url: string;
+    title: string;
+    text: string;
+    httpStatus: number | null;
+    verificationSignals: { captchaChallengeVisible: boolean; otpInputVisible: boolean };
+  }> = {}) => ({
     url: 'https://boards.greenhouse.io/acme/jobs/1',
     title: 'Application',
     text: '',
     httpStatus: null,
+    verificationSignals: { captchaChallengeVisible: false, otpInputVisible: false },
     ...overrides
   });
 
-  it('classifies CAPTCHA and MFA challenges without storing page content', () => {
-    expect(detectBrowserVerification(inspect({ text: 'Please verify you are human to continue' }))?.kind).toBe('captcha');
-    expect(detectBrowserVerification(inspect({ text: 'Enter the one-time verification code from your authenticator app' }))?.kind).toBe('mfa');
+  it('classifies visible CAPTCHA and OTP challenges from structural signals', () => {
+    expect(detectBrowserVerification(inspect({
+      verificationSignals: { captchaChallengeVisible: true, otpInputVisible: false }
+    }))?.kind).toBe('captcha');
+    expect(detectBrowserVerification(inspect({
+      verificationSignals: { captchaChallengeVisible: false, otpInputVisible: true }
+    }))?.kind).toBe('mfa');
   });
 
-  it('classifies access denial and rate limits from status codes and page text', () => {
+  it('classifies main-document access denials and rate limits from status codes', () => {
     expect(detectBrowserVerification(inspect({ httpStatus: 403 }))?.kind).toBe('access_denied');
+    expect(detectBrowserVerification(inspect({ httpStatus: 401 }))?.kind).toBe('access_denied');
     expect(detectBrowserVerification(inspect({ httpStatus: 429 }))?.kind).toBe('rate_limit');
-    expect(detectBrowserVerification(inspect({ text: 'Too many requests. Please try again later.' }))?.kind).toBe('rate_limit');
-    expect(detectBrowserVerification(inspect({ httpStatus: 401, text: 'Enter the verification code from your authenticator app.' }))?.kind).toBe('mfa');
+    expect(detectBrowserVerification(inspect({
+      httpStatus: 401,
+      verificationSignals: { captchaChallengeVisible: false, otpInputVisible: true }
+    }))?.kind).toBe('mfa');
   });
 
-  it('does not flag ordinary application content', () => {
-    expect(detectBrowserVerification(inspect({ text: 'Complete your profile and upload your resume.' }))).toBeNull();
+  it('does not flag normal pages containing CAPTCHA references or verification wording', () => {
+    expect(detectBrowserVerification(inspect({
+      title: 'Software Engineer',
+      url: 'https://boards.greenhouse.io/acme/jobs/1?recaptcha=enabled',
+      text: 'This site uses reCAPTCHA. Check your email after submitting. This job handles rate limit and forbidden response errors.'
+    }))).toBeNull();
+    expect(detectBrowserVerification(inspect({
+      title: 'Application received',
+      text: 'Your application was submitted. Check your email for a confirmation.'
+    }))).toBeNull();
   });
 });
+
+  it('only records main-frame navigation status and never treats subresource failures as verification', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(driver).toContain('request.isNavigationRequest() && request.frame() === page.mainFrame()');
+    expect(driver).toContain('verificationSignals: data.verificationSignals');
+    expect(worker).toContain('cdp.page.FrameNavigated');
+    expect(worker).toContain('resource_type == "document" and frame_id and frame_id == self.main_frame_id');
+    expect(worker).toContain('"otpInputVisible": signals.get("otpInputVisible") is True');
+  });
 
 describe('confirmed-profile autofill field selection', () => {
   const field = (overrides: Partial<Parameters<typeof classifyConfirmedProfileField>[0]>) => ({
