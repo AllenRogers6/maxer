@@ -78,6 +78,7 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
   if (!boundary || boundary.length > 200 || /[\r\n]/.test(boundary)) return null;
 
   const delimiter = Buffer.from('--' + boundary, 'ascii');
+  const partDelimiter = Buffer.from('\r\n--' + boundary, 'ascii');
   const headerSeparator = Buffer.from('\r\n\r\n');
   let cursor = body.indexOf(delimiter);
   if (cursor !== 0) return null;
@@ -101,10 +102,9 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
     if (!name || name.length > MAX_FIELD_NAME_LENGTH) return null;
     const filename = dispositionParameter(disposition, 'filename');
     const contentStart = headerEnd + headerSeparator.length;
-    const nextBoundary = body.indexOf(delimiter, contentStart);
+    const nextBoundary = body.indexOf(partDelimiter, contentStart);
     if (nextBoundary < 0) return null;
-    let contentEnd = nextBoundary;
-    if (body.subarray(contentEnd - 2, contentEnd).toString('ascii') === '\r\n') contentEnd -= 2;
+    const contentEnd = nextBoundary;
     if (contentEnd < contentStart) return null;
     const bytes = body.subarray(contentStart, contentEnd);
     if (bytes.length > MAX_SUBMISSION_BODY_BYTES) return null;
@@ -126,7 +126,7 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
       entries.push({ name, kind: 'text', value });
     }
     if (entries.length > MAX_SUBMISSION_ENTRIES) return null;
-    cursor = nextBoundary;
+    cursor = nextBoundary + 2;
   }
   return null;
 }
