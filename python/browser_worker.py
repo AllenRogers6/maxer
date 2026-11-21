@@ -478,8 +478,8 @@ class BrowserWorker:
             if not math.isfinite(x) or not math.isfinite(y) or x < 0 or y < 0:
                 raise ValueError("The selected browser control has invalid click coordinates.")
             await tab.send(cdp.input_.dispatch_mouse_event("mouseMoved", x, y))
-            await tab.send(cdp.input_.dispatch_mouse_event("mousePressed", x, y, button="left", click_count=1))
-            await tab.send(cdp.input_.dispatch_mouse_event("mouseReleased", x, y, button="left", click_count=1))
+            await tab.send(cdp.input_.dispatch_mouse_event("mousePressed", x, y, button=cdp.input_.MouseButton.LEFT, click_count=1))
+            await tab.send(cdp.input_.dispatch_mouse_event("mouseReleased", x, y, button=cdp.input_.MouseButton.LEFT, click_count=1))
             return {"clicked": True}
 
         if op == "type_text":
