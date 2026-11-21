@@ -379,10 +379,18 @@ describe('confirmed-profile autofill field selection', () => {
 
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('async function ensureInternationalPhoneCountry'));
     expect(combobox).toContain('inspection?.geocodingNetworkIssues?.slice(-5)');
     expect(combobox).toContain('Greenhouse location service diagnostics:');
     expect(combobox).toContain("diagnostics.join(', ')");
+    expect(driver).toContain("headers['content-type']");
+    expect(driver).toContain("request.method().toUpperCase()");
+    expect(worker).toContain('response.mime_type');
+    expect(worker).toContain('self.geocoding_request_ids[request_id]');
+    expect(worker).toContain('BLOCKED_BY_POLICY');
+    expect(worker).not.toContain('request.url +');
   });
 
   it('recognizes Greenhouse question_* profile controls without treating their IDs as screening questions', () => {
@@ -677,6 +685,8 @@ describe('Greenhouse application schema shadow source', () => {
     expect(source).toContain("['job-boards.greenhouse.io', 'boards.greenhouse.io']");
     expect(source).toContain("redirect: 'error'");
     expect(source).toContain("AbortSignal.timeout(4000)");
+    expect(source).toContain("const maximumBytes = 1_000_000");
+    expect(source).toContain("const reader = response.body?.getReader()");
     expect(source).toContain("if (provider !== 'greenhouse') return null;");
   });
 });
