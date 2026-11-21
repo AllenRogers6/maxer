@@ -209,7 +209,7 @@ export async function approveAndSubmitApplication(input: {
 function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
   const client = getDatabase().sqlite;
   const timestamp = new Date().toISOString();
-  const error = message.replace(/\\s+/g, ' ').slice(0, 500);
+  const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
     client.prepare("UPDATE application_submission_runs SET status = 'manual_required', error = ?, completed_at = ?, updated_at = ? WHERE id = ?")
       .run(error, timestamp, timestamp, id);
