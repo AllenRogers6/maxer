@@ -1060,6 +1060,39 @@ describe('user-controlled application question review', () => {
     ])).toBeNull();
   });
 
+  it('matches saved controls when accessible descriptions differ between scans', () => {
+    const expected = [{
+      id: 'experience-detail',
+      name: 'experience_detail',
+      testId: '',
+      automationId: '',
+      tagName: 'textarea',
+      type: 'textarea',
+      role: '',
+      label: 'Describe your relevant experience',
+      optionLabel: '',
+      optionValue: ''
+    }];
+    const live = [{
+      ...expected[0]!,
+      label: 'Describe your relevant experience Include relevant examples and details',
+      index: 7
+    }];
+    expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([7]);
+  });
+
+  it('matches choice options by stable identity and option value, not group-label noise', () => {
+    const expected = [
+      { id: 'remote-yes', name: 'remote_work', testId: '', automationId: '', tagName: 'input', type: 'checkbox', role: '', label: 'Do you plan to work remotely? Yes', optionLabel: 'Yes', optionValue: 'yes' },
+      { id: 'remote-no', name: 'remote_work', testId: '', automationId: '', tagName: 'input', type: 'checkbox', role: '', label: 'Do you plan to work remotely? No', optionLabel: 'No', optionValue: 'no' }
+    ];
+    const live = [
+      { ...expected[1]!, label: 'If this role offers remote work, choose No', index: 4 },
+      { ...expected[0]!, label: 'If this role offers remote work, choose Yes', index: 9 }
+    ];
+    expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([9, 4]);
+  });
+
   it('re-identifies questions using provider-specific data attributes and accessible references', () => {
     const expected = [{
       id: '',

@@ -1741,9 +1741,14 @@ export function resolveBrowserQuestionControlIndices(
     if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;
     if (target.role && candidate.role !== target.role) return false;
     if (target.optionValue && candidate.optionValue !== target.optionValue) return false;
+    return true;
+  };
+  const labelsCompatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
     const expectedLabel = normalize(target.optionLabel || target.label);
     const actualLabel = normalize(candidate.optionLabel || candidate.label);
-    return !expectedLabel || !actualLabel || expectedLabel === actualLabel;
+    return !expectedLabel || !actualLabel || expectedLabel === actualLabel ||
+      (expectedLabel.length >= 8 && actualLabel.includes(expectedLabel)) ||
+      (actualLabel.length >= 8 && expectedLabel.includes(actualLabel));
   };
   const resolved: number[] = [];
   for (const target of expected) {
@@ -1770,8 +1775,7 @@ export function resolveBrowserQuestionControlIndices(
     }
     if (!match) {
       const matches = live.filter((candidate) => compatible(candidate, target) &&
-        Boolean(target.label || target.optionLabel) &&
-        normalize(candidate.label || candidate.optionLabel) === normalize(target.label || target.optionLabel));
+        Boolean(target.label || target.optionLabel) && labelsCompatible(candidate, target));
       if (matches.length === 1) match = matches[0];
     }
     if (!match || resolved.includes(match.index)) return null;
@@ -1868,7 +1872,9 @@ export async function fillReviewedApplicationAnswers(
           type,
           role: control.getAttribute('role') ?? '',
           label,
-          optionLabel: type === 'radio' || type === 'checkbox' ? label : '',
+          optionLabel: type === 'radio' || type === 'checkbox'
+            ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\\s+/g, ' ').trim()
+            : '',
           optionValue: type === 'radio' || type === 'checkbox' ? control.value : ''
         };
       })
