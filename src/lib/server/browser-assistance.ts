@@ -1873,7 +1873,7 @@ export async function fillReviewedApplicationAnswers(
           role: control.getAttribute('role') ?? '',
           label,
           optionLabel: type === 'radio' || type === 'checkbox'
-            ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\\s+/g, ' ').trim()
+            ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\s+/g, ' ').trim()
             : '',
           optionValue: type === 'radio' || type === 'checkbox' ? control.value : ''
         };
