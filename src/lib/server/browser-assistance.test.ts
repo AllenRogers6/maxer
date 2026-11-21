@@ -806,6 +806,11 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('skillsSummary', profile)).toBe('TypeScript\nPython\nLinux');
     expect(confirmedProfileFieldValue('certificationsSummary', profile)).toBe('AWS Certified Developer\nCompTIA Security+');
     expect(confirmedProfileFieldValue('profileSummary', profile)).toContain('Customer-focused professional');
+    expect(classifyConfirmedProfileField(field({ label: 'Degree name' }))).toBe('educationDegree');
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about yourself', tagName: 'textarea' }))).toBe('profileSummary');
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Bachelor of Science in Computer Science', "Bachelor's Degree", 'bachelor')).toBe(true);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Master of Science', "Bachelor's Degree", 'bachelor')).toBe(false);
   });
 
   it('does not infer motivation, eligibility, or sensitive demographic answers from resume content', () => {

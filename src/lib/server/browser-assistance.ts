@@ -267,7 +267,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
-  if (/\bname\b/.test(signal) && !educationInstitutionField && !employerField) return 'fullName';
+  if (/\bname\b/.test(signal) && !educationContext && !employmentContext) return 'fullName';
 
   if (educationContext) {
     if (/\b(?:gpa|grade point average)\b/.test(signal)) return 'educationGpa';
@@ -287,6 +287,16 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:end|to)\s*(?:date|month|year)|\bended\b|\bend date\b/.test(signal)) return 'experienceEndDate';
     if (/\b(?:responsibilit|duties|achievements|accomplishments|job description|role description)\b/.test(signal)) return 'experienceDescription';
     if (textControl && /\b(?:work|employment|professional|career)\b/.test(signal)) return 'experienceSummary';
+  }
+
+  const narrativeVerb = /\b(?:describe|tell us|summari[sz]e|outline|explain|provide details|discuss|walk us through)\b/.test(signal);
+  if (textControl && /\b(?:experience|work history|career background)\b/.test(signal) &&
+      narrativeVerb && !/\b(?:why|motivation|motivated|interest|interested|reason|passion)\b/.test(signal)) {
+    return 'experienceSummary';
+  }
+  if (textControl && /\b(?:about yourself|introduce yourself|professional background)\b/.test(signal) &&
+      !/\b(?:why|motivation|motivated|interest|interested|reason|passion)\b/.test(signal)) {
+    return 'profileSummary';
   }
 
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
@@ -1611,6 +1621,16 @@ export function splitApplicationMultiSelectAnswer(value: string): string[] {
   return [...new Set(value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean))];
 }
 
+function educationDegreeLevel(value: string): string | null {
+  const normalized = normalizeApplicationAnswerOption(value);
+  if (/\b(?:associate|aas|aa|as)\b/i.test(value) || /^(?:aas|aa|as)$/.test(normalized)) return 'associate';
+  if (/\b(?:bachelor|bachelors|bsc|beng|bfa|bba)\b/i.test(value) || /^(?:bs|ba|bsc|beng|bfa|bba)$/.test(normalized)) return 'bachelor';
+  if (/\b(?:master|masters|msc|mba|mfa|meng)\b/i.test(value) || /^(?:ms|ma|msc|mba|mfa|meng)$/.test(normalized)) return 'master';
+  if (/\b(?:doctor|doctorate|doctoral|phd|md|edd|jd)\b/i.test(value) || /^(?:phd|md|edd|jd)$/.test(normalized)) return 'doctorate';
+  if (/\b(?:ged|high school diploma|diploma)\b/i.test(value)) return 'secondary';
+  return null;
+}
+
 export function applicationAnswerMatchesOption(
   prompt: string,
   answer: string,
@@ -1622,6 +1642,10 @@ export function applicationAnswerMatchesOption(
   const value = normalizeApplicationAnswerOption(optionValue);
   if (target && label && target === label) return true;
   if (!label && target && target === value) return true;
+  if (/\b(?:degree|qualification|education level|credential)\b/i.test(prompt)) {
+    const answerLevel = educationDegreeLevel(answer);
+    if (answerLevel && answerLevel === educationDegreeLevel(optionLabel || optionValue)) return true;
+  }
   if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return false;
   const countryTarget = normalizeApplicationCountryOption(answer);
   const countryLabel = normalizeApplicationCountryOption(optionLabel);
@@ -2887,6 +2911,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         groupName: control.getAttribute('name') || group?.id || control.id,
         optionLabel: labels.join(' '),
         selectedValue,
+        multiple: control instanceof HTMLSelectElement ? control.multiple : role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
         label: [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
