@@ -434,6 +434,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Postcode' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Cell phone number' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ tagName: 'input', type: 'number', label: 'Postcode' }))).toBe('postalCode');
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-country-code' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-extension' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Last name' }))).toBe('lastName');
