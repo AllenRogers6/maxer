@@ -1,7 +1,13 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
-export const handleError: HandleClientError = ({ error, status }) => {
+export const handleError: HandleClientError = ({ error, kind }) => {
   const exception = error instanceof Error ? error : null;
+  const errorStatus = error && typeof error === 'object'
+    ? (error as { status?: unknown }).status
+    : undefined;
+  const status = typeof errorStatus === 'number' && errorStatus >= 400 && errorStatus <= 599
+    ? errorStatus
+    : kind === 'unknown' ? 500 : 400;
   if (typeof window !== 'undefined') {
     void fetch('/api/diagnostics/client', {
       method: 'POST',
@@ -12,7 +18,8 @@ export const handleError: HandleClientError = ({ error, status }) => {
         name: exception?.name ?? 'ClientLoadError',
         message: exception?.message ?? 'A client-side route or data load failed.',
         stack: exception?.stack ?? '',
-        status
+        status,
+        source: 'sveltekit'
       })
     }).catch(() => undefined);
   }

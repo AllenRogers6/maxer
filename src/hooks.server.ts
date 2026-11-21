@@ -95,13 +95,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 };
 
 
-export const handleError: HandleServerError = ({ error: thrown, event, status }) => {
+export const handleError: HandleServerError = ({ error: thrown, event, kind }) => {
+  const errorStatus = thrown && typeof thrown === 'object'
+    ? (thrown as { status?: unknown }).status
+    : undefined;
+  const status = typeof errorStatus === 'number' && errorStatus >= 400 && errorStatus <= 599
+    ? errorStatus
+    : kind === 'unknown' ? 500 : 400;
   const diagnostic = recordException(thrown, {
     scope: 'server',
     event: 'sveltekit.unhandled_error',
     requestId: event.locals.requestId,
     level: status >= 500 ? 'error' : 'warn',
-    details: { status, method: event.request.method }
+    details: { status, kind, method: event.request.method }
   });
   return {
     message: 'Maxer could not complete this request.',

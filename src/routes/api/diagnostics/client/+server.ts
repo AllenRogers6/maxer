@@ -61,7 +61,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     message: name + ': ' + message,
     stack,
     requestId: locals.requestId,
-    details: { source, exceptionType: name, ...(status !== null ? { status } : {}) }
+    details: {
+      source,
+      exceptionType: name,
+      ...(status !== null ? { status } : {}),
+      ...(typeof payload.kind === 'string' && ['app', 'framework', 'validation', 'unknown'].includes(payload.kind)
+        ? { errorKind: payload.kind }
+        : {})
+    }
   });
   return json({ ok: true, id: entry.id }, { headers: { 'cache-control': 'no-store' } });
 };
