@@ -295,12 +295,15 @@ export class PlaywrightSubmissionPayloadGate {
       gate.resolve(gate.result);
       return 'abort';
     }
-    if (gate.status !== 'uncertain') {
-      gate.status = 'matched';
-      gate.result = { status: 'matched', reason: null };
-      gate.resolve(gate.result);
-    }
+    this.markMatched(gate);
     return 'continued';
+  }
+
+  private markMatched(gate: ActiveSubmissionPayloadGate): void {
+    if (gate.status === 'uncertain') return;
+    gate.status = 'matched';
+    gate.result = { status: 'matched', reason: null };
+    gate.resolve(gate.result);
   }
 
   async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
@@ -407,7 +410,7 @@ class PlaywrightPage implements BrowserPage {
       action.hash = '';
       const method = (submitter.getAttribute('formmethod') || form.method).toUpperCase();
       const enctype = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]!.trim().toLowerCase();
-      if (method !== 'POST' || !['multipart/form-data', 'application/x-www-form-urlencoded'].includes(enctype)) return null;
+      if (method !== 'POST' || (enctype !== 'multipart/form-data' && enctype !== 'application/x-www-form-urlencoded')) return null;
       const entries = Array.from(new FormData(form, submitter).entries());
       if (!entries.length || entries.length > 200) return null;
       if (enctype === 'application/x-www-form-urlencoded' && entries.some(([, value]) => typeof value !== 'string')) return null;

@@ -36,6 +36,7 @@ function createInterceptedRequest(body: Buffer, options: {
   method?: string;
   navigation?: boolean;
   childFrame?: boolean;
+  continuePromise?: Promise<void>;
 } = {}) {
   const state = { continued: false, aborted: false };
   const route = {
@@ -47,7 +48,7 @@ function createInterceptedRequest(body: Buffer, options: {
       isNavigationRequest: () => options.navigation ?? true,
       frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
     }),
-    continue: async () => { state.continued = true; },
+    continue: async () => { await options.continuePromise; state.continued = true; },
     abort: async () => {
       if (options.abortFails) throw new Error('interception could not abort');
       state.aborted = true;
@@ -126,6 +127,21 @@ describe('Playwright submission payload gate', () => {
 
     const changed = createInterceptedRequest(Buffer.from('first_name=Ada&csrf_token=changed'), { abortFails: true });
     expect(await gate.inspect(changed.route as never)).toBe('abort');
+    expect((await gate.wait(1000)).status).toBe('uncertain');
+  });
+
+  it('preserves an uncertain result when request continuation finishes after the timeout', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+    let releaseContinue!: () => void;
+    const continuePromise = new Promise<void>((resolve) => { releaseContinue = resolve; });
+    const request = createInterceptedRequest(fixture.body, { continuePromise });
+
+    const inspection = gate.inspect(request.route as never);
+    expect((await gate.wait(1000)).status).toBe('uncertain');
+    releaseContinue();
+    expect(await inspection).toBe('continued');
     expect((await gate.wait(1000)).status).toBe('uncertain');
   });
 
