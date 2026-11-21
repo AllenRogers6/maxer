@@ -1191,7 +1191,9 @@ export function buildBrowserApplicationQuestions(
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
     const profileField = classifyConfirmedProfileField(control);
-    if (profileField && (!control.required || control.answered !== false)) continue;
+    if (profileField) continue;
+    const questionSignal = fieldSignal(control);
+    if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
     const isRadio = tagName === 'input' && type === 'radio';
     const isCheckbox = tagName === 'input' && type === 'checkbox';

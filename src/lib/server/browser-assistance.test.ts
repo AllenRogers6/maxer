@@ -950,17 +950,22 @@ describe('user-controlled application question review', () => {
     expect(questions[0]!.id.split('-').slice(0, 2).join('-')).not.toBe(questions[1]!.id.split('-').slice(0, 2).join('-'));
   });
 
-  it('asks for missing required profile fields inside Maxer', () => {
-    const questions = buildBrowserApplicationQuestions([
+  it('leaves required confirmed-profile fields to the automatic profile autofill path', () => {
+    const controls = [
+      { tagName: 'input', type: 'text', name: 'firstName', id: 'first-name', label: 'First Name', labels: ['First Name'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'lastName', id: 'last-name', label: 'Last Name', labels: ['Last Name'], required: true, answered: false },
+      { tagName: 'input', type: 'email', name: 'email', id: 'email', label: 'Email', labels: ['Email'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'country', id: 'phone-country', role: 'combobox', groupLabel: 'Phone', label: 'Country', ariaLabel: 'Country', labels: [], required: true, answered: false },
       { tagName: 'input', type: 'tel', name: 'phone', id: 'phone', label: 'Phone', labels: ['Phone'], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'location', id: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
-      { tagName: 'select', type: 'select', name: 'country', label: 'Please select the country where you currently reside.', labels: ['Please select the country where you currently reside.'], required: true, answered: false, choices: ['United States', 'Canada'] }
+      { tagName: 'select', type: 'select', name: 'country', label: 'Please select the country where you currently reside.', labels: ['Please select the country where you currently reside.'], required: true, answered: false, choices: ['United States', 'Canada'] },
+      { tagName: 'input', type: 'text', name: 'employer', id: 'current-employer', label: 'Who is your current or previous employer?', labels: ['Who is your current or previous employer?'], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'job_title', id: 'current-job-title', label: 'What is your current or previous job title?', labels: ['What is your current or previous job title?'], required: true, answered: false }
+    ];
+    expect(controls.map((control) => classifyConfirmedProfileField(control))).toEqual([
+      'firstName', 'lastName', 'email', 'country', 'phone', 'city', 'country', 'employer', 'jobTitle'
     ]);
-    expect(questions.map((question) => question.prompt)).toEqual([
-      'Phone',
-      'Location (City)',
-      'Please select the country where you currently reside.'
-    ]);
+    expect(buildBrowserApplicationQuestions(controls)).toEqual([]);
   });
 
   it('scans custom combobox options lazily instead of opening every required menu', () => {
@@ -1045,45 +1050,21 @@ describe('user-controlled application question review', () => {
     expect(JSON.stringify(questions)).not.toMatch(/candidate-specific-answer-value/i);
   });
 
-  it('captures multi-select choices for explicit answer review without reading selected values', () => {
-    const questions = buildBrowserApplicationQuestions([{
-      tagName: 'select',
-      type: 'select',
-      name: 'race_ethnicity',
-      id: 'race-ethnicity',
-      label: 'Race and ethnicity',
-      labels: ['Race and ethnicity'],
-      choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
-      multiple: true,
-      required: false
-    }]);
-    expect(questions).toHaveLength(1);
-    expect(questions[0]).toMatchObject({
-      prompt: 'Race and ethnicity',
-      kind: 'multi-select',
-      options: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'],
-      controlIndexes: [0]
-    });
-    expect(JSON.stringify(questions)).not.toMatch(/selected|answer value/i);
+  it('keeps optional demographic disclosures on the employer form instead of asking for them in Maxer', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'select', type: 'select', name: 'race_ethnicity', id: 'race-ethnicity', label: 'Race and ethnicity', labels: ['Race and ethnicity'], choices: ['Asian', 'Black or African American', 'White', 'Prefer not to answer'], multiple: true, required: false },
+      { tagName: 'select', type: 'select', name: 'gender', id: 'gender', label: 'Gender identity', labels: ['Gender identity'], choices: ['Woman', 'Man', 'Prefer not to say'], required: false },
+      { tagName: 'select', type: 'select', name: 'veteran_status', id: 'veteran-status', label: 'Veteran Status', labels: ['Veteran Status'], choices: ['Protected veteran', 'Not a protected veteran', 'Prefer not to answer'], required: false }
+    ]);
+    expect(questions).toEqual([]);
   });
 
   it('excludes standard confirmed-profile fields but keeps sensitive questions for manual review', () => {
     const questions = buildBrowserApplicationQuestions([
-      {
-        tagName: 'input', type: 'email', name: 'email', id: 'email',
-        label: 'Email', labels: ['Email'], required: true
-      },
-      {
-        tagName: 'input', type: 'text', name: 'firstName', id: 'first-name',
-        label: 'First name', labels: ['First name'], required: true
-      },
-      {
-        tagName: 'select', type: 'select', name: 'gender', id: 'gender',
-        label: 'Gender identity', labels: ['Gender identity'],
-        choices: ['Woman', 'Man', 'Prefer not to say'], required: false
-      }
+      { tagName: 'input', type: 'email', name: 'email', id: 'email', label: 'Email', labels: ['Email'], required: true },
+      { tagName: 'input', type: 'text', name: 'firstName', id: 'first-name', label: 'First name', labels: ['First name'], required: true },
+      { tagName: 'select', type: 'select', name: 'gender', id: 'gender', label: 'Gender identity', labels: ['Gender identity'], choices: ['Woman', 'Man', 'Prefer not to say'], required: true }
     ]);
-
     expect(questions).toHaveLength(1);
     expect(questions[0]).toMatchObject({
       prompt: 'Gender identity',
