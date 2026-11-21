@@ -82,7 +82,7 @@ export function buildBrowserFieldIdentitySignals(
   );
   const labelledByIds = normalizedSignal(field.ariaLabelledBy);
   const labelledByIdentifier = labelledByIds && labelledByIds.length <= 120 &&
-    /^[a-zA-Z0-9_:.\\-]+(?:\\s+[a-zA-Z0-9_:.\\-]+)*$/.test(labelledByIds) &&
+    /^[a-zA-Z0-9_:.-]+(?:\s+[a-zA-Z0-9_:.-]+)*$/.test(labelledByIds) &&
     !/^(?:label|prompt|field|input|form)$/i.test(labelledByIds)
     ? 'aria-labelledby:' + labelledByIds
     : '';
