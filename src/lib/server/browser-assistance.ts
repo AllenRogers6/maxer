@@ -2276,6 +2276,11 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
         ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
+      const role = control.getAttribute('role') ?? '';
+      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const hiddenRequiredInput = role === 'combobox'
+        ? control.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+        : null;
       const rawLabel = (isChoice ? groupLabel || containerLabel : '') ||
         labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
@@ -2287,34 +2292,40 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         label,
         name: control.getAttribute('name') ?? control.id,
         type,
+        role,
+        groupLabel,
         required: control.required || control.getAttribute('aria-required') === 'true',
-        valid: control.checkValidity(),
-        answered: control instanceof HTMLInputElement && type === 'radio'
+        valid: control.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
+          control.getAttribute('aria-invalid') !== 'true',
+        answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
           ? control.checked
-          : control instanceof HTMLInputElement && type === 'file'
-            ? (control.files?.length ?? 0) > 0
-            : control instanceof HTMLInputElement && type === 'checkbox'
-              ? control.checked
-              : control.value.trim().length > 0
+          : type === 'file'
+            ? (control as HTMLInputElement).files?.length > 0
+            : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
     })
   );
   const missing = new Set<string>();
-  const radioGroups = new Map<string, { required: boolean; answered: boolean; valid: boolean; label: string }>();
+  const choiceGroups = new Map<string, { type: string; required: boolean; answered: boolean; valid: boolean; label: string }>();
   for (const field of fields) {
-    if (field.type === 'radio') {
-      const key = field.name || field.label;
-      const group = radioGroups.get(key) ?? { required: false, answered: false, valid: false, label: field.label };
+    if (field.type === 'radio' || field.type === 'checkbox') {
+      const key = field.type + ':' + (field.name || field.label) + ':' + field.label;
+      const group = choiceGroups.get(key) ?? {
+        type: field.type, required: false, answered: false, valid: false, label: field.label
+      };
       group.required ||= field.required;
       group.answered ||= field.answered;
       group.valid ||= field.valid;
-      radioGroups.set(key, group);
+      choiceGroups.set(key, group);
     } else if (field.required && (!field.answered || !field.valid)) {
       missing.add(field.label);
     }
   }
-  for (const group of radioGroups.values()) {
-    if (group.required && (!group.answered || !group.valid)) missing.add(group.label);
+  for (const group of choiceGroups.values()) {
+    const missingChoice = group.type === 'checkbox'
+      ? !group.answered
+      : !group.answered || !group.valid;
+    if (group.required && missingChoice) missing.add(group.label);
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form fields inspected', { provider: session.details.provider, fields: fields.length, missingRequired: missing.size });
   if (missing.size) return { advanced: false, missingFields: [...missing] };
