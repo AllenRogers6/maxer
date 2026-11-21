@@ -386,19 +386,18 @@ function persistedBrowserSession(applicationId: string, target: BrowserTarget | 
 }
 
 export function detectBrowserVerification(inspection: BrowserPageInspection): BrowserVerificationAttention | null {
-  const pageUrl = inspection.url.toLowerCase();
-  const content = (inspection.title + '\n' + inspection.text + '\n' + pageUrl).slice(0, 10_000);
+  const signals = inspection.verificationSignals;
   const detectedAt = new Date().toISOString();
-  if (inspection.httpStatus === 429 || /too many requests|rate.?limit|try again later|temporarily blocked|request limit/i.test(content)) {
+  if (inspection.httpStatus === 429) {
     return { kind: 'rate_limit', message: 'The employer is rate-limiting this session. Follow the employer’s instructions and wait before continuing. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
   }
-  if (/captcha|robot check|verify (?:that )?you (?:are|re) human|unusual traffic|automated request|security challenge/i.test(content)) {
+  if (signals?.captchaChallengeVisible) {
     return { kind: 'captcha', message: 'Complete the CAPTCHA or human verification in the visible employer browser. Do not bypass it. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
   }
-  if (inspection.httpStatus !== 403 && /multi[-\s]?factor|two[-\s]?factor|authenticator|one[-\s]?time (?:password|passcode)|verification code|security code|verify your identity|enter (?:the )?(?:code|passcode)|check your (?:email|phone)|text message code/i.test(content)) {
+  if (signals?.otpInputVisible) {
     return { kind: 'mfa', message: 'Complete the employer’s MFA or identity verification in the visible browser. Then select “Resume after verification”; Maxer will check that the challenge is gone first.', detectedAt };
   }
-  if ([401, 403].includes(inspection.httpStatus ?? 0) || /access denied|not authorized|forbidden|request blocked|permission denied|you do not have access|account suspended/i.test(content)) {
+  if ([401, 403].includes(inspection.httpStatus ?? 0)) {
     return { kind: 'access_denied', message: 'The employer has denied access to this page. Follow the employer’s instructions or contact the employer. Maxer has paused browser assistance and will not retry or bypass the restriction.', detectedAt };
   }
   return null;
