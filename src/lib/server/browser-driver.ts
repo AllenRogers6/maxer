@@ -513,17 +513,6 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         serviceWorkers: 'block'
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
-      await context.routeWebSocket('**/*', (socket) => {
-        const server = socket.connectToServer();
-        socket.onMessage((message) => {
-          if (submissionPayloadGate.status().available) {
-            server.send(message);
-            return;
-          }
-          submissionPayloadGate.blockWebSocketMessage();
-          socket.close({ code: 1008, reason: 'WebSocket messages are blocked during application submission.' });
-        });
-      });
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
@@ -538,8 +527,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         if (gateResult === 'abort' || gateResult === 'continued') return;
         await route.continue();
       });
-      await context.routeWebSocket('**/*', async (socket) => {
-        await socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
+      await context.routeWebSocket('**/*', (socket) => {
+        if (!submissionPayloadGate.status().available) submissionPayloadGate.blockWebSocketMessage();
+        socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
       let paused = false;
