@@ -3053,7 +3053,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
       for (let ancestor = input.parentElement, depth = 0; ancestor && depth < 6; ancestor = ancestor.parentElement, depth += 1) {
         for (const target of Array.from(ancestor.querySelectorAll('button, [role="button"], label'))) triggerTargets.add(target);
       }
-      const triggerVisible = triggerTargets.some((target) => {
+      const triggerVisible = Array.from(triggerTargets).some((target) => {
         const label = [target.textContent, target.getAttribute('aria-label'), target.getAttribute('title')].filter(Boolean).join(' ');
         const style = getComputedStyle(target);
         return /\b(upload|attach|choose|browse|select)\b/i.test(label) &&
