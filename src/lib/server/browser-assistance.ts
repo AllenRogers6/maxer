@@ -1591,7 +1591,7 @@ async function selectBrowserComboboxOption(
     : answer;
   const search = applicationComboboxSearchValue(citySearch, prompt);
   try {
-    await locator.fill(search, { timeout: 4000 });
+    await locator.pressSequentially(search, { timeout: 4000 });
   } catch {
     return {
       stage: 'invalid', selected: '', optionCount: 0, matchCount: 0,
