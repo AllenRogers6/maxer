@@ -181,7 +181,7 @@ class PlaywrightLocator implements BrowserLocator {
 type ActiveSubmissionPayloadGate = {
   snapshot: SubmissionPayloadSnapshot;
   secretHex: string;
-  status: 'pending' | 'matched' | 'rejected';
+  status: 'pending' | 'allowing' | 'matched' | 'rejected';
   promise: Promise<BrowserSubmissionPayloadGateResult>;
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
   result: BrowserSubmissionPayloadGateResult | null;
@@ -208,7 +208,7 @@ class PlaywrightSubmissionPayloadGate {
     this.active = { snapshot, secretHex, status: 'pending', promise, resolve, result: null };
   }
 
-  async inspect(route: import('playwright').Route): Promise<'pass' | 'abort'> {
+  async inspect(route: import('playwright').Route): Promise<'pass' | 'abort' | 'continued'> {
     const gate = this.active;
     if (!gate) return 'pass';
     const request = route.request();
@@ -247,10 +247,20 @@ class PlaywrightSubmissionPayloadGate {
       await this.reject(route, comparison.reason ?? 'The outgoing application payload did not match the reviewed form.');
       return 'abort';
     }
+    gate.status = 'allowing';
+    try {
+      await route.continue();
+    } catch {
+      const reason = 'The matching request could not be released by the browser.';
+      gate.status = 'rejected';
+      gate.result = { status: 'rejected', reason };
+      gate.resolve(gate.result);
+      return 'abort';
+    }
     gate.status = 'matched';
     gate.result = { status: 'matched', reason: null };
     gate.resolve(gate.result);
-    return 'pass';
+    return 'continued';
   }
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
@@ -445,14 +455,15 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
       await context.route('**/*', async (route) => {
-        if (await submissionPayloadGate.inspect(route) === 'abort') return;
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) &&
           (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
-        if (allowed) await route.continue();
-        else await route.abort('blockedbyclient');
+        if (!allowed) { await route.abort('blockedbyclient'); return; }
+        const gateResult = await submissionPayloadGate.inspect(route);
+        if (gateResult === 'abort' || gateResult === 'continued') return;
+        await route.continue();
       });
       await context.routeWebSocket('**/*', async (socket) => {
         await socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
