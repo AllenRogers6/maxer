@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('Greenhouse upload confirmation', () => {
   const successfulResponse = {
@@ -21,6 +21,13 @@ describe('Greenhouse upload confirmation', () => {
 
   it('recognizes a successful Greenhouse S3 multipart upload response', () => {
     expect(hasSuccessfulGreenhouseUploadStorageResponse([successfulResponse])).toBe(true);
+  });
+
+  it('requires both a visible attachment filename and a successful storage response', () => {
+    expect(isConfirmedGreenhouseUploadAttachment(true, false, 'none', [successfulResponse])).toBe(true);
+    expect(isConfirmedGreenhouseUploadAttachment(false, false, 'none', [successfulResponse])).toBe(false);
+    expect(isConfirmedGreenhouseUploadAttachment(true, true, 'none', [successfulResponse])).toBe(false);
+    expect(isConfirmedGreenhouseUploadAttachment(true, false, 'employer_validation', [successfulResponse])).toBe(false);
   });
 
   it('rejects unrelated hosts, failed uploads, and non-success responses', () => {
