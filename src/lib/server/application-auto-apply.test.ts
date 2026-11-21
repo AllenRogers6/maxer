@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
 const automation = readFileSync(new URL('./application-automation.ts', import.meta.url), 'utf8');
+const adapterDefaults = readFileSync(new URL('../application-adapters.ts', import.meta.url), 'utf8');
 const resumeSelection = source.slice(
   source.indexOf('function selectApplicationResume'),
   source.indexOf('\nfunction resolveAccount')
@@ -15,6 +16,17 @@ describe('resumable Auto Apply orchestration', () => {
     expect(resumeSelection).toContain('else if (!resumeId && !tailoringId)');
     expect(resumeSelection).toContain('getConfirmedResumeSourceDocumentId()');
     expect(resumeSelection).toContain("createResumeTailoring(row.jobId, 'standard', 'confirmed')");
+  });
+
+  it('applies confirmed profile autofill by default across supported application adapters without vault access', () => {
+    expect(adapterDefaults).toContain("['open', 'autofill', 'screening']");
+    expect(adapterDefaults).toContain("fieldSelectors:");
+    const profileAutofill = run.slice(
+      run.indexOf('if (getConfirmedResumeProfile() && autofillPermission.allowed)'),
+      run.indexOf('const preferences = getSearchPreferences()', run.indexOf('if (getConfirmedResumeProfile() && autofillPermission.allowed)'))
+    );
+    expect(profileAutofill).toContain('autofillConfirmedProfile(applicationId)');
+    expect(profileAutofill).not.toContain('isVaultUnlocked');
   });
 
   it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
