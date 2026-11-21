@@ -222,14 +222,17 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
     /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\b(?:current|previous|prior|former)\s+(?:employer|company|organization|organisation|job|position|role)\b|\bemployment\b/i.test(signal);
   const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study)\b/i.test(signal);
-  const educationPresenceQuestion = /\b(?:have|has|did|do|are|were)\s+you\b|\b(?:attend|attended|enrolled|ever attended)\b/i.test(signal) &&
-    !/\b(?:school|university|college|institution)\s+name\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
+  const asksForEducationDetail =
+    /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
+  const educationPresenceQuestion = /\b(?:have|has|did|do|are|were)\s+you\b/i.test(signal) && !asksForEducationDetail;
+  if (educationPresenceQuestion) return null;
   const educationInstitutionField = educationContext &&
-    /\b(?:school|university|college|institution|academy)\b/i.test(signal) && !educationPresenceQuestion;
+    (/\b(?:school|university|college|institution|academy)\b/i.test(signal) ||
+      /\bwhere did you study\b/i.test(signal)) && !educationPresenceQuestion;
   const employerField = employmentEmployerField ||
     (employmentContext && /\b(?:employer|company|organization|organisation)\b/i.test(signal));
   const jobTitleField = employmentJobTitleField ||
-    (employmentContext && /\b(?:job title|position title|role title|occupation|job role)\b/i.test(signal));
+    (employmentContext && /\b(?:job title|position title|role title|occupation|job role|position held|role held|what position did you hold|what role did you hold)\b/i.test(signal));
   const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
   const explicitlyProfileExperience = employmentContext && (employerField || jobTitleField);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
@@ -277,7 +280,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:graduation|completion)\s+(?:date|year)\b|\b(?:date|year) of (?:graduation|completion)\b|\b(?:graduated|completed)\s+(?:in|on)\s+(?:19|20)\d{2}\b/.test(signal)) return 'educationGraduationDate';
     if (/\b(?:start|from|beginning)\s*(?:date|year)|\battended from\b/.test(signal)) return 'educationStartDate';
     if (/\b(?:end|to)\s*(?:date|year)|\battended to\b/.test(signal)) return 'educationEndDate';
-    if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline)\b/.test(signal)) return 'educationField';
+    if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline|what did you study|what subject did you study)\b/.test(signal)) return 'educationField';
     if (/\b(?:degree|qualification|credential)\b/.test(signal)) return 'educationDegree';
     if (educationInstitutionField) return 'educationInstitution';
     if (textControl && /\b(?:education|educational|academic)\b/.test(signal)) return 'educationSummary';
