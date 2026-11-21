@@ -33,6 +33,35 @@ export interface BrowserPageInspection {
   };
 }
 
+export interface BrowserUploadNetworkDiagnostic {
+  host: string;
+  routeClass: string;
+  method: string;
+  resourceType: string;
+  phase: 'request' | 'response' | 'failed';
+  status: number | null;
+  failureCode: string | null;
+  requestBytes: number | null;
+  responseBytes: number | null;
+  requestMime: string;
+  responseMime: string;
+}
+
+interface BrowserUploadRequestSnapshot {
+  host: string;
+  routeClass: string;
+  method: string;
+  resourceType: string;
+  requestBytes: number | null;
+  requestMime: string;
+}
+
+interface BrowserUploadDiagnosticState {
+  active: boolean;
+  events: BrowserUploadNetworkDiagnostic[];
+  requests: Map<import('playwright').Request, BrowserUploadRequestSnapshot>;
+}
+
 export interface BrowserSubmissionPayloadGateStatus {
   supported: boolean;
   available: boolean;
@@ -67,6 +96,8 @@ export interface BrowserPage {
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
+  startUploadDiagnostics?(): void;
+  stopUploadDiagnostics?(): BrowserUploadNetworkDiagnostic[];
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
   captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null>;
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
@@ -407,14 +438,49 @@ export class PlaywrightSubmissionPayloadGate {
   }
 }
 
+function normalizedNetworkMime(value: string | undefined): string {
+  const mime = (value ?? '').split(';', 1)[0]!.trim().toLowerCase();
+  return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
+}
+
+function boundedNetworkLength(value: string | undefined): number | null {
+  const length = Number(value ?? 0);
+  return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
+}
+
+function classifyUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
+  const path = url.pathname.toLowerCase();
+  if (/upload/.test(path)) return 'upload';
+  if (/attachment/.test(path)) return 'attachment';
+  if (/resume|curriculum/.test(path)) return 'resume';
+  if (/document/.test(path)) return 'document';
+  if (/file/.test(path)) return 'file';
+  if (method === 'PUT') return 'object_storage';
+  if (requestMime === 'multipart/form-data') return 'multipart';
+  if (['POST', 'PATCH'].includes(method) && ['xhr', 'fetch'].includes(resourceType)) return 'api_write';
+  if (method === 'OPTIONS' && /upload|attachment|resume|document|file/.test(path)) return 'preflight';
+  return null;
+}
+
 class PlaywrightPage implements BrowserPage {
   constructor(
     private readonly page: Page,
     private readonly isPaused: () => boolean,
     private readonly responseStatus: () => number | null,
     private readonly geocodingIssues: () => string[],
-    private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate
+    private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate,
+    private readonly uploadDiagnostics: BrowserUploadDiagnosticState
   ) {}
+  startUploadDiagnostics(): void {
+    this.uploadDiagnostics.events.length = 0;
+    this.uploadDiagnostics.requests.clear();
+    this.uploadDiagnostics.active = true;
+  }
+  stopUploadDiagnostics(): BrowserUploadNetworkDiagnostic[] {
+    this.uploadDiagnostics.active = false;
+    this.uploadDiagnostics.requests.clear();
+    return this.uploadDiagnostics.events.slice(-32);
+  }
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
@@ -603,11 +669,49 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       let paused = false;
       let lastHttpStatus: number | null = null;
       const geocodingNetworkIssues: string[] = [];
+      const uploadDiagnostics: BrowserUploadDiagnosticState = {
+        active: false,
+        events: [],
+        requests: new Map()
+      };
+      const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
+        uploadDiagnostics.events.push(event);
+        if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
+      };
       const recordGeocodingIssue = (issue: string) => {
         geocodingNetworkIssues.push(issue);
         if (geocodingNetworkIssues.length > 5) geocodingNetworkIssues.shift();
       };
       page.on('request', (request) => {
+        if (uploadDiagnostics.active) {
+          try {
+            const requestUrl = new URL(request.url());
+            const method = request.method().toUpperCase();
+            const headers = request.headers();
+            const requestMime = normalizedNetworkMime(headers['content-type']);
+            const resourceType = request.resourceType();
+            const routeClass = classifyUploadRoute(requestUrl, method, resourceType, requestMime);
+            if (routeClass) {
+              const snapshot: BrowserUploadRequestSnapshot = {
+                host: requestUrl.hostname.toLowerCase().slice(0, 180),
+                routeClass,
+                method: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'HEAD'].includes(method) ? method : 'OTHER',
+                resourceType: /^[a-z]{1,24}$/i.test(resourceType) ? resourceType : 'other',
+                requestBytes: boundedNetworkLength(headers['content-length']),
+                requestMime
+              };
+              uploadDiagnostics.requests.set(request, snapshot);
+              recordUploadDiagnostic({
+                ...snapshot,
+                phase: 'request',
+                status: null,
+                failureCode: null,
+                responseBytes: null,
+                responseMime: ''
+              });
+            }
+          } catch { /* Ignore malformed upload request metadata. */ }
+        }
         try {
           if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
             lastHttpStatus = null;
@@ -617,6 +721,20 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       });
       page.on('response', (response) => {
         submissionPayloadGate.recordResponse(response);
+        const uploadRequest = uploadDiagnostics.requests.get(response.request());
+        if (uploadDiagnostics.active && uploadRequest) {
+          try {
+            const headers = response.headers();
+            recordUploadDiagnostic({
+              ...uploadRequest,
+              phase: 'response',
+              status: response.status(),
+              failureCode: null,
+              responseBytes: boundedNetworkLength(headers['content-length']),
+              responseMime: normalizedNetworkMime(headers['content-type'])
+            });
+          } catch { /* Ignore malformed upload response metadata. */ }
+        }
         try {
           const responseUrl = new URL(response.url());
           if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
@@ -645,6 +763,19 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         } catch { /* Ignore malformed response URLs and detached frames. */ }
       });
       page.on('requestfailed', (request) => {
+        const uploadRequest = uploadDiagnostics.requests.get(request);
+        if (uploadDiagnostics.active && uploadRequest) {
+          const rawFailure = request.failure()?.errorText ?? 'NETWORK_FAILURE';
+          const failureCode = /^[A-Z0-9_:-]{1,80}$/i.test(rawFailure) ? rawFailure : 'NETWORK_FAILURE';
+          recordUploadDiagnostic({
+            ...uploadRequest,
+            phase: 'failed',
+            status: null,
+            failureCode,
+            responseBytes: null,
+            responseMime: ''
+          });
+        }
         try {
           const requestUrl = new URL(request.url());
           if (provider === 'greenhouse' && requestUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
@@ -696,7 +827,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         }
       });
       return {
-        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues], submissionPayloadGate),
+        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues], submissionPayloadGate, uploadDiagnostics),
         isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
@@ -1058,6 +1189,8 @@ class NodriverPage implements BrowserPage {
     if (!result.active) throw new Error('The browser session is closed.');
     return result.url;
   }
+  startUploadDiagnostics(): void {}
+  stopUploadDiagnostics(): BrowserUploadNetworkDiagnostic[] { return []; }
   async navigate(url: string): Promise<void> {
     await supervisor.request('navigate', { sessionId: this.sessionId, url }, 30_000);
   }
