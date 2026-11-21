@@ -224,7 +224,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study|stud(?:y|ied|ying))\b/i.test(signal);
   const asksForEducationDetail =
     /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\b(?:what|where) did you study\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
-  const educationPresenceQuestion = /\b(?:have|has|did|do|are|were)\s+you\b/i.test(signal) && !asksForEducationDetail;
+  const educationPresenceQuestion = educationContext &&
+    /\b(?:have|has|did|do|are|were)\s+you\b/i.test(signal) && !asksForEducationDetail;
   if (educationPresenceQuestion) return null;
   const educationInstitutionField = educationContext &&
     (/\b(?:school|university|college|institution|academy)\b/i.test(signal) ||
@@ -1473,7 +1474,7 @@ export function buildBrowserApplicationQuestions(
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
     const profileField = classifyConfirmedProfileField(control);
-    if (profileField) continue;
+    if (profileField && !isConfirmedPhoneCountryControl(control)) continue;
     const questionSignal = fieldSignal(control);
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
