@@ -264,7 +264,8 @@ export function resolveConfirmedProfileControlIndex(
   candidates: readonly ConfirmedProfileControlIdentity[]
 ): number | null {
   const compatible = candidates.map((candidate, index) => ({ candidate, index }))
-    .filter(({ candidate }) => candidate.tagName === expected.tagName && candidate.type === expected.type);
+    .filter(({ candidate }) => candidate.visible !== false &&
+      candidate.tagName === expected.tagName && candidate.type === expected.type);
   const uniqueMatch = (matches: typeof compatible): number | null => matches.length === 1 ? matches[0]!.index : null;
   const identifiers: Array<((candidate: ConfirmedProfileControlIdentity) => boolean) | null> = [
     expected.id ? (candidate) => candidate.id === expected.id : null,
@@ -1220,7 +1221,9 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
-      if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) || control.getClientRects().length === 0) return [];
+      if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
+          control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden' ||
+          getComputedStyle(control).display === 'none' || control.closest('[aria-hidden="true"]')) return [];
       if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
 
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
@@ -1230,11 +1233,19 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
       const isChoice = type === 'radio' || type === 'checkbox';
+      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const choiceGroup = isChoice && containerControls.length > 1 &&
+        containerControls.every((item) => {
+          const candidate = item as HTMLInputElement;
+          return candidate.type === type && candidate.name === name;
+        });
+      const containerLabel = container && (containerControls.length === 1 || choiceGroup)
+        ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+        : '';
       const choices = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
           .map((option) => option.label || option.textContent || '')
@@ -1372,8 +1383,18 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const isChoice = type === 'radio' || type === 'checkbox';
+      const controlName = control.getAttribute('name') ?? '';
+      const choiceGroup = isChoice && containerControls.length > 1 &&
+        containerControls.every((item) => {
+          const candidate = item as HTMLInputElement;
+          return candidate.type === type && candidate.name === controlName;
+        });
+      const containerLabel = container && (containerControls.length === 1 || choiceGroup)
+        ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+        : '';
       return {
         tagName,
         type,
@@ -1381,13 +1402,16 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
-        label: [groupLabel, labels.join(' '), containerLabel].filter(Boolean).join(' '),
+        label: [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         required: control.required || control.getAttribute('aria-required') === 'true',
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked : control.value.trim().length > 0,
         valid: control.checkValidity(),
-        visible: control.getClientRects().length > 0,
+        visible: control.getClientRects().length > 0 &&
+          getComputedStyle(control).visibility !== 'hidden' &&
+          getComputedStyle(control).display !== 'none' &&
+          !control.closest('[aria-hidden="true"]'),
         disabled: control.disabled,
         readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
       };
@@ -1570,7 +1594,7 @@ async function resolveCurrentEmployerFileInput(
         .map((label) => label.textContent ?? '');
       const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '');
-      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
+      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid="field"], [data-test="field"], [data-field]');
       const context = fieldContainer?.textContent ?? [
         input.parentElement?.textContent,
         input.parentElement?.parentElement?.textContent,
@@ -1732,7 +1756,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           .map((label) => label.textContent ?? '');
         const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '');
-        const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
+        const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid="field"], [data-test="field"], [data-field]');
         const context = fieldContainer?.textContent ?? [
           input.parentElement?.textContent,
           input.parentElement?.parentElement?.textContent,
@@ -2080,7 +2104,8 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       if (!['input', 'textarea', 'select'].includes(tagName) ||
           (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password'].includes(type)) ||
           control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
-          control.getClientRects().length === 0) return [];
+          control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden' ||
+          getComputedStyle(control).display === 'none' || control.closest('[aria-hidden="true"]')) return [];
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
@@ -2088,9 +2113,20 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
-      const rawLabel = groupLabel || labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const isChoice = type === 'radio' || type === 'checkbox';
+      const controlName = control.getAttribute('name') ?? '';
+      const choiceGroup = isChoice && containerControls.length > 1 &&
+        containerControls.every((item) => {
+          const candidate = item as HTMLInputElement;
+          return candidate.type === type && candidate.name === controlName;
+        });
+      const containerLabel = container && (containerControls.length === 1 || choiceGroup)
+        ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+        : '';
+      const rawLabel = (isChoice ? groupLabel || containerLabel : '') ||
+        labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
       const label = (rawLabel || (control.required || control.getAttribute('aria-required') === 'true'
         ? 'Unlabeled required field (' + type + ')'
@@ -2224,8 +2260,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const containerLabel = containerControls.length === 1
+        ? container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+        : '';
       return {
         tagName: control.tagName.toLowerCase(),
         type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
@@ -2235,7 +2274,6 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         inputMode: control.getAttribute('inputmode') ?? '',
         label: [
           Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
-          control.closest('fieldset, [role="group"]')?.querySelector('legend')?.textContent ?? '',
           labelledBy,
           containerLabel
         ].filter(Boolean).join(' '),
@@ -2245,6 +2283,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         dataAutomationId: control.getAttribute('data-automation-id') ?? '',
         dataTest: control.getAttribute('data-test') ?? '',
         value: control.value,
+        visible: control.getClientRects().length > 0 &&
+          getComputedStyle(control).visibility !== 'hidden' &&
+          getComputedStyle(control).display !== 'none' &&
+          !control.closest('[aria-hidden="true"]'),
         required: control.required || control.getAttribute('aria-required') === 'true',
         valid: control.checkValidity(),
         disabled: control.disabled,
@@ -2257,7 +2299,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const skipped: Array<{ field: string; reason: string }> = [];
   let filledCount = 0;
   for (const control of controls) {
-    if (control.disabled || control.readOnly) continue;
+    if (!control.visible || control.disabled || control.readOnly) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
     const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
@@ -2289,6 +2331,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             id: control.id,
             autocomplete: control.getAttribute('autocomplete') ?? '',
             inputMode: control.getAttribute('inputmode') ?? '',
+            visible: control.getClientRects().length > 0 &&
+              getComputedStyle(control).visibility !== 'hidden' &&
+              getComputedStyle(control).display !== 'none' &&
+              !control.closest('[aria-hidden="true"]'),
             dataTestId: control.getAttribute('data-testid') ?? '',
             dataAutomationId: control.getAttribute('data-automation-id') ?? '',
             dataTest: control.getAttribute('data-test') ?? '',
@@ -2296,12 +2342,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
             placeholder: control.getAttribute('placeholder') ?? '',
             label: [
-              control.closest('fieldset, [role="group"]')?.querySelector('legend')?.textContent ?? '',
               Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]')
-                ?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? ''
             ].filter(Boolean).join(' ')
           };
         })
