@@ -3597,6 +3597,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           readbackMatchesSource = true;
         }
         if (selection.stage !== 'ok' || !retainedValue) {
+          recordEvidence('failed', 'option_not_uniquely_selected');
           skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The employer dropdown did not retain the confirmed profile selection.' });
           continue;
         }
