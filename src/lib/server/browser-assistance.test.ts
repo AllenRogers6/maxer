@@ -1203,6 +1203,28 @@ describe('Auto Apply browser and form progression', () => {
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
   });
 
+  it('keeps exact option matching invariant to case, required markers, whitespace, and option order', () => {
+    const options = [
+      { label: 'No', value: 'yes' },
+      { label: 'Yes', value: 'no' },
+      { label: 'Not sure', value: 'unsure' }
+    ];
+    const permutations = [
+      options,
+      [...options].reverse(),
+      [options[1]!, options[2]!, options[0]!]
+    ];
+
+    for (const ordered of permutations) {
+      expect(ordered.filter((option) =>
+        applicationAnswerMatchesOption('Work authorization', 'Yes', option.label, option.value)
+      )).toEqual([{ label: 'Yes', value: 'no' }]);
+    }
+    for (const label of ['yes', ' YES ', 'Yes*', 'yEs**']) {
+      expect(applicationAnswerMatchesOption('Work authorization', 'Yes', label, 'no')).toBe(true);
+    }
+  });
+
   it('does not trust an option value that conflicts with its visible label', () => {
     expect(applicationAnswerMatchesOption('Work authorization', 'Yes', 'No', 'Yes')).toBe(false);
     expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'United Kingdom', 'US')).toBe(false);
