@@ -3042,7 +3042,7 @@ async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: Empl
       return input.automationId === value;
     });
     if (matches.length !== 1) continue;
-    const escaped = value.replace(/\\\\/g, '\\\\\\').replace(/\"/g, '\\\"')
+    const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
     const selector = 'input[type="file"][' + attribute + '="' + escaped + '"]';
     if (selector.length <= 512) return page.locator(selector).first();
