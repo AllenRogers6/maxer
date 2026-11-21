@@ -224,13 +224,13 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (phoneField) return 'phone';
 
   if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b/.test(signal)) return 'firstName';
-  if (autocomplete.includes('family-name') || /\b(last|family|sur)name\b/.test(signal)) return 'lastName';
+  if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
   if (/\bname\b/.test(signal)) return 'fullName';
 
   if (/\bcity\s*(?:and|&)\s*state\b|\bcity state\b/.test(signal)) return 'cityState';
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
-  if (autocomplete.includes('address-level1') || /\b(state|province|region)\b/.test(signal)) return 'state';
+  if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip(?: code)?|postal code|post code|postcode)\b/.test(signal)) return 'postalCode';
   if (/\blinkedin\b|\blinked\s+in\b/.test(signal)) return 'linkedinUrl';
   if (/\bgithub\b|\bgit\s+hub\b/.test(signal)) return 'githubUrl';
