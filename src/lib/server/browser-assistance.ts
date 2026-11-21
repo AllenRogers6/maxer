@@ -1103,7 +1103,8 @@ export async function fillReviewedApplicationAnswers(
           tagName,
           type,
           role: control.getAttribute('role') ?? '',
-          selectedValue: selectedBrowserComboboxValue(control),
+          selectedValue: Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', '),
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
           selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
@@ -1374,7 +1375,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
           .map((option) => option.label || option.textContent || '')
         : [];
       const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
         /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
       if (phoneCountry && selectedValue) return [];
@@ -1538,7 +1540,8 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const hiddenRequiredInput = role === 'combobox'
         ? control.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
         : null;
@@ -2306,7 +2309,8 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
       const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const hiddenRequiredInput = role === 'combobox'
         ? control.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
         : null;
@@ -2456,7 +2460,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         group?.getAttribute('aria-label') ??
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
