@@ -240,7 +240,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
   if (/\bname\b/.test(signal)) return 'fullName';
 
-  if (/\bcity\s*(?:and|&)\s*state\b|\bcity state\b/.test(signal)) return 'cityState';
+  if (/\bcity\s*(?:(?:,|\/|\+)\s*|(?:and|&)\s+)(?:state|province)\b|\bcity\s+(?:state|province)\b/.test(signal)) return 'cityState';
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip(?: code)?|postal code|post code|postcode)\b/.test(signal)) return 'postalCode';
