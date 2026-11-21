@@ -42,6 +42,20 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('withReadinessNotes(');
     expect(run).toContain('readinessWarnings: readiness.warnings');
   });
+  it('prewarms only the next queued resume when the existing Auto Tailor preference is enabled', () => {
+    const prewarm = source.slice(
+      source.indexOf('function scheduleNextQueuedResumePrewarm'),
+      source.indexOf('export async function runApplicationAutoApply')
+    );
+    expect(prewarm).toContain('preferences.autoTailorApplications');
+    expect(prewarm).toContain("status = 'queued'");
+    expect(prewarm).toContain('selectApplicationResume(next.applicationId)');
+    expect(prewarm).toContain('preparation.selection.resumeId || preparation.selection.tailoringId');
+    expect(prewarm).not.toContain('startApplicationBrowserAssistance(');
+    expect(prewarm).not.toContain('approveAndSubmitApplication(');
+    expect(run).toContain('scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId)');
+  });
+
   it('warns about recent cross-posting duplicates without blocking valid reapplications', () => {
     const duplicateDetection = source.slice(
       source.indexOf('function normalizeDuplicateFingerprint'),
