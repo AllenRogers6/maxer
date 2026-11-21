@@ -2944,6 +2944,11 @@ interface EmployerFileInput {
   testId: string;
   automationId: string;
   label: string;
+  accessibleLabel: string;
+  contextText: string;
+  hasRemoveAction: boolean;
+  uploadPending: boolean;
+  uploadError: string;
   accept: string;
   multiple: boolean;
   hasFiles: boolean;
@@ -2971,16 +2976,44 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         name: file.name.slice(0, 200),
         size: file.size
       }));
+      const accessibleLabel = [
+        input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
+        input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy
+      ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+      let uploadContainer: HTMLElement | null = input.parentElement;
+      let hasRemoveAction = false;
+      for (let ancestor = input.parentElement, depth = 0; ancestor && depth < 6; ancestor = ancestor.parentElement, depth += 1) {
+        const removeControl = Array.from(ancestor.querySelectorAll('button, [role="button"], a')).find((control) => {
+          const label = [
+            control.textContent,
+            control.getAttribute('aria-label'),
+            control.getAttribute('title')
+          ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+          const style = getComputedStyle(control);
+          return /\b(remove|delete)\b(?:.*\b(file|attachment|resume|document)\b)?/i.test(label) &&
+            control.getClientRects().length > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+        });
+        if (removeControl) {
+          uploadContainer = ancestor;
+          hasRemoveAction = true;
+          break;
+        }
+      }
+      const contextText = (uploadContainer?.innerText ?? context).replace(/\s+/g, ' ').trim().slice(0, 1200);
+      const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
+      const uploadError = contextText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size)[^.!\n]{0,180}/i)?.[0] ?? '';
       return {
         index,
         id: input.id,
         name: input.name,
         testId: input.getAttribute('data-testid') ?? '',
         automationId: input.getAttribute('data-automation-id') ?? '',
-        label: [
-          input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
-          input.getAttribute('aria-label'), ...explicitLabels, ...labelledBy, context
-        ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
+        label: [accessibleLabel, context].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 500),
+        accessibleLabel,
+        contextText,
+        hasRemoveAction,
+        uploadPending,
+        uploadError,
         accept: input.accept ?? '',
         multiple: input.multiple,
         hasFiles: files.length > 0,
@@ -3008,8 +3041,14 @@ function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: Employ
     });
     if (matches.length === 1) return matches[0];
   }
-  const matches = liveInputs.filter((input) => input.label === expected.label && input.accept === expected.accept && input.multiple === expected.multiple);
-  return matches.length === 1 ? matches[0] : undefined;
+  const accessibleMatches = liveInputs.filter((input) =>
+    input.accessibleLabel === expected.accessibleLabel && input.accept === expected.accept && input.multiple === expected.multiple
+  );
+  if (accessibleMatches.length === 1) return accessibleMatches[0];
+  const contextMatches = liveInputs.filter((input) =>
+    input.label === expected.label && input.accept === expected.accept && input.multiple === expected.multiple
+  );
+  return contextMatches.length === 1 ? contextMatches[0] : undefined;
 }
 
 async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: EmployerFileInput): Promise<BrowserLocator> {
@@ -3227,17 +3266,50 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         });
         const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
         await uploadInput.setInputFiles(paths);
-        const attachedInput = findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput);
-        const attachedMetadata = attachedInput?.files ?? null;
         const expectedMetadata = assignedDocuments.map((item, index) => ({
           name: safeEmployerFilename(item.filename, fileIndex - assignedDocuments.length + index + 1),
           size: item.bytes.length
         }));
-        if (!attachedMetadata || attachedMetadata.length !== expectedMetadata.length ||
-            expectedMetadata.some((expected, index) =>
-              attachedMetadata[index]?.name !== expected.name || attachedMetadata[index]?.size !== expected.size
-            )) {
-          throw new BrowserAssistanceError('The employer upload control did not retain the selected files. No application submission will be attempted; attach the required documents manually.', 409);
+        const uploadDeadline = Date.now() + (current.details.provider === 'greenhouse' ? 30_000 : 15_000);
+        let confirmedUpload: EmployerFileInput | undefined;
+        let uploadFailure = '';
+        while (Date.now() < uploadDeadline) {
+          const liveInputs = await inspectEmployerFileInputs(current.page);
+          const liveInput = findEmployerFileInput(liveInputs, expectedInput);
+          if (liveInput?.uploadError) {
+            uploadFailure = liveInput.uploadError;
+            break;
+          }
+          const filesRetained = Boolean(liveInput &&
+            liveInput.files.length === expectedMetadata.length &&
+            expectedMetadata.every((expected, index) =>
+              liveInput.files[index]?.name === expected.name && liveInput.files[index]?.size === expected.size
+            ));
+          const renderedUploadConfirmed = Boolean(liveInput?.hasRemoveAction &&
+            !liveInput.uploadPending &&
+            expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name)));
+          if (current.details.provider === 'greenhouse' ? renderedUploadConfirmed : filesRetained || renderedUploadConfirmed) {
+            confirmedUpload = liveInput;
+            break;
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, 400));
+        }
+        recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer document upload verified', {
+          provider: current.details.provider,
+          matchedField: Boolean(confirmedUpload),
+          fileCount: expectedMetadata.length,
+          inputRetainedFiles: Boolean(confirmedUpload?.hasFiles),
+          renderedRemoveAction: Boolean(confirmedUpload?.hasRemoveAction),
+          uploadPending: Boolean(confirmedUpload?.uploadPending),
+          uploadErrorDetected: Boolean(uploadFailure)
+        }, confirmedUpload ? 'info' : 'warn');
+        if (!confirmedUpload) {
+          throw new BrowserAssistanceError(
+            uploadFailure
+              ? 'The employer rejected the document upload: ' + uploadFailure + '. Replace the file with a supported format or resolve the employer upload error in the visible browser.'
+              : 'The employer has not confirmed that the selected document finished uploading. Maxer will not submit based on a file-picker selection alone. Wait for the filename and its Remove file control to appear, or attach the document manually in the visible browser.',
+            409
+          );
         }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
       }
