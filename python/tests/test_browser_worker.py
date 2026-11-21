@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -190,6 +190,72 @@ class BrowserWorkerTests(unittest.TestCase):
         self.assertIn('expected = "+1"', scripts[0])
         self.assertIn('current !== String(expected).trim()', scripts[0])
         self.assertIn('current.length > 0', scripts[0])
+
+    def test_trusted_click_and_keyboard_operations_use_bounded_cdp_input(self):
+        worker = BrowserWorker()
+        calls = []
+        scripts = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            if "return {x:" in script:
+                return SimpleNamespace(value={"x": 45, "y": 28})
+            return SimpleNamespace(value=True)
+
+        async def send(command):
+            calls.append(command)
+
+        input_api = SimpleNamespace(
+            dispatch_mouse_event=lambda *args, **kwargs: ("mouse", args, kwargs),
+            dispatch_key_event=lambda *args, **kwargs: ("key", args, kwargs),
+        )
+        nodriver = ModuleType("nodriver")
+        nodriver.cdp = SimpleNamespace(input=input_api)
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(
+            url="https://boards.greenhouse.io/acme/jobs/1",
+            evaluate=evaluate,
+            send=send,
+        )
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+
+        with mock.patch.dict(sys.modules, {"nodriver": nodriver}):
+            clicked = asyncio.run(worker.handle({
+                "op": "click",
+                "sessionId": worker.session_id,
+                "selector": '[role="option"]',
+                "index": 2,
+            }))
+            pressed = asyncio.run(worker.handle({
+                "op": "press",
+                "sessionId": worker.session_id,
+                "selector": '[role="combobox"]',
+                "index": 0,
+                "key": "ArrowDown",
+            }))
+
+        self.assertEqual(clicked, {"clicked": True})
+        self.assertEqual(pressed, {"pressed": True})
+        self.assertEqual(len(calls), 5)
+        self.assertIn("getBoundingClientRect", scripts[0])
+        self.assertIn("document.activeElement === el", scripts[1])
+
+    def test_keyboard_operation_rejects_unapproved_keys(self):
+        worker = BrowserWorker()
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(url="https://boards.greenhouse.io/acme/jobs/1")
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+        with mock.patch.dict(sys.modules, {"nodriver": None}):
+            with self.assertRaisesRegex(ValueError, "Invalid browser keyboard input"):
+                asyncio.run(worker.handle({
+                    "op": "press",
+                    "sessionId": worker.session_id,
+                    "selector": "input",
+                    "index": 0,
+                    "key": "Delete",
+                }))
 
     def test_document_upload_rejects_paths_outside_temporary_storage(self):
         worker = BrowserWorker()
