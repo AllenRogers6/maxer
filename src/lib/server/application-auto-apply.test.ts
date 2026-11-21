@@ -39,6 +39,12 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
   });
 
+  it('surfaces confirmed profile autofill failures in the Auto Apply pause reason', () => {
+    expect(run).toContain('profileAutofillSkips');
+    expect(run).toContain('Maxer could not autofill "');
+    expect(run).toContain('ordinary profile autofill does not require unlocking the vault');
+  });
+
   it('explains why required answers were not applied instead of hiding permission or fill failures', () => {
     expect(run).toContain('reviewedAnswerSkips');
     expect(run).toContain('Maxer could not fill "');
