@@ -313,7 +313,7 @@ describe('confirmed-profile autofill field selection', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const resolver = source.slice(
       source.indexOf('const currentControls = await session.page.locator(selector).evaluateAll'),
-      source.indexOf('const matches = currentControls.filter')
+      source.indexOf('const controlIndex = resolveConfirmedProfileControlIndex')
     );
     expect(resolver).toContain("ariaLabel: control.getAttribute('aria-label')");
     expect(resolver).toContain("placeholder: control.getAttribute('placeholder')");
