@@ -455,9 +455,12 @@ export function isPermittedGreenhouseUploadStorageRequest(
   uploadDiagnosticsActive: boolean,
   method: string,
   resourceType: string,
-  requestMime: string
+  requestMime: string,
+  originValue: string
 ): boolean {
   const host = url.hostname.toLowerCase();
+  let origin: URL;
+  try { origin = new URL(originValue); } catch { return false; }
   const requestMethod = method.toUpperCase();
   const requestType = resourceType.toLowerCase();
   return provider === 'greenhouse' &&
@@ -466,6 +469,11 @@ export function isPermittedGreenhouseUploadStorageRequest(
     !url.username &&
     !url.password &&
     !url.port &&
+    origin.protocol === 'https:' &&
+    !origin.username &&
+    !origin.password &&
+    !origin.port &&
+    isApplicationAdapterHost(origin.hostname, 'greenhouse') &&
     /^grnhse-prod-[a-z0-9-]+\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(host) &&
     ['xhr', 'fetch'].includes(requestType) &&
     (
@@ -708,7 +716,8 @@ class PlaywrightBrowserDriver implements BrowserDriver {
           uploadDiagnostics.active,
           method,
           resourceType,
-          requestMime
+          requestMime,
+          headers['origin'] ?? ''
         );
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) || greenhouseUploadStorageAllowed) &&
