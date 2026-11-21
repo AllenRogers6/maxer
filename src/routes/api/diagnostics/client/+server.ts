@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { recordDiagnostic } from '#lib/server/diagnostics.js';
+import { recordException } from '#lib/server/diagnostics.js';
 import type { RequestHandler } from './$types.js';
 
 const rateLimits = new Map<number, { startedAt: number; count: number }>();
@@ -54,12 +54,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const status = typeof payload.status === 'number' && Number.isInteger(payload.status) && payload.status >= 400 && payload.status <= 599
     ? payload.status
     : null;
-  const entry = recordDiagnostic({
+  const entry = recordException({ name, message, stack }, {
     scope: payload.event === 'plugin.error' ? 'plugins' : 'client',
     level: 'error',
     event: payload.event,
-    message: name + ': ' + message,
-    stack,
     requestId: locals.requestId,
     details: {
       source,

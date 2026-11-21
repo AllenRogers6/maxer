@@ -32,7 +32,7 @@ describe('diagnostic redaction', () => {
     expect(details).toEqual({
       provider: 'greenhouse',
       status: 500,
-      nested: { category: 'validation', message: 'Request failed for user [redacted-email]' }
+      nested: { category: 'validation' }
     });
   });
 

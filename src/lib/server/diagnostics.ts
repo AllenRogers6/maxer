@@ -49,7 +49,7 @@ const SAFE_STRING_DETAIL_KEYS = new Set([
   'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','exceptionType',
   'errorCode','statusText','host','taskType','scope','event','category','code','syscall','operation',
   'signal','type','consoleType','platform','runtimeVersion','nodeVersion','pythonVersion','browserVersion',
-  'message','errorKind','severity','controlId','fieldType','controlType','sourceKind'
+  'errorKind','severity','controlId','fieldType','controlType','sourceKind'
 ]);
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
@@ -413,6 +413,6 @@ export function installProcessDiagnostics(runtime: string): void {
         details: { runtime, argumentCount: args.length }
       });
     }
-    originalConsoleError(...args);
+    originalConsoleError('[Maxer] console.error captured; raw arguments withheld.');
   };
 }
