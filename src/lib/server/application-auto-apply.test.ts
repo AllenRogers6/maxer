@@ -21,7 +21,9 @@ describe('resumable Auto Apply orchestration', () => {
     expect(readiness).toContain("getApplicationCapabilityStatus(applicationId, 'open')");
     expect(readiness).toContain('return { ready: blockers.length === 0, blockers, warnings }');
     expect(run).toContain('const readiness = getApplicationAutoApplyReadiness(applicationId)');
-    expect(run.indexOf('const readiness = getApplicationAutoApplyReadiness(applicationId)')).toBeLessThan(run.indexOf('startApplicationBrowserAssistance(applicationId'));
+    const newApplicationRun = run.slice(run.indexOf('selectApplicationResume(applicationId);'));
+    expect(newApplicationRun.indexOf('const readiness = getApplicationAutoApplyReadiness(applicationId)'))
+      .toBeLessThan(newApplicationRun.indexOf('startApplicationBrowserAssistance(applicationId'));
   });
 
   it('surfaces profile, vault, attachment, and submission readiness warnings without inventing values', () => {
@@ -39,6 +41,23 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('withReadinessNotes(');
     expect(run).toContain('readinessWarnings: readiness.warnings');
   });
+  it('warns about recent cross-posting duplicates without blocking valid reapplications', () => {
+    const duplicateDetection = source.slice(
+      source.indexOf('function normalizeDuplicateFingerprint'),
+      source.indexOf('export interface ApplicationAutoApplyReadiness')
+    );
+    expect(duplicateDetection).toContain("julianday('now', '-90 days')");
+    expect(duplicateDetection).toContain('exactSourceId');
+    expect(duplicateDetection).toContain('exactApplyUrl');
+    expect(duplicateDetection).toContain('sameTitleAndLocation');
+    expect(duplicateDetection).toContain('Legitimate reapplications remain allowed');
+    const readiness = source.slice(
+      source.indexOf('export function getApplicationAutoApplyReadiness'),
+      source.indexOf('function resolveAccount')
+    );
+    expect(readiness).toContain('findRecentApplicationDuplicate(applicationId)');
+  });
+
   it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
     expect(resumeSelection).toContain('if (!resumeId && tailoringId)');
     expect(resumeSelection).toContain('else if (!resumeId && !tailoringId)');
