@@ -290,7 +290,7 @@ export async function runApplicationAutoApply(input: {
           status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
           message: restored.attention?.message ?? 'The employer browser needs attention before Maxer can verify and submit this application.',
           headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review: null
+          review: null
         };
       }
       const preview = await getApplicationSubmissionPreview(queue.sessionId, queue.itemId);
@@ -305,23 +305,23 @@ export async function runApplicationAutoApply(input: {
         if (submission.status === 'submitted') {
           return {
             status: 'submitted', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-            message: withReadinessNotes(submission.result ?? 'The employer confirmed receipt of the application.'),
+            message: submission.result ?? 'The employer confirmed receipt of the application.',
             headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review: null
+          review: null
           };
         }
         return {
           status: 'needs_user', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-          message: withReadinessNotes(submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.'),
+          message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
           headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review: null
+          review: null
         };
       }
       return {
         status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
         message: 'The application is prepared, but Maxer did not submit it automatically. ' + preview.reasons.join(' '),
         headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings, review: null
+          review: null
       };
     }
     return {
