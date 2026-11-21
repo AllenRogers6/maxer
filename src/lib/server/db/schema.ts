@@ -1247,4 +1247,22 @@ export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   createdAt: text('created_at').notNull()
 }, (table) => [index('cluster_request_nonces_expiry_idx').on(table.expiresAt)]);
 
-export const schema = { owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const diagnosticEvents = sqliteTable('diagnostic_events', {
+  id: integer('id').primaryKey(),
+  occurredAt: text('occurred_at').notNull(),
+  level: text('level').notNull(),
+  scope: text('scope').notNull(),
+  event: text('event').notNull(),
+  message: text('message').notNull().default(''),
+  stack: text('stack'),
+  detailsJson: text('details_json').notNull().default('{}'),
+  traceId: text('trace_id'),
+  requestId: text('request_id'),
+  durationMs: integer('duration_ms')
+}, (table) => [
+  check('diagnostic_event_level_check', sql`\${table.level} in ('debug','info','warn','error','fatal')`),
+  index('diagnostic_events_occurred_idx').on(table.occurredAt, table.id),
+  index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
+  index('diagnostic_events_trace_idx').on(table.traceId)
+]);
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
