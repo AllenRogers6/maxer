@@ -30,7 +30,7 @@ export interface BrowserLocator {
   isVisible(): Promise<boolean>;
   isEnabled(): Promise<boolean>;
   isDisabled(): Promise<boolean>;
-  fill(value: string, options?: { timeout?: number }): Promise<void>;
+  fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void>;
   selectOption(value: string | string[], options?: { timeout?: number }): Promise<void>;
   setInputFiles(paths: string[]): Promise<void>;
 }
@@ -107,12 +107,16 @@ class PlaywrightLocator implements BrowserLocator {
   isVisible(): Promise<boolean> { this.assertActive(); return this.locator.isVisible(); }
   isEnabled(): Promise<boolean> { this.assertActive(); return this.locator.isEnabled(); }
   isDisabled(): Promise<boolean> { this.assertActive(); return this.locator.isDisabled(); }
-  async fill(value: string, options?: { timeout?: number }): Promise<void> {
+  async fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void> {
     this.assertActive();
-    if ((await this.locator.inputValue(options)).trim()) {
+    const { expectedCurrentValue, ...fillOptions } = options ?? {};
+    const existingValue = (await this.locator.inputValue(fillOptions)).trim();
+    if (expectedCurrentValue !== undefined) {
+      if (existingValue !== expectedCurrentValue.trim()) throw new Error('Browser field changed before the confirmed replacement.');
+    } else if (existingValue) {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
-    await this.locator.fill(value, options);
+    await this.locator.fill(value, fillOptions);
   }
   async selectOption(value: string | string[], options?: { timeout?: number }): Promise<void> {
     this.assertActive();
@@ -551,8 +555,12 @@ class NodriverLocator implements BrowserLocator {
     try { return await this.evaluate((element) => 'disabled' in element && Boolean((element as HTMLInputElement).disabled)); }
     catch { return true; }
   }
-  async fill(value: string): Promise<void> {
+  async fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void> {
     if (Buffer.byteLength(value, 'utf8') > 8192) throw new Error('The browser field value is too large.');
+    if (options?.expectedCurrentValue !== undefined &&
+        (await this.inputValue()).trim() !== options.expectedCurrentValue.trim()) {
+      throw new Error('Browser field changed before the confirmed replacement.');
+    }
     await supervisor.request('fill', {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
     });
