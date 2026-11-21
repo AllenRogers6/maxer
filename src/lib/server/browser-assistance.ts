@@ -3285,8 +3285,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         /supporting|additional|attachment|portfolio|transcript|certification/.test(labelSignal) ? 'supporting_document' : 'generic';
       recordBrowserDebug(debugEnabled, 'browser', 'employer upload control requirements', {
         controlIndex: input.index,
+        controlId: /^[a-z][a-z0-9_-]{0,40}$/i.test(input.id) ? input.id : 'custom',
+        controlNamePresent: Boolean(input.name),
         fieldRole,
         acceptSpec: input.accept || 'not_declared',
+        hasAcceptAttribute: Boolean(input.accept.trim()),
         required: input.required,
         disabled: input.disabled,
         visible: input.visible,
@@ -3445,10 +3448,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           selectedDocumentCount: assignedDocuments.length,
           selectedBytes,
           selectedExtensions: selectedExtensions.join(','),
-          selectedMediaTypes: selectedMediaTypes.join(',')
+          selectedMediaTypes: selectedMediaTypes.join(','),
+          networkCaptureSupported: typeof current.page.startUploadDiagnostics === 'function' && typeof current.page.stopUploadDiagnostics === 'function'
         });
         current.page.startUploadDiagnostics?.();
-        uploadDiagnosticsStarted = typeof current.page.stopUploadDiagnostics === 'function';
+        uploadDiagnosticsStarted = typeof current.page.startUploadDiagnostics === 'function' && typeof current.page.stopUploadDiagnostics === 'function';
         await uploadInput.setInputFiles(paths);
         const expectedMetadata = assignedDocuments.map((item, index) => ({
           name: safeEmployerFilename(item.filename, fileIndex - assignedDocuments.length + index + 1),
