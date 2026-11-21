@@ -228,6 +228,8 @@ describe('browser driver selection', () => {
     expect(source).toContain('response.request() === gate.matchedRequest');
     expect(source).toContain("polling: 'mutation'");
     expect(source).toContain('this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response)');
+    expect(source).toContain('if (this.submissionPayloadGate.matchedResponseStatus() === null)');
+    expect(source).not.toContain('if (this.submissionPayloadGate.matchedResponseStatus() !== null) return;');
   });
 
   it('installs one shared, read-only page helper for visibility and form snapshots', () => {
