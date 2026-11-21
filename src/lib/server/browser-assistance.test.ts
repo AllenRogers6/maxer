@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('Greenhouse upload confirmation', () => {
   const successfulResponse = {
@@ -533,6 +533,30 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'How did you hear about this job?' }))).toBe('applicationSource');
   });
 
+  it('uses accessible help text and section aliases without treating scenario questions as profile data', () => {
+    expect(classifyConfirmedProfileField(field({
+      label: 'Additional details',
+      description: 'Employment history: include previous roles, employers, and dates',
+      tagName: 'textarea'
+    }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({
+      label: 'Professional overview',
+      tagName: 'textarea'
+    }))).toBe('profileSummary');
+    expect(classifyConfirmedProfileField(field({
+      label: 'Tell us about a time you resolved a customer issue',
+      tagName: 'textarea'
+    }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({
+      label: 'How would you handle a difficult customer?',
+      tagName: 'textarea'
+    }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({
+      label: 'Describe your relevant experience',
+      tagName: 'textarea'
+    }))).toBeNull();
+  });
+
   it('never selects screening, legal, demographic, salary, emergency, or file fields', () => {
     for (const label of [
       'Are you legally authorized to work in the United States?',
@@ -845,6 +869,18 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Graduation year' }))).toBe('educationGraduationDate');
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Bachelor of Science in Computer Science', "Bachelor's Degree", 'bachelor')).toBe(true);
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Master of Science', "Bachelor's Degree", 'bachelor')).toBe(false);
+    const reversedEducation = {
+      ...profile,
+      education: 'Associate of Arts, Normandale Community College, 2018\nBachelor of Science in Computer Science, University of Minnesota, 2020'
+    };
+    expect(confirmedProfileFieldValueForControl(
+      'educationDegree',
+      field({ label: 'What is your highest education level?' }),
+      reversedEducation
+    )).toBe('Bachelor of Science in Computer Science');
+    expect(confirmedProfileOptionMatches('skillsSummary', 'JavaScript', 'JS', 'js')).toBe(true);
+    expect(confirmedProfileOptionMatches('skillsSummary', 'AWS', 'Amazon Web Services', 'aws')).toBe(true);
+    expect(confirmedProfileOptionMatches('certificationsSummary', 'AWS', 'Amazon Web Services', 'aws')).toBe(false);
   });
 
   it('does not infer motivation, eligibility, or sensitive demographic answers from resume content', () => {

@@ -10,6 +10,7 @@ import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from 
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
+import { skillEquivalentPhrases } from './resume-matching.js';
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { getConnectedAccount } from './connected-accounts.js';
@@ -191,13 +192,14 @@ export interface BrowserFormField {
   dataQa?: string;
   dataFieldId?: string;
   title?: string;
+  description?: string;
   optionValue?: string;
   multiple?: boolean;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
+  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.description, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
     .filter(Boolean)
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -241,6 +243,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (sensitiveDecisionSignal.test(signal)) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
       !explicitlyProfileExperience && !educationInstitutionField) return null;
+  const exampleBasedScreeningPrompt =
+    /\b(?:tell us|describe|share|give|provide|walk us through)\b.{0,90}\b(?:a time|an example|a situation|a challenge|a conflict|a mistake|a failure|a problem|an obstacle)\b|\bhow (?:did|do|would|could) you\b.{0,90}\b(?:handle|manage|resolve|approach|respond|deal with)\b|\bwhat would you\b/i.test(signal);
+  if (textControl && exampleBasedScreeningPrompt) return null;
 
   const phoneCountryCode = autocomplete.some((token) =>
     ['tel-country-code', 'tel-extension', 'tel-area-code', 'tel-local', 'tel-local-prefix', 'tel-local-suffix'].includes(token)
@@ -313,7 +318,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
   const certificationTarget = skillTarget ||
     /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
-  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|(?:technical )?capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
+  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|(?:technical )?capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|areas of strength|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
       (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
     return 'skillsSummary';
   }
@@ -321,11 +326,11 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
       (certificationTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
     return 'certificationsSummary';
   }
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:projects?|portfolio projects?)\b/.test(signal)) return 'projectsSummary';
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement)\b/.test(signal)) return 'volunteerSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:projects?|portfolio projects?|project portfolio|selected work)\b/.test(signal)) return 'projectsSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement|engagement)\b/.test(signal)) return 'volunteerSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
-  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages)\b/.test(signal)) return 'languagesSummary';
-  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
+  if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages|languages spoken)\b/.test(signal)) return 'languagesSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\bdescribe your professional background\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
       !educationContext && !employmentContext && !multipleControl) return null;
@@ -464,6 +469,20 @@ function profileExperienceEntries(profile: ExtractedResumeProfile) {
     .sort((left, right) => left.sortOrder - right.sortOrder);
 }
 
+function highestEducationRecordIndex(records: EducationProfileRecord[]): number {
+  if (!records.length) return 0;
+  const rank = (degree: string) => {
+    if (/\b(?:doctorate|doctoral|doctor of|ph\.?d|md|edd|jd)\b/i.test(degree)) return 5;
+    if (/\b(?:master|mba|msc|mfa|meng)\b/i.test(degree)) return 4;
+    if (/\b(?:bachelor|bsc|beng|bfa|bba)\b/i.test(degree)) return 3;
+    if (/\bassociate\b|\b(?:aas|aa|as)\b/i.test(degree)) return 2;
+    if (/\b(?:ged|high school|secondary|diploma)\b/i.test(degree)) return 1;
+    return 0;
+  };
+  return records.reduce((bestIndex, record, index) =>
+    rank(record.degree) > rank(records[bestIndex]!.degree) ? index : bestIndex, 0);
+}
+
 function profileRecordIndex(
   field: ConfirmedProfileField,
   control: BrowserFormField | null,
@@ -506,6 +525,20 @@ function profileTextValue(value: string | undefined, control: BrowserFormField |
 function profileCollectionValues(field: ConfirmedProfileField, profile: ExtractedResumeProfile): string[] {
   const value = field === 'skillsSummary' ? profile.skills : field === 'certificationsSummary' ? profile.certifications : '';
   return [...new Set(value.replace(/\r\n?/g, '\n').split(/\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 100);
+}
+
+export function confirmedProfileOptionMatches(
+  field: ConfirmedProfileField,
+  answer: string,
+  optionLabel: string,
+  optionValue: string
+): boolean {
+  const target = normalizeApplicationAnswerOption(answer);
+  const options = [optionLabel, optionValue].map(normalizeApplicationAnswerOption).filter(Boolean);
+  if (!target) return false;
+  if (options.includes(target)) return true;
+  if (field !== 'skillsSummary') return false;
+  return skillEquivalentPhrases(answer).some((phrase) => options.includes(normalizeApplicationAnswerOption(phrase)));
 }
 
 function profileCollectionValueForControl(
@@ -585,7 +618,10 @@ export function confirmedProfileFieldValueForControl(
     case 'educationEndDate':
     case 'educationGraduationDate':
     case 'educationGpa': {
-      const index = profileRecordIndex(field, control, controls, education.length);
+      const index = field === 'educationDegree' && control &&
+        /\b(?:highest|most advanced|highest level)\b/i.test(fieldSignal(control))
+        ? highestEducationRecordIndex(education)
+        : profileRecordIndex(field, control, controls, education.length);
       if (index === null) return '';
       const entry = education[index];
       if (!entry) return '';
@@ -646,8 +682,8 @@ export function matchesConfirmedProfileControl(
   if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
     expected.autocomplete === candidate.autocomplete) return true;
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder].map(normalize).filter(Boolean);
-  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder].map(normalize).filter(Boolean);
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalize).filter(Boolean);
+  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].map(normalize).filter(Boolean);
   return expectedLabels.some((label) => candidateLabels.includes(label));
 }
 
@@ -679,10 +715,10 @@ export function resolveConfirmedProfileControlIndex(
     if (index !== null) return index;
   }
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder].map(normalize).filter(Boolean);
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalize).filter(Boolean);
   for (const label of expectedLabels) {
     const index = uniqueMatch(compatible.filter(({ candidate }) =>
-      [candidate.label, candidate.ariaLabel, candidate.placeholder].some((value) => normalize(value) === label)
+      [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].some((value) => normalize(value) === label)
     ));
     if (index !== null) return index;
   }
@@ -2315,7 +2351,10 @@ async function selectBrowserComboboxOption(
     };
   }
 
-  let matches = menu.options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
+  let matches = menu.options.filter((option) =>
+    applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
+    (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value) : false)
+  );
   if (profileField === 'city' && location?.city) {
     matches = menu.options.filter((option) =>
       applicationCityOptionMatches(location.city, location.state, option.label)
@@ -2371,7 +2410,8 @@ async function selectBrowserComboboxOption(
     selected = await locator.evaluate(selectedBrowserComboboxValue);
     selectedMatches = profileField === 'city' && location?.city
       ? applicationCityOptionMatches(location.city, location.state, selected)
-      : applicationAnswerMatchesOption(prompt, answer, selected, selected);
+      : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
+        (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
     if (selected && selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -4583,9 +4623,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         ...Array.from(control.labels ?? []).map((label) => label.textContent ?? ''),
         associatedLabel,
         labelledBy,
-        control.getAttribute('aria-describedby') ?? '',
+        containerControls.length === 1 ? containerLabel : ''
+      ].filter(Boolean).join(' ');
+      const fieldDescription = [
+        describedBy,
         ariaDescription,
-        containerControls.length === 1 ? containerLabel : '',
         containerControls.length === 1 ? containerDescription : ''
       ].filter(Boolean).join(' ');
       return {
@@ -4601,9 +4643,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         selectedValue,
         label: [...new Set([
           fieldLabel.replace(/\s+/g, ' ').trim(),
-          describedBy.replace(/\s+/g, ' ').trim(),
           groupLabel.replace(/\s+/g, ' ').trim()
         ].filter(Boolean))].join(' '),
+        description: fieldDescription.replace(/\s+/g, ' ').trim(),
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         title: control.getAttribute('title') ?? '',
@@ -4758,9 +4800,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              containerLabel,
-              control.getAttribute('aria-describedby') ?? '',
-              control.getAttribute('aria-description') ?? ''
+              containerLabel
+            ].filter(Boolean).join(' '),
+            description: [
+              (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+                .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+              control.getAttribute('aria-description') ?? '',
+              container?.querySelector(
+                '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
+              )?.textContent ?? ''
             ].filter(Boolean).join(' ')
           };
         })
@@ -4825,8 +4873,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
         const requested = profileCollectionValues(field, profile);
         const matches = requested.map((item) => optionState.options.filter((option) =>
-          normalizeApplicationAnswerOption(option.label) === normalizeApplicationAnswerOption(item) ||
-          normalizeApplicationAnswerOption(option.value) === normalizeApplicationAnswerOption(item)
+          confirmedProfileOptionMatches(field, item, option.label, option.value)
         ));
         if (!requested.length || matches.some((items) => items.length !== 1)) {
           if (control.required) skipped.push({
@@ -4837,7 +4884,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
         const selectedValues = matches.map((items) => items[0]!.value);
         attemptedWrite = true;
-        evidenceMappingRule = 'exact_option';
+        evidenceMappingRule = matches.every((items, index) =>
+          [items[0]!.label, items[0]!.value].some((candidate) =>
+            normalizeApplicationAnswerOption(candidate) === normalizeApplicationAnswerOption(requested[index]!)
+          )
+        ) ? 'exact_option' : 'closed_alias';
         await locator.selectOption(selectedValues, { timeout: 2500 });
         const selected = await locator.evaluate((element) =>
           Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.label || option.textContent || '')
@@ -4867,7 +4918,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           label: option.label || option.textContent || ''
         })));
         const matches = options.filter((option) =>
-          applicationAnswerMatchesOption(field, value, option.label, option.value)
+          applicationAnswerMatchesOption(field, value, option.label, option.value) ||
+          confirmedProfileOptionMatches(field, value, option.label, option.value)
         );
         if (matches.length !== 1) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });

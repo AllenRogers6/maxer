@@ -8,7 +8,14 @@ export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'inventory management': ['stock control', 'inventory control', 'stock management'],
   'order processing': ['order fulfillment', 'order management'],
   communication: ['written communication', 'verbal communication', 'customer communication'],
-  'project management': ['project coordination', 'project planning']
+  'project management': ['project coordination', 'project planning'],
+  'javascript': ['js', 'ecmascript'],
+  'typescript': ['ts'],
+  'node.js': ['node', 'nodejs'],
+  'postgresql': ['postgres'],
+  'amazon web services': ['aws'],
+  'microsoft excel': ['ms excel', 'excel'],
+  'microsoft word': ['ms word', 'word']
 };
 
 export function normalizeMatchingText(value: string): string {
