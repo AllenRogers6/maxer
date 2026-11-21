@@ -1384,7 +1384,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(questions).toMatchObject([{ prompt: 'Unlabeled required field', required: true }]);
   });
 
-  it('re-resolves employer upload controls after the form rerenders', () => {
+  it('re-resolves employer upload controls and verifies files after ATS rerenders', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const resolver = source.slice(
       source.indexOf('async function resolveCurrentEmployerFileInput'),
@@ -1394,14 +1394,27 @@ describe('Auto Apply browser and form progression', () => {
       source.indexOf('export async function attachSelectedApplicationDocuments'),
       source.indexOf('export async function advanceToApplicationForm')
     );
-    expect(resolver).toContain("page.locator('input[type=\"file\"]').evaluateAll");
+    expect(source).toContain('async function inspectEmployerFileInputs(page: BrowserPage)');
+    expect(source).toContain('function findEmployerFileInput(');
+    expect(resolver).toContain('findEmployerFileInput(await inspectEmployerFileInputs(page), expected)');
+    expect(resolver).toContain("page.locator('input[type=\"file\"]').nth(match.index)");
     expect(resolver).toContain("['id', expected.id]");
     expect(resolver).toContain("['name', expected.name]");
     expect(resolver).toContain("['data-testid', expected.testId]");
-    expect(resolver).toContain('page.locator(selector).first()');
     expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
-    expect(attachment).toContain('if (await uploadInput.count() !== 1)');
-    expect(attachment).not.toContain('locator(\'input[type="file"]\').nth(inputIndex)');
+    expect(attachment).toContain('findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput)');
+    expect(attachment).not.toContain('uploadInput.evaluate(');
+    expect(resolver).not.toContain('page.locator(selector).first()');
+  });
+
+  it('does not wait indefinitely on a stale Playwright file input locator', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const locatorStart = driver.indexOf('class PlaywrightLocator');
+    const uploadStart = driver.indexOf('async setInputFiles(paths: string[]): Promise<void> {', locatorStart);
+    const uploadEnd = driver.indexOf('\ntype ActiveSubmissionPayloadGate', uploadStart);
+    const upload = driver.slice(uploadStart, uploadEnd);
+    expect(upload).toContain('{ timeout: 5000 }');
+    expect(upload).toContain('this.locator.setInputFiles(paths, { timeout: 15000 })');
   });
 
   it('stores headless mode as a SQLite integer and closes browsers after startup failures', () => {
