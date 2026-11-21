@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -1201,6 +1201,15 @@ describe('Auto Apply browser and form progression', () => {
     expect(applicationAnswerMatchesOption('Countries of work', 'Canada', 'Canada', 'CA')).toBe(true);
     expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'United States (+1)', 'US')).toBe(true);
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
+  });
+
+  it('matches city suggestions by exact city and bidirectional state aliases', () => {
+    expect(applicationCityOptionMatches('Bloomington', 'Minnesota', 'Bloomington, MN, United States')).toBe(true);
+    expect(applicationCityOptionMatches('Bloomington', 'MN', 'Bloomington, Minnesota, United States')).toBe(true);
+    expect(applicationCityOptionMatches('Bloomington', 'MN', 'Bloomington, Minnesota')).toBe(true);
+    expect(applicationCityOptionMatches('Bloomington', 'MN', 'Bloomington, Wisconsin')).toBe(false);
+    expect(applicationCityOptionMatches('Bloomington', 'MN', 'Bloomington Heights, Minnesota')).toBe(false);
+    expect(applicationCityOptionMatches('Bloomington', '', 'Bloomington, Minnesota')).toBe(true);
   });
 
   it('splits multi-select answers on line breaks and semicolons without splitting country names', () => {
