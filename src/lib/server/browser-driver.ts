@@ -480,10 +480,9 @@ class PlaywrightPage implements BrowserPage {
   }
   async waitForSubmissionUiChange(beforeUrl: string, beforeText: string, timeoutMs: number): Promise<void> {
     const timeout = Math.max(1, Math.min(2500, timeoutMs));
-    if (this.submissionPayloadGate.matchedResponseStatus() !== null) return;
     const normalizedBeforeUrl = new URL(beforeUrl);
     normalizedBeforeUrl.hash = '';
-    await Promise.race([
+    const waits = [
       this.page.waitForFunction(({ url, text }) => {
         const currentUrl = new URL(location.href);
         currentUrl.hash = '';
@@ -495,10 +494,13 @@ class PlaywrightPage implements BrowserPage {
         const current = new URL(url.toString());
         current.hash = '';
         return current.href !== normalizedBeforeUrl.href;
-      }, { timeout }).then(() => undefined).catch(() => undefined),
-      this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response), { timeout })
-        .then(() => undefined).catch(() => undefined)
-    ]);
+      }, { timeout }).then(() => undefined).catch(() => undefined)
+    ];
+    if (this.submissionPayloadGate.matchedResponseStatus() === null) {
+      waits.push(this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response), { timeout })
+        .then(() => undefined).catch(() => undefined));
+    }
+    await Promise.race(waits);
   }
   async inspect(): Promise<BrowserPageInspection> {
     const data = await this.page.evaluate(() => {
