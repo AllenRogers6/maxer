@@ -42,6 +42,7 @@ export interface ApplicationSessionItem {
   submittedAt: string | null;
   lastError: string | null;
   submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
+  emailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
 }
 
 export type ApplicationPauseReasonCode =
@@ -296,6 +297,9 @@ export function getApplicationSession(id: string): ApplicationSession | null {
     'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
   const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
+  const readEmailEvidence = client.prepare(
+    "SELECT e.sender_domain AS senderDomain, e.subject, e.message_date AS messageDate, e.matched_signals_json AS matchedSignalsJson FROM application_submission_email_evidence e JOIN application_submission_runs r ON r.id = e.submission_run_id WHERE r.session_item_id = ? AND r.status = 'uncertain' ORDER BY e.message_date DESC LIMIT 3"
+  );
   return {
     id, mode: session.mode as ApplicationSessionMode, status: String(session.status),
     maxConcurrency: Number(session.max_concurrency), dailyQuota: Number(session.daily_quota),
@@ -311,7 +315,24 @@ export function getApplicationSession(id: string): ApplicationSession | null {
         attempts: Number(row.attempts), submissionResult: row.submissionResult ? String(row.submissionResult) : null,
         submittedAt: row.submittedAt ? String(row.submittedAt) : null,
         lastError: row.lastError ? String(row.lastError) : null,
-        submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory']
+        submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory'],
+        emailEvidence: (readEmailEvidence.all(String(row.id)) as Array<{
+          senderDomain: string; subject: string; messageDate: string; matchedSignalsJson: string
+        }>).map((evidence) => {
+          let matchedSignals: string[] = [];
+          try {
+            const parsed: unknown = JSON.parse(evidence.matchedSignalsJson);
+            if (Array.isArray(parsed)) matchedSignals = parsed.filter((value): value is string =>
+              typeof value === 'string' && ['confirmation_language', 'employer_name_match', 'job_title_match', 'message_after_submission_attempt'].includes(value)
+            );
+          } catch { /* Ignore malformed supplemental evidence. */ }
+          return {
+            senderDomain: evidence.senderDomain,
+            subject: evidence.subject,
+            messageDate: evidence.messageDate,
+            matchedSignals
+          };
+        })
       };
     })
   };
