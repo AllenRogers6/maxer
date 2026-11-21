@@ -1421,6 +1421,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('employer upload size requirements compared');
     expect(source).toContain('employer upload confirmation missing');
     expect(source).toContain('recordEmployerUploadNetworkDiagnostics');
+    expect(source).toContain('responseErrorCategory: event.responseErrorCategory');
     expect(source).toContain("current.page.startUploadDiagnostics?.()");
     expect(source).toContain('networkCaptureSupported');
     expect(source).toContain('current.page.inspect().catch(() => null)');
