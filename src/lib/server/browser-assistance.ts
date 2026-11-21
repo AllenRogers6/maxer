@@ -2636,6 +2636,8 @@ export async function submitReviewedBrowserApplication(
   const confirmationStartedAt = Date.now();
   const confirmationDeadline = confirmationStartedAt + 10_000;
   let confirmationAttempts = 0;
+  let confirmationUiSignals = 0;
+  let submissionResponseStatus: number | null = null;
   let lastPageUrl = expectedPageUrl;
   let successSignal = false;
   while (Date.now() < confirmationDeadline) {
@@ -2646,13 +2648,26 @@ export async function submitReviewedBrowserApplication(
       lastPageUrl = after.origin + after.pathname;
       const confirmationCopy = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i;
       const newConfirmationCopy = confirmationCopy.test(result.text) && !confirmationCopy.test(beforeSubmitInspection.text);
-      successSignal = newConfirmationCopy ||
-        /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
+      const confirmationPath = /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
+      const formDisappeared = beforeSubmitInspection.applicationFormVisible === true &&
+        result.applicationFormVisible === false;
+      confirmationUiSignals = Number(newConfirmationCopy) + Number(confirmationPath) + Number(formDisappeared);
+      submissionResponseStatus = result.submissionResponseStatus ?? null;
+      const successfulResponse = submissionResponseStatus !== null &&
+        submissionResponseStatus >= 200 && submissionResponseStatus < 300;
+      successSignal = confirmationUiSignals >= 2 || (confirmationUiSignals >= 1 && successfulResponse);
       if (successSignal) break;
     } catch {
       if (await session.page.isClosed().catch(() => true)) break;
     }
-    if (Date.now() < confirmationDeadline) await new Promise((resolve) => setTimeout(resolve, 250));
+    const remainingMs = confirmationDeadline - Date.now();
+    if (remainingMs > 0) {
+      await session.page.waitForSubmissionUiChange(
+        beforeSubmitInspection.url,
+        beforeSubmitInspection.text,
+        Math.min(2500, remainingMs)
+      );
+    }
   }
   const finalPayloadGate = await session.page.waitForSubmissionPayloadGate(1000);
   if (finalPayloadGate.status !== 'matched') {
@@ -2665,7 +2680,9 @@ export async function submitReviewedBrowserApplication(
     confirmed: successSignal,
     attempts: confirmationAttempts,
     elapsedMs: Date.now() - confirmationStartedAt,
-    pageChanged: lastPageUrl !== expectedPageUrl
+    pageChanged: lastPageUrl !== expectedPageUrl,
+    uiSignalCount: confirmationUiSignals,
+    submissionResponseStatus
   }, successSignal ? 'info' : 'warn');
   return {
     clicked: true,
