@@ -767,6 +767,9 @@ describe('DOM-first ATS control handling', () => {
 
     expect(questionScan).toContain("control.getAttribute('aria-hidden') === 'true'");
     expect(questionScan).toContain("item.getAttribute('aria-hidden') !== 'true'");
+    expect(questionScan).not.toContain('selectedBrowserComboboxValue(control)');
+    expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
+    expect(advance).not.toContain('selectedBrowserComboboxValue(control)');
     expect(finalReview).toContain("control.getAttribute('aria-hidden') !== 'true'");
     expect(finalReview).toContain("item.getAttribute('aria-hidden') !== 'true'");
     expect(advance).toContain("control.getAttribute('aria-hidden') === 'true'");
@@ -784,7 +787,8 @@ describe('DOM-first ATS control handling', () => {
     );
     expect(answerFill).toContain("meta[0]!.role === 'combobox'");
     expect(answerFill).toContain('selectBrowserComboboxOption');
-    expect(finalReview).toContain('selectedBrowserComboboxValue(control)');
+    expect(finalReview).toContain("querySelectorAll('[class*=\"single-value\"], [class*=\"multi-value__label\"]')");
+    expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
     expect(finalReview).toContain('hiddenRequiredInput.checkValidity()');
   });
 });
