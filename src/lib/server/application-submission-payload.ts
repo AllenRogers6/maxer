@@ -33,7 +33,7 @@ type ParsedPayloadEntry =
   | { name: string; kind: 'text'; value: string }
   | { name: string; kind: 'file'; filename: string; sizeBytes: number; contentType: string; bytes: Buffer };
 
-const MAX_SUBMISSION_BODY_BYTES = 100_000_000;
+const MAX_SUBMISSION_BODY_BYTES = 120_000_000;
 const MAX_SUBMISSION_ENTRIES = 200;
 const MAX_FIELD_NAME_LENGTH = 512;
 const MAX_FIELD_VALUE_BYTES = 8_000_000;
