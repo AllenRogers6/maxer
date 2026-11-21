@@ -165,12 +165,14 @@ export interface BrowserFormField {
   dataIntlTelInputId?: string;
   dataTestId?: string;
   dataAutomationId?: string;
+  dataTest?: string;
+  title?: string;
   optionValue?: string;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupLabel, field.label, field.ariaLabel, field.placeholder]
+  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.dataTestId, field.dataAutomationId, field.dataTest, field.optionLabel]
     .filter(Boolean)
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -193,7 +195,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField) return null;
   const phoneField = type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
     autocomplete.some((token) => token === 'tel' || token.startsWith('tel-')) ||
-    /\b(phone|telephone|mobile)\b/.test(signal);
+    /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal);
   if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip|postal code)\b/.test(signal)) return null;
 
   const phoneCountry = (field.role?.toLowerCase() === 'combobox' &&
@@ -221,18 +223,18 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (phoneField) return 'phone';
 
-  if (autocomplete.includes('given-name') || /\b(first name|given name)\b/.test(signal)) return 'firstName';
-  if (autocomplete.includes('family-name') || /\b(last name|family name|surname)\b/.test(signal)) return 'lastName';
-  if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name)\b/.test(signal)) return 'fullName';
+  if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b/.test(signal)) return 'firstName';
+  if (autocomplete.includes('family-name') || /\b(last|family|sur)name\b/.test(signal)) return 'lastName';
+  if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
   if (/\bname\b/.test(signal)) return 'fullName';
 
   if (/\bcity\s*(?:and|&)\s*state\b|\bcity state\b/.test(signal)) return 'cityState';
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
-  if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
-  if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
+  if (autocomplete.includes('address-level1') || /\b(state|province|region)\b/.test(signal)) return 'state';
+  if (autocomplete.includes('postal-code') || /\b(zip(?: code)?|postal code|post code|postcode)\b/.test(signal)) return 'postalCode';
   if (/\blinkedin\b|\blinked\s+in\b/.test(signal)) return 'linkedinUrl';
   if (/\bgithub\b|\bgit\s+hub\b/.test(signal)) return 'githubUrl';
-  if (/\b(portfolio|personal website|personal site|website|web site)\b/.test(signal)) return 'portfolioUrl';
+  if (/\b(portfolio|personal website|personal site|website|web site|personal url)\b/.test(signal)) return 'portfolioUrl';
   if (referralField) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
@@ -3694,6 +3696,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const describedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
@@ -3709,9 +3713,16 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             getComputedStyle(item).display !== 'none' &&
             item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
         : [];
-      const containerLabel = containerControls.length === 1
-        ? container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
+      const associatedLabel = control.id
+        ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === control.id)?.textContent ?? ''
         : '';
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"], [data-test="label"]')?.textContent ?? '';
+      const fieldLabel = [
+        ...Array.from(control.labels ?? []).map((label) => label.textContent ?? ''),
+        associatedLabel,
+        labelledBy,
+        containerControls.length === 1 ? containerLabel : ''
+      ].filter(Boolean).join(' ');
       return {
         tagName: control.tagName.toLowerCase(),
         type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
@@ -3724,12 +3735,14 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         groupName: control.getAttribute('name') ?? control.id,
         selectedValue,
         label: [...new Set([
-          ...Array.from(control.labels ?? []).map((label) => (label.textContent ?? '').replace(/\s+/g, ' ').trim()),
-          labelledBy.replace(/\s+/g, ' ').trim(),
-          containerLabel.replace(/\s+/g, ' ').trim()
+          fieldLabel.replace(/\s+/g, ' ').trim(),
+          describedBy.replace(/\s+/g, ' ').trim(),
+          groupLabel.replace(/\s+/g, ' ').trim()
         ].filter(Boolean))].join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
+        title: control.getAttribute('title') ?? '',
+        dataTest: control.getAttribute('data-test') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? '',
         dataAutomationId: control.getAttribute('data-automation-id') ?? '',
         dataTest: control.getAttribute('data-test') ?? '',
