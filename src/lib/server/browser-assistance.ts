@@ -2434,15 +2434,15 @@ export async function submitReviewedBrowserApplication(
   }
   const selector = 'form button[type="submit"], form input[type="submit"]';
   const control = session.page.locator(selector).nth(expectedControlIndex);
-  const clicked = await control.evaluate((element) => {
+  const submitReady = await control.evaluate((element) => {
     const button = element as HTMLButtonElement | HTMLInputElement;
-    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
-    if (!/^submit (?:my |your )?application$/i.test(label) ||
-        button.disabled || button.getClientRects().length === 0) return false;
-    button.click();
-    return true;
+    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\\n', ' ').replaceAll('\\r', ' ').trim();
+    return /^submit (?:my |your )?application$/i.test(label) &&
+      !button.disabled && button.getClientRects().length > 0;
   });
-  if (!clicked) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
+  if (!submitReady) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
+  const beforeSubmitInspection = await session.page.inspect();
+  await control.click({ timeout: 2000 });
   const confirmationStartedAt = Date.now();
   const confirmationDeadline = confirmationStartedAt + 10_000;
   let confirmationAttempts = 0;
@@ -2454,7 +2454,9 @@ export async function submitReviewedBrowserApplication(
       const result = await session.page.inspect();
       const after = new URL(result.url);
       lastPageUrl = after.origin + after.pathname;
-      successSignal = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i.test(result.text) ||
+      const confirmationCopy = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i;
+      const newConfirmationCopy = confirmationCopy.test(result.text) && !confirmationCopy.test(beforeSubmitInspection.text);
+      successSignal = newConfirmationCopy ||
         /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
       if (successSignal) break;
     } catch {
