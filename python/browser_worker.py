@@ -148,6 +148,7 @@ class BrowserWorker:
         self.expected_host: str | None = None
         self.paused = False
         self.last_http_status: int | None = None
+        self.main_frame_id: str | None = None
         self.geocoding_network_issues: list[str] = []
         self.geocoding_request_ids: set[str] = set()
 
@@ -158,6 +159,8 @@ class BrowserWorker:
         self.provider = None
         self.expected_host = None
         self.paused = False
+        self.main_frame_id = None
+        self.last_http_status = None
         if browser is not None:
             try:
                 result = browser.stop()
@@ -212,9 +215,19 @@ class BrowserWorker:
             self.expected_host = expected_host if isinstance(expected_host, str) else None
             self.paused = False
             self.last_http_status = None
+            self.main_frame_id = None
             self.geocoding_network_issues = []
             self.geocoding_request_ids = set()
             tab = self.tab
+            async def on_frame_navigated(event: Any) -> None:
+                try:
+                    frame = event.frame
+                    if getattr(frame, "parent_id", None) is None:
+                        self.main_frame_id = str(frame.id)
+                        self.last_http_status = None
+                except Exception:
+                    pass
+
             async def on_response(event: Any) -> None:
                 try:
                     response = event.response
@@ -222,9 +235,10 @@ class BrowserWorker:
                     if host and provider == "greenhouse" and host.lower() == "api-geocode-earth-proxy.greenhouse.io":
                         self.geocoding_network_issues.append("HTTP " + str(int(response.status)))
                         self.geocoding_network_issues = self.geocoding_network_issues[-5:]
-                    if host and host_matches_provider(host, provider, self.expected_host):
-                        status = int(response.status)
-                        self.last_http_status = status if status in {401, 403, 429} else None
+                    resource_type = str(getattr(event, "type_", "")).lower().rsplit(".", 1)[-1]
+                    frame_id = str(getattr(event, "frame_id", ""))
+                    if resource_type == "document" and frame_id and frame_id == self.main_frame_id:
+                        self.last_http_status = int(response.status) if host and host_matches_provider(host, provider, self.expected_host) else None
                 except Exception:
                     pass
 
@@ -240,8 +254,10 @@ class BrowserWorker:
                 except Exception:
                     pass
 
+            tab.add_handler(cdp.page.FrameNavigated, on_frame_navigated)
             tab.add_handler(cdp.network.ResponseReceived, on_response)
             tab.add_handler(cdp.network.LoadingFailed, on_loading_failed)
+            await tab.send(cdp.page.enable())
             await tab.send(cdp.network.enable())
             await browser.send(cdp.browser.set_download_behavior(behavior='deny'))
             await tab.send(cdp.network.set_bypass_service_worker(True))
@@ -354,16 +370,21 @@ class BrowserWorker:
         if op == "inspect":
             tab = self._require_session(request)
             result = await tab.evaluate(
-                "JSON.stringify({title:document.title,text:(document.body?.innerText||'').slice(0,8000)})",
+                "JSON.stringify((() => { const visible = el => { const s=getComputedStyle(el), r=el.getBoundingClientRect(); return r.width>=120 && r.height>=50 && el.getClientRects().length>0 && s.visibility!=='hidden' && s.display!=='none' && el.getAttribute('aria-hidden')!=='true' && !el.closest('[aria-hidden=\\"true\\"]'); }; const captchaChallengeVisible=Array.from(document.querySelectorAll('iframe')).some(frame => { if(!visible(frame)) return false; const src=frame.getAttribute('src')||'', title=frame.getAttribute('title')||''; return /recaptcha\\\\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\\\\.cloudflare\\\\.com\\\\/.*turnstile/i.test(src) || /captcha challenge|human verification/i.test(title); }); const otpInputVisible=Array.from(document.querySelectorAll('input')).some(input => { if(input.getClientRects().length===0 || getComputedStyle(input).visibility==='hidden' || getComputedStyle(input).display==='none' || input.closest('[aria-hidden=\\"true\\"]')) return false; if((input.getAttribute('autocomplete')||'').toLowerCase()==='one-time-code') return true; const hint=[input.getAttribute('aria-label'),input.getAttribute('name'),input.id,input.getAttribute('placeholder')].filter(Boolean).join(' '); return /one[- ]?time|verification|security|authentication|authenticator|passcode|\\\\botp\\\\b/i.test(hint) && ['text','tel','number'].includes(input.type) && input.maxLength>=4 && input.maxLength<=8; }); return {title:document.title,text:(document.body?.innerText||'').slice(0,8000),verificationSignals:{captchaChallengeVisible,otpInputVisible}}; })())",
                 return_by_value=True,
             )
             payload = json.loads(unpack_evaluation_result(result) or "{}")
+            signals = payload.get("verificationSignals", {})
             return {
                 "url": str(tab.url),
                 "title": str(payload.get("title", ""))[:300],
                 "text": str(payload.get("text", ""))[:8000],
                 "httpStatus": self.last_http_status,
                 "geocodingNetworkIssues": self.geocoding_network_issues[-5:],
+                "verificationSignals": {
+                    "captchaChallengeVisible": signals.get("captchaChallengeVisible") is True,
+                    "otpInputVisible": signals.get("otpInputVisible") is True,
+                },
             }
         if op == "scroll":
             tab = self._require_session(request)
