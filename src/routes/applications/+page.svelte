@@ -523,12 +523,18 @@
     browserAssistanceBusyId = id;
     try {
       const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', { method: 'POST' });
-      const result = await response.json() as { error?: string; filledCount?: number; fields?: string[] };
+      const result = await response.json() as { error?: string; filledCount?: number; fields?: string[]; skipped?: Array<{ field: string; reason: string }> };
       if (!response.ok) throw new Error(result.error ?? 'Unable to autofill confirmed profile details.');
       const fields = result.fields?.join(', ') || 'no matching fields';
+      const skipped = result.skipped ?? [];
+      const skippedNotice = skipped.length
+        ? ' Not filled: ' + skipped.map((item) => item.field + ' — ' + item.reason).join(' · ')
+        : '';
       browserAssistanceNotice = result.filledCount
-        ? 'Filled ' + result.filledCount + ' blank contact field(s) from your confirmed profile: ' + fields + '. Review every value. Screening questions, legal or eligibility answers, demographic responses, salary choices, and attachments were not changed.'
-        : 'No blank supported contact fields were found. Existing values were left unchanged.';
+        ? 'Filled ' + result.filledCount + ' blank field(s) from your confirmed profile: ' + fields + '. Review every value.' + skippedNotice + ' Screening questions, legal or eligibility answers, demographic responses, salary choices, and attachments were not changed.'
+        : skipped.length
+          ? 'No profile fields were filled.' + skippedNotice
+          : 'No blank supported contact fields were found. Existing values were left unchanged.';
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
@@ -1168,7 +1174,7 @@
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || !application.browserPermissions.attachDocuments.allowed || browserAssistanceSessions[application.id]?.status === 'paused'} onclick={() => attachApplicationDocuments(application.id)}>{browserAssistanceBusyId === application.id ? 'Attaching…' : 'Attach selected documents'}</button>
                 <button class="secondary" type="button" disabled={questionScanBusyId === application.id} onclick={() => reviewBrowserQuestions(application.id)}>{questionScanBusyId === application.id ? 'Reading questions…' : 'Review screening questions'}</button>
                 <button class="secondary" type="button" disabled={finalReviewBusyId === application.id} onclick={() => loadFinalApplicationReview(application.id)}>{finalReviewBusyId === application.id ? 'Reviewing…' : 'Final application review'}</button>
-                <p class="fine-print">For work authorization, sponsorship, employer history, acknowledgements, consent, and other sensitive questions, provide and verify your own answer in Maxer. Reviewed answers can be remembered securely and reused on matching applications. Maxer never infers these answers or overwrites a populated employer field. CAPTCHA, MFA, and unsupported controls still require manual attention.</p>
+                <p class="fine-print">Maxer automatically uses your confirmed local profile for compatible blank contact, location, and profile-link fields on supported applications when Autofill is enabled for the employer. This does not require unlocking the credential vault. For work authorization, sponsorship, employer history, acknowledgements, consent, and other sensitive questions, provide and verify your own answer in Maxer; reviewed answers require the vault for secure reuse. Maxer never infers these answers or overwrites a populated employer field. CAPTCHA, MFA, and unsupported controls still require manual attention.</p>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => changeBrowserAssistanceState(application.id, 'pause')}>Pause for manual form entry / verification</button>
                 <button class="secondary" type="button" disabled={browserAssistanceBusyId === application.id || browserAssistanceSessions[application.id]?.status !== 'paused'} onclick={() => changeBrowserAssistanceState(application.id, 'resume')}>Resume after verification</button>
                 <button class="quiet-button" type="button" disabled={browserAssistanceBusyId === application.id} onclick={() => stopBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Closing…' : 'Stop assisted browser'}</button>
