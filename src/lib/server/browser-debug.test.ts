@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearBrowserDebugEntries, listBrowserDebugEntries, recordBrowserDebug } from './browser-debug.js';
+import { recordException } from './diagnostics.js';
 
 beforeEach(() => clearBrowserDebugEntries());
 afterEach(() => clearBrowserDebugEntries());
@@ -17,6 +18,16 @@ describe('browser debug log buffer', () => {
     recordBrowserDebug(false, 'browser', 'optional trace skipped', { step: 2 }, 'info');
     expect(listBrowserDebugEntries()).toHaveLength(1);
     expect(listBrowserDebugEntries()[0]?.level).toBe('error');
+  });
+
+  it('includes sanitized exception messages and stack frames in browser diagnostics', () => {
+    recordException(new Error('Timeout 30000ms exceeded'), {
+      scope: 'browser',
+      event: 'browser.page.uncaught_error'
+    });
+    const entry = listBrowserDebugEntries()[0];
+    expect(entry?.message).toBe('Error: Timeout 30000ms exceeded');
+    expect(entry?.stack).toContain('browser-debug.test.ts');
   });
 
   it('redacts sensitive detail keys', () => {

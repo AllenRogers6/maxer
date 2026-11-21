@@ -1112,6 +1112,16 @@ export function getApplicationBrowserAssistanceState(applicationId: string): {
   return { supported: target !== null, session, url: target?.url ?? null, provider: target?.provider ?? session?.provider ?? null };
 }
 
+export async function hasLiveApplicationBrowserAssistanceSession(applicationId: string): Promise<boolean> {
+  const current = activeSession;
+  if (!current || current.details.applicationId !== applicationId) return false;
+  const connected = await current.driverSession.isConnected().catch(() => false);
+  const pageOpen = connected && !(await current.page.isClosed().catch(() => true));
+  if (pageOpen) return true;
+  await markBrowserSessionInterrupted(current);
+  return false;
+}
+
 export function setApplicationBrowserAssistanceUrl(applicationId: string, value: string): string {
   const normalized = normalizePublicHttpsUrl(value);
   if (!normalized) {

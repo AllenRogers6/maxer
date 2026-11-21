@@ -6,6 +6,8 @@ export interface BrowserDebugEntry {
   level: 'info' | 'warn' | 'error';
   scope: 'auto-apply' | 'browser';
   event: string;
+  message: string;
+  stack: string | null;
   details?: Record<string, string | number | boolean | null>;
 }
 
@@ -31,6 +33,8 @@ export function listBrowserDebugEntries(after = 0): BrowserDebugEntry[] {
       level: entry.level === 'fatal' ? 'error' : entry.level === 'debug' ? 'info' : entry.level,
       scope: entry.scope as BrowserDebugEntry['scope'],
       event: entry.event,
+      message: entry.message,
+      stack: entry.stack,
       ...(Object.keys(entry.details).length
         ? { details: entry.details as Record<string, string | number | boolean | null> }
         : {})

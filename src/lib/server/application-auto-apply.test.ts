@@ -184,9 +184,12 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('review.attachments.length > 0 && getApplicationCapabilityStatus(applicationId, \'attach_documents\').allowed');
   });
 
-  it('reuses an already running browser after resuming a paused Auto Apply queue', () => {
+  it('reuses a running browser only after confirming the local browser process and page are live', () => {
     expect(run).toContain('let browserSessionReady = false');
-    expect(run).toContain("browserState?.status === 'running'");
+    expect(run).toContain("browserState?.status === 'running' && liveBrowserSession");
+    expect(run).toContain('await hasLiveApplicationBrowserAssistanceSession(applicationId)');
+    expect(browserAssistanceSource).toContain('current.driverSession.isConnected()');
+    expect(browserAssistanceSource).toContain('current.page.isClosed()');
     expect(run).toContain('if (!browserSessionReady) await startApplicationBrowserAssistance');
   });
 

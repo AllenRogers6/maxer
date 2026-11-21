@@ -21,6 +21,7 @@ import {
   attachSelectedApplicationDocuments,
   fillReviewedApplicationAnswers,
   getApplicationBrowserAssistanceState,
+  hasLiveApplicationBrowserAssistanceSession,
   getApplicationBrowserQuestions,
   getApplicationFormCheckpointHash,
   getBrowserFinalApplicationReview,
@@ -33,6 +34,8 @@ import { listConnectedAccounts } from './connected-accounts.js';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
+import { recordException } from './diagnostics.js';
+import { BrowserAssistanceError } from './browser-assistance.js';
 import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from './resumes.js';
 import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked } from './vault.js';
@@ -431,7 +434,8 @@ export async function runApplicationAutoApply(input: {
     };
   } else if (queue?.status === 'paused') {
     const browserState = existingBrowserSession;
-    if (browserState?.status === 'paused') {
+    const liveBrowserSession = await hasLiveApplicationBrowserAssistanceSession(applicationId);
+    if (browserState?.status === 'paused' && liveBrowserSession) {
       try {
         await resumeApplicationBrowserAssistance(applicationId);
         browserSessionReady = true;
@@ -449,26 +453,41 @@ export async function runApplicationAutoApply(input: {
           review: null
         };
       }
-    } else if (!browserState || browserState.status === 'interrupted' || browserState.status === 'stopped') {
-      const recovered = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
-      if (recovered.status === 'paused' || recovered.attention) {
+    } else if (browserState?.status === 'running' && liveBrowserSession) {
+      browserSessionReady = true;
+    } else {
+      try {
+        const recovered = await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
+        if (recovered.status === 'paused' || recovered.attention) {
+          return {
+            status: 'paused',
+            sessionId: queue.sessionId,
+            itemId: queue.itemId,
+            applicationId,
+            message: withReadinessNotes((recovered.attention?.message ?? 'The recovered employer browser needs your attention.') +
+              ' Complete the required step, then select Continue Auto Apply.'),
+            headless: requestedHeadless,
+            missingFields: [],
+            readinessWarnings: readiness.warnings,
+            review: null
+          };
+        }
+        browserSessionReady = true;
+        resumeApplicationSessionsAfterVerification(applicationId);
+      } catch (error) {
         return {
           status: 'paused',
           sessionId: queue.sessionId,
           itemId: queue.itemId,
           applicationId,
-          message: withReadinessNotes((recovered.attention?.message ?? 'The recovered employer browser needs your attention.') +
-            ' Complete the required step, then select Continue Auto Apply.'),
+          message: withReadinessNotes((error instanceof Error ? error.message : 'The previous browser session could not be recovered.') +
+            ' Resolve the browser-session conflict, then select Continue Auto Apply again.'),
           headless: requestedHeadless,
           missingFields: [],
           readinessWarnings: readiness.warnings,
           review: null
         };
       }
-      browserSessionReady = true;
-      resumeApplicationSessionsAfterVerification(applicationId);
-    } else if (browserState?.status === 'running') {
-      browserSessionReady = true;
     }
   }
 
@@ -716,7 +735,14 @@ export async function runApplicationAutoApply(input: {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
-    recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply paused after error', { errorType: error instanceof Error ? error.name : 'UnknownError' }, 'error');
+    recordException(error, {
+      scope: 'auto-apply',
+      event: 'Auto Apply paused after error',
+      details: {
+        action: input.action,
+        ...(error instanceof BrowserAssistanceError ? { httpStatus: error.status } : {})
+      }
+    });
     const current = getActiveApplicationSessionItemForApplication(applicationId);
     if (current && current.status !== 'paused') {
       pauseApplicationSessionItemForInput(current.itemId, message);
