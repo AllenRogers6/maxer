@@ -444,7 +444,7 @@ function normalizedNetworkMime(value: string | undefined): string {
   return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(mime) ? mime : '';
 }
 
-function boundedNetworkLength(value: string | undefined): number | null {
+function boundedNetworkLength(value: string | number | undefined): number | null {
   const length = Number(value ?? 0);
   return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
 }
@@ -705,12 +705,19 @@ class PlaywrightBrowserDriver implements BrowserDriver {
             const resourceType = request.resourceType();
             const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
             if (routeClass) {
+              let requestBytes = boundedNetworkLength(headers['content-length']);
+              if (requestBytes === null) {
+                try {
+                  const requestBody = request.postDataBuffer();
+                  requestBytes = requestBody ? boundedNetworkLength(requestBody.byteLength) : null;
+                } catch { /* Some streamed uploads do not expose a request buffer. */ }
+              }
               const snapshot: BrowserUploadRequestSnapshot = {
                 host: requestUrl.hostname.toLowerCase().slice(0, 180),
                 routeClass,
                 method: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'HEAD'].includes(method) ? method : 'OTHER',
                 resourceType: /^[a-z]{1,24}$/i.test(resourceType) ? resourceType : 'other',
-                requestBytes: boundedNetworkLength(headers['content-length']),
+                requestBytes,
                 requestMime
               };
               if (uploadDiagnostics.requests.size >= 32) {
