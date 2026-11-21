@@ -196,7 +196,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
-  if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField && !explicitLegalNameField) return null;
+  if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
+  if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) && !employmentEmployerField) return null;
   const phoneCountryCode = autocomplete.includes('tel-country-code') || autocomplete.includes('tel-extension') ||
     /\b(?:(?:phone|telephone|tel)\s*)?(?:country|dial(?:ing)?)\s*code\b|\b(?:country|dial(?:ing)?)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?extension\b/.test(signal);
   const phoneField = !phoneCountryCode && (type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
