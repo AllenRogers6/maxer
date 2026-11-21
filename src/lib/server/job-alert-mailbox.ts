@@ -329,7 +329,7 @@ function captureApplicationConfirmationEmail(input: {
   const messageDate = parseMessageDate(input.raw);
   if (!sender || !messageDate) return true;
   const senderDomain = sender.slice(sender.lastIndexOf('@') + 1).toLowerCase();
-  if (!/^[a-z0-9.-]{1,253}$/.test(senderDomain) || senderDomain.startsWith('.') || senderDomain.endsWith('.')) return;
+  if (!/^[a-z0-9.-]{1,253}$/.test(senderDomain) || senderDomain.startsWith('.') || senderDomain.endsWith('.')) return true;
 
   const client = getDatabase().sqlite;
   const uncertain = client.prepare(
