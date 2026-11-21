@@ -27,6 +27,7 @@ import {
 } from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
+import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import {
   buildBrowserFieldIdentitySignals,
   createBrowserFieldEvidenceRecord,
@@ -1299,6 +1300,13 @@ export async function fillReviewedApplicationAnswers(
     const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key));
     if (!question) {
       skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if (isEmployerScopedApplicationQuestion(question.prompt) && saved?.scope === 'shared') {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'This prior-employment answer is employer-specific. Review and save it for this application before reuse.'
+      });
       continue;
     }
     if (!saved?.reviewedAt || !saved.answer.trim()) {
