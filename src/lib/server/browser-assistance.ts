@@ -1231,7 +1231,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
       const isChoice = type === 'radio' || type === 'checkbox';
@@ -1247,6 +1247,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         name,
         id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
         label: labels.join(' ') || containerLabel,
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
@@ -1371,13 +1372,16 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
       return {
         tagName,
         type,
         name: control.getAttribute('name') ?? '',
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
-        label: groupLabel || labels.join(' '),
+        inputMode: control.getAttribute('inputmode') ?? '',
+        label: [groupLabel, labels.join(' '), containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         required: control.required || control.getAttribute('aria-required') === 'true',
@@ -2085,7 +2089,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
       const rawLabel = groupLabel || labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
       const label = (rawLabel || (control.required || control.getAttribute('aria-required') === 'true'
@@ -2221,7 +2225,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
-      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
+      const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? '';
       return {
         tagName: control.tagName.toLowerCase(),
         type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
@@ -2297,7 +2301,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
               control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]')
-                ?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? ''
+                ?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"], [class*="label"]')?.textContent ?? ''
             ].filter(Boolean).join(' ')
           };
         })
