@@ -12,6 +12,12 @@ const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url)
 const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
+  it('does not read readiness state before the active queue continuation path initializes it', () => {
+    const continuation = run.slice(0, run.indexOf('selectApplicationResume(applicationId);'));
+    expect(continuation).not.toContain('readiness.warnings');
+    expect(continuation).not.toContain('withReadinessNotes(');
+  });
+
   it('runs a preflight that blocks missing or stale resumes before opening the employer browser', () => {
     const readiness = source.slice(
       source.indexOf('export function getApplicationAutoApplyReadiness'),
@@ -65,6 +71,8 @@ describe('resumable Auto Apply orchestration', () => {
     expect(duplicateDetection).toContain('exactSourceId');
     expect(duplicateDetection).toContain('exactApplyUrl');
     expect(duplicateDetection).toContain('sameTitleAndLocation');
+    expect(duplicateDetection).toContain(".normalize('NFKD')");
+    expect(duplicateDetection).toContain('normalizeDuplicateFingerprint(candidate.employerName) !== employerKey');
     expect(duplicateDetection).toContain('Legitimate reapplications remain allowed');
     const readiness = source.slice(
       source.indexOf('export function getApplicationAutoApplyReadiness'),
@@ -76,6 +84,8 @@ describe('resumable Auto Apply orchestration', () => {
   it('registers the new database migrations so existing installations receive the lease and pause fields', () => {
     expect(migrationRegistry).toContain("'0093_browser_session_leases.sql'");
     expect(migrationRegistry).toContain("'0094_application_pause_reason_codes.sql'");
+    expect(migrationRegistry).toContain("'0095_submission_email_evidence.sql'");
+    expect(migrationRegistry).toContain("'0096_mailbox_confirmation_scan_state.sql'");
   });
 
   it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
