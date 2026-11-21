@@ -1458,20 +1458,27 @@ export async function fillReviewedApplicationAnswers(
         const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
         const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
         const group = control.closest('fieldset, [role="group"]');
+        const container = control.closest(
+          '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
+        );
         const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        const containerLabel = container?.querySelector(
+          '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
+        )?.textContent ?? '';
         const label = [labels.join(' '), labelledBy, control.getAttribute('aria-label') ?? '',
-          control.getAttribute('placeholder') ?? '', group?.querySelector('legend')?.textContent ?? '']
+          control.getAttribute('aria-description') ?? '', control.getAttribute('placeholder') ?? '',
+          group?.querySelector('legend')?.textContent ?? '', containerLabel]
           .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
         return {
           index,
           id: control.id,
           name: control.getAttribute('name') ?? '',
-          testId: control.getAttribute('data-testid') ?? '',
-          automationId: control.getAttribute('data-automation-id') ?? '',
-          dataTest: control.getAttribute('data-test') ?? '',
-          dataQa: control.getAttribute('data-qa') ?? '',
-          fieldId: control.getAttribute('data-field-id') ?? '',
+          testId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+          automationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+          dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+          dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+          fieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
           tagName,
           type,
           role: control.getAttribute('role') ?? '',
@@ -3975,6 +3982,12 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const currentControls = await session.page.locator(selector).evaluateAll((elements) =>
         elements.map((element, index) => {
           const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+          const container = control.closest(
+            '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
+          );
+          const containerLabel = container?.querySelector(
+            '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
+          )?.textContent ?? '';
           return {
             index,
             tagName: control.tagName.toLowerCase(),
@@ -3988,9 +4001,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               getComputedStyle(control).visibility !== 'hidden' &&
               getComputedStyle(control).display !== 'none' &&
               control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
-            dataTestId: control.getAttribute('data-testid') ?? '',
-            dataAutomationId: control.getAttribute('data-automation-id') ?? '',
-            dataTest: control.getAttribute('data-test') ?? '',
+            dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+            dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+            dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+            dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+            dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
             ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
               .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
             placeholder: control.getAttribute('placeholder') ?? '',
@@ -3998,6 +4013,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
+              containerLabel,
+              control.getAttribute('aria-describedby') ?? '',
+              control.getAttribute('aria-description') ?? ''
             ].filter(Boolean).join(' ')
           };
         })
