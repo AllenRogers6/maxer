@@ -148,6 +148,8 @@ class BrowserWorker:
         self.expected_host: str | None = None
         self.paused = False
         self.last_http_status: int | None = None
+        self.geocoding_network_issues: list[str] = []
+        self.geocoding_request_ids: set[str] = set()
 
     async def _stop(self) -> None:
         browser, self.browser = self.browser, None
@@ -210,18 +212,36 @@ class BrowserWorker:
             self.expected_host = expected_host if isinstance(expected_host, str) else None
             self.paused = False
             self.last_http_status = None
+            self.geocoding_network_issues = []
+            self.geocoding_request_ids = set()
             tab = self.tab
             async def on_response(event: Any) -> None:
                 try:
                     response = event.response
                     host = urlsplit(response.url).hostname
+                    if host and provider == "greenhouse" and host.lower() == "api-geocode-earth-proxy.greenhouse.io":
+                        self.geocoding_network_issues.append("HTTP " + str(int(response.status)))
+                        self.geocoding_network_issues = self.geocoding_network_issues[-5:]
                     if host and host_matches_provider(host, provider, self.expected_host):
                         status = int(response.status)
                         self.last_http_status = status if status in {401, 403, 429} else None
                 except Exception:
                     pass
 
+            async def on_loading_failed(event: Any) -> None:
+                try:
+                    request_id = str(event.request_id)
+                    if request_id in self.geocoding_request_ids:
+                        error = str(getattr(event, "error_text", ""))
+                        safe_error = error if re.fullmatch(r"[A-Z0-9_:-]{1,80}", error, re.IGNORECASE) else "NETWORK_FAILURE"
+                        self.geocoding_network_issues.append(safe_error)
+                        self.geocoding_network_issues = self.geocoding_network_issues[-5:]
+                        self.geocoding_request_ids.discard(request_id)
+                except Exception:
+                    pass
+
             tab.add_handler(cdp.network.ResponseReceived, on_response)
+            tab.add_handler(cdp.network.LoadingFailed, on_loading_failed)
             await tab.send(cdp.network.enable())
             await browser.send(cdp.browser.set_download_behavior(behavior='deny'))
             await tab.send(cdp.network.set_bypass_service_worker(True))
@@ -236,13 +256,22 @@ class BrowserWorker:
             await browser.send(cdp.target.set_discover_targets(discover=True))
 
             async def on_request(event: Any) -> None:
+                request_id = str(event.request_id)
                 try:
+                    request_host = urlsplit(event.request.url).hostname or ""
+                    is_geocoding = provider == "greenhouse" and request_host.lower() == "api-geocode-earth-proxy.greenhouse.io"
                     allowed = await asyncio.wait_for(asyncio.to_thread(permitted_url, event.request.url, provider, self.expected_host), timeout=5)
                 except TimeoutError:
                     allowed = False
+                    is_geocoding = False
                 if allowed:
+                    if is_geocoding:
+                        self.geocoding_request_ids.add(request_id)
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
+                    if is_geocoding:
+                        self.geocoding_network_issues.append("BLOCKED_BY_POLICY")
+                        self.geocoding_network_issues = self.geocoding_network_issues[-5:]
                     await tab.send(
                         cdp.fetch.fail_request(
                             event.request_id,
@@ -334,6 +363,7 @@ class BrowserWorker:
                 "title": str(payload.get("title", ""))[:300],
                 "text": str(payload.get("text", ""))[:8000],
                 "httpStatus": self.last_http_status,
+                "geocodingNetworkIssues": self.geocoding_network_issues[-5:],
             }
         if op == "scroll":
             tab = self._require_session(request)
