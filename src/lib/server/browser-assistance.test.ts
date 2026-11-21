@@ -1805,9 +1805,22 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('Attach or clear the selected document:');
   });
 
-  it('restores interrupted sessions and supports switching paused sessions to visible mode', () => {
+  it('recovers interrupted browser sessions and supports switching paused sessions to visible mode', () => {
     const source = readFileSync(new URL('./application-auto-apply.ts', import.meta.url), 'utf8');
-    expect(source).toContain("browserState.status === 'interrupted'");
+    const browser = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const leaseRecovery = browser.slice(
+      browser.indexOf('function claimBrowserSessionLease'),
+      browser.indexOf('function persistBrowserSession')
+    );
+    expect(source).toContain('const liveBrowserSession = await hasLiveApplicationBrowserAssistanceSession(applicationId)');
+    expect(source).toContain("if (browserState?.status === 'paused' && liveBrowserSession)");
+    expect(source).toContain("else if (browserState?.status === 'running' && liveBrowserSession)");
+    expect(source).toContain('startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless)');
+    expect(source).toContain('resumeApplicationSessionsAfterVerification(applicationId)');
+    expect(leaseRecovery).toContain("state = 'interrupted'");
+    expect(leaseRecovery).toContain("state = 'running'");
+    expect(leaseRecovery).toContain('lease_expires_at IS NULL OR lease_expires_at <= ?');
+    expect(leaseRecovery).toContain('details.id = prior.id');
     expect(source).toContain("input.action === 'visible'");
     expect(source).toContain('reopenApplicationBrowserAssistanceVisible(applicationId, account.accountId)');
     expect(source).toContain('resumeApplicationBrowserAssistance(applicationId)');
