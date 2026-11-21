@@ -185,6 +185,7 @@ type ActiveSubmissionPayloadGate = {
   promise: Promise<BrowserSubmissionPayloadGateResult>;
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
   result: BrowserSubmissionPayloadGateResult | null;
+  resetUrl: string;
 };
 
 class PlaywrightSubmissionPayloadGate {
@@ -201,11 +202,16 @@ class PlaywrightSubmissionPayloadGate {
     };
   }
 
-  arm(snapshot: SubmissionPayloadSnapshot, secretHex: string): void {
+  arm(snapshot: SubmissionPayloadSnapshot, secretHex: string, resetUrl: string): void {
     if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
     let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
     const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
-    this.active = { snapshot, secretHex, status: 'pending', promise, resolve, result: null };
+    const normalizedResetUrl = new URL(resetUrl);
+    normalizedResetUrl.hash = '';
+    this.active = {
+      snapshot, secretHex, status: 'pending', promise, resolve, result: null,
+      resetUrl: normalizedResetUrl.href
+    };
   }
 
   async inspect(route: import('playwright').Route): Promise<'pass' | 'abort' | 'continued'> {
@@ -296,8 +302,13 @@ class PlaywrightSubmissionPayloadGate {
     finally { if (timeout) clearTimeout(timeout); }
   }
 
-  resetAfterNavigation(): void {
-    if (this.active && this.active.status !== 'pending') this.active = null;
+  resetAfterNavigation(url: string): void {
+    if (!this.active || this.active.status !== 'rejected') return;
+    try {
+      const normalizedUrl = new URL(url);
+      normalizedUrl.hash = '';
+      if (normalizedUrl.href === this.active.resetUrl) this.active = null;
+    } catch { /* Keep the submission gate locked on invalid navigation URLs. */ }
   }
 }
 
@@ -374,7 +385,7 @@ class PlaywrightPage implements BrowserPage {
     return { ...captured, fingerprint: createSubmissionPayloadFingerprint(captured) };
   }
   async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
-    this.submissionPayloadGate.arm(snapshot, secretHex);
+    await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
   }
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
     return this.submissionPayloadGate.wait(timeoutMs);
@@ -480,7 +491,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         try {
           if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
             lastHttpStatus = null;
-            if (request.method().toUpperCase() === 'GET') submissionPayloadGate.resetAfterNavigation();
+            if (request.method().toUpperCase() === 'GET') submissionPayloadGate.resetAfterNavigation(request.url());
           }
         } catch { /* Ignore detached navigation requests. */ }
       });
