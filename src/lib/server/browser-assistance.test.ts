@@ -1464,7 +1464,9 @@ describe('browser session lease recovery', () => {
 describe('user-controlled final application action', () => {
   it('binds the approved review to the exact outgoing payload before clicking', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
+    const submitStart = source.indexOf('export async function submitReviewedBrowserApplication');
+    const submitEnd = source.indexOf('\nexport interface BrowserAutofillResult', submitStart);
+    const submit = source.slice(submitStart, submitEnd === -1 ? undefined : submitEnd);
     expect(submit).toContain('review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('payloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint');
     expect(submit).toContain('await session.page.armSubmissionPayloadGate(payloadSnapshot, session.submissionPayloadKey)');
@@ -1482,7 +1484,9 @@ describe('user-controlled final application action', () => {
 
   it('guards employer-control activation behind an exact-host submission permission', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const submit = source.slice(source.indexOf('export async function submitReviewedBrowserApplication'));
+    const submitStart = source.indexOf('export async function submitReviewedBrowserApplication');
+    const submitEnd = source.indexOf('\nexport interface BrowserAutofillResult', submitStart);
+    const submit = source.slice(submitStart, submitEnd === -1 ? undefined : submitEnd);
     expect(submit).toContain("requireApplicationCapability(applicationId, 'submit')");
     expect(submit).toContain('adapter.host !== expectedHost');
     expect(submit).toContain('JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields)');
