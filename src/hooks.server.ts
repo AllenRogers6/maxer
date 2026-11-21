@@ -15,16 +15,23 @@ export const handle: Handle = async ({ event, resolve }) => {
   const startedAt = performance.now();
   event.locals.requestId = requestId;
   const host = event.request.headers.get('host');
-  if (!host) throw error(400, 'Invalid host.');
+  if (!host) {
+    recordDiagnostic({ scope: 'security', level: 'warn', event: 'http.request.missing_host', details: { method: event.request.method } });
+    throw error(400, 'Invalid host.');
+  }
 
   let hostname = '';
   try {
     hostname = new URL('http://' + host).hostname;
-  } catch {
+  } catch (exception) {
+    recordException(exception, { scope: 'security', event: 'http.request.invalid_host', level: 'warn', requestId });
     throw error(400, 'Invalid host.');
   }
 
-  if (!LOCAL_HOSTS.has(hostname)) throw error(403, 'Maxer only accepts local connections.');
+  if (!LOCAL_HOSTS.has(hostname)) {
+    recordDiagnostic({ scope: 'security', level: 'warn', event: 'http.request.non_local_host', requestId, details: { method: event.request.method } });
+    throw error(403, 'Maxer only accepts local connections.');
+  }
 
   const extensionApi = event.url.pathname === '/api/extension' || event.url.pathname.startsWith('/api/extension/');
   const origin = event.request.headers.get('origin');
@@ -56,6 +63,16 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
 
   const response = await resolve(event);
+  if (response.status >= 500) {
+    recordDiagnostic({
+      scope: 'http',
+      level: 'error',
+      event: 'http.response.server_error',
+      message: 'A request returned a server error response.',
+      requestId,
+      details: { method: event.request.method, status: response.status }
+    });
+  }
   const durationMs = performance.now() - startedAt;
   if (response.status >= 500) {
     recordDiagnostic({

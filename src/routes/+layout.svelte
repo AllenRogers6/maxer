@@ -204,7 +204,27 @@
       if (event.target === window && (event.error || event.message)) reportClientFailure('window.error', event.error, event.message);
     };
     const onUnhandledRejection = (event: PromiseRejectionEvent) => reportClientFailure('window.unhandledrejection', event.reason);
+
+    const onResourceError = (event: Event) => {
+      if (event.target === window || !data.authenticated) return;
+      const target = event.target;
+      const tagName = target instanceof Element ? target.tagName.toLowerCase() : 'unknown';
+      const resourceType = ['script', 'link', 'img', 'iframe', 'audio', 'video'].includes(tagName) ? tagName : 'other';
+      void fetch('/api/diagnostics/client', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: 'client.resource.error',
+          name: 'ResourceLoadError',
+          message: 'A client resource failed to load.',
+          source: 'window',
+          resourceType
+        })
+      }).catch(() => undefined);
+    };
     window.addEventListener('error', onClientError);
+    window.addEventListener('error', onResourceError, true);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
     window.addEventListener('pointerdown', recordActivity, { passive: true });
     window.addEventListener('keydown', recordActivity);
@@ -229,6 +249,7 @@
       window.removeEventListener('maxer-ui-preferences-change', syncVisualPreferences);
       window.removeEventListener('scroll', updateScroll);
       window.removeEventListener('error', onClientError);
+      window.removeEventListener('error', onResourceError, true);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
     };
   });
