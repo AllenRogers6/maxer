@@ -437,6 +437,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ tagName: 'input', type: 'number', label: 'Postcode' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-country-code' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-extension' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-area-code', type: 'tel' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-local-prefix', type: 'tel' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-national' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'Phone country code' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ name: 'phone_country_code' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Phone extension' }))).toBeNull();
