@@ -288,8 +288,9 @@ function confirmedProfileNameParts(profile: ExtractedResumeProfile): {
   const tokens = profile.fullName.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (/^(?:jr\.?|sr\.?|ii|iii|iv|v|vi|vii|viii)$/i.test(tokens.at(-1) ?? '')) tokens.pop();
   const firstName = tokens[0] ?? '';
-  const lastName = tokens.length > 1 ? tokens.at(-1) ?? '' : '';
-  const middleName = tokens.length > 2 ? tokens.slice(1, -1).join(' ') : '';
+  const unambiguousNameParts = tokens.length === 2 || tokens.length === 3;
+  const lastName = unambiguousNameParts && tokens.length > 1 ? tokens.at(-1) ?? '' : '';
+  const middleName = tokens.length === 3 ? tokens[1] ?? '' : '';
   const middleToken = middleName.split(/\s+/).filter(Boolean)[0] ?? '';
   return {
     firstName,
