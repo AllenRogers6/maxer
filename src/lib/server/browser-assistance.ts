@@ -312,7 +312,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
   const certificationTarget = skillTarget ||
     /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
-  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|technical capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
+  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|(?:technical )?capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
       (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
     return 'skillsSummary';
   }
