@@ -1,7 +1,40 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+
+describe('Greenhouse upload confirmation', () => {
+  const successfulResponse = {
+    host: 'grnhse-prod-jben-us-east-1.s3.amazonaws.com',
+    routeClass: 'multipart',
+    method: 'POST',
+    resourceType: 'xhr',
+    phase: 'response' as const,
+    status: 201,
+    responseErrorCategory: null,
+    failureCode: null,
+    requestBytes: 2279,
+    responseBytes: 418,
+    requestMime: 'multipart/form-data',
+    responseMime: 'application/xml'
+  };
+
+  it('recognizes a successful Greenhouse S3 multipart upload response', () => {
+    expect(hasSuccessfulGreenhouseUploadStorageResponse([successfulResponse])).toBe(true);
+  });
+
+  it('rejects unrelated hosts, failed uploads, and non-success responses', () => {
+    expect(hasSuccessfulGreenhouseUploadStorageResponse([
+      { ...successfulResponse, host: 'attacker.s3.amazonaws.com' }
+    ])).toBe(false);
+    expect(hasSuccessfulGreenhouseUploadStorageResponse([
+      { ...successfulResponse, phase: 'failed', status: null, failureCode: 'NETWORK_FAILURE' }
+    ])).toBe(false);
+    expect(hasSuccessfulGreenhouseUploadStorageResponse([
+      { ...successfulResponse, status: 403, responseErrorCategory: 'permission_denied' }
+    ])).toBe(false);
+  });
+});
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -1405,6 +1438,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
     expect(attachment).toContain('current.details.provider === \'greenhouse\' ? renderedUploadConfirmed');
+    expect(attachment).toContain('pageLevelFilenameVisible && !pageLevelPending');
+    expect(attachment).toContain('hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents)');
+    expect(attachment).toContain("page_filename_and_storage_response");
     expect(attachment).toContain('expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name))');
     expect(attachment).toContain('uploadDeadline = Date.now() + (current.details.provider === \'greenhouse\' ? 30_000 : 15_000)');
     expect(source).toContain('hasRemoveAction: boolean');
