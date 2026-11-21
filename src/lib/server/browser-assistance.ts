@@ -2592,11 +2592,12 @@ export async function submitReviewedBrowserApplication(
       review.submitControlLabel !== expectedReview.submitControlLabel) {
     throw new BrowserAssistanceError('The employer form or selected attachments changed after approval. Review the current page again.', 409);
   }
+  const payloadSnapshot = session.submissionPayloadSnapshot;
   if (!review.submissionPayloadGate.supported || !review.submissionPayloadGate.available ||
       !expectedReview.submissionPayloadGate.supported || !expectedReview.submissionPayloadGate.available ||
-      !session.submissionPayloadSnapshot ||
+      !payloadSnapshot ||
       review.submissionPayloadGate.fingerprint !== expectedReview.submissionPayloadGate.fingerprint ||
-      session.submissionPayloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint) {
+      payloadSnapshot.fingerprint !== expectedReview.submissionPayloadGate.fingerprint) {
     throw new BrowserSubmissionPayloadRejectedError(
       'The outgoing form payload no longer matches the reviewed application or cannot be inspected. No submission request was sent. Reload the employer form, review it again, or submit manually.'
     );
@@ -2611,7 +2612,7 @@ export async function submitReviewedBrowserApplication(
   });
   if (!submitReady) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
   const beforeSubmitInspection = await session.page.inspect();
-  await session.page.armSubmissionPayloadGate(session.submissionPayloadSnapshot, session.submissionPayloadKey);
+  await session.page.armSubmissionPayloadGate(payloadSnapshot, session.submissionPayloadKey);
   const payloadGatePromise = session.page.waitForSubmissionPayloadGate(8000);
   try {
     await control.click({ timeout: 2000 });
