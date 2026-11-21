@@ -1345,7 +1345,7 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
           continue;
         }
-        await locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).click());
+        await locators[optionIndex]!.click({ timeout: 1500 });
         filledQuestions.push(question.prompt);
         continue;
       }
@@ -1387,7 +1387,7 @@ export async function fillReviewedApplicationAnswers(
             type: (element as HTMLInputElement).type.toLowerCase()
           }));
           if (control.tagName !== 'input' || control.type !== 'checkbox') continue;
-          await locators[item.index]!.evaluate((element) => (element as HTMLInputElement).click());
+          await locators[item.index]!.click({ timeout: 1500 });
         }
         filledQuestions.push(question.prompt);
         continue;
@@ -1606,9 +1606,7 @@ async function selectBrowserComboboxOption(
   }
 
   if (matches.length !== 1) {
-    await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape', bubbles: true, cancelable: true
-    })));
+    await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
     const stage = matches.length ? 'ambiguous' : 'no_match';
     recordBrowserDebug(debugEnabled, 'browser', 'combobox option matching completed', {
       fieldType: profileField ?? 'screening',
