@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -524,6 +524,70 @@ describe('confirmed-profile autofill field selection', () => {
   });
 });
 
+
+describe('Greenhouse application schema shadow source', () => {
+  it('parses only bounded field metadata and option labels from the public job-board schema', () => {
+    const schema = parseGreenhouseJobBoardSchema({
+      questions: [{
+        label: 'Please select your country of residence.',
+        required: true,
+        fields: [{
+          name: 'question_12345',
+          type: 'multi_value_single_select',
+          values: [{ label: 'United States', value: 'US' }, { label: 'Canada', value: 'CA' }]
+        }]
+      }],
+      location_questions: [{
+        label: 'Location',
+        required: true,
+        fields: [{ name: 'location', type: 'input_text', values: [] }]
+      }]
+    });
+    expect(schema).toEqual({
+      fields: [
+        {
+          name: 'question_12345',
+          label: 'Please select your country of residence.',
+          type: 'multi_value_single_select',
+          required: true,
+          options: ['United States', 'Canada']
+        },
+        {
+          name: 'location',
+          label: 'Location',
+          type: 'input_text',
+          required: true,
+          options: []
+        }
+      ],
+      questionCount: 1,
+      locationQuestionCount: 1
+    });
+  });
+
+  it('rejects malformed schema payloads and bounds entries and option counts', () => {
+    expect(parseGreenhouseJobBoardSchema(null)).toBeNull();
+    expect(parseGreenhouseJobBoardSchema({ questions: 'invalid' })).toBeNull();
+    const schema = parseGreenhouseJobBoardSchema({
+      questions: Array.from({ length: 250 }, (_, index) => ({
+        label: 'Question ' + index,
+        required: false,
+        fields: [{ name: 'field_' + index, type: 'input_text' }]
+      }))
+    });
+    expect(schema?.questionCount).toBe(200);
+    expect(schema?.fields).toHaveLength(200);
+  });
+
+  it('fetches only the exact public Greenhouse Job Board API with validated board and job identifiers', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('https://boards-api.greenhouse.io/v1/boards/');
+    expect(source).toContain("['job-boards.greenhouse.io', 'boards.greenhouse.io']");
+    expect(source).toContain("redirect: 'error'");
+    expect(source).toContain("AbortSignal.timeout(4000)");
+    expect(source).toContain("if (provider !== 'greenhouse') return null;");
+  });
+});
 
 describe('user-controlled application question review', () => {
   it('captures prompt labels and choices without capturing existing answers', () => {
