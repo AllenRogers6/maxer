@@ -443,6 +443,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Legal first name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Government last name' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Legal name' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({
+      label: 'Legal first name',
+      title: 'Work authorization confirmation'
+    }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Last name' }))).toBe('lastName');
