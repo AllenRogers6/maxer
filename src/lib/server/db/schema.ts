@@ -811,6 +811,7 @@ export const applicationSessions = sqliteTable('application_sessions', {
   maxConcurrency: integer('max_concurrency').notNull().default(1),
   dailyQuota: integer('daily_quota').notNull().default(3),
   pauseReason: text('pause_reason'),
+  pauseReasonCode: text('pause_reason_code'),
   automaticConsentAt: text('automatic_consent_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
@@ -819,7 +820,8 @@ export const applicationSessions = sqliteTable('application_sessions', {
   check('application_session_mode_check', sql`${table.mode} in ('prepare','automatic')`),
   check('application_session_status_check', sql`${table.status} in ('queued','running','paused','stopped','completed','failed')`),
   check('application_session_concurrency_check', sql`${table.maxConcurrency} between 1 and 2`),
-  check('application_session_quota_check', sql`${table.dailyQuota} between 1 and 25`)
+  check('application_session_quota_check', sql`${table.dailyQuota} between 1 and 25`),
+  check('application_session_pause_reason_code_check', sql`${table.pauseReasonCode} is null or ${table.pauseReasonCode} in ('user_paused','verification_required','browser_interrupted','uncertain_submission','user_input_required','daily_quota_reached','stopped_by_user','manual_review_required')`)
 ]);
 
 export const applicationSessionItems = sqliteTable('application_session_items', {
