@@ -175,7 +175,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\bcountr(?:y|ies)\b/.test(signal);
   const countryField = (currentResidenceCountry || phoneCountry) && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
-  if (tagName === 'select' && !countryField && !referralField && !/\\b(city|town|state|province|zip|postal code)\\b/.test(signal)) return null;
+  if (tagName === 'select' && !countryField && !referralField && !/\b(city|town|state|province|zip|postal code)\b/.test(signal)) return null;
   if (countryField) return 'country';
 
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
