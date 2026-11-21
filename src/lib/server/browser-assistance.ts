@@ -2336,9 +2336,17 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           : value;
         await locator.fill(fillValue, { timeout: 2500 });
       }
-      const valid = await locator.evaluate((element) => (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).checkValidity());
+      const retainedValue = (await locator.inputValue()).trim();
+      if (!retainedValue) {
+        skipped.push({ field: fieldLabel, reason: 'The employer form did not retain the profile value after its update. Enter the value in the Maxer question panel.' });
+        continue;
+      }
+      const valid = await locator.evaluate((element) => {
+        const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        return input.checkValidity() && input.getAttribute('aria-invalid') !== 'true';
+      });
       if (!valid) {
-        if (control.required) skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
+        skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
         continue;
       }
       filledCount += 1;
