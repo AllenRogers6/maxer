@@ -1088,12 +1088,14 @@ class NodriverWorkerSupervisor {
             const payload = JSON.parse(line.slice('MAXER_DIAGNOSTIC '.length)) as {
               event?: unknown; exceptionType?: unknown; traceback?: unknown;
             };
-            recordDiagnostic({
+            recordException({
+              name: typeof payload.exceptionType === 'string' ? payload.exceptionType : 'Error',
+              message: 'Python browser worker exception',
+              stack: typeof payload.traceback === 'string' ? payload.traceback : null
+            }, {
               scope: 'browser-worker',
               level: 'error',
               event: typeof payload.event === 'string' ? payload.event : 'browser.worker.exception',
-              message: typeof payload.exceptionType === 'string' ? payload.exceptionType : 'Python worker exception',
-              stack: typeof payload.traceback === 'string' ? payload.traceback : null,
               details: { runtime: 'python-nodriver' }
             });
           } catch {

@@ -170,18 +170,16 @@ export function sanitizeDiagnosticExceptionMessage(name: string, message: string
 }
 
 function safeExceptionName(value: string): string {
-  const knownBuiltIns = new Set([
+  const knownNames = new Set([
     'Error','TypeError','RangeError','ReferenceError','SyntaxError','URIError','EvalError',
     'AggregateError','AbortError','TimeoutError','NetworkError','DOMException','NotAllowedError',
     'InvalidStateError','NotFoundError','SecurityError','DataCloneError','QuotaExceededError',
-    'ValueError','TypeError','KeyError','IndexError','AttributeError','RuntimeError',
-    'OSError','IOError','PermissionError','FileNotFoundError','ConnectionError','ConnectionResetError',
-    'ConnectionRefusedError','TimeoutError','CancelledError','AssertionError','ImportError',
-    'ModuleNotFoundError','JSONDecodeError','UnicodeDecodeError','UnicodeEncodeError'
+    'ValueError','KeyError','IndexError','AttributeError','RuntimeError','OSError','IOError',
+    'PermissionError','FileNotFoundError','ConnectionError','ConnectionResetError','ConnectionRefusedError',
+    'CancelledError','AssertionError','ImportError','ModuleNotFoundError','JSONDecodeError',
+    'UnicodeDecodeError','UnicodeEncodeError','BrowserAssistanceError','BrowserSubmissionPayloadRejectedError'
   ]);
-  return knownBuiltIns.has(value) || /^[A-Z][A-Za-z0-9]*(?:Error|Exception|Failure|Interrupt|Exit)$/.test(value)
-    ? value
-    : 'Error';
+  return knownNames.has(value) ? value : 'Error';
 }
 
 function safeErrorCode(value: unknown): string | null {
@@ -192,9 +190,23 @@ function safeErrorCode(value: unknown): string | null {
     'ENOMEM','ENETUNREACH','ENOTSOCK','EPIPE','EPERM','ETIMEDOUT','EAI_AGAIN'
   ]);
   if (knownSystemCodes.has(value.toUpperCase())) return value.toUpperCase();
-  return /^(?:ERR_[A-Z0-9_.-]{1,76}|SQLITE_[A-Z0-9_.-]{1,70}|HTTP_[1-5]\d\d|MAXER_[A-Z0-9_.-]{1,70})$/i.test(value)
-    ? value
-    : null;
+  const knownNodeCodes = new Set([
+    'ERR_INVALID_ARG_TYPE','ERR_INVALID_ARG_VALUE','ERR_INVALID_URL','ERR_OUT_OF_RANGE',
+    'ERR_MODULE_NOT_FOUND','ERR_UNKNOWN_FILE_EXTENSION','ERR_PACKAGE_PATH_NOT_EXPORTED',
+    'ERR_PACKAGE_IMPORT_NOT_DEFINED','ERR_STREAM_WRITE_AFTER_END','ERR_HTTP_HEADERS_SENT',
+    'ERR_HTTP_INVALID_STATUS_CODE','ERR_SOCKET_BAD_PORT','ERR_BUFFER_OUT_OF_BOUNDS',
+    'ERR_WORKER_OUT_OF_MEMORY','ERR_UNHANDLED_ERROR','ERR_REQUIRE_ESM'
+  ]);
+  const knownSqliteCodes = new Set([
+    'SQLITE_BUSY','SQLITE_CONSTRAINT','SQLITE_ERROR','SQLITE_MISMATCH','SQLITE_NOTADB',
+    'SQLITE_CORRUPT','SQLITE_FULL','SQLITE_IOERR','SQLITE_READONLY','SQLITE_CANTOPEN',
+    'SQLITE_LOCKED','SQLITE_SCHEMA','SQLITE_TOOBIG','SQLITE_NOMEM','SQLITE_INTERRUPT',
+    'SQLITE_ABORT','SQLITE_PERM','SQLITE_AUTH'
+  ]);
+  const normalized = value.toUpperCase();
+  if (knownNodeCodes.has(normalized) || knownSqliteCodes.has(normalized) ||
+      /^HTTP_[1-5]\d\d$/.test(normalized)) return normalized;
+  return null;
 }
 
 function errorParts(error: unknown): {

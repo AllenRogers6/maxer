@@ -38,7 +38,6 @@ describe('browser debug log buffer', () => {
       path: '/private/candidate/123'
     });
     expect(listBrowserDebugEntries()[0]?.details).toEqual({
-      controlId: 'resume',
       acceptSpec: '.pdf,application/pdf',
       advertisedMaxBytes: 10_000_000,
       requestMime: 'application/pdf',
