@@ -301,6 +301,17 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Portfolio website', type: 'url' }))).toBe('portfolioUrl');
   });
 
+  it('only reports profile autofill when the live employer field retains a valid value', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const autofill = source.slice(
+      source.indexOf('export async function autofillConfirmedProfile'),
+      source.indexOf('export async function handoffExternalCredentialToActiveBrowser')
+    );
+    expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
+    expect(autofill).toContain('const retainedValue = (await locator.inputValue()).trim()');
+    expect(autofill).toContain("input.getAttribute('aria-invalid') !== 'true'");
+  });
+
   it('matches refreshed profile controls by stable identity rather than stale position', () => {
     expect(matchesConfirmedProfileControl(
       { tagName: 'input', type: 'tel', name: 'phone', label: 'Phone' },
