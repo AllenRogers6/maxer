@@ -1404,6 +1404,11 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('resolveCurrentEmployerFileInput(current.page, expectedInput)');
     expect(attachment).toContain('findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
+    expect(attachment).toContain('current.details.provider === \'greenhouse\' ? renderedUploadConfirmed');
+    expect(attachment).toContain('expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name))');
+    expect(attachment).toContain('uploadDeadline = Date.now() + (current.details.provider === \'greenhouse\' ? 30_000 : 15_000)');
+    expect(source).toContain('hasRemoveAction: boolean');
+    expect(source).toContain('The employer has not confirmed that the selected document finished uploading');
   });
 
   it('does not wait indefinitely on a stale Playwright file input locator', () => {
@@ -1412,7 +1417,7 @@ describe('Auto Apply browser and form progression', () => {
     const uploadStart = driver.indexOf('async setInputFiles(paths: string[]): Promise<void> {', locatorStart);
     const uploadEnd = driver.indexOf('\ntype ActiveSubmissionPayloadGate', uploadStart);
     const upload = driver.slice(uploadStart, uploadEnd);
-    expect(upload).toContain('{ timeout: 5000 }');
+    expect(upload).toContain("this.locator.waitFor({ state: 'attached', timeout: 5000 })");
     expect(upload).toContain('this.locator.setInputFiles(paths, { timeout: 15000 })');
   });
 
