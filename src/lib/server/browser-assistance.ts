@@ -1539,6 +1539,74 @@ async function readBrowserComboboxOptions(
   return { options, visibleOptionCount, visibleListboxCount, scopeMode };
 }
 
+interface BrowserControlValidity {
+  valid: boolean;
+  message: string;
+  invalid: boolean;
+  hiddenRequiredInvalid: boolean;
+  nativeFlags: {
+    valueMissing: boolean;
+    typeMismatch: boolean;
+    patternMismatch: boolean;
+    tooShort: boolean;
+    tooLong: boolean;
+    badInput: boolean;
+    customError: boolean;
+  };
+  intlTelInputValid: boolean | null;
+  intlTelInputErrorCode: number | null;
+}
+
+function readBrowserControlValidity(element: Element): BrowserControlValidity {
+  const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
+    ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+    : null;
+  const native = 'validity' in input ? input.validity : null;
+  const phoneApi = (window as Window & {
+    intlTelInputGlobals?: {
+      getInstance?: (control: HTMLInputElement) => {
+        isValidNumber?: () => boolean;
+        getValidationError?: () => number;
+      } | undefined;
+    };
+  }).intlTelInputGlobals;
+  const phoneInstance = input instanceof HTMLInputElement && input.type === 'tel'
+    ? phoneApi?.getInstance?.(input)
+    : undefined;
+  let intlTelInputValid: boolean | null = null;
+  let intlTelInputErrorCode: number | null = null;
+  try {
+    if (typeof phoneInstance?.isValidNumber === 'function') intlTelInputValid = phoneInstance.isValidNumber();
+    if (typeof phoneInstance?.getValidationError === 'function') {
+      const code = phoneInstance.getValidationError();
+      if (Number.isInteger(code) && code >= 0 && code <= 20) intlTelInputErrorCode = code;
+    }
+  } catch {
+    intlTelInputValid = null;
+    intlTelInputErrorCode = null;
+  }
+  const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity());
+  const invalid = input.getAttribute('aria-invalid') === 'true';
+  return {
+    valid: input.checkValidity() && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
+    message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
+    invalid,
+    hiddenRequiredInvalid,
+    nativeFlags: {
+      valueMissing: native?.valueMissing ?? false,
+      typeMismatch: native?.typeMismatch ?? false,
+      patternMismatch: native?.patternMismatch ?? false,
+      tooShort: native?.tooShort ?? false,
+      tooLong: native?.tooLong ?? false,
+      badInput: native?.badInput ?? false,
+      customError: native?.customError ?? false
+    },
+    intlTelInputValid,
+    intlTelInputErrorCode
+  };
+}
+
 function selectedBrowserComboboxValue(element: Element): string {
   const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
   const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
@@ -3329,48 +3397,30 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       });
       await locator.evaluate((element) => (element as HTMLElement).blur());
       const validityDeadline = Date.now() + 1800;
-      let validity = await locator.evaluate((element) => {
-        const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-        const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
-          ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
-          : null;
-        const valid = input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
-          input.getAttribute('aria-invalid') !== 'true';
-        return {
-          valid,
-          message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
-          invalid: input.getAttribute('aria-invalid') === 'true',
-          hiddenRequiredInvalid: Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity())
-        };
-      });
+      let validity = await locator.evaluate(readBrowserControlValidity);
       while (!validity.valid && Date.now() < validityDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 120));
-        validity = await locator.evaluate((element) => {
-          const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-          const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
-            ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
-            : null;
-          return {
-            valid: input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
-              input.getAttribute('aria-invalid') !== 'true',
-            message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
-            invalid: input.getAttribute('aria-invalid') === 'true',
-            hiddenRequiredInvalid: Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity())
-          };
-        });
+        validity = await locator.evaluate(readBrowserControlValidity);
       }
       if (!validity.valid) {
         recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'profile field validation failed', {
           fieldType: field,
           invalidAttribute: validity.invalid,
           hiddenRequiredInvalid: validity.hiddenRequiredInvalid,
-          hasNativeMessage: Boolean(validity.message)
+          hasNativeMessage: Boolean(validity.message),
+          nativeFlags: validity.nativeFlags,
+          intlTelInputValid: validity.intlTelInputValid,
+          intlTelInputErrorCode: validity.intlTelInputErrorCode
         }, 'warn');
         skipped.push({
           field: fieldLabel,
-          reason: validity.message
-            ? 'The employer validation rejected this field after blur: ' + validity.message.slice(0, 160)
-            : 'The employer still rejects the confirmed profile value after blur. Check the required format.'
+          reason: validity.intlTelInputValid === false
+            ? 'The international phone widget rejected the number for the selected country' +
+              (validity.intlTelInputErrorCode !== null ? ' (validation code ' + validity.intlTelInputErrorCode + ')' : '') +
+              '. Check the country selection and phone number format.'
+            : validity.message
+              ? 'The employer validation rejected this field after blur: ' + validity.message.slice(0, 160)
+              : 'The employer still rejects the confirmed profile value after blur. Check the required format.'
         });
         continue;
       }
