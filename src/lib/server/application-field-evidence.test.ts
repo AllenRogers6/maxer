@@ -86,6 +86,19 @@ describe('browser field evidence policy', () => {
     }
   });
 
+  it('accepts an explicit accessible name corroborated by a specialized input type', () => {
+    const emailSignals = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: 'email',
+      ariaLabel: 'Email address'
+    });
+    expect(emailSignals.map((signal) => signal.kind)).toEqual([
+      'accessible_name',
+      'specialized_control'
+    ]);
+    expect(hasStrongBrowserFieldIdentity(emailSignals)).toBe(true);
+  });
+
   it('abstains when a field is identified by only one semantic signal', () => {
     expect(hasStrongBrowserFieldIdentity(buildBrowserFieldIdentitySignals({
       tagName: 'input',
