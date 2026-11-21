@@ -1,0 +1,137 @@
+import { createHmac } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  compareSubmissionPayloadRequest,
+  createSubmissionPayloadFingerprint,
+  type SubmissionPayloadSnapshot
+} from './application-submission-payload.js';
+
+const secret = Buffer.alloc(32, 7);
+const secretHex = secret.toString('hex');
+const fingerprint = (value: string | Buffer) => createHmac('sha256', secret).update(value).digest('hex');
+
+function snapshot(
+  enctype: SubmissionPayloadSnapshot['enctype'],
+  entries: SubmissionPayloadSnapshot['entries']
+): SubmissionPayloadSnapshot {
+  const value = {
+    action: 'https://jobs.example.test/apply',
+    method: 'POST' as const,
+    enctype,
+    entries
+  };
+  return { ...value, fingerprint: createSubmissionPayloadFingerprint(value) };
+}
+
+describe('application submission payload gate', () => {
+  it('matches the exact url-encoded form payload, including repeated fields', () => {
+    const expected = snapshot('application/x-www-form-urlencoded', [
+      { name: 'first_name', kind: 'text', fingerprint: fingerprint('Ada') },
+      { name: 'skills[]', kind: 'text', fingerprint: fingerprint('TypeScript') },
+      { name: 'skills[]', kind: 'text', fingerprint: fingerprint('Security') },
+      { name: 'csrf_token', kind: 'text', fingerprint: fingerprint('one-time-token') }
+    ]);
+    const body = Buffer.from(new URLSearchParams([
+      ['first_name', 'Ada'],
+      ['skills[]', 'TypeScript'],
+      ['skills[]', 'Security'],
+      ['csrf_token', 'one-time-token']
+    ]).toString());
+
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
+      body
+    }, expected, secretHex)).toEqual({ matched: true, reason: null });
+  });
+
+  it('matches multipart fields and the exact attachment bytes', () => {
+    const file = Buffer.from('%PDF-1.7\\nresume payload\\n%%EOF', 'utf8');
+    const expected = snapshot('multipart/form-data', [
+      { name: 'name', kind: 'text', fingerprint: fingerprint('Ada Lovelace') },
+      {
+        name: 'resume',
+        kind: 'file',
+        fingerprint: fingerprint(file),
+        filename: 'resume.pdf',
+        sizeBytes: file.length,
+        contentType: 'application/pdf'
+      }
+    ]);
+    const boundary = 'maxer-test-boundary';
+    const body = Buffer.concat([
+      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="name"\\r\\n\\r\\nAda Lovelace\\r\\n'),
+      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="resume"; filename="resume.pdf"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n'),
+      file,
+      Buffer.from('\\r\\n--' + boundary + '--\\r\\n')
+    ]);
+
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'multipart/form-data; boundary=' + boundary,
+      body
+    }, expected, secretHex)).toEqual({ matched: true, reason: null });
+  });
+
+  it('rejects changed, missing, and unexpected fields', () => {
+    const expected = snapshot('application/x-www-form-urlencoded', [
+      { name: 'country', kind: 'text', fingerprint: fingerprint('United States') },
+      { name: 'work_authorized', kind: 'text', fingerprint: fingerprint('Yes') }
+    ]);
+    const changed = Buffer.from(new URLSearchParams([
+      ['country', 'United States'],
+      ['work_authorized', 'No']
+    ]).toString());
+    const extra = Buffer.from(new URLSearchParams([
+      ['country', 'United States'],
+      ['work_authorized', 'Yes'],
+      ['marketing_opt_in', 'true']
+    ]).toString());
+
+    for (const body of [changed, extra]) {
+      expect(compareSubmissionPayloadRequest({
+        url: expected.action,
+        method: 'POST',
+        contentType: 'application/x-www-form-urlencoded',
+        body
+      }, expected, secretHex).matched).toBe(false);
+    }
+  });
+
+  it('rejects a changed destination, method, encoding, and malformed bodies', () => {
+    const expected = snapshot('application/x-www-form-urlencoded', [
+      { name: 'candidate', kind: 'text', fingerprint: fingerprint('Ada') }
+    ]);
+    const request = {
+      url: expected.action,
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded',
+      body: Buffer.from('candidate=Ada')
+    };
+    expect(compareSubmissionPayloadRequest({ ...request, url: 'https://jobs.example.test/other' }, expected, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, method: 'PUT' }, expected, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, contentType: 'application/json' }, expected, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, body: Buffer.from([0xff, 0xfe]) }, expected, secretHex).matched).toBe(false);
+  });
+
+  it('rejects a modified or unkeyed review snapshot', () => {
+    const expected = snapshot('application/x-www-form-urlencoded', [
+      { name: 'candidate', kind: 'text', fingerprint: fingerprint('Ada') }
+    ]);
+    const tampered = { ...expected, entries: [{ ...expected.entries[0]!, fingerprint: fingerprint('Grace') }] };
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded',
+      body: Buffer.from('candidate=Ada')
+    }, tampered, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded',
+      body: Buffer.from('candidate=Ada')
+    }, expected, 'invalid').matched).toBe(false);
+  });
+});
