@@ -225,17 +225,53 @@ export function matchesConfirmedProfileControl(
   candidate: ConfirmedProfileControlIdentity
 ): boolean {
   if (expected.tagName !== candidate.tagName || expected.type !== candidate.type) return false;
-  if (expected.dataAutomationId && expected.dataAutomationId === candidate.dataAutomationId) return true;
-  if (expected.dataTestId && expected.dataTestId === candidate.dataTestId) return true;
   if (expected.id && expected.id === candidate.id) return true;
   if (expected.name && expected.name === candidate.name &&
     (!expected.autocomplete || expected.autocomplete === candidate.autocomplete)) return true;
-  if (expected.autocomplete && expected.autocomplete === candidate.autocomplete) return true;
+  if (expected.dataAutomationId && expected.dataAutomationId === candidate.dataAutomationId) return true;
+  if (expected.dataTestId && expected.dataTestId === candidate.dataTestId) return true;
+  if (expected.dataTest && expected.dataTest === candidate.dataTest) return true;
+  if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
+    expected.autocomplete === candidate.autocomplete) return true;
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder].map(normalize).filter(Boolean);
   const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder].map(normalize).filter(Boolean);
   return expectedLabels.some((label) => candidateLabels.includes(label));
 }
+
+export function resolveConfirmedProfileControlIndex(
+  expected: ConfirmedProfileControlIdentity,
+  candidates: readonly ConfirmedProfileControlIdentity[]
+): number | null {
+  const compatible = candidates.map((candidate, index) => ({ candidate, index }))
+    .filter(({ candidate }) => candidate.tagName === expected.tagName && candidate.type === expected.type);
+  const uniqueMatch = (matches: typeof compatible): number | null => matches.length === 1 ? matches[0]!.index : null;
+  const identifiers: Array<((candidate: ConfirmedProfileControlIdentity) => boolean) | null> = [
+    expected.id ? (candidate) => candidate.id === expected.id : null,
+    expected.name ? (candidate) => candidate.name === expected.name &&
+      (!expected.autocomplete || candidate.autocomplete === expected.autocomplete) : null,
+    expected.autocomplete && !['off', 'on'].includes(expected.autocomplete)
+      ? (candidate) => candidate.autocomplete === expected.autocomplete : null,
+    expected.dataAutomationId ? (candidate) => candidate.dataAutomationId === expected.dataAutomationId : null,
+    expected.dataTestId ? (candidate) => candidate.dataTestId === expected.dataTestId : null,
+    expected.dataTest ? (candidate) => candidate.dataTest === expected.dataTest : null
+  ];
+  for (const identifier of identifiers) {
+    if (!identifier) continue;
+    const index = uniqueMatch(compatible.filter(({ candidate }) => identifier(candidate)));
+    if (index !== null) return index;
+  }
+  const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder].map(normalize).filter(Boolean);
+  for (const label of expectedLabels) {
+    const index = uniqueMatch(compatible.filter(({ candidate }) =>
+      [candidate.label, candidate.ariaLabel, candidate.placeholder].some((value) => normalize(value) === label)
+    ));
+    if (index !== null) return index;
+  }
+  return null;
+}
+
 let activeSession: ActiveBrowserSession | null = null;
 let startingSession: Promise<BrowserAssistanceSession> | null = null;
 let recoveryInitialized = false;
@@ -2224,9 +2260,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           };
         })
       );
-      const matches = currentControls.filter((candidate) => matchesConfirmedProfileControl(control, candidate));
-      if (matches.length !== 1) continue;
-      const locator = session.page.locator(selector).nth(matches[0]!.index);
+      const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
+      if (controlIndex === null) continue;
+      const locator = session.page.locator(selector).nth(controlIndex);
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) continue;
       if ((await locator.inputValue()).trim()) continue;
       if (control.tagName.toLowerCase() === 'select') {
