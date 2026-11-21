@@ -181,7 +181,7 @@ class PlaywrightLocator implements BrowserLocator {
 type ActiveSubmissionPayloadGate = {
   snapshot: SubmissionPayloadSnapshot;
   secretHex: string;
-  status: 'pending' | 'allowing' | 'matched' | 'rejected';
+  status: 'pending' | 'allowing' | 'rejecting' | 'matched' | 'rejected' | 'uncertain';
   promise: Promise<BrowserSubmissionPayloadGateResult>;
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
   result: BrowserSubmissionPayloadGateResult | null;
@@ -278,10 +278,11 @@ class PlaywrightSubmissionPayloadGate {
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
     const gate = this.active;
+    if (gate?.status === 'pending') gate.status = 'rejecting';
     let abortSucceeded = true;
     try { await route.abort('blockedbyclient'); }
     catch { abortSucceeded = false; }
-    if (gate?.status === 'pending') {
+    if (gate?.status === 'rejecting') {
       gate.status = abortSucceeded ? 'rejected' : 'uncertain';
       gate.result = {
         status: abortSucceeded ? 'rejected' : 'uncertain',
@@ -308,10 +309,10 @@ class PlaywrightSubmissionPayloadGate {
           gate.status = 'rejected';
           gate.result = result;
           gate.resolve(result);
-        } else if (gate.status === 'allowing') {
+        } else if (gate.status === 'allowing' || gate.status === 'rejecting') {
           const uncertain: BrowserSubmissionPayloadGateResult = {
             status: 'uncertain',
-            reason: 'The matching request was intercepted but the browser did not confirm whether it was transmitted. Verify directly with the employer.'
+            reason: 'The browser did not confirm whether the intercepted application request was transmitted or blocked. Verify directly with the employer.'
           };
           gate.status = 'uncertain';
           gate.result = uncertain;
