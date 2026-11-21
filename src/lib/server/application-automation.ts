@@ -477,7 +477,8 @@ export function claimNextApplicationSessionItem(id: string, countAttempt = true)
     return {
       id: row.id, applicationId: row.applicationId, title: target.title, employerName: target.employerName,
       host: target.host, adapterId: row.adapterId, accountId: row.accountId, status: 'preparing', attempts,
-      submissionResult: null, submittedAt: null, lastError: null, submissionHistory: []
+      submissionResult: null, checkpointStep: 0, checkpointAnswerHash: null,
+      submittedAt: null, lastError: null, submissionHistory: [], emailEvidence: []
     };
   }).immediate();
 }
@@ -804,13 +805,29 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{
   ).all(applicationId) as Array<{ questionKey: string; ciphertext: string; reviewedAt: string | null }>;
   for (const row of applicationRows) {
     const reusableKey = stableApplicationAnswerQuestionKey(row.questionKey);
-    if (answers.has(reusableKey) && !row.reviewedAt) continue;
+    const shared = answers.get(reusableKey);
     const questionDigest = createHash('sha256').update(row.questionKey).digest('hex');
+    const applicationPurpose = 'application-answer-v1:' + applicationId + ':' + questionDigest;
+    if (shared) {
+      const sharedBytes = decryptVaultArtifact(shared.purpose, shared.ciphertext);
+      const applicationBytes = decryptVaultArtifact(applicationPurpose, row.ciphertext);
+      let identical = false;
+      try { identical = sharedBytes.equals(applicationBytes); }
+      finally {
+        sharedBytes.fill(0);
+        applicationBytes.fill(0);
+      }
+      if (identical) {
+        answers.set(reusableKey, { ...shared, questionKey: row.questionKey });
+        continue;
+      }
+      if (!row.reviewedAt) continue;
+    }
     answers.set(reusableKey, {
       ...row,
       reusable: false,
       scope: 'application',
-      purpose: 'application-answer-v1:' + applicationId + ':' + questionDigest
+      purpose: applicationPurpose
     });
   }
   return [...answers.values()].map((row) => {
