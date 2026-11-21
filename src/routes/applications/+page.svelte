@@ -1323,10 +1323,10 @@
                     <article class="job-card">
                       <p><strong>{question.prompt}</strong>{#if question.required} <span class="fine-print">(Required)</span>{/if}</p>
                       <p class="fine-print">{question.kind.replace(/-/g, ' ')}{question.options.length ? ' · ' + question.options.join(' / ') : ''}</p>
-                      {#if question.kind === 'multi-select' || question.kind === 'checkbox'}
-                        <p class="fine-print">Enter each choice on a separate line or separate choices with semicolons. Use the available choices shown above.</p>
+                      {#if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
+                        <p class="fine-print">Select every option that accurately describes your answer below.</p>
                       {:else if question.kind === 'single-choice' && question.options.length}
-                        <p class="fine-print">Enter one of the available choices shown above.</p>
+                        <p class="fine-print">Select one accurate option below.</p>
                       {/if}
                       {#if question.kind === 'single-choice' && question.options.length}
                         <label for={'manual-answer-' + application.id + '-' + question.id}>Choose your verified answer</label>
