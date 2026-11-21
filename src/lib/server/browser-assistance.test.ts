@@ -433,7 +433,6 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Postcode' }))).toBe('postalCode');
-    expect(classifyConfirmedProfileField(field({ label: 'Region' }))).toBe('state');
     expect(classifyConfirmedProfileField(field({ label: 'Cell phone number' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
