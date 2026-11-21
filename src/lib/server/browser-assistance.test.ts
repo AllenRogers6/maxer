@@ -503,7 +503,8 @@ describe('user-controlled application question review', () => {
       source.indexOf('export async function getApplicationBrowserQuestions'),
       source.indexOf('export type BrowserReviewFieldStatus')
     );
-    expect(scan).toContain("groupLabel: isChoice ? groupLabel || containerLabel : ''");
+    expect(scan).toContain("groupLabel: groupLabel || containerLabel");
+    expect(scan).toContain("optionLabel: isChoice ? labels.join(' ')");
   });
 
   it('does not apply a fieldset section heading to ordinary text or select controls', () => {
@@ -625,6 +626,116 @@ describe('user-controlled application question review', () => {
     expect(questions.every((question) => question.prompt.length <= 400)).toBe(true);
   });
 });
+
+describe('DOM-first ATS control handling', () => {
+  it('classifies custom combobox fields as single-choice questions with DOM options', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'input',
+      type: 'text',
+      role: 'combobox',
+      id: 'work-authorization',
+      label: 'Are you authorized to work in the selected locations?',
+      ariaLabel: 'Are you authorized to work in the selected locations?',
+      labels: [],
+      choices: ['Yes', 'No'],
+      required: true,
+      answered: false
+    }]);
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'Are you authorized to work in the selected locations?',
+      kind: 'single-choice',
+      options: ['Yes', 'No'],
+      required: true
+    });
+  });
+
+  it('identifies the Phone fieldset country combobox as a profile country control', () => {
+    const control = {
+      tagName: 'input',
+      type: 'text',
+      role: 'combobox',
+      id: 'country',
+      groupLabel: 'Phone',
+      label: 'Country',
+      ariaLabel: 'Country',
+      labels: [],
+      choices: ['United States', 'Canada'],
+      required: true,
+      answered: false
+    };
+
+    expect(classifyConfirmedProfileField(control)).toBe('country');
+    expect(isConfirmedCurrentResidenceCountry(control)).toBe(true);
+    expect(buildBrowserApplicationQuestions([control])).toMatchObject([{
+      prompt: 'Phone country',
+      kind: 'single-choice',
+      options: ['United States', 'Canada']
+    }]);
+  });
+
+  it('summarizes a checkbox group once and ignores per-option native required validity', () => {
+    const fields = buildBrowserReviewFields([
+      {
+        tagName: 'input', type: 'checkbox', name: 'work_locations[]', id: 'work-us',
+        groupName: 'work_locations[]', groupLabel: 'Countries where you anticipate working',
+        label: 'US', required: true, answered: true, valid: false
+      },
+      {
+        tagName: 'input', type: 'checkbox', name: 'work_locations[]', id: 'work-canada',
+        groupName: 'work_locations[]', groupLabel: 'Countries where you anticipate working',
+        label: 'Canada', required: true, answered: false, valid: false
+      }
+    ], new Set());
+
+    expect(fields).toEqual([{
+      label: 'Countries where you anticipate working',
+      type: 'checkbox',
+      required: true,
+      status: 'manual-review'
+    }]);
+  });
+
+  it('marks an unanswered required checkbox group as one missing field', () => {
+    const fields = buildBrowserReviewFields([
+      {
+        tagName: 'input', type: 'checkbox', name: 'work_locations[]', id: 'work-us',
+        groupName: 'work_locations[]', groupLabel: 'Countries where you anticipate working',
+        label: 'US', required: true, answered: false, valid: false
+      },
+      {
+        tagName: 'input', type: 'checkbox', name: 'work_locations[]', id: 'work-canada',
+        groupName: 'work_locations[]', groupLabel: 'Countries where you anticipate working',
+        label: 'Canada', required: true, answered: false, valid: false
+      }
+    ], new Set());
+
+    expect(fields).toEqual([{
+      label: 'Countries where you anticipate working',
+      type: 'checkbox',
+      required: true,
+      status: 'empty'
+    }]);
+  });
+
+  it('uses actual custom-combobox selection and hidden required-input validity', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const answerFill = source.slice(
+      source.indexOf('export async function fillReviewedApplicationAnswers'),
+      source.indexOf('async function readBrowserComboboxOptions')
+    );
+    const finalReview = source.slice(
+      source.indexOf('export async function getBrowserFinalApplicationReview'),
+      source.indexOf('export async function submitReviewedBrowserApplication')
+    );
+    expect(answerFill).toContain("meta[0]!.role === 'combobox'");
+    expect(answerFill).toContain('selectBrowserComboboxOption');
+    expect(finalReview).toContain('selectedBrowserComboboxValue(control)');
+    expect(finalReview).toContain('hiddenRequiredInput.checkValidity()');
+  });
+});
+
 
 
 describe('final application review field summary', () => {
