@@ -238,6 +238,7 @@ export interface ConfirmedProfileControlIdentity extends BrowserFormField {
   dataTestId?: string;
   dataAutomationId?: string;
   dataTest?: string;
+  visible?: boolean;
 }
 
 export function matchesConfirmedProfileControl(
