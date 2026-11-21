@@ -69,7 +69,7 @@
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
@@ -230,7 +230,9 @@
       if (!response.ok) throw new Error(result.error ?? 'Application submission was rejected.');
       notice = result.result?.status === 'submitted'
         ? 'Employer confirmation detected and saved to application history.'
-        : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
+        : result.result?.status === 'blocked'
+          ? 'Maxer blocked the outgoing request before it was sent. Reload the employer form before retrying or submitting manually.'
+          : 'Submission outcome is uncertain. Verify directly with the employer; Maxer will not retry.';
       location.reload();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Application submission failed.';
@@ -438,6 +440,7 @@
                           <p class="fine-print">Maxer ATS-wide limit: {submissionPreviews[item.id]!.platformLimits.maxDailySubmissions} submissions per rolling 24 hours; {submissionPreviews[item.id]!.platformLimits.maxConcurrency} concurrent · Employer limit: {submissionPreviews[item.id]!.permission?.maxDailySubmissions ?? 'n/a'} per 24 hours; {submissionPreviews[item.id]!.permission?.maxConcurrency ?? 'n/a'} concurrent.</p>
                           {#if submissionPreviews[item.id]!.review}
                             <p class="fine-print">Live employer form: {submissionPreviews[item.id]!.review!.pageUrl} · Submit control: {submissionPreviews[item.id]!.review!.submitControlLabel ?? 'Not detected'}</p>
+                            <p class="fine-print">Outgoing payload verification: {submissionPreviews[item.id]!.review!.submissionPayloadGate.available ? 'Ready · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.method + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.encoding + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.fieldCount + ' fields' : submissionPreviews[item.id]!.review!.submissionPayloadGate.reason ?? 'Unavailable'}</p>
                             <h5>Visible fields</h5>
                             <ul class="preparation-list">
                               {#each submissionPreviews[item.id]!.review!.fields as field}
