@@ -300,7 +300,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const narrativeVerb = /\b(?:describe|tell us|summari[sz]e|outline|explain|provide details|discuss|walk us through)\b/.test(signal);
   const experienceNarrativeContext =
-    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b/.test(signal);
+    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b|\b(?:your|relevant|professional|work)\s+experience\b/.test(signal);
   if (textControl && experienceNarrativeContext && narrativeVerb &&
       !/\b(?:why|motivation|motivated|interest|interested|reason|passion|why should we hire)\b/.test(signal)) {
     return 'experienceSummary';
@@ -1473,18 +1473,18 @@ export function buildBrowserApplicationQuestions(
     const type = control.type.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+    const isCustomSelect = tagName === 'input' && control.role?.toLowerCase() === 'combobox';
+    const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
+    if (phoneCountry && !control.choices?.length) continue;
     const profileField = classifyConfirmedProfileField(control);
-    if (profileField && !isConfirmedPhoneCountryControl(control)) continue;
+    if (profileField && !phoneCountry) continue;
     const questionSignal = fieldSignal(control);
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
     const isRadio = tagName === 'input' && type === 'radio';
     const isCheckbox = tagName === 'input' && type === 'checkbox';
-    const isCustomSelect = tagName === 'input' && control.role?.toLowerCase() === 'combobox';
     const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
-    const phoneCountry = isCustomSelect && control.groupLabel?.trim().toLowerCase() === 'phone' &&
-      /\bcountry\b/i.test([control.label, control.ariaLabel].filter(Boolean).join(' '));
     const prompt = cleanQuestionText(
       isChoice
         ? control.groupLabel || control.ariaLabel || control.label || control.labels.join(' ')
