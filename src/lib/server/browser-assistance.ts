@@ -4824,7 +4824,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           normalizeApplicationAnswerOption(option.value) === normalizeApplicationAnswerOption(item)
         ));
         if (!requested.length || matches.some((items) => items.length !== 1)) {
-          skipped.push({ field: fieldLabel, reason: 'Maxer could not match every skill or certification to exactly one employer option. The field was left unchanged.' });
+          if (control.required) skipped.push({
+            field: fieldLabel,
+            reason: 'Maxer could not match every skill or certification to exactly one employer option. The field was left unchanged.'
+          });
           continue;
         }
         const selectedValues = matches.map((items) => items[0]!.value);
