@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -249,6 +249,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ autocomplete: 'family-name' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ type: 'email' }))).toBe('email');
     expect(classifyConfirmedProfileField(field({ type: 'tel' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ type: 'number', label: 'Phone number' }))).toBe('phone');
+    expect(classifyConfirmedProfileField(field({ inputMode: 'tel' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ name: 'phone', autocomplete: 'off' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'City' }))).toBe('city');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'address-level1' }))).toBe('state');
@@ -256,8 +258,13 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
     expect(classifyConfirmedProfileField(field({ label: 'Location (City)' }))).toBe('city');
     expect(classifyConfirmedProfileField(field({ label: 'If located in the US, in what city and state do you reside?' }))).toBe('cityState');
-    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'Please select the country where you currently reside.' }))).toBe('country');
-    expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'Please select the country or countries you anticipate working in for this role.' }))).toBeNull();
+    const currentResidenceCountry = field({ tagName: 'select', label: 'Please select the country where you currently reside.' });
+    expect(classifyConfirmedProfileField(currentResidenceCountry)).toBe('country');
+    expect(isConfirmedCurrentResidenceCountry(currentResidenceCountry)).toBe(true);
+    const anticipatedWorkCountry = field({ tagName: 'select', label: 'Please select the country or countries you anticipate working in for this role.' });
+    expect(classifyConfirmedProfileField(anticipatedWorkCountry)).toBeNull();
+    expect(isConfirmedCurrentResidenceCountry(anticipatedWorkCountry)).toBe(false);
+    expect(isConfirmedCurrentResidenceCountry(field({ tagName: 'select', name: 'country' }))).toBe(false);
     expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
     expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
