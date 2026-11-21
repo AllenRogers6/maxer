@@ -393,14 +393,14 @@ function claimBrowserSessionLease(details: BrowserAssistanceSession): boolean {
       throw new BrowserAssistanceError('Another Maxer process currently owns this employer browser session. Close it there or wait for its lease to expire before reopening it.', 409);
     }
     const prior = client.prepare(
-      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND state = 'interrupted' ORDER BY updated_at DESC LIMIT 1"
-    ).get(details.applicationId) as { id: string } | undefined;
+      "SELECT id FROM browser_assistance_sessions WHERE application_id = ? AND (state = 'interrupted' OR (state IN ('running','paused') AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) ORDER BY updated_at DESC LIMIT 1"
+    ).get(details.applicationId, timestamp) as { id: string } | undefined;
     if (prior) {
       const changed = client.prepare(
-        "UPDATE browser_assistance_sessions SET account_id = ?, provider = ?, state = 'running', headless = ?, attention_type = NULL, attention_message = NULL, started_at = ?, interrupted_at = NULL, instance_id = ?, heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE id = ? AND state = 'interrupted'"
+        "UPDATE browser_assistance_sessions SET account_id = ?, provider = ?, state = 'running', headless = ?, attention_type = NULL, attention_message = NULL, started_at = ?, interrupted_at = NULL, instance_id = ?, heartbeat_at = ?, lease_expires_at = ?, updated_at = ? WHERE id = ? AND (state = 'interrupted' OR (state IN ('running','paused') AND (lease_expires_at IS NULL OR lease_expires_at <= ?)))"
       ).run(
         details.accountId, details.provider, details.headless ? 1 : 0, details.startedAt,
-        BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp, prior.id
+        BROWSER_PROCESS_INSTANCE_ID, timestamp, leaseExpiresAt, timestamp, prior.id, timestamp
       ).changes;
       if (changed !== 1) throw new BrowserAssistanceError('The previous browser session was claimed by another Maxer process. Refresh its status before continuing.', 409);
       details.id = prior.id;
@@ -449,7 +449,7 @@ async function handleLostBrowserSessionLease(session: ActiveBrowserSession): Pro
   session.monitor = null;
   session.leaseHeartbeat = null;
   const timestamp = new Date().toISOString();
-  const message = 'Another Maxer process acquired this employer browser session. This browser was closed to prevent two processes from acting on the same application.';
+  const message = 'The employer browser session lease expired or changed owners. This browser was closed to prevent two processes from acting on the same application.';
   session.details.status = 'interrupted';
   session.details.attention = {
     kind: 'session_interrupted',
