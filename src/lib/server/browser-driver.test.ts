@@ -230,6 +230,19 @@ describe('browser driver selection', () => {
     expect(source).toContain('this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response)');
   });
 
+  it('installs one shared, read-only page helper for visibility and form snapshots', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const helpers = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    expect(driver).toContain("import { installBrowserPageHelpers } from './browser-page-helpers.js'");
+    expect(driver).toContain('await installBrowserPageHelpers(page)');
+    expect(driver).toContain('window.__maxerBrowserPageHelpers');
+    expect(driver).toContain('helpers.hasApplicationForm()');
+    expect(driver).not.toContain("form.querySelectorAll('input:not([type=\"hidden\"])");
+    expect(helpers).toContain('Object.freeze({');
+    expect(helpers).toContain('configurable: false');
+    expect(helpers).toContain('writable: false');
+  });
+
   it('keeps Nodriver automatic submission disabled until it can inspect request bodies', () => {
     const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const nodriverPage = source.slice(
