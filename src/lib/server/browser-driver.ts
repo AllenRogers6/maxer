@@ -40,6 +40,7 @@ export interface BrowserUploadNetworkDiagnostic {
   resourceType: string;
   phase: 'request' | 'response' | 'failed';
   status: number | null;
+  responseErrorCategory: string | null;
   failureCode: string | null;
   requestBytes: number | null;
   responseBytes: number | null;
@@ -448,7 +449,19 @@ function boundedNetworkLength(value: string | undefined): number | null {
   return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
 }
 
-export function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
+export function classifyUploadResponseStatus(status: number): string | null {
+  if (status === 413) return 'payload_too_large';
+  if (status === 415) return 'unsupported_media_type';
+  if (status === 401) return 'authentication_required';
+  if (status === 403) return 'permission_denied';
+  if (status === 422) return 'validation_rejected';
+  if (status === 429) return 'rate_limited';
+  if (status >= 500) return 'server_error';
+  if (status >= 400) return 'http_rejected';
+  return null;
+}
+
+function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
   const path = url.pathname.toLowerCase();
   if (/(?:^|\/)uploads?(?:\/|$)/.test(path)) return 'upload';
   if (/(?:^|\/)attachments?(?:\/|$)/.test(path)) return 'attachment';
@@ -709,6 +722,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
                 ...snapshot,
                 phase: 'request',
                 status: null,
+                responseErrorCategory: null,
                 failureCode: null,
                 responseBytes: null,
                 responseMime: ''
@@ -733,6 +747,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
               ...uploadRequest,
               phase: 'response',
               status: response.status(),
+              responseErrorCategory: classifyUploadResponseStatus(response.status()),
               failureCode: null,
               responseBytes: boundedNetworkLength(headers['content-length']),
               responseMime: normalizedNetworkMime(headers['content-type'])
@@ -775,6 +790,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
             ...uploadRequest,
             phase: 'failed',
             status: null,
+            responseErrorCategory: null,
             failureCode,
             responseBytes: null,
             responseMime: ''
