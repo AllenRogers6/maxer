@@ -224,6 +224,10 @@ describe('browser driver selection', () => {
     expect(source).toContain('Only a top-level employer form navigation or main-frame fetch/XHR can release the reviewed application payload.');
     expect(source).toContain("resourceType === 'fetch' || resourceType === 'xhr'");
     expect(source).toContain("gate.status = 'uncertain'");
+    expect(source).toContain('submissionPayloadGate.recordResponse(response)');
+    expect(source).toContain('response.request() === gate.matchedRequest');
+    expect(source).toContain("polling: 'mutation'");
+    expect(source).toContain('this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response)');
   });
 
   it('keeps Nodriver automatic submission disabled until it can inspect request bodies', () => {
