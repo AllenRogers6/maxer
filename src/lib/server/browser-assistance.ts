@@ -3742,7 +3742,6 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         ariaLabel: control.getAttribute('aria-label') ?? labelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         title: control.getAttribute('title') ?? '',
-        dataTest: control.getAttribute('data-test') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? '',
         dataAutomationId: control.getAttribute('data-automation-id') ?? '',
         dataTest: control.getAttribute('data-test') ?? '',
