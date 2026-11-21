@@ -479,6 +479,12 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('jobTitle', profileWithWorkHistory)).toBe('Retail Associate');
     expect(confirmedProfileFieldValue('employer', profile)).toBe('');
     expect(confirmedProfileFieldValue('jobTitle', profile)).toBe('');
+    const profileWithTitleOnly = {
+      ...profile,
+      experience: 'Retail Associate\\n• Assisted customers and processed purchases'
+    };
+    expect(confirmedProfileFieldValue('jobTitle', profileWithTitleOnly)).toBe('Retail Associate');
+    expect(confirmedProfileFieldValue('employer', profileWithTitleOnly)).toBe('');
     expect(confirmedProfileFieldValue('applicationSource', profile)).toBe('LinkedIn');
     expect(confirmedProfileFieldValue('linkedinUrl', { ...profile, linkedinUrl: 'https://linkedin.com/in/morgan' })).toBe('https://linkedin.com/in/morgan');
     expect(confirmedProfileFieldValue('githubUrl', { ...profile, githubUrl: 'https://github.com/morgan' })).toBe('https://github.com/morgan');
