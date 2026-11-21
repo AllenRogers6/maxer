@@ -696,6 +696,32 @@
     useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
   }
 
+  function setQuestionAnswer(applicationId: string, questionId: string, answer: string) {
+    const draft = questionDrafts[applicationId]?.[questionId];
+    if (!draft) return;
+    questionDrafts = {
+      ...questionDrafts,
+      [applicationId]: {
+        ...questionDrafts[applicationId],
+        [questionId]: { ...draft, answer, reviewed: false }
+      }
+    };
+    savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: false } };
+    useSavedAnswers = { ...useSavedAnswers, [applicationId]: { ...useSavedAnswers[applicationId], [questionId]: false } };
+  }
+
+  function questionAnswerOptions(value: string): string[] {
+    return value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean);
+  }
+
+  function setQuestionChoice(applicationId: string, questionId: string, option: string, checked: boolean) {
+    const selected = questionAnswerOptions(questionDrafts[applicationId]?.[questionId]?.answer ?? '');
+    const next = checked
+      ? [...new Set([...selected, option])]
+      : selected.filter((item) => item !== option);
+    setQuestionAnswer(applicationId, questionId, next.join('\n'));
+  }
+
   async function saveScreeningAnswer(applicationId: string, questionId: string): Promise<boolean> {
     const draft = questionDrafts[applicationId]?.[questionId];
     if (!draft?.reviewed || !draft.answer.trim()) return false;
@@ -1302,15 +1328,43 @@
                       {:else if question.kind === 'single-choice' && question.options.length}
                         <p class="fine-print">Enter one of the available choices shown above.</p>
                       {/if}
-                      <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (saved to Maxer when verified)</label>
-                      <textarea
-                        id={'manual-answer-' + application.id + '-' + question.id}
-                        bind:value={questionDrafts[application.id]![question.id]!.answer}
-                        oninput={() => resetQuestionReview(application.id, question.id)}
-                        maxlength="5000"
-                        rows="3"
-                        placeholder="Write and verify your own answer…"
-                      ></textarea>
+                      {#if question.kind === 'single-choice' && question.options.length}
+                        <label for={'manual-answer-' + application.id + '-' + question.id}>Choose your verified answer</label>
+                        <select
+                          id={'manual-answer-' + application.id + '-' + question.id}
+                          value={questionDrafts[application.id]![question.id]!.answer}
+                          onchange={(event) => setQuestionAnswer(application.id, question.id, event.currentTarget.value)}
+                        >
+                          <option value="">Select an answer</option>
+                          {#each question.options as option}
+                            <option value={option}>{option}</option>
+                          {/each}
+                        </select>
+                      {:else if (question.kind === 'multi-select' || question.kind === 'checkbox') && question.options.length}
+                        <fieldset class="question-choice-list">
+                          <legend>Select all answers that are accurate</legend>
+                          {#each question.options as option}
+                            <label class="check-option">
+                              <input
+                                type="checkbox"
+                                checked={questionAnswerOptions(questionDrafts[application.id]![question.id]!.answer).includes(option)}
+                                onchange={(event) => setQuestionChoice(application.id, question.id, option, event.currentTarget.checked)}
+                              />
+                              <span>{option}</span>
+                            </label>
+                          {/each}
+                        </fieldset>
+                      {:else}
+                        <label for={'manual-answer-' + application.id + '-' + question.id}>Your answer (saved to Maxer when verified)</label>
+                        <textarea
+                          id={'manual-answer-' + application.id + '-' + question.id}
+                          bind:value={questionDrafts[application.id]![question.id]!.answer}
+                          oninput={() => resetQuestionReview(application.id, question.id)}
+                          maxlength="5000"
+                          rows="3"
+                          placeholder="Write and verify your own answer…"
+                        ></textarea>
+                      {/if}
                       <label class="check-option">
                         <input type="checkbox" bind:checked={questionDrafts[application.id]![question.id]!.reviewed} />
                         <span>I wrote this answer and verified it is accurate. Remember it for future applications.</span>
