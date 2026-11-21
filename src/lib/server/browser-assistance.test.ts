@@ -748,6 +748,28 @@ describe('DOM-first ATS control handling', () => {
     }]);
   });
 
+  it('excludes aria-hidden React Select backing inputs from visible field scans', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const questionScan = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    const finalReview = source.slice(
+      source.indexOf('export async function getBrowserFinalApplicationReview'),
+      source.indexOf('export async function submitReviewedBrowserApplication')
+    );
+    const advance = source.slice(
+      source.indexOf('export async function advanceApplicationFormStep'),
+      source.indexOf('export async function autofillConfirmedProfile')
+    );
+
+    expect(questionScan).toContain("control.getAttribute('aria-hidden') === 'true'");
+    expect(questionScan).toContain("item.getAttribute('aria-hidden') !== 'true'");
+    expect(finalReview).toContain("control.getAttribute('aria-hidden') === 'true'");
+    expect(finalReview).toContain("item.getAttribute('aria-hidden') !== 'true'");
+    expect(advance).toContain("control.getAttribute('aria-hidden') === 'true'");
+  });
+
   it('uses actual custom-combobox selection and hidden required-input validity', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const answerFill = source.slice(
