@@ -23,6 +23,7 @@ describe('browser debug log buffer', () => {
       advertisedMaxBytes: 10_000_000,
       requestMime: 'application/pdf',
       responseStatus: 422,
+      responseErrorCategory: 'validation_rejected',
       failureCode: 'HTTP_422',
       body: 'private response body',
       payload: 'private upload payload',
@@ -35,6 +36,7 @@ describe('browser debug log buffer', () => {
       advertisedMaxBytes: 10_000_000,
       requestMime: 'application/pdf',
       responseStatus: 422,
+      responseErrorCategory: 'validation_rejected',
       failureCode: 'HTTP_422'
     });
   });
