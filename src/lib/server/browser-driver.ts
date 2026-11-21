@@ -450,11 +450,11 @@ function boundedNetworkLength(value: string | undefined): number | null {
 
 export function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
   const path = url.pathname.toLowerCase();
-  if (/(?:^|\\/)uploads?(?:\\/|$)/.test(path)) return 'upload';
-  if (/(?:^|\\/)attachments?(?:\\/|$)/.test(path)) return 'attachment';
-  if (/(?:^|\\/)(?:resume|resumes|curriculum)(?:\\/|$)/.test(path)) return 'resume';
-  if (/(?:^|\\/)documents?(?:\\/|$)/.test(path)) return 'document';
-  if (/(?:^|\\/)files?(?:\\/|$)/.test(path)) return 'file';
+  if (/(?:^|\/)uploads?(?:\/|$)/.test(path)) return 'upload';
+  if (/(?:^|\/)attachments?(?:\/|$)/.test(path)) return 'attachment';
+  if (/(?:^|\/)(?:resume|resumes|curriculum)(?:\/|$)/.test(path)) return 'resume';
+  if (/(?:^|\/)documents?(?:\/|$)/.test(path)) return 'document';
+  if (/(?:^|\/)files?(?:\/|$)/.test(path)) return 'file';
   if (method === 'PUT') return 'object_storage';
   if (requestMime === 'multipart/form-data') return 'multipart';
   if (['POST', 'PATCH'].includes(method) && ['xhr', 'fetch'].includes(resourceType)) return 'api_write';
