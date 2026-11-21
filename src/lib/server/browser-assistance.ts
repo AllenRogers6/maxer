@@ -161,6 +161,7 @@ export interface BrowserFormField {
   selectedValue?: string;
   label?: string;
   ariaLabel?: string;
+  ariaLabelledBy?: string;
   placeholder?: string;
   dataIntlTelInputId?: string;
   dataTestId?: string;
@@ -194,8 +195,10 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
-  if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField) return null;
-  const phoneCountryCode = autocomplete.includes('tel-country-code') || autocomplete.includes('tel-extension');
+  const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
+  if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField && !explicitLegalNameField) return null;
+  const phoneCountryCode = autocomplete.includes('tel-country-code') || autocomplete.includes('tel-extension') ||
+    /\b(?:(?:phone|telephone|tel)\s*)?(?:country|dial(?:ing)?)\s*code\b|\b(?:country|dial(?:ing)?)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?extension\b/.test(signal);
   const phoneField = !phoneCountryCode && (type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
     autocomplete.some((token) => token === 'tel' || token === 'tel-national') ||
     /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal));
@@ -323,6 +326,7 @@ export function matchesConfirmedProfileControl(
   if (expected.dataTest && expected.dataTest === candidate.dataTest) return true;
   if (expected.dataQa && expected.dataQa === candidate.dataQa) return true;
   if (expected.dataFieldId && expected.dataFieldId === candidate.dataFieldId) return true;
+  if (expected.ariaLabelledBy && expected.ariaLabelledBy === candidate.ariaLabelledBy) return true;
   if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
     expected.autocomplete === candidate.autocomplete) return true;
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -350,7 +354,8 @@ export function resolveConfirmedProfileControlIndex(
     expected.dataTestId ? (candidate) => candidate.dataTestId === expected.dataTestId : null,
     expected.dataTest ? (candidate) => candidate.dataTest === expected.dataTest : null,
     expected.dataQa ? (candidate) => candidate.dataQa === expected.dataQa : null,
-    expected.dataFieldId ? (candidate) => candidate.dataFieldId === expected.dataFieldId : null
+    expected.dataFieldId ? (candidate) => candidate.dataFieldId === expected.dataFieldId : null,
+    expected.ariaLabelledBy ? (candidate) => candidate.ariaLabelledBy === expected.ariaLabelledBy : null
   ];
   for (const identifier of identifiers) {
     if (!identifier) continue;
@@ -1090,6 +1095,7 @@ export interface BrowserQuestionControlIdentity {
   dataTest: string;
   dataQa: string;
   fieldId: string;
+  labelledBy?: string;
   tagName: string;
   type: string;
   role: string;
@@ -1198,6 +1204,7 @@ export function buildBrowserApplicationQuestions(
       dataTest: control.dataTest ?? '',
       dataQa: control.dataQa ?? '',
       fieldId: control.dataFieldId ?? '',
+      labelledBy: control.ariaLabelledBy ?? '',
       tagName,
       type,
       role: control.role ?? '',
@@ -1372,6 +1379,7 @@ export function resolveBrowserQuestionControlIndices(
       ['dataTest', target.dataTest],
       ['dataQa', target.dataQa],
       ['fieldId', target.fieldId],
+      ['labelledBy', target.labelledBy ?? ''],
       ['name', target.name]
     ];
     let match: (typeof live)[number] | undefined;
@@ -1479,6 +1487,7 @@ export async function fillReviewedApplicationAnswers(
           dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
           dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
           fieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+          labelledBy: control.getAttribute('aria-labelledby') ?? '',
           tagName,
           type,
           role: control.getAttribute('role') ?? '',
@@ -2391,6 +2400,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
         dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
         dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         title: control.getAttribute('title') ?? '',
         optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
         label: [labels.join(' '), associatedLabel, ariaLabelledBy, ariaDescribedBy, ariaDescription, containerLabel, containerDescription]
@@ -3873,6 +3883,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
         dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
         dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
         visible: control.getClientRects().length > 0 &&
@@ -4006,6 +4017,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
             dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
             dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+            ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
             ariaLabel: control.getAttribute('aria-label') ?? (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
               .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
             placeholder: control.getAttribute('placeholder') ?? '',
