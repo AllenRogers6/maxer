@@ -1068,7 +1068,7 @@ describe('DOM-first ATS control handling', () => {
     expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
     expect(finalReview).toContain('hiddenRequiredInput.checkValidity()');
     const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('export async function getApplicationBrowserQuestions'));
-    expect(combobox).toContain('readBrowserComboboxOptions(page, locator, 4000)');
+    expect(combobox).toContain('readBrowserComboboxOptions(locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
     expect(source).toContain('.slice(0, 300)');
     expect(source).toContain('applicationStateOptionAliases(location.state)');
