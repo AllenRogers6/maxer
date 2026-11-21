@@ -2961,6 +2961,11 @@ interface EmployerFileInput {
   helpPresent: boolean;
   advertisedMaxBytes: number | null;
   advertisedMaxCount: number | null;
+  describedByCount: number;
+  ariaInvalid: boolean;
+  nativeValid: boolean;
+  hasProgressIndicator: boolean;
+  progressValue: number | null;
 }
 
 async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
@@ -3009,26 +3014,47 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         }
       }
       const contextText = ((hasRemoveAction ? uploadContainer?.innerText : context) ?? context).replace(/\s+/g, ' ').trim().slice(0, 1600);
-      const constraintText = [helpText, context, contextText].filter(Boolean).join(' ');
+      const globalAlerts = Array.from(document.querySelectorAll('[role="alert"], [aria-live="assertive"], [data-testid*="error"], [class*="error"]'))
+        .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden' &&
+          getComputedStyle(node).display !== 'none')
+        .map((node) => node.textContent ?? '')
+        .filter((text) => /\b(upload|file|resume|document|attachment)\b/i.test(text))
+        .slice(0, 5);
+      const constraintText = [helpText, context, contextText, ...globalAlerts].filter(Boolean).join(' ');
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
-      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required)[^.!\n]{0,180}/i)?.[0] ?? '';
+      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\\n]{0,100})[^.!\\n]{0,180}/i)?.[0] ?? '';
       const uploadErrorCategory = !uploadError ? '' :
-        /unsupported|invalid file type|type not allowed/i.test(uploadError) ? 'unsupported_type' :
+        /unsupported|invalid file type|type not allowed|only (?:pdf|docx?|rtf|txt)/i.test(uploadError) ? 'unsupported_type' :
         /too large|exceeds|maximum file size/i.test(uploadError) ? 'size_limit' :
         /required/i.test(uploadError) ? 'required' :
         /network|connection|timeout/i.test(uploadError) ? 'network' : 'employer_validation';
-      const maxSizeMatch = /(?:max(?:imum)?(?: file)? size|file size limit|up to|limit of|no larger than|less than)(?: is| of|:)??\s*(\d+(?:[.,]\d+)?)\s*(bytes?|b|kb|mb|gb|kib|mib|gib)\b/i.exec(constraintText);
+      const maxSizeMatch = /(?:max(?:imum)?(?: file)? size|file size limit|up to|limit of|no larger than|less than|per[- ]file limit)(?:\s*(?:is|of|to|:))?\s*(\d+(?:[.,]\d+)?)\s*(bytes?|b|kb|mb|gb|kib|mib|gib)\b/i.exec(constraintText);
       const maxSizeUnit = (maxSizeMatch?.[2] ?? '').toLowerCase();
-      const maxSizeMultiplier = maxSizeUnit.startsWith('g') ? 1024 ** 3 :
-        maxSizeUnit.startsWith('m') ? 1024 ** 2 :
-        maxSizeUnit.startsWith('k') ? 1024 : 1;
+      const maxSizeMultiplier = maxSizeUnit.endsWith('ib') ? 1024 ** (maxSizeUnit.startsWith('g') ? 3 : maxSizeUnit.startsWith('m') ? 2 : maxSizeUnit.startsWith('k') ? 1 : 0) :
+        maxSizeUnit.startsWith('g') ? 1000 ** 3 :
+        maxSizeUnit.startsWith('m') ? 1000 ** 2 :
+        maxSizeUnit.startsWith('k') ? 1000 : 1;
       const advertisedMaxBytes = maxSizeMatch
         ? Math.round(Number(maxSizeMatch[1]!.replace(',', '.')) * maxSizeMultiplier)
         : null;
-      const maxCountMatch = /(?:max(?:imum)?|up to|limit of)\s*(\d+)\s*(?:files?|documents?)\b/i.exec(constraintText);
+      const maxCountMatch = /(?:max(?:imum)?(?: of)?|up to|limit of)\s*(\d+)\s*(?:files?|documents?)\b/i.exec(constraintText);
       const controlStyle = getComputedStyle(input);
-      const triggerVisible = Boolean(uploadContainer && uploadContainer.getClientRects().length > 0 &&
-        getComputedStyle(uploadContainer).visibility !== 'hidden' && getComputedStyle(uploadContainer).display !== 'none');
+      const triggerTargets = [
+        ...Array.from(document.querySelectorAll('label')).filter((label) => label.htmlFor === input.id && Boolean(input.id)),
+        ...Array.from((input.parentElement ?? document.body).querySelectorAll('button, [role="button"], label'))
+      ];
+      const triggerVisible = triggerTargets.some((target) => {
+        const label = [target.textContent, target.getAttribute('aria-label'), target.getAttribute('title')].filter(Boolean).join(' ');
+        const style = getComputedStyle(target);
+        return /\b(upload|attach|choose|browse|select)\b/i.test(label) &&
+          target.getClientRects().length > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+      });
+      const progressElement = Array.from((uploadContainer ?? input.parentElement ?? document.body).querySelectorAll('progress, [role="progressbar"], [aria-busy="true"]'))
+        .find((node) => node.getClientRects().length > 0);
+      const rawProgressValue = progressElement instanceof HTMLProgressElement ? progressElement.value :
+        Number(progressElement?.getAttribute('aria-valuenow') ?? NaN);
+      const progressValue = Number.isFinite(rawProgressValue) && rawProgressValue >= 0 && rawProgressValue <= 100
+        ? Math.round(rawProgressValue) : null;
       return {
         index,
         id: input.id,
@@ -3052,7 +3078,12 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         triggerVisible,
         helpPresent: Boolean(helpText.trim()),
         advertisedMaxBytes,
-        advertisedMaxCount: maxCountMatch ? Number(maxCountMatch[1]) : null
+        advertisedMaxCount: maxCountMatch ? Number(maxCountMatch[1]) : null,
+        describedByCount: describedByIds.length,
+        ariaInvalid: input.getAttribute('aria-invalid') === 'true',
+        nativeValid: input.checkValidity(),
+        hasProgressIndicator: Boolean(progressElement),
+        progressValue
       };
     })
   );
@@ -3249,7 +3280,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     });
     for (const input of fileInputs) {
       const labelSignal = input.accessibleLabel.toLowerCase();
-      const fieldRole = /resume|curriculum|\\bcv\\b/.test(labelSignal) ? 'resume' :
+      const fieldRole = /resume|curriculum|\bcv\b/.test(labelSignal) ? 'resume' :
         /cover letter/.test(labelSignal) ? 'cover_letter' :
         /supporting|additional|attachment|portfolio|transcript|certification/.test(labelSignal) ? 'supporting_document' : 'generic';
       recordBrowserDebug(debugEnabled, 'browser', 'employer upload control requirements', {
@@ -3352,6 +3383,18 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       ? MAX_GREENHOUSE_UPLOAD_TOTAL_BYTES
       : MAX_EMPLOYER_UPLOAD_TOTAL_BYTES;
     const oversized = uploadDocuments.filter((document) => document.bytes.length > maxFileBytes);
+    const advertisedLimits = fileInputs.map((input) => input.advertisedMaxBytes).filter((value): value is number => value !== null);
+    recordBrowserDebug(debugEnabled, 'browser', 'employer upload size requirements compared', {
+      provider: current.details.provider,
+      selectedDocumentCount: documents.length,
+      assignedDocumentCount: uploadDocuments.length,
+      selectedBytes: total,
+      configuredPerDocumentBytes: maxFileBytes,
+      configuredCombinedBytes: maxTotalBytes,
+      smallestAdvertisedLimitBytes: advertisedLimits.length ? Math.min(...advertisedLimits) : null,
+      oversizedDocumentCount: oversized.length,
+      combinedLimitExceeded: total > maxTotalBytes
+    }, oversized.length || total > maxTotalBytes ? 'warn' : 'info');
     if (oversized.length || total > maxTotalBytes) {
       const formatSize = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
       const reasons = [
@@ -3471,7 +3514,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             inputPresent: Boolean(lastObservedInput),
             hasSelection: Boolean(lastObservedInput?.hasFiles),
             hasRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
-            filenameRendered: Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
+            expectedLabelRendered: Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
             uploadPending: Boolean(lastObservedInput?.uploadPending),
             uploadErrorCategory: lastObservedInput?.uploadErrorCategory || 'none',
             acceptedSpec: lastObservedInput?.accept || 'unknown',
