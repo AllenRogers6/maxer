@@ -773,11 +773,15 @@ export const browserAssistanceSessions = sqliteTable('browser_assistance_session
   attentionMessage: text('attention_message'),
   startedAt: text('started_at').notNull(),
   interruptedAt: text('interrupted_at'),
+  instanceId: text('instance_id'),
+  heartbeatAt: text('heartbeat_at'),
+  leaseExpiresAt: text('lease_expires_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
   check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters','custom')`),
   check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
-  index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt)
+  index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt),
+  index('browser_assistance_lease_idx').on(table.state, table.leaseExpiresAt)
 ]);
 
 export const applicationAdapters = sqliteTable('application_adapters', {
