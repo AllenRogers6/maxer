@@ -1970,7 +1970,8 @@ async function selectBrowserComboboxOption(
     : answer;
   const search = applicationComboboxSearchValue(citySearch, prompt);
   try {
-    await locator.pressSequentially(search, { timeout: 4000 });
+    await locator.click({ timeout: 1500 }).catch(() => undefined);
+    await locator.fill(search, { timeout: 4000 });
   } catch (error) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox search input rejected', {
       fieldType: profileField ?? 'screening',
@@ -4457,7 +4458,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
         continue;
       }
-      const locator = session.page.locator(selector).nth(controlIndex);
+      let locator = session.page.locator(selector).nth(controlIndex);
       if (!(await locator.isVisible()) || !(await locator.isEnabled())) {
         skipped.push({ field: fieldLabel, reason: 'The matching employer field is hidden or disabled.' });
         continue;
@@ -4473,6 +4474,18 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           skipped.push({ field: fieldLabel, reason: 'The phone control has no selected dialing country, and the confirmed profile country did not uniquely match its country list.' });
           continue;
         }
+        const phoneInputSelector = 'input[type="tel"][data-intl-tel-input-id="' + control.dataIntlTelInputId + '"]';
+        const refreshedPhoneInput = session.page.locator(phoneInputSelector);
+        if (await refreshedPhoneInput.count() !== 1 ||
+            !(await refreshedPhoneInput.isVisible()) ||
+            !(await refreshedPhoneInput.isEnabled())) {
+          skipped.push({ field: fieldLabel, reason: 'The international phone field changed while its country was selected. Maxer could not safely re-identify it.' });
+          continue;
+        }
+        locator = refreshedPhoneInput;
+        recordBrowserDebug(debugEnabled, 'browser', 'international phone control re-resolved after country selection', {
+          controlType: control.type
+        });
       }
       const fillStartedAt = Date.now();
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill started', {
