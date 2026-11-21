@@ -471,6 +471,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(isConfirmedPhoneCountryControl(phoneCountryCombo)).toBe(true);
     expect(isConfirmedCurrentResidenceCountry(phoneCountryCombo)).toBe(false);
     expect(classifyConfirmedProfileField(field({ label: 'If located in the US, in what city and state do you reside?' }))).toBe('cityState');
+    expect(classifyConfirmedProfileField(field({ label: 'City, State' }))).toBe('cityState');
+    expect(classifyConfirmedProfileField(field({ label: 'City / Province' }))).toBe('cityState');
+    expect(classifyConfirmedProfileField(field({ label: 'City + State' }))).toBe('cityState');
     const currentResidenceCountry = field({ tagName: 'select', label: 'Please select the country where you currently reside.' });
     expect(classifyConfirmedProfileField(currentResidenceCountry)).toBe('country');
     expect(isConfirmedCurrentResidenceCountry(currentResidenceCountry)).toBe(true);
