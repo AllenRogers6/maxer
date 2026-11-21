@@ -1203,13 +1203,16 @@ export function applicationAnswerMatchesOption(
   optionValue: string
 ): boolean {
   const target = normalizeApplicationAnswerOption(answer);
-  if (target && (target === normalizeApplicationAnswerOption(optionLabel) ||
-      target === normalizeApplicationAnswerOption(optionValue))) return true;
+  const label = normalizeApplicationAnswerOption(optionLabel);
+  const value = normalizeApplicationAnswerOption(optionValue);
+  if (target && label && target === label) return true;
+  if (!label && target && target === value) return true;
   if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return false;
   const countryTarget = normalizeApplicationCountryOption(answer);
+  const countryLabel = normalizeApplicationCountryOption(optionLabel);
+  const countryValue = normalizeApplicationCountryOption(optionValue);
   return Boolean(countryTarget && (
-    countryTarget === normalizeApplicationCountryOption(optionLabel) ||
-    countryTarget === normalizeApplicationCountryOption(optionValue)
+    countryTarget === countryLabel || (!countryLabel && countryTarget === countryValue)
   ));
 }
 
