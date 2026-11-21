@@ -220,7 +220,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
-    /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\b(?:current|previous|prior|former)\s+(?:employer|company|organization|organisation|job|position|role)\b|\bemployment\b/i.test(signal);
+    /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\bexperience\b.{0,80}\b(?:employer|company|organization|organisation|job title|position title|role title)\b|\bemployment\b/i.test(signal);
   const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study|stud(?:y|ied|ying))\b/i.test(signal);
   const asksForEducationDetail =
     /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\b(?:what|where) did you study\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
