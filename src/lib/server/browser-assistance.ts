@@ -3525,11 +3525,40 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         elapsedMs: Date.now() - fillStartedAt
       });
       await locator.evaluate((element) => (element as HTMLElement).blur());
-      const validityDeadline = Date.now() + 1800;
+      let validityDeadline = Date.now() + 1800;
       let validity = await locator.evaluate(readBrowserControlValidity);
       while (!validity.valid && Date.now() < validityDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 120));
         validity = await locator.evaluate(readBrowserControlValidity);
+      }
+      if (!validity.valid && field === 'phone' && control.dataIntlTelInputId && validity.intlTelInputValid === false) {
+        const nationalDigits = retainedValue.replace(/\\D/g, '');
+        if (nationalDigits.length >= 7 && nationalDigits.length <= 15 && nationalDigits !== retainedValue) {
+          try {
+            await locator.fill(nationalDigits, { timeout: 2500, expectedCurrentValue: retainedValue });
+            const retryValue = (await locator.inputValue()).trim();
+            if (retryValue) {
+              retainedValue = retryValue;
+              await locator.evaluate((element) => (element as HTMLElement).blur());
+              validityDeadline = Date.now() + 1800;
+              validity = await locator.evaluate(readBrowserControlValidity);
+              while (!validity.valid && Date.now() < validityDeadline) {
+                await new Promise((resolve) => setTimeout(resolve, 120));
+                validity = await locator.evaluate(readBrowserControlValidity);
+              }
+              recordBrowserDebug(debugEnabled, 'browser', 'international phone validation retry completed', {
+                stage: validity.valid ? 'ok' : 'invalid',
+                digitCount: nationalDigits.length,
+                intlTelInputValid: validity.intlTelInputValid,
+                intlTelInputErrorCode: validity.intlTelInputErrorCode
+              }, validity.valid ? 'info' : 'warn');
+            }
+          } catch (error) {
+            recordBrowserDebug(debugEnabled, 'browser', 'international phone validation retry failed', {
+              errorType: error instanceof Error ? error.name : 'unknown'
+            }, 'warn');
+          }
+        }
       }
       if (!validity.valid) {
         recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'profile field validation failed', {
