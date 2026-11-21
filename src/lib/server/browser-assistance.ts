@@ -1868,15 +1868,16 @@ async function selectBrowserComboboxOption(
   await page.locator('[role="option"]').nth(currentTargets[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
+  let selectedMatches = false;
   while (Date.now() < selectedDeadline) {
     selected = await locator.evaluate(selectedBrowserComboboxValue);
-    const selectedMatches = profileField === 'city' && location?.city
+    selectedMatches = profileField === 'city' && location?.city
       ? applicationCityOptionMatches(location.city, location.state, selected)
       : applicationAnswerMatchesOption(prompt, answer, selected, selected);
     if (selected && selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const stage = selected ? 'ok' : 'not_retained';
+  const stage = selected && selectedMatches ? 'ok' : 'not_retained';
   recordBrowserDebug(debugEnabled, 'browser', 'combobox selection completed', {
     fieldType: profileField ?? 'screening',
     stage,
