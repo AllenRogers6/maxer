@@ -11,7 +11,6 @@ import { isApplicationAdapterHost, type ApplicationAdapterId } from '../applicat
 import { isPublicHostname } from './public-address.js';
 import {
   compareSubmissionPayloadRequest,
-  createSubmissionPayloadSnapshot,
   type CapturedSubmissionPayload,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
@@ -66,7 +65,7 @@ export interface BrowserPage {
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
-  captureSubmissionPayload(selector: string, index: number): Promise<SubmissionPayloadSnapshot | null>;
+  captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null>;
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult>;
   navigate(url: string): Promise<void>;
@@ -373,8 +372,8 @@ class PlaywrightPage implements BrowserPage {
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return this.submissionPayloadGate.status();
   }
-  async captureSubmissionPayload(selector: string, index: number, secretHex: string): Promise<SubmissionPayloadSnapshot | null> {
-    if (!this.submissionPayloadGate.status().available || !/^[a-f0-9]{64}$/i.test(secretHex)) return null;
+  async captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null> {
+    if (!this.submissionPayloadGate.status().available) return null;
     const captured = await this.page.locator(selector).nth(index).evaluate(async (element) => {
       const submitter = element as HTMLButtonElement | HTMLInputElement;
       const form = submitter.form;
@@ -417,7 +416,7 @@ class PlaywrightPage implements BrowserPage {
       return { action: action.href, method: 'POST' as const, enctype, entries: payloadEntries };
     });
     if (!captured) return null;
-    return createSubmissionPayloadSnapshot(captured, secretHex);
+    return captured;
   }
   async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
     await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
