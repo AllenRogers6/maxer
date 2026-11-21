@@ -116,6 +116,9 @@ export type ConfirmedProfileField =
   | 'state'
   | 'postalCode'
   | 'country'
+  | 'linkedinUrl'
+  | 'githubUrl'
+  | 'portfolioUrl'
   | 'applicationSource';
 
 export interface BrowserFormField {
@@ -174,6 +177,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
   if (autocomplete.includes('postal-code') || /\b(zip|postal code)\b/.test(signal)) return 'postalCode';
+  if (/\\blinkedin\\b/.test(signal)) return 'linkedinUrl';
+  if (/\\bgithub\\b/.test(signal)) return 'githubUrl';
+  if (/\\b(portfolio|personal website|personal site|website|web site)\\b/.test(signal)) return 'portfolioUrl';
   if (referralField) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
@@ -210,6 +216,9 @@ export function confirmedProfileFieldValue(
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
+    case 'linkedinUrl': return profile.linkedinUrl?.trim() ?? '';
+    case 'githubUrl': return profile.githubUrl?.trim() ?? '';
+    case 'portfolioUrl': return profile.portfolioUrl?.trim() ?? '';
     case 'applicationSource': return profile.applicationSource?.trim() ?? '';
   }
 }
