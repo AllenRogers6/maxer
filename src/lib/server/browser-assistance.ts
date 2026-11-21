@@ -1862,7 +1862,10 @@ async function selectBrowserComboboxOption(
   let selected = '';
   while (Date.now() < selectedDeadline) {
     selected = await locator.evaluate(selectedBrowserComboboxValue);
-    if (selected && applicationAnswerMatchesOption(prompt, answer, selected, selected)) break;
+    const selectedMatches = profileField === 'city' && location?.city
+      ? applicationCityOptionMatches(location.city, location.state, selected)
+      : applicationAnswerMatchesOption(prompt, answer, selected, selected);
+    if (selected && selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const stage = selected ? 'ok' : 'not_retained';
