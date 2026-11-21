@@ -259,7 +259,9 @@ export function isConfirmedPhoneCountryControl(field: BrowserFormField): boolean
 
 export function isConfirmedCurrentResidenceCountry(field: BrowserFormField): boolean {
   const signal = fieldSignal(field);
-  return /\b(current country|country of residence|residence country)\b/.test(signal) ||
+  const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
+  return autocomplete.includes('country-name') ||
+    /\b(current country|country of residence|residence country)\b/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
 }
 
