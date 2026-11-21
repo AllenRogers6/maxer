@@ -77,6 +77,30 @@ describe('resumable application queue attempts', () => {
     }
   });
 
+  it('keeps employer-specific reviewed answers inside the current application', async () => {
+    const timestamp = new Date().toISOString();
+    const client = getDatabase().sqlite;
+    client.prepare('INSERT INTO job_postings (id, canonical_key, title, employer_name, manual_url, status, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run('scoped-answer-job', 'scoped-answer-job', 'Engineer', 'Example Corp', 'https://example.com/jobs/1', 'active', timestamp, timestamp);
+    client.prepare('INSERT INTO applications (id, job_posting_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+      .run('scoped-answer-application', 'scoped-answer-job', 'saved', timestamp, timestamp);
+    const questionKey = 'question-fedcba0987654321fedc';
+
+    const recoveryKey = await createVault('test-vault-password-123');
+    expect(recoveryKey).toBeTruthy();
+    try {
+      saveApplicationAnswerDraft('scoped-answer-application', questionKey, 'Yes', true, false);
+
+      expect(listApplicationAnswerDrafts('scoped-answer-application')).toMatchObject([
+        { questionKey, answer: 'Yes', reusable: true, scope: 'application' }
+      ]);
+      expect(listApplicationAnswerDrafts('another-application-id')).toEqual([]);
+    } finally {
+      await lockVault();
+      client.exec('DELETE FROM application_answer_library; DELETE FROM application_answer_drafts; DELETE FROM vault_config; DELETE FROM vault_unlock_attempts;');
+    }
+  });
+
   it('resolves Stripe career listings to the same Greenhouse host used by browser assistance', () => {
     const url = resolveEmployerApplicationLandingUrl('https://stripe.com/careers/listing/writer-content-marketing/8265686');
     expect(url).toBe('https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=8265686');
