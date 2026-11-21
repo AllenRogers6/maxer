@@ -48,7 +48,7 @@ const VALID_MAPPING_RULES = new Set<BrowserFieldMappingRule>([
 ]);
 
 function normalizedSignal(value: string | undefined): string {
-  return (value ?? '').replace(/\\s+/g, ' ').trim().slice(0, 160);
+  return (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 
 export function buildBrowserFieldIdentitySignals(
@@ -67,7 +67,7 @@ export function buildBrowserFieldIdentitySignals(
   if (identifier) signals.push({ kind: 'control_identifier', value: identifier });
 
   const autocomplete = normalizedSignal(field.autocomplete)
-    .split(/\\s+/)
+    .split(/\s+/)
     .filter((token) => token && !['on', 'off'].includes(token.toLowerCase()))
     .join(' ');
   if (autocomplete) signals.push({ kind: 'autocomplete', value: autocomplete });
@@ -102,9 +102,9 @@ export function hasStrongBrowserFieldIdentity(
     'accessible_name',
     'specialized_control'
   ];
-  return kinds.has('control_identifier') &&
-    corroboratingKinds.some((kind) => kinds.has(kind as BrowserFieldSignalKind)) ||
-    kinds.has('autocomplete') && kinds.has('accessible_name');
+  return (kinds.has('control_identifier') &&
+    corroboratingKinds.some((kind) => kinds.has(kind as BrowserFieldSignalKind))) ||
+    (kinds.has('autocomplete') && kinds.has('accessible_name'));
 }
 
 export function mayWriteBrowserField(input: {
@@ -122,7 +122,7 @@ export function mayWriteBrowserField(input: {
 export function createBrowserFieldEvidenceRecord(input: BrowserFieldEvidenceRecord): BrowserFieldEvidenceRecord {
   if (!mayWriteBrowserField(input)) throw new Error('Field evidence does not satisfy the autofill safety policy.');
   if (!input.label.trim() || input.label.length > 160 ||
-      !/^https:\\/\\//.test(input.pageUrl) ||
+      !/^https:\/\//.test(input.pageUrl) ||
       !['passed', 'failed'].includes(input.verifyResult) ||
       !input.verificationReason.trim() || input.verificationReason.length > 80 ||
       !Number.isFinite(Date.parse(input.recordedAt))) {
