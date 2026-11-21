@@ -386,6 +386,7 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
     const status: MessageStatus = result.urlCount === 0 ? 'ignored' : result.imported > 0 ? 'imported' : 'failed';
     const error = result.results.filter(item => !item.imported).map(item => item.error).filter(Boolean).join('; ').slice(0, 500) || null;
     recordMessage({ mailboxKey, uid, messageId: parsed.messageId, hash, status, importedCount: result.imported, error, receivedAt: new Date().toISOString() });
+    markMessageConfirmationScanned(mailboxKey, uid);
     return { checked: 1, imported: result.imported, failed: status === 'failed' ? 1 : 0 };
   } catch (error) {
     const denied = error instanceof JobAlertSenderDeniedError;
@@ -395,6 +396,7 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
       error: error instanceof Error ? error.message.slice(0, 500) : 'Mailbox message import failed.',
       receivedAt: new Date().toISOString()
     });
+    markMessageConfirmationScanned(mailboxKey, uid);
     return { checked: 1, imported: 0, failed: denied ? 0 : 1 };
   }
 }
