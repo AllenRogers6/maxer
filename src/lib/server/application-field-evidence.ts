@@ -17,6 +17,11 @@ export interface BrowserFieldIdentityInput {
   ariaLabel?: string;
   placeholder?: string;
   dataIntlTelInputId?: string;
+  dataAutomationId?: string;
+  dataTestId?: string;
+  dataTest?: string;
+  dataQa?: string;
+  dataFieldId?: string;
 }
 
 export interface BrowserFieldEvidenceSignal {
@@ -63,7 +68,19 @@ export function buildBrowserFieldIdentitySignals(
   }
 
   const signals: BrowserFieldEvidenceSignal[] = [];
-  const identifier = name ? 'name:' + name : id ? 'id:' + id : '';
+  const atsIdentifiers = [
+    ['data-automation-id', normalizedSignal(field.dataAutomationId)],
+    ['data-testid', normalizedSignal(field.dataTestId)],
+    ['data-test', normalizedSignal(field.dataTest)],
+    ['data-qa', normalizedSignal(field.dataQa)],
+    ['data-field-id', normalizedSignal(field.dataFieldId)]
+  ] as const;
+  const genericAtsIdentifiers = /^(?:field|formfield|form-field|textinput|text-input|textarea|select|checkbox|radio|combobox|application|applicationform|application-form|form|input|label|prompt)$/i;
+  const atsIdentifier = atsIdentifiers.find(([, value]) =>
+    value.length >= 3 && value.length <= 120 && !genericAtsIdentifiers.test(value)
+  );
+  const identifier = name ? 'name:' + name : id ? 'id:' + id :
+    atsIdentifier ? atsIdentifier[0] + ':' + atsIdentifier[1] : '';
   if (identifier) signals.push({ kind: 'control_identifier', value: identifier });
 
   const autocomplete = normalizedSignal(field.autocomplete)
