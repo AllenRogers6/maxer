@@ -481,7 +481,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('jobTitle', profile)).toBe('');
     const profileWithTitleOnly = {
       ...profile,
-      experience: 'Retail Associate\\n• Assisted customers and processed purchases'
+      experience: 'Retail Associate\n• Assisted customers and processed purchases'
     };
     expect(confirmedProfileFieldValue('jobTitle', profileWithTitleOnly)).toBe('Retail Associate');
     expect(confirmedProfileFieldValue('employer', profileWithTitleOnly)).toBe('');
