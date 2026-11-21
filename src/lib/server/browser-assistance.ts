@@ -1500,6 +1500,7 @@ interface BrowserComboboxRead {
   options: BrowserComboboxOption[];
   visibleOptionCount: number;
   visibleListboxCount: number;
+  keyboardOpenFailed: boolean;
   pointerOpenRetried: boolean;
   scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
 }
@@ -1511,7 +1512,11 @@ async function readBrowserComboboxOptions(
   const state = await locator.evaluate((element) => ({
     expanded: element.getAttribute('aria-expanded') === 'true'
   }));
-  if (!state.expanded) await locator.press('ArrowDown', { timeout: 1500 });
+  let keyboardOpenFailed = false;
+  if (!state.expanded) {
+    try { await locator.press('ArrowDown', { timeout: 1500 }); }
+    catch { keyboardOpenFailed = true; }
+  }
 
   const deadline = Date.now() + Math.max(0, Math.min(waitForOptionsMs, 5000));
   let options: BrowserComboboxOption[] = [];
@@ -1625,7 +1630,7 @@ async function readBrowserComboboxOptions(
   } while (Date.now() <= deadline);
 
   if (!state.expanded) await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
-  return { options, visibleOptionCount, visibleListboxCount, pointerOpenRetried: triedPointerOpen, scopeMode };
+  return { options, visibleOptionCount, visibleListboxCount, keyboardOpenFailed, pointerOpenRetried: triedPointerOpen, scopeMode };
 }
 
 interface BrowserControlValidity {
@@ -1774,6 +1779,7 @@ async function selectBrowserComboboxOption(
       optionCount: menu.visibleOptionCount,
       listboxCount: menu.visibleListboxCount,
       scopeMode: menu.scopeMode,
+      keyboardOpenFailed: menu.keyboardOpenFailed,
       pointerOpenRetried: menu.pointerOpenRetried,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
