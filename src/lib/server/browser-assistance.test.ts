@@ -144,7 +144,10 @@ describe('supported browser-assistance URLs', () => {
   it('only permits the active employer host and recognized ATS hosts during browser navigation', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(driver).toContain('AUXILIARY_HOSTS.has(host) || isApplicationAdapterHost(host)');
+    expect(driver).toContain("provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST");
+    expect(worker).toContain('provider == "greenhouse" and normalized == "api-geocode-earth-proxy.greenhouse.io"');
+    expect(isPermittedBrowserRequestUrl('https://api-geocode-earth-proxy.greenhouse.io/v1/search', 'greenhouse', 'job-boards.greenhouse.io')).toBe(true);
+    expect(isPermittedBrowserRequestUrl('https://api-geocode-earth-proxy.greenhouse.io/v1/search', 'lever', 'jobs.lever.co')).toBe(false);
     expect(driver).toContain('navigate(url: string): Promise<void>');
     expect(driver).toContain("supervisor.request('navigate'");
     expect(worker).toContain('if op == "navigate":');
@@ -257,6 +260,14 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'ZIP code' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
     expect(classifyConfirmedProfileField(field({ label: 'Location (City)' }))).toBe('city');
+    expect(classifyConfirmedProfileField(field({ role: 'combobox', label: 'Location (City)' }))).toBe('city');
+    const residenceCountryCombo = field({ role: 'combobox', label: 'Please select the country where you currently reside.' });
+    expect(classifyConfirmedProfileField(residenceCountryCombo)).toBe('country');
+    expect(isConfirmedCurrentResidenceCountry(residenceCountryCombo)).toBe(true);
+    const phoneCountryCombo = field({ role: 'combobox', groupLabel: 'Phone', label: 'Country' });
+    expect(classifyConfirmedProfileField(phoneCountryCombo)).toBe('country');
+    expect(isConfirmedPhoneCountryControl(phoneCountryCombo)).toBe(true);
+    expect(isConfirmedCurrentResidenceCountry(phoneCountryCombo)).toBe(false);
     expect(classifyConfirmedProfileField(field({ label: 'If located in the US, in what city and state do you reside?' }))).toBe('cityState');
     const currentResidenceCountry = field({ tagName: 'select', label: 'Please select the country where you currently reside.' });
     expect(classifyConfirmedProfileField(currentResidenceCountry)).toBe('country');
@@ -299,6 +310,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'LinkedIn profile URL', type: 'url' }))).toBe('linkedinUrl');
     expect(classifyConfirmedProfileField(field({ label: 'GitHub profile', type: 'url' }))).toBe('githubUrl');
     expect(classifyConfirmedProfileField(field({ label: 'Portfolio website', type: 'url' }))).toBe('portfolioUrl');
+    expect(classifyConfirmedProfileField(field({ label: 'Who is your current or previous employer?' }))).toBe('employer');
+    expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous job title?' }))).toBe('jobTitle');
+    expect(classifyConfirmedProfileField(field({ label: 'Employer name' }))).toBeNull();
   });
 
   it('only reports profile autofill when the live employer field retains a valid value', () => {
@@ -419,6 +433,14 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
     expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
+    const profileWithWorkHistory = {
+      ...profile,
+      experience: 'Retail Associate — Target — 2022 - 2024\n• Assisted customers and processed purchases'
+    };
+    expect(confirmedProfileFieldValue('employer', profileWithWorkHistory)).toBe('Target');
+    expect(confirmedProfileFieldValue('jobTitle', profileWithWorkHistory)).toBe('Retail Associate');
+    expect(confirmedProfileFieldValue('employer', profile)).toBe('');
+    expect(confirmedProfileFieldValue('jobTitle', profile)).toBe('');
     expect(confirmedProfileFieldValue('applicationSource', profile)).toBe('LinkedIn');
     expect(confirmedProfileFieldValue('linkedinUrl', { ...profile, linkedinUrl: 'https://linkedin.com/in/morgan' })).toBe('https://linkedin.com/in/morgan');
     expect(confirmedProfileFieldValue('githubUrl', { ...profile, githubUrl: 'https://github.com/morgan' })).toBe('https://github.com/morgan');
@@ -790,6 +812,10 @@ describe('DOM-first ATS control handling', () => {
     expect(finalReview).toContain("querySelectorAll('[class*=\"single-value\"], [class*=\"multi-value__label\"]')");
     expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
     expect(finalReview).toContain('hiddenRequiredInput.checkValidity()');
+    const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('export async function getApplicationBrowserQuestions'));
+    expect(combobox).toContain('readBrowserComboboxOptions(page, locator, 4000)');
+    expect(combobox).toContain('[location.city, location.state]');
+    expect(source).toContain('expectedCurrentValue: currentValue');
   });
 });
 
@@ -889,6 +915,7 @@ describe('Auto Apply browser and form progression', () => {
     )).toBe(true);
     expect(applicationAnswerMatchesOption('Countries of work', 'USA', 'United States', 'US')).toBe(true);
     expect(applicationAnswerMatchesOption('Countries of work', 'Canada', 'Canada', 'CA')).toBe(true);
+    expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'United States (+1)', 'US')).toBe(true);
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
   });
 
