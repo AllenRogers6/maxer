@@ -31,6 +31,7 @@ export interface BrowserLocator {
   nth(index: number): BrowserLocator;
   evaluate<R>(callback: (element: Element) => R): Promise<R>;
   evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R>;
+  click(options?: { timeout?: number }): Promise<void>;
   inputValue(options?: { timeout?: number }): Promise<string>;
   isVisible(): Promise<boolean>;
   isEnabled(): Promise<boolean>;
@@ -110,6 +111,7 @@ class PlaywrightLocator implements BrowserLocator {
     this.assertActive();
     return this.locator.evaluateAll(callback as never) as Promise<R>;
   }
+  click(options?: { timeout?: number }): Promise<void> { this.assertActive(); return this.locator.click(options); }
   inputValue(options?: { timeout?: number }): Promise<string> { this.assertActive(); return this.locator.inputValue(options); }
   isVisible(): Promise<boolean> { this.assertActive(); return this.locator.isVisible(); }
   isEnabled(): Promise<boolean> { this.assertActive(); return this.locator.isEnabled(); }
@@ -612,6 +614,12 @@ class NodriverLocator implements BrowserLocator {
       mode: 'all'
     });
     return result.value;
+  }
+  async click(options?: { timeout?: number }): Promise<void> {
+    const result = await supervisor.request<{ clicked: boolean }>('click', {
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0
+    }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
+    if (!result.clicked) throw new Error('The browser could not click the selected control.');
   }
   inputValue(): Promise<string> {
     return this.evaluate((element) => (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value);
