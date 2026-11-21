@@ -193,10 +193,11 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField) return null;
-  const phoneField = type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
-    autocomplete.some((token) => token === 'tel' || token.startsWith('tel-')) ||
-    /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal);
-  if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip|postal code)\b/.test(signal)) return null;
+  const phoneCountryCode = autocomplete.includes('tel-country-code') || autocomplete.includes('tel-extension');
+  const phoneField = !phoneCountryCode && (type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
+    autocomplete.some((token) => token === 'tel' || token === 'tel-national') ||
+    /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal));
+  if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip(?: code)?|postal code|post code|postcode)\b/.test(signal)) return null;
 
   const phoneCountry = (field.role?.toLowerCase() === 'combobox' &&
     field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal)) ||
