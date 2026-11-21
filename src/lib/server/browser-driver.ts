@@ -237,6 +237,11 @@ class PlaywrightSubmissionPayloadGate {
     }
     if (!mutating) return 'pass';
 
+    const contentLength = Number(request.headers()['content-length'] ?? 0);
+    if (Number.isFinite(contentLength) && contentLength > 120_000_000) {
+      await this.reject(route, 'The outgoing application request exceeds the payload verification limit.');
+      return 'abort';
+    }
     let body: Buffer;
     try { body = request.postDataBuffer() ?? Buffer.alloc(0); }
     catch {
