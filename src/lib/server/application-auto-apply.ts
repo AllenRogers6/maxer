@@ -13,6 +13,7 @@ import {
 import { getApplicationPreparationReview, saveApplicationPreparation, updateApplicationReview } from './application-preparation.js';
 import {
   autofillConfirmedProfile,
+  classifyConfirmedProfileField,
   advanceApplicationFormStep,
   advanceToApplicationForm,
   attachSelectedApplicationDocuments,
@@ -366,6 +367,15 @@ export async function runApplicationAutoApply(input: {
       if (step === MAX_AUTOMATED_APPLICATION_STEPS - 1) exceededStepLimit = true;
     }
     const review = await getBrowserFinalApplicationReview(applicationId);
+    const unresolvedQuestions = (await getApplicationBrowserQuestions(applicationId)).filter((question) =>
+      question.required && !question.answered
+    );
+    const missingProfileQuestions = unresolvedQuestions.filter((question) => Boolean(classifyConfirmedProfileField({
+      tagName: question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : question.kind === 'long-text' ? 'textarea' : 'input',
+      type: question.kind === 'single-choice' || question.kind === 'multi-select' ? 'select' : 'text',
+      label: question.prompt
+    })));
+    const missingScreeningQuestions = unresolvedQuestions.filter((question) => !missingProfileQuestions.includes(question));
     recordBrowserDebug(debugEnabled, 'auto-apply', 'final application review completed', { fields: review.fields.length, attachments: review.attachments.length, submitControls: review.submitControlCount, exceededStepLimit });
     const missingFields = [...new Set([
       ...stepMissingFields,
@@ -415,13 +425,20 @@ export async function runApplicationAutoApply(input: {
       const message = reasons.join(' ');
       pauseApplicationSessionItemForInput(activeQueue.itemId, message);
       const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening');
-      const visibleHint = !screeningPermission.allowed
-        ? ' Maxer cannot display or fill these employer questions until Screening is allowed for this employer. ' + (screeningPermission.reason ?? '')
-        : !autofillPermission.allowed
-          ? ' Maxer cannot fill these answers until Autofill is allowed for this employer. ' + (autofillPermission.reason ?? '')
+      const hints: string[] = [];
+      if (missingProfileQuestions.length) {
+        hints.push(!autofillPermission.allowed
+          ? ' Confirmed profile autofill is disabled for this employer. Enable Autofill in workspace defaults or this employer board’s permissions.'
+          : ' Some confirmed profile fields are still empty. Check your local profile values and the employer form fields; ordinary profile autofill does not require unlocking the vault.');
+      }
+      if (missingScreeningQuestions.length) {
+        hints.push(!screeningPermission.allowed
+          ? ' Maxer cannot display employer screening questions until Screening is allowed for this employer. ' + (screeningPermission.reason ?? '')
           : !isVaultUnlocked()
-            ? ' Unlock the credential vault, review and save the required answers in Maxer, then continue Auto Apply. The employer browser can remain headless.'
-            : ' Complete the required questions in the Maxer panel, save each answer as reviewed, then continue Auto Apply. The employer browser can remain headless.';
+            ? ' Unlock the credential vault to save your own verified screening answers in Maxer, then continue Auto Apply.'
+            : ' Complete the required screening questions in the Maxer panel, mark each answer reviewed, and save it before continuing Auto Apply.');
+      }
+      const visibleHint = ' ' + hints.join(' ') + ' The employer browser can remain headless.';
       return {
         status: 'paused',
         sessionId: activeQueue.sessionId,
