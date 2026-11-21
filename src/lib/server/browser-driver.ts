@@ -292,13 +292,23 @@ class PlaywrightSubmissionPayloadGate {
     let mainFrameNavigation = false;
     try { mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null; }
     catch { /* Ignore detached request frames. */ }
-    if (gate?.status === 'pending' &&
-        (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method().toUpperCase()) || mainFrameNavigation)) {
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method().toUpperCase());
+    if (gate?.status === 'pending' && (mutating || mainFrameNavigation)) {
       await this.reject(route, 'The outgoing application request destination is not permitted by browser policy.');
       return;
     }
     try { await route.abort('blockedbyclient'); }
-    catch { /* The request remains blocked by the active route handler. */ }
+    catch {
+      if (gate && mutating) {
+        const uncertain: BrowserSubmissionPayloadGateResult = {
+          status: 'uncertain',
+          reason: 'An additional employer request to an unapproved destination could not be confirmed blocked. Verify directly with the employer.'
+        };
+        gate.status = 'uncertain';
+        gate.result = uncertain;
+        gate.resolve(uncertain);
+      }
+    }
   }
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
