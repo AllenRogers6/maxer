@@ -37,6 +37,7 @@ function createInterceptedRequest(body: Buffer, options: {
   navigation?: boolean;
   childFrame?: boolean;
   continuePromise?: Promise<void>;
+  resourceType?: string;
 } = {}) {
   const state = { continued: false, aborted: false };
   const route = {
@@ -46,6 +47,7 @@ function createInterceptedRequest(body: Buffer, options: {
       headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
       postDataBuffer: () => body,
       isNavigationRequest: () => options.navigation ?? true,
+      resourceType: () => options.resourceType ?? ((options.navigation ?? true) ? 'document' : 'image'),
       frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
     }),
     continue: async () => { await options.continuePromise; state.continued = true; },
@@ -90,9 +92,36 @@ describe('Playwright submission payload gate', () => {
     expect((await gate.wait(1000)).status).toBe('rejected');
   });
 
-  it('rejects matching payloads from background requests and nested frames', async () => {
+  it('releases exact main-frame fetch and XHR submissions once', async () => {
     const fixture = createPayloadGateFixture();
-    for (const options of [{ navigation: false }, { childFrame: true }]) {
+    for (const resourceType of ['fetch', 'xhr']) {
+      const gate = new PlaywrightSubmissionPayloadGate();
+      gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+      const request = createInterceptedRequest(fixture.body, {
+        navigation: false,
+        resourceType
+      });
+
+      expect(await gate.inspect(request.route as never)).toBe('continued');
+      expect(request.state.continued).toBe(true);
+      expect(await gate.wait(1000)).toEqual({ status: 'matched', reason: null });
+
+      const duplicate = createInterceptedRequest(fixture.body, {
+        navigation: false,
+        resourceType
+      });
+      expect(await gate.inspect(duplicate.route as never)).toBe('abort');
+      expect(duplicate.state.aborted).toBe(true);
+    }
+  });
+
+  it('rejects background requests and nested-frame fetch/XHR requests', async () => {
+    const fixture = createPayloadGateFixture();
+    for (const options of [
+      { navigation: false, resourceType: 'image' },
+      { navigation: false, resourceType: 'fetch', childFrame: true },
+      { navigation: false, resourceType: 'xhr', childFrame: true }
+    ]) {
       const gate = new PlaywrightSubmissionPayloadGate();
       gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
       const request = createInterceptedRequest(fixture.body, options);
@@ -171,7 +200,8 @@ describe('browser driver selection', () => {
     expect(source).toContain("context.routeWebSocket('**/*'");
     expect(source).toContain('submissionPayloadGate.blockWebSocketMessage()');
     expect(source).not.toContain('server.send(message)');
-    expect(source).toContain('Only a top-level employer form navigation can release the reviewed application payload.');
+    expect(source).toContain('Only a top-level employer form navigation or main-frame fetch/XHR can release the reviewed application payload.');
+    expect(source).toContain("resourceType === 'fetch' || resourceType === 'xhr'");
     expect(source).toContain("gate.status = 'uncertain'");
   });
 
