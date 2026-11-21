@@ -204,9 +204,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal));
   if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip(?: code)?|postal code|post code|postcode)\b/.test(signal)) return null;
 
-  const phoneCountry = (field.role?.toLowerCase() === 'combobox' &&
+  const phoneCountry = !phoneCountryCode && ((field.role?.toLowerCase() === 'combobox' &&
     field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal)) ||
-    /\bphone country\b/.test(signal);
+    /\bphone country\b/.test(signal));
   const currentResidenceCountry = autocomplete.includes('country-name') ||
     /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
