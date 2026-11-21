@@ -3228,8 +3228,45 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
   let tempDirectory: string | null = null;
   try {
     const fileInputs = await inspectEmployerFileInputs(current.page);
+    const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
     if (!fileInputs.length) {
+      recordBrowserDebug(debugEnabled, 'browser', 'employer upload control scan found no inputs', {
+        provider: current.details.provider,
+        applicationFormVisible: (await current.page.inspect()).applicationFormVisible ?? false
+      }, 'warn');
       throw new BrowserAssistanceError('No file upload controls were found on the current employer page. Continue manually in the visible browser.', 409);
+    }
+    recordBrowserDebug(debugEnabled, 'browser', 'employer upload controls inspected', {
+      provider: current.details.provider,
+      controlCount: fileInputs.length,
+      visibleControlCount: fileInputs.filter((input) => input.visible).length,
+      visibleTriggerCount: fileInputs.filter((input) => input.triggerVisible).length,
+      requiredControlCount: fileInputs.filter((input) => input.required).length,
+      disabledControlCount: fileInputs.filter((input) => input.disabled).length,
+      multiSelectControlCount: fileInputs.filter((input) => input.multiple).length,
+      helpHintCount: fileInputs.filter((input) => input.helpPresent).length,
+      acceptSpecs: fileInputs.map((input) => input.accept || 'not_declared').join(' | ').slice(0, 240)
+    });
+    for (const input of fileInputs) {
+      const labelSignal = input.accessibleLabel.toLowerCase();
+      const fieldRole = /resume|curriculum|\\bcv\\b/.test(labelSignal) ? 'resume' :
+        /cover letter/.test(labelSignal) ? 'cover_letter' :
+        /supporting|additional|attachment|portfolio|transcript|certification/.test(labelSignal) ? 'supporting_document' : 'generic';
+      recordBrowserDebug(debugEnabled, 'browser', 'employer upload control requirements', {
+        controlIndex: input.index,
+        fieldRole,
+        acceptSpec: input.accept || 'not_declared',
+        required: input.required,
+        disabled: input.disabled,
+        visible: input.visible,
+        triggerVisible: input.triggerVisible,
+        multiple: input.multiple,
+        existingSelection: input.hasFiles,
+        helpHintPresent: input.helpPresent,
+        advertisedMaxBytes: input.advertisedMaxBytes,
+        advertisedMaxCount: input.advertisedMaxCount,
+        uploadErrorCategory: input.uploadErrorCategory || 'none'
+      }, input.disabled ? 'warn' : 'info');
     }
 
     const assignments = new Map<number, ApplicationUploadDocument[]>();
@@ -3282,6 +3319,30 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       }
     }
 
+    for (const document of documents) {
+      const candidates = fileInputs.filter((input) => available(input));
+      const compatible = candidates.filter((input) => employerAcceptsFile(input.accept, document));
+      const assignedInputIndex = [...assignments.entries()].find(([, items]) => items.includes(document))?.[0] ?? null;
+      const extension = document.filename.toLowerCase().split('.').at(-1) ?? 'unknown';
+      recordBrowserDebug(debugEnabled, 'browser', 'employer document compatibility checked', {
+        provider: current.details.provider,
+        documentRole: document.role,
+        extension,
+        mediaType: document.contentType.toLowerCase(),
+        sizeBytes: document.bytes.length,
+        compatibleControlCount: compatible.length,
+        assigned: assignedInputIndex !== null,
+        assignedControlIndex: assignedInputIndex
+      }, assignedInputIndex === null ? 'warn' : 'info');
+    }
+    recordBrowserDebug(debugEnabled, 'browser', 'employer upload assignment completed', {
+      provider: current.details.provider,
+      selectedDocumentCount: documents.length,
+      assignedDocumentCount: assigned.size,
+      unmatchedDocumentCount: documents.length - assigned.size,
+      assignmentCount: assignments.size
+    }, assigned.size === documents.length ? 'info' : 'warn');
+
     const uploadDocuments = [...assigned];
     const total = uploadDocuments.reduce((sum, document) => sum + document.bytes.length, 0);
     const maxFileBytes = current.details.provider === 'greenhouse'
@@ -3311,6 +3372,8 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     tempDirectory = mkdtempSync(join(tmpdir(), 'maxer-application-files-'));
     try { chmodSync(tempDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
     const attachedFiles: string[] = [];
+    let uploadDiagnosticsStarted = false;
+    let uploadNetworkEvents: BrowserUploadNetworkDiagnostic[] = [];
     try {
       let fileIndex = 0;
       for (const [inputIndex, assignedDocuments] of assignments) {
@@ -3323,6 +3386,26 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           return path;
         });
         const uploadInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
+        const selectedBytes = assignedDocuments.reduce((sum, item) => sum + item.bytes.length, 0);
+        const selectedExtensions = [...new Set(assignedDocuments.map((item) => item.filename.toLowerCase().split('.').at(-1) ?? 'unknown'))];
+        const selectedMediaTypes = [...new Set(assignedDocuments.map((item) => item.contentType.toLowerCase()))];
+        recordBrowserDebug(debugEnabled, 'browser', 'employer upload transfer starting', {
+          provider: current.details.provider,
+          controlIndex: inputIndex,
+          fieldRole: expectedInput.accessibleLabel.toLowerCase().includes('resume') ? 'resume' :
+            expectedInput.accessibleLabel.toLowerCase().includes('cover') ? 'cover_letter' : 'generic',
+          acceptSpec: expectedInput.accept || 'not_declared',
+          required: expectedInput.required,
+          visible: expectedInput.visible,
+          triggerVisible: expectedInput.triggerVisible,
+          multiple: expectedInput.multiple,
+          selectedDocumentCount: assignedDocuments.length,
+          selectedBytes,
+          selectedExtensions: selectedExtensions.join(','),
+          selectedMediaTypes: selectedMediaTypes.join(',')
+        });
+        current.page.startUploadDiagnostics?.();
+        uploadDiagnosticsStarted = typeof current.page.stopUploadDiagnostics === 'function';
         await uploadInput.setInputFiles(paths);
         const expectedMetadata = assignedDocuments.map((item, index) => ({
           name: safeEmployerFilename(item.filename, fileIndex - assignedDocuments.length + index + 1),
@@ -3331,9 +3414,13 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         const uploadDeadline = Date.now() + (current.details.provider === 'greenhouse' ? 30_000 : 15_000);
         let confirmedUpload: EmployerFileInput | undefined;
         let uploadFailure = '';
+        let lastObservedInput: EmployerFileInput | undefined;
+        let verificationPolls = 0;
         while (Date.now() < uploadDeadline) {
           const liveInputs = await inspectEmployerFileInputs(current.page);
           const liveInput = findEmployerFileInput(liveInputs, expectedInput);
+          lastObservedInput = liveInput;
+          verificationPolls += 1;
           if (liveInput?.uploadError) {
             uploadFailure = liveInput.uploadError;
             break;
@@ -3352,29 +3439,71 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           }
           await new Promise<void>((resolve) => setTimeout(resolve, 400));
         }
-        recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer document upload verified', {
+        if (uploadDiagnosticsStarted) {
+          uploadNetworkEvents = current.page.stopUploadDiagnostics?.() ?? [];
+          uploadDiagnosticsStarted = false;
+        }
+        recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
+        recordBrowserDebug(debugEnabled, 'browser', 'employer document upload verification', {
           provider: current.details.provider,
-          matchedField: Boolean(confirmedUpload),
-          fileCount: expectedMetadata.length,
-          inputRetainedFiles: Boolean(confirmedUpload?.hasFiles),
-          renderedRemoveAction: Boolean(confirmedUpload?.hasRemoveAction),
-          uploadPending: Boolean(confirmedUpload?.uploadPending),
-          uploadErrorDetected: Boolean(uploadFailure)
+          confirmed: Boolean(confirmedUpload),
+          selectedDocumentCount: expectedMetadata.length,
+          inputPresent: Boolean(lastObservedInput),
+          selectedItemCount: lastObservedInput?.files.length ?? 0,
+          inputRetainedSelection: Boolean(lastObservedInput?.hasFiles),
+          renderedRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
+          uploadPending: Boolean(lastObservedInput?.uploadPending),
+          uploadErrorCategory: lastObservedInput?.uploadErrorCategory || (uploadFailure ? 'employer_validation' : 'none'),
+          inputVisible: Boolean(lastObservedInput?.visible),
+          triggerVisible: Boolean(lastObservedInput?.triggerVisible),
+          required: Boolean(lastObservedInput?.required),
+          disabled: Boolean(lastObservedInput?.disabled),
+          advertisedMaxBytes: lastObservedInput?.advertisedMaxBytes ?? null,
+          advertisedMaxCount: lastObservedInput?.advertisedMaxCount ?? null,
+          acceptSpec: lastObservedInput?.accept || 'not_available',
+          verificationPolls,
+          networkEventCount: uploadNetworkEvents.length
         }, confirmedUpload ? 'info' : 'warn');
         if (!confirmedUpload) {
+          recordBrowserDebug(debugEnabled, 'browser', 'employer upload confirmation missing', {
+            provider: current.details.provider,
+            expectedDocumentCount: expectedMetadata.length,
+            inputPresent: Boolean(lastObservedInput),
+            hasSelection: Boolean(lastObservedInput?.hasFiles),
+            hasRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
+            filenameRendered: Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
+            uploadPending: Boolean(lastObservedInput?.uploadPending),
+            uploadErrorCategory: lastObservedInput?.uploadErrorCategory || 'none',
+            acceptedSpec: lastObservedInput?.accept || 'unknown',
+            advertisedMaxBytes: lastObservedInput?.advertisedMaxBytes ?? null,
+            advertisedMaxCount: lastObservedInput?.advertisedMaxCount ?? null,
+            networkEventCount: uploadNetworkEvents.length,
+            elapsedMs: verificationPolls * 400
+          }, 'warn');
           throw new BrowserAssistanceError(
             uploadFailure
-              ? 'The employer rejected the document upload: ' + uploadFailure + '. Replace the file with a supported format or resolve the employer upload error in the visible browser.'
-              : 'The employer has not confirmed that the selected document finished uploading. Maxer will not submit based on a file-picker selection alone. Wait for the filename and its Remove file control to appear, or attach the document manually in the visible browser.',
+              ? 'The employer rejected the document upload: ' + uploadFailure + '. Review the upload diagnostics for the field requirements and network response.'
+              : 'The employer has not confirmed that the selected document finished uploading. Review the upload diagnostics for its accepted format, size hints, UI state, and network response; continue manually only after the employer shows the attachment.',
             409
           );
         }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
       }
     } catch (error) {
+      if (uploadDiagnosticsStarted) {
+        uploadNetworkEvents = current.page.stopUploadDiagnostics?.() ?? [];
+        uploadDiagnosticsStarted = false;
+      }
+      recordEmployerUploadNetworkDiagnostics(debugEnabled, current.details.provider, uploadNetworkEvents);
+      recordBrowserDebug(debugEnabled, 'browser', 'employer upload attempt failed', {
+        provider: current.details.provider,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        networkEventCount: uploadNetworkEvents.length,
+        failureCode: error instanceof Error && /timeout/i.test(error.message) ? 'LOCATOR_TIMEOUT' : 'UPLOAD_OPERATION_FAILED'
+      }, 'error');
       throw new BrowserAssistanceError(
         'The employer upload field rejected the selected documents: ' + (error instanceof Error ? error.message : 'upload failed') +
-        '. Check the file type and upload limit, then continue manually in the visible browser.',
+        '. Review the upload diagnostics for the field requirements and network response; continue manually in the visible browser.',
         409
       );
     }
