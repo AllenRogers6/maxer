@@ -446,6 +446,7 @@ class BrowserWorker:
             return {"value": unpack_evaluation_result(result)}
         if op == "click":
             tab = self._require_session(request)
+            from nodriver import cdp
             selector = request.get("selector")
             index = request.get("index", 0)
             if (
@@ -483,6 +484,7 @@ class BrowserWorker:
 
         if op == "press":
             tab = self._require_session(request)
+            from nodriver import cdp
             selector = request.get("selector")
             key = request.get("key")
             index = request.get("index", 0)
