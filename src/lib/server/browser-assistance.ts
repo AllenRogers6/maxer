@@ -3549,7 +3549,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           acceptSpec: lastObservedInput?.accept || 'not_available',
           verificationPolls,
           networkEventCount: uploadNetworkEvents.length
-        }, confirmedUpload ? 'info' : 'warn');
+        }, confirmedUpload || pageLevelUploadConfirmed ? 'info' : 'warn');
         if (!confirmedUpload && !pageLevelUploadConfirmed) {
           recordBrowserDebug(debugEnabled, 'browser', 'employer upload confirmation missing', {
             provider: current.details.provider,
