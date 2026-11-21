@@ -61,42 +61,34 @@ function createInterceptedRequest(body: Buffer, options: {
 }
 
 describe('scoped Greenhouse upload storage access', () => {
-  it('allows only active Greenhouse multipart uploads to Greenhouse S3 buckets', () => {
+  it('allows only active Greenhouse multipart uploads from a Greenhouse origin', () => {
     const storageUrl = new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com/');
+    const origin = 'https://job-boards.greenhouse.io';
     expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
+      storageUrl, 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data', origin
     )).toBe(true);
     expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', true, 'OPTIONS', 'xhr', ''
+      storageUrl, 'greenhouse', true, 'OPTIONS', 'xhr', '', origin
     )).toBe(true);
     expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', true, 'PUT', 'fetch', 'application/pdf'
+      storageUrl, 'greenhouse', true, 'PUT', 'fetch', 'application/pdf', origin
     )).toBe(true);
   });
 
-  it('blocks unrelated, inactive, insecure, and non-upload storage requests', () => {
+  it('blocks unrelated origins, buckets, inactive, insecure, and non-upload requests', () => {
     const storageUrl = new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com/');
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', false, 'POST', 'xhr', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'lever', true, 'POST', 'xhr', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      new URL('https://other-bucket.s3.amazonaws.com/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      new URL('http://grnhse-prod-jben-us-east-1.s3.amazonaws.com/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com:8443/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', true, 'POST', 'document', 'multipart/form-data'
-    )).toBe(false);
-    expect(isPermittedGreenhouseUploadStorageRequest(
-      storageUrl, 'greenhouse', true, 'POST', 'xhr', 'application/json'
-    )).toBe(false);
+    const origin = 'https://job-boards.greenhouse.io';
+    const allowed = (url: URL, provider = 'greenhouse', active = true, method = 'POST', resourceType = 'xhr', mime = 'multipart/form-data', requestOrigin = origin) =>
+      isPermittedGreenhouseUploadStorageRequest(url, provider as 'greenhouse', active, method, resourceType, mime, requestOrigin);
+    expect(allowed(storageUrl, 'greenhouse', false)).toBe(false);
+    expect(allowed(storageUrl, 'lever')).toBe(false);
+    expect(allowed(storageUrl, 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data', 'https://evil.example')).toBe(false);
+    expect(allowed(storageUrl, 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data', '')).toBe(false);
+    expect(allowed(new URL('https://other-bucket.s3.amazonaws.com/'))).toBe(false);
+    expect(allowed(new URL('http://grnhse-prod-jben-us-east-1.s3.amazonaws.com/'))).toBe(false);
+    expect(allowed(new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com:8443/'))).toBe(false);
+    expect(allowed(storageUrl, 'greenhouse', true, 'POST', 'document')).toBe(false);
+    expect(allowed(storageUrl, 'greenhouse', true, 'POST', 'xhr', 'application/json')).toBe(false);
   });
 });
 
