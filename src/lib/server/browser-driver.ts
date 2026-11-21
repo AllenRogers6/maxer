@@ -36,6 +36,7 @@ export interface BrowserLocator {
   isEnabled(): Promise<boolean>;
   isDisabled(): Promise<boolean>;
   fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void>;
+  press(key: string, options?: { timeout?: number }): Promise<void>;
   selectOption(value: string | string[], options?: { timeout?: number }): Promise<void>;
   setInputFiles(paths: string[]): Promise<void>;
 }
@@ -123,6 +124,10 @@ class PlaywrightLocator implements BrowserLocator {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
     await this.locator.fill(value, fillOptions);
+  }
+  async press(key: string, options?: { timeout?: number }): Promise<void> {
+    this.assertActive();
+    await this.locator.press(key, options);
   }
   async selectOption(value: string | string[], options?: { timeout?: number }): Promise<void> {
     this.assertActive();
@@ -632,6 +637,12 @@ class NodriverLocator implements BrowserLocator {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value,
       ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
     });
+  }
+  async press(key: string, options?: { timeout?: number }): Promise<void> {
+    const result = await supervisor.request('press', {
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, key
+    }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
+    if (!result) throw new Error('The browser did not accept keyboard input.');
   }
   async selectOption(value: string | string[]): Promise<void> {
     const values = Array.isArray(value) ? value : [value];
