@@ -324,14 +324,19 @@
       void handleRpc(plugin, message).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
       }).catch((error) => {
+        const exception = error instanceof Error ? error : null;
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin request failed. Check System diagnostics.' });
-        recordDiagnostic({
-          scope: 'plugins',
-          level: 'error',
-          event: 'plugin.rpc.failed',
-          message: 'A plugin API request failed.',
-          details: { pluginId: plugin.id, pluginName: plugin.name, method: String(message.method).slice(0, 80), exceptionType: error instanceof Error ? error.name : 'PluginError' }
-        });
+        void fetch('/api/diagnostics/client', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            event: 'plugin.error',
+            name: exception?.name ?? 'PluginError',
+            message: exception?.message ?? 'A plugin API request failed.',
+            stack: exception?.stack ?? ''
+          })
+        }).catch(() => undefined);
       });
       return;
     }

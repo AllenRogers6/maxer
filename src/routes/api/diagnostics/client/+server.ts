@@ -28,7 +28,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return json({ error: 'Invalid diagnostic payload.' }, { status: 400 });
   const payload = value as Record<string, unknown>;
-  if (payload.event !== 'window.error' && payload.event !== 'window.unhandledrejection' && payload.event !== 'plugin.error') {
+  if (payload.event !== 'window.error' && payload.event !== 'window.unhandledrejection' && payload.event !== 'plugin.error' && payload.event !== 'client.load.error') {
     return json({ error: 'Unsupported diagnostic event.' }, { status: 400 });
   }
   const name = typeof payload.name === 'string' ? payload.name.slice(0, 100) : 'ClientError';

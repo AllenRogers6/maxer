@@ -1104,13 +1104,28 @@ class NodriverWorkerSupervisor {
       }
     });
     let spawnFailure: Error | null = null;
-    child.once('exit', () => {
+    child.once('exit', (code, signal) => {
+      if ((code !== null && code !== 0) || (signal && !['SIGTERM', 'SIGINT'].includes(signal))) {
+        recordDiagnostic({
+          scope: 'browser-worker',
+          level: 'error',
+          event: 'browser.worker.process_exit',
+          message: 'The Python browser worker exited unexpectedly.',
+          details: { exitCode: code, signal: signal ?? 'none' }
+        });
+      }
       this.signalProcessGroup(child, 'SIGTERM');
       if (this.child === child) this.child = null;
       if (!this.child) this.cleanPrivateDirectory();
     });
     child.once('error', (error) => {
       spawnFailure = error;
+      recordException(error, {
+        scope: 'browser-worker',
+        event: 'browser.worker.process_spawn_failed',
+        level: 'error',
+        details: { runtime: 'python-nodriver' }
+      });
       this.signalProcessGroup(child, 'SIGTERM');
       if (this.child === child) this.child = null;
       this.cleanPrivateDirectory();

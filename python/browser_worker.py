@@ -875,6 +875,15 @@ def main() -> None:
     except ImportError:
         loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+
+    def handle_asyncio_exception(_loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+        exception = context.get("exception")
+        if isinstance(exception, BaseException):
+            report_exception("browser.worker.asyncio_unhandled", exception)
+        else:
+            report_exception("browser.worker.asyncio_unhandled", RuntimeError("An unhandled asyncio task failed."))
+
+    loop.set_exception_handler(handle_asyncio_exception)
     try:
         loop.run_until_complete(run_server(args.socket, args.parent_pid))
     except Exception as error:
