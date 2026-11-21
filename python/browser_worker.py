@@ -150,7 +150,7 @@ class BrowserWorker:
         self.last_http_status: int | None = None
         self.main_frame_id: str | None = None
         self.geocoding_network_issues: list[str] = []
-        self.geocoding_request_ids: set[str] = set()
+        self.geocoding_request_ids: dict[str, str] = {}
 
     async def _stop(self) -> None:
         browser, self.browser = self.browser, None
@@ -217,7 +217,7 @@ class BrowserWorker:
             self.last_http_status = None
             self.main_frame_id = None
             self.geocoding_network_issues = []
-            self.geocoding_request_ids = set()
+            self.geocoding_request_ids = {}
             tab = self.tab
             async def on_frame_navigated(event: Any) -> None:
                 try:
@@ -233,7 +233,20 @@ class BrowserWorker:
                     response = event.response
                     host = urlsplit(response.url).hostname
                     if host and provider == "greenhouse" and host.lower() == "api-geocode-earth-proxy.greenhouse.io":
-                        self.geocoding_network_issues.append("HTTP " + str(int(response.status)))
+                        request_id = str(event.request_id)
+                        method = self.geocoding_request_ids.pop(request_id, "OTHER")
+                        mime_type = str(getattr(response, "mime_type", "")).split(";", 1)[0].strip().lower()
+                        safe_mime = mime_type if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", mime_type) else "unknown"
+                        headers = getattr(response, "headers", {}) or {}
+                        raw_length = headers.get("content-length", headers.get("Content-Length", ""))
+                        try:
+                            length = int(raw_length)
+                            length_label = " bytes=" + str(length) if 0 < length <= 10_000_000 else ""
+                        except (TypeError, ValueError):
+                            length_label = ""
+                        self.geocoding_network_issues.append(
+                            method + " HTTP " + str(int(response.status)) + " " + safe_mime + length_label
+                        )
                         self.geocoding_network_issues = self.geocoding_network_issues[-5:]
                     resource_type = str(getattr(event, "type_", "")).lower().rsplit(".", 1)[-1]
                     frame_id = str(getattr(event, "frame_id", ""))
@@ -246,11 +259,11 @@ class BrowserWorker:
                 try:
                     request_id = str(event.request_id)
                     if request_id in self.geocoding_request_ids:
+                        method = self.geocoding_request_ids.pop(request_id, "OTHER")
                         error = str(getattr(event, "error_text", ""))
                         safe_error = error if re.fullmatch(r"[A-Z0-9_:-]{1,80}", error, re.IGNORECASE) else "NETWORK_FAILURE"
-                        self.geocoding_network_issues.append(safe_error)
+                        self.geocoding_network_issues.append(method + " " + safe_error)
                         self.geocoding_network_issues = self.geocoding_network_issues[-5:]
-                        self.geocoding_request_ids.discard(request_id)
                 except Exception:
                     pass
 
@@ -282,11 +295,14 @@ class BrowserWorker:
                     is_geocoding = False
                 if allowed:
                     if is_geocoding:
-                        self.geocoding_request_ids.add(request_id)
+                        method = str(getattr(event.request, "method", "OTHER")).upper()
+                        self.geocoding_request_ids[request_id] = method if method in {"GET", "POST", "OPTIONS", "HEAD"} else "OTHER"
                     await tab.send(cdp.fetch.continue_request(event.request_id))
                 else:
                     if is_geocoding:
-                        self.geocoding_network_issues.append("BLOCKED_BY_POLICY")
+                        method = str(getattr(event.request, "method", "OTHER")).upper()
+                        safe_method = method if method in {"GET", "POST", "OPTIONS", "HEAD"} else "OTHER"
+                        self.geocoding_network_issues.append(safe_method + " BLOCKED_BY_POLICY")
                         self.geocoding_network_issues = self.geocoding_network_issues[-5:]
                     await tab.send(
                         cdp.fetch.fail_request(
