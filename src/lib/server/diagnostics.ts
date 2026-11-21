@@ -1,4 +1,6 @@
-import { getDatabase } from './db/index.js';
+import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getDataDirectory, getDatabase } from './db/index.js';
 
 export type DiagnosticLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 export type DiagnosticScope =
@@ -33,6 +35,8 @@ export interface DiagnosticInput {
 }
 
 const MAX_EVENTS = 12000;
+const MAX_MEMORY_EVENTS = 500;
+const MAX_FALLBACK_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_RETENTION_DAYS = 14;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_STACK_LENGTH = 16000;
@@ -51,7 +55,7 @@ const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
-const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|request[_-]?id|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn|first[_-]?name|last[_-]?name|full[_-]?name|candidate|applicant|employer|company|organization|school|address|city|state|country|postal[_-]?code|zip[_-]?code|date[_-]?of[_-]?birth|salary|compensation|wage)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const LOCAL_PATH_RE = /(?:\/(?:home|Users|private|tmp|var|mnt|etc|opt|root|run|workspace|workspaces|app|data)\/|[A-Z]:\\(?:Users|ProgramData)\\)[^\s"'<>),;]*/gi;
 const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
@@ -179,7 +183,23 @@ function errorParts(error: unknown): {
 
 function pushMemory(event: DiagnosticEvent): void {
   memory.push(event);
-  if (memory.length > MAX_EVENTS) memory.splice(0, memory.length - MAX_EVENTS);
+  if (memory.length > MAX_MEMORY_EVENTS) memory.splice(0, memory.length - MAX_MEMORY_EVENTS);
+}
+
+function appendFallbackDiagnostic(event: DiagnosticEvent): void {
+  try {
+    const directory = getDataDirectory();
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    try { chmodSync(directory, 0o700); } catch { /* Ignore unsupported permission changes. */ }
+    const file = join(directory, 'diagnostics-fallback.ndjson');
+    try {
+      if (statSync(file).size > MAX_FALLBACK_FILE_BYTES) writeFileSync(file, '', { mode: 0o600 });
+    } catch { /* A missing fallback file is created by appendFileSync. */ }
+    appendFileSync(file, JSON.stringify(event) + '\n', { encoding: 'utf8', mode: 0o600 });
+    try { chmodSync(file, 0o600); } catch { /* Ignore unsupported permission changes. */ }
+  } catch {
+    // The bounded in-memory ring remains available as the last fallback.
+  }
 }
 
 export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
@@ -194,6 +214,7 @@ export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
     ? Math.max(0, Math.min(600000, Math.round(input.durationMs)))
     : null;
   let id = 1_000_000_000 + (++memoryId);
+  let persisted = false;
   try {
     const client = getDatabase().sqlite;
     const inserted = client.prepare(
@@ -201,6 +222,7 @@ export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
     ).run(timestamp, level, safeEventName(input.scope), safeEventName(input.event), message, stack,
       JSON.stringify(details), traceId, requestId, durationMs);
     id = Number(inserted.lastInsertRowid);
+    persisted = true;
     cleanupCounter += 1;
     if (cleanupCounter >= 100) {
       cleanupCounter = 0;
@@ -215,6 +237,7 @@ export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
     id, occurredAt: timestamp, level, scope: safeEventName(input.scope), event: safeEventName(input.event),
     message, stack, details, traceId, requestId, durationMs
   };
+  if (!persisted) appendFallbackDiagnostic(event);
   pushMemory(event);
   return event;
 }

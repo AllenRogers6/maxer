@@ -63,16 +63,6 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
 
   const response = await resolve(event);
-  if (response.status >= 500) {
-    recordDiagnostic({
-      scope: 'http',
-      level: 'error',
-      event: 'http.response.server_error',
-      message: 'A request returned a server error response.',
-      requestId,
-      details: { method: event.request.method, status: response.status }
-    });
-  }
   const durationMs = performance.now() - startedAt;
   if (response.status >= 500) {
     recordDiagnostic({
