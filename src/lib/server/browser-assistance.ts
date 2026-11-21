@@ -8,6 +8,7 @@ export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js
 import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
+import { buildStructuredResumeEntries } from './structured-resume.js';
 import { getSearchPreferences } from './jobs.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import { getConnectedAccount } from './connected-accounts.js';
@@ -116,6 +117,8 @@ export type ConfirmedProfileField =
   | 'state'
   | 'postalCode'
   | 'country'
+  | 'employer'
+  | 'jobTitle'
   | 'linkedinUrl'
   | 'githubUrl'
   | 'portfolioUrl'
@@ -136,6 +139,7 @@ export interface BrowserFormField {
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
+  dataIntlTelInputId?: string;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
@@ -159,7 +163,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
-  if (SENSITIVE_FIELD_SIGNAL.test(signal)) return null;
+  const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
+  const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
+  if (SENSITIVE_FIELD_SIGNAL.test(signal) && !employmentEmployerField) return null;
   const phoneField = type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
     autocomplete.some((token) => token === 'tel' || token.startsWith('tel-')) ||
     /\b(phone|telephone|mobile)\b/.test(signal);
@@ -184,6 +190,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   ) || /\b(city|town|state|province|zip|postal code)\b/.test(selectLabelSignal);
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata) return null;
   if (countryField) return 'country';
+  if (employmentEmployerField) return 'employer';
+  if (employmentJobTitleField) return 'jobTitle';
 
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (phoneField) return 'phone';
@@ -248,6 +256,12 @@ export function confirmedProfileFieldValue(
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
+    case 'employer': return buildStructuredResumeEntries(profile).find((entry) =>
+      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim()
+    )?.organization?.trim() ?? '';
+    case 'jobTitle': return buildStructuredResumeEntries(profile).find((entry) =>
+      entry.section === 'experience' && entry.entryType === 'experience' && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
+    )?.title?.trim() ?? '';
     case 'linkedinUrl': return profile.linkedinUrl?.trim() ?? '';
     case 'githubUrl': return profile.githubUrl?.trim() ?? '';
     case 'portfolioUrl': return profile.portfolioUrl?.trim() ?? '';
@@ -1008,7 +1022,8 @@ function normalizeApplicationAnswerOption(value: string): string {
 }
 
 function normalizeApplicationCountryOption(value: string): string {
-  const normalized = normalizeApplicationAnswerOption(value);
+  const countryLabel = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ');
+  const normalized = normalizeApplicationAnswerOption(countryLabel);
   const aliases: Record<string, string> = {
     us: 'unitedstates',
     usa: 'unitedstates',
@@ -1247,22 +1262,28 @@ export async function fillReviewedApplicationAnswers(
 
 async function readBrowserComboboxOptions(
   page: BrowserPage,
-  locator: BrowserLocator
+  locator: BrowserLocator,
+  waitForOptionsMs = 500
 ): Promise<Array<{ label: string; value: string; index: number }>> {
   const wasExpanded = await locator.evaluate((element) => element.getAttribute('aria-expanded') === 'true');
   if (!wasExpanded) await locator.evaluate((element) => (element as HTMLElement).click());
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const options = await page.locator('[role="option"]').evaluateAll((elements) =>
-    elements.flatMap((element, index) => {
-      const option = element as HTMLElement;
-      if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
-          getComputedStyle(option).display === 'none' || option.getAttribute('aria-hidden') === 'true' || option.closest('[aria-hidden="true"]')) return [];
-      const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!label) return [];
-      return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
-    }).slice(0, 100)
-  );
-  if (!wasExpanded) {
+  const deadline = Date.now() + Math.max(0, Math.min(waitForOptionsMs, 5000));
+  let options: Array<{ label: string; value: string; index: number }> = [];
+  do {
+    options = await page.locator('[role="option"]').evaluateAll((elements) =>
+      elements.flatMap((element, index) => {
+        const option = element as HTMLElement;
+        if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
+            getComputedStyle(option).display === 'none' || option.getAttribute('aria-hidden') === 'true' || option.closest('[aria-hidden="true"]')) return [];
+        const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!label) return [];
+        return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
+      }).slice(0, 100)
+    );
+    if (options.length || Date.now() >= deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (Date.now() <= deadline);
+  if (!wasExpanded && !options.length) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
     })));
@@ -1296,20 +1317,28 @@ async function selectBrowserComboboxOption(
   locator: BrowserLocator,
   prompt: string,
   answer: string,
-  profileField?: ConfirmedProfileField
+  profileField?: ConfirmedProfileField,
+  profile?: ExtractedResumeProfile
 ): Promise<string> {
   const existing = await locator.evaluate(selectedBrowserComboboxValue);
   if (existing) return existing;
   await locator.evaluate((element) => (element as HTMLElement).click());
-  const search = applicationComboboxSearchValue(answer, prompt);
-  await locator.fill(search, { timeout: 2500 });
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  const options = await readBrowserComboboxOptions(page, locator);
+  const location = profile ? profileLocationParts(profile) : null;
+  const citySearch = profileField === 'city' && location?.city
+    ? [location.city, location.state].filter(Boolean).join(', ')
+    : answer;
+  const search = applicationComboboxSearchValue(citySearch, prompt);
+  await locator.fill(search, { timeout: 4000 });
+  const options = await readBrowserComboboxOptions(page, locator, 4000);
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
-  const matches = options.filter((option) =>
-    applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
-    (profileField === 'city' && normalize(option.label).startsWith(normalize(answer)))
-  );
+  let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
+  if (profileField === 'city' && location?.city) {
+    const cityMatches = options.filter((option) => normalize(option.label).startsWith(normalize(location.city)));
+    const stateMatches = location.state
+      ? cityMatches.filter((option) => normalize(option.label).includes(normalize(location.state)))
+      : [];
+    matches = stateMatches.length ? stateMatches : cityMatches;
+  }
   if (matches.length !== 1) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
@@ -1318,7 +1347,7 @@ async function selectBrowserComboboxOption(
   }
   await page.locator('[role="option"]').nth(matches[0]!.index)
     .evaluate((element) => (element as HTMLElement).click());
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await new Promise((resolve) => setTimeout(resolve, 100));
   return locator.evaluate(selectedBrowserComboboxValue);
 }
 
@@ -2494,6 +2523,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         dataTestId: control.getAttribute('data-testid') ?? '',
         dataAutomationId: control.getAttribute('data-automation-id') ?? '',
         dataTest: control.getAttribute('data-test') ?? '',
+        dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
@@ -2521,7 +2551,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const existingValue = control.role === 'combobox'
       ? control.selectedValue?.trim() ?? ''
       : control.value.trim();
-    if (existingValue) {
+    const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\\+\\d{1,3}$/.test(existingValue);
+    if (existingValue && !hasGeneratedPhoneDialCode) {
       if (control.required && !control.valid) {
         skipped.push({ field: fieldLabel, reason: 'The employer field already contains a value that fails validation. Maxer did not overwrite it.' });
       }
@@ -2579,10 +2610,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         continue;
       }
       const currentValue = (await locator.inputValue()).trim();
-      if (currentValue || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
+      const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\\+\\d{1,3}$/.test(currentValue);
+      if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
       if (control.role === 'combobox') {
-        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field);
+        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
       } else if (control.tagName.toLowerCase() === 'select') {
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
@@ -2603,7 +2635,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           : control.type.toLowerCase() === 'tel'
             ? value.replace(/[^\d+]/g, '')
             : value;
-        await locator.fill(fillValue, { timeout: 2500 });
+        await locator.fill(fillValue, currentPhoneDialCode
+          ? { timeout: 2500, expectedCurrentValue: currentValue }
+          : { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
         if (!retainedValue && control.type.toLowerCase() === 'tel') {
           const digitsOnly = value.replace(/\D/g, '');
@@ -2631,8 +2665,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       filledCount += 1;
       fields.add(field);
-    } catch {
-      if (control.required) skipped.push({ field: fieldLabel, reason: 'The employer control rejected the autofill operation.' });
+    } catch (error) {
+      const reason = error instanceof Error && error.message.includes('Refusing to overwrite')
+        ? 'The employer field changed before Maxer could fill it.'
+        : 'The browser rejected the autofill operation (' + (error instanceof Error ? error.name : 'unknown error') + ').';
+      if (control.required) skipped.push({ field: fieldLabel, reason });
     }
   }
 
