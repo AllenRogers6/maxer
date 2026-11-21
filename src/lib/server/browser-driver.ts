@@ -24,6 +24,8 @@ export interface BrowserPageInspection {
   text: string;
   httpStatus: number | null;
   geocodingNetworkIssues?: string[];
+  applicationFormVisible?: boolean;
+  submissionResponseStatus?: number | null;
   verificationSignals?: {
     captchaChallengeVisible: boolean;
     otpInputVisible: boolean;
@@ -69,6 +71,7 @@ export interface BrowserPage {
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult>;
   navigate(url: string): Promise<void>;
+  waitForSubmissionUiChange(beforeUrl: string, beforeText: string, timeoutMs: number): Promise<void>;
   scrollTo(x: number, y: number): Promise<void>;
   close(): Promise<void>;
 }
@@ -186,6 +189,8 @@ type ActiveSubmissionPayloadGate = {
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
   result: BrowserSubmissionPayloadGateResult | null;
   resetUrl: string;
+  matchedRequest: import('playwright').Request | null;
+  responseStatus: number | null;
 };
 
 export class PlaywrightSubmissionPayloadGate {
@@ -221,7 +226,9 @@ export class PlaywrightSubmissionPayloadGate {
     normalizedResetUrl.hash = '';
     this.active = {
       snapshot, secretHex, status: 'pending', promise, resolve, result: null,
-      resetUrl: normalizedResetUrl.href
+      resetUrl: normalizedResetUrl.href,
+      matchedRequest: null,
+      responseStatus: null
     };
   }
 
@@ -290,6 +297,7 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
     gate.status = 'allowing';
+    gate.matchedRequest = request;
     try {
       await route.continue();
     } catch {
@@ -301,6 +309,20 @@ export class PlaywrightSubmissionPayloadGate {
     }
     this.markMatched(gate);
     return 'continued';
+  }
+
+  recordResponse(response: import('playwright').Response): void {
+    const gate = this.active;
+    if (!gate || !gate.matchedRequest || gate.responseStatus !== null) return;
+    if (response.request() === gate.matchedRequest) gate.responseStatus = response.status();
+  }
+
+  isMatchedResponse(response: import('playwright').Response): boolean {
+    return Boolean(this.active?.matchedRequest && response.request() === this.active.matchedRequest);
+  }
+
+  matchedResponseStatus(): number | null {
+    return this.active?.responseStatus ?? null;
   }
 
   private markMatched(gate: ActiveSubmissionPayloadGate): void {
@@ -455,6 +477,36 @@ class PlaywrightPage implements BrowserPage {
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
     return this.submissionPayloadGate.wait(timeoutMs);
   }
+  async waitForSubmissionUiChange(beforeUrl: string, beforeText: string, timeoutMs: number): Promise<void> {
+    const timeout = Math.max(1, Math.min(2500, timeoutMs));
+    if (this.submissionPayloadGate.matchedResponseStatus() !== null) return;
+    const normalizedBeforeUrl = new URL(beforeUrl);
+    normalizedBeforeUrl.hash = '';
+    await Promise.race([
+      this.page.waitForFunction(({ url, text }) => {
+        const visible = (element: Element) => {
+          const style = getComputedStyle(element);
+          return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+            style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+            !element.closest('[aria-hidden="true"]');
+        };
+        const formVisible = Array.from(document.querySelectorAll('form')).some((form) =>
+          Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"]'))
+            .filter(visible).length >= 2
+        );
+        const currentUrl = new URL(location.href);
+        currentUrl.hash = '';
+        return currentUrl.href !== url || (document.body?.innerText ?? '').slice(0, 8000) !== text || !formVisible;
+      }, { url: normalizedBeforeUrl.href, text: beforeText }, { polling: 'mutation', timeout }).then(() => undefined).catch(() => undefined),
+      this.page.waitForURL((url) => {
+        const current = new URL(url.toString());
+        current.hash = '';
+        return current.href !== normalizedBeforeUrl.href;
+      }, { timeout }).then(() => undefined).catch(() => undefined),
+      this.page.waitForResponse((response) => this.submissionPayloadGate.isMatchedResponse(response), { timeout })
+        .then(() => undefined).catch(() => undefined)
+    ]);
+  }
   async inspect(): Promise<BrowserPageInspection> {
     const data = await this.page.evaluate(() => {
       const visible = (element: Element) => {
@@ -484,9 +536,20 @@ class PlaywrightPage implements BrowserPage {
           (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
           maxLength >= 4 && maxLength <= 8;
       });
+      const applicationFormVisible = Array.from(document.querySelectorAll('form')).some((form) => {
+        const visible = (element: Element) => {
+          const style = getComputedStyle(element);
+          return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+            style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+            !element.closest('[aria-hidden="true"]');
+        };
+        return Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"]'))
+          .filter(visible).length >= 2;
+      });
       return {
         title: document.title.slice(0, 300),
         text: (document.body?.innerText ?? '').slice(0, 8000),
+        applicationFormVisible,
         verificationSignals: { captchaChallengeVisible, otpInputVisible }
       };
     });
@@ -496,6 +559,8 @@ class PlaywrightPage implements BrowserPage {
       text: data.text,
       httpStatus: this.responseStatus(),
       geocodingNetworkIssues: this.geocodingIssues(),
+      applicationFormVisible: data.applicationFormVisible,
+      submissionResponseStatus: this.submissionPayloadGate.matchedResponseStatus(),
       verificationSignals: data.verificationSignals
     };
   }
@@ -565,6 +630,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         } catch { /* Ignore detached navigation requests. */ }
       });
       page.on('response', (response) => {
+        submissionPayloadGate.recordResponse(response);
         try {
           const responseUrl = new URL(response.url());
           if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
@@ -1011,6 +1077,9 @@ class NodriverPage implements BrowserPage {
   }
   async inspect(): Promise<BrowserPageInspection> {
     return supervisor.request<BrowserPageInspection>('inspect', { sessionId: this.sessionId }, 5000);
+  }
+  async waitForSubmissionUiChange(_beforeUrl: string, _beforeText: string, timeoutMs: number): Promise<void> {
+    await delay(Math.max(0, Math.min(1000, timeoutMs)));
   }
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return {
