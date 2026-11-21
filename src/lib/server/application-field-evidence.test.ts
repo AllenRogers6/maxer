@@ -59,6 +59,33 @@ describe('browser field evidence policy', () => {
     expect(hasStrongBrowserFieldIdentity(signals)).toBe(false);
   });
 
+  it('uses explicit accessible label references when native and ATS identifiers are absent', () => {
+    const signals = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: 'text',
+      ariaLabelledBy: 'candidate-first-name-label',
+      ariaLabel: 'First name'
+    });
+    expect(signals).toEqual([
+      { kind: 'control_identifier', value: 'aria-labelledby:candidate-first-name-label' },
+      { kind: 'accessible_name', value: 'First name' }
+    ]);
+    expect(hasStrongBrowserFieldIdentity(signals)).toBe(true);
+  });
+
+  it('rejects generic and malformed accessible label references as field identities', () => {
+    for (const ariaLabelledBy of ['label', 'form field', 'first name label<script>', 'x'.repeat(200)]) {
+      const signals = buildBrowserFieldIdentitySignals({
+        tagName: 'input',
+        type: 'text',
+        ariaLabelledBy,
+        ariaLabel: 'First name'
+      });
+      expect(signals.some((signal) => signal.kind === 'control_identifier')).toBe(false);
+      expect(hasStrongBrowserFieldIdentity(signals)).toBe(false);
+    }
+  });
+
   it('abstains when a field is identified by only one semantic signal', () => {
     expect(hasStrongBrowserFieldIdentity(buildBrowserFieldIdentitySignals({
       tagName: 'input',
