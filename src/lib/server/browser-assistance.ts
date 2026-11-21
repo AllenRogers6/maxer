@@ -1719,6 +1719,140 @@ function phoneWidgetNationalValue(value: string, dialCode: string): string {
     : digits;
 }
 
+export interface GreenhouseSchemaField {
+  name: string;
+  label: string;
+  type: string;
+  required: boolean;
+  options: string[];
+}
+
+export interface GreenhouseApplicationSchema {
+  fields: GreenhouseSchemaField[];
+  questionCount: number;
+  locationQuestionCount: number;
+}
+
+export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseApplicationSchema | null {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const data = payload as Record<string, unknown>;
+  const fields = new Map<string, GreenhouseSchemaField>();
+  let questionCount = 0;
+  let locationQuestionCount = 0;
+
+  const addQuestions = (value: unknown, section: 'questions' | 'location'): void => {
+    if (!Array.isArray(value)) return;
+    for (const entry of value.slice(0, 200)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const question = entry as Record<string, unknown>;
+      const label = typeof question.label === 'string' ? question.label.trim().slice(0, 400) : '';
+      const required = question.required === true;
+      if (section === 'questions') questionCount += 1;
+      else locationQuestionCount += 1;
+      if (!Array.isArray(question.fields)) continue;
+      for (const rawField of question.fields.slice(0, 20)) {
+        if (!rawField || typeof rawField !== 'object' || Array.isArray(rawField)) continue;
+        const field = rawField as Record<string, unknown>;
+        const name = typeof field.name === 'string' && /^[a-zA-Z0-9_\[\].-]{1,160}$/.test(field.name)
+          ? field.name
+          : '';
+        if (!name) continue;
+        const options = Array.isArray(field.values)
+          ? field.values.flatMap((option) => {
+              if (!option || typeof option !== 'object' || Array.isArray(option)) return [];
+              const optionLabel = (option as Record<string, unknown>).label;
+              return typeof optionLabel === 'string' && optionLabel.trim()
+                ? [optionLabel.trim().slice(0, 200)]
+                : [];
+            }).slice(0, 100)
+          : [];
+        const existing = fields.get(name);
+        if (existing) {
+          existing.required ||= required;
+          if (!existing.label && label) existing.label = label;
+          for (const option of options) {
+            if (!existing.options.includes(option) && existing.options.length < 100) existing.options.push(option);
+          }
+        } else {
+          fields.set(name, {
+            name,
+            label,
+            type: typeof field.type === 'string' ? field.type.slice(0, 80) : '',
+            required,
+            options: [...new Set(options)]
+          });
+        }
+      }
+    }
+  };
+
+  addQuestions(data.questions, 'questions');
+  addQuestions(data.location_questions, 'location');
+  return fields.size || questionCount || locationQuestionCount
+    ? { fields: [...fields.values()], questionCount, locationQuestionCount }
+    : null;
+}
+
+const GREENHOUSE_SCHEMA_CACHE = new Map<string, { expiresAt: number; schema: GreenhouseApplicationSchema | null }>();
+
+async function loadGreenhouseApplicationSchema(
+  page: BrowserPage,
+  provider: BrowserProvider
+): Promise<GreenhouseApplicationSchema | null> {
+  if (provider !== 'greenhouse') return null;
+  let currentUrl: URL;
+  try { currentUrl = new URL(await page.url()); } catch { return null; }
+  if (currentUrl.protocol !== 'https:' || !['job-boards.greenhouse.io', 'boards.greenhouse.io'].includes(currentUrl.hostname.toLowerCase())) return null;
+  const boardToken = currentUrl.searchParams.get('for') ?? '';
+  const jobId = currentUrl.searchParams.get('token') ?? '';
+  if (!/^[a-z0-9_-]{1,80}$/i.test(boardToken) || !/^\d{1,16}$/.test(jobId)) return null;
+
+  const cacheKey = boardToken.toLowerCase() + '/' + jobId;
+  const cached = GREENHOUSE_SCHEMA_CACHE.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.schema;
+
+  const requestUrl = 'https://boards-api.greenhouse.io/v1/boards/' +
+    encodeURIComponent(boardToken) + '/jobs/' + encodeURIComponent(jobId) + '?questions=true';
+  try {
+    const response = await fetch(requestUrl, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+      redirect: 'error'
+    });
+    if (!response.ok) {
+      GREENHOUSE_SCHEMA_CACHE.set(cacheKey, { expiresAt: Date.now() + 30_000, schema: null });
+      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema request unavailable', {
+        httpStatus: response.status
+      }, 'warn');
+      return null;
+    }
+    const body = await response.text();
+    if (Buffer.byteLength(body, 'utf8') > 1_000_000) {
+      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema response exceeded size limit', {}, 'warn');
+      return null;
+    }
+    const schema = parseGreenhouseJobBoardSchema(JSON.parse(body) as unknown);
+    GREENHOUSE_SCHEMA_CACHE.set(cacheKey, { expiresAt: Date.now() + 5 * 60_000, schema });
+    if (GREENHOUSE_SCHEMA_CACHE.size > 100) {
+      const firstKey = GREENHOUSE_SCHEMA_CACHE.keys().next().value;
+      if (firstKey) GREENHOUSE_SCHEMA_CACHE.delete(firstKey);
+    }
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema shadow scan completed', {
+      questionCount: schema?.questionCount ?? 0,
+      locationQuestionCount: schema?.locationQuestionCount ?? 0,
+      fieldCount: schema?.fields.length ?? 0,
+      requiredFieldCount: schema?.fields.filter((field) => field.required).length ?? 0
+    });
+    return schema;
+  } catch (error) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema request failed', {
+      errorType: error instanceof Error ? error.name : 'unknown'
+    }, 'warn');
+    GREENHOUSE_SCHEMA_CACHE.set(cacheKey, { expiresAt: Date.now() + 30_000, schema: null });
+    return null;
+  }
+}
+
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -1731,6 +1865,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
 
+  const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -1806,6 +1941,23 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       }];
     })
   );
+
+  if (schema) {
+    let schemaMatches = 0;
+    for (const control of controls) {
+      const names = [control.name, control.id].filter(Boolean);
+      const matches = schema.fields.filter((field) => names.includes(field.name));
+      if (matches.length !== 1) continue;
+      const schemaField = matches[0]!;
+      control.required ||= schemaField.required;
+      if (!control.choices?.length && schemaField.options.length) control.choices = schemaField.options;
+      schemaMatches += 1;
+    }
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema matched DOM controls', {
+      matchedControls: schemaMatches,
+      scannedControls: controls.length
+    });
+  }
 
   return buildBrowserApplicationQuestions(controls);
 }
