@@ -3062,6 +3062,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     throw new BrowserAssistanceError('Confirm your resume profile before using autofill.', 409);
   }
 
+  const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
   const controls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
@@ -3124,6 +3125,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const fields = new Set<ConfirmedProfileField>();
   const skipped: Array<{ field: string; reason: string }> = [];
   let filledCount = 0;
+  recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile controls scanned', {
+    provider: session.details.provider,
+    controlCount: controls.length,
+    visibleControlCount: controls.filter((control) => control.visible).length
+  });
   const orderedControls = [...controls].sort((left, right) =>
     Number(right.role === 'combobox') - Number(left.role === 'combobox')
   );
@@ -3135,6 +3141,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const existingValue = control.role === 'combobox'
       ? control.selectedValue?.trim() ?? ''
       : control.value.trim();
+    recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field candidate classified', {
+      fieldType: field,
+      controlType: control.type,
+      widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : 'native',
+      required: control.required,
+      alreadyPopulated: Boolean(existingValue)
+    });
     const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(existingValue);
     if (existingValue && !hasGeneratedPhoneDialCode) {
       if (control.required && !control.valid) {
@@ -3196,11 +3209,22 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       let phoneCountry: { code: string; dialCode: string } | null = null;
       if (field === 'phone' && control.dataIntlTelInputId) {
         phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.country ?? '');
+        recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
+          selected: Boolean(phoneCountry),
+          controlType: control.type
+        }, phoneCountry ? 'info' : 'warn');
         if (!phoneCountry) {
           skipped.push({ field: fieldLabel, reason: 'The phone control has no selected dialing country, and the confirmed profile country did not uniquely match its country list.' });
           continue;
         }
       }
+      const fillStartedAt = Date.now();
+      recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill started', {
+        fieldType: field,
+        controlType: control.type,
+        widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : control.tagName,
+        required: control.required
+      });
       const currentValue = (await locator.inputValue()).trim();
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
@@ -3247,9 +3271,19 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
       }
       if (!retainedValue) {
+        recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty', {
+          fieldType: field,
+          controlType: control.type,
+          elapsedMs: Date.now() - fillStartedAt
+        }, 'warn');
         skipped.push({ field: fieldLabel, reason: 'The employer form did not retain the profile value after its update. Enter the value in the Maxer question panel.' });
         continue;
       }
+      recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback retained', {
+        fieldType: field,
+        controlType: control.type,
+        elapsedMs: Date.now() - fillStartedAt
+      });
       await locator.evaluate((element) => (element as HTMLElement).blur());
       const validityDeadline = Date.now() + 1800;
       let validity = await locator.evaluate((element) => {
@@ -3299,7 +3333,16 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       filledCount += 1;
       fields.add(field);
+      recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill verified', {
+        fieldType: field,
+        controlType: control.type,
+        elapsedMs: Date.now() - fillStartedAt
+      });
     } catch (error) {
+      recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill threw', {
+        fieldType: field,
+        errorType: error instanceof Error ? error.name : 'unknown'
+      }, 'warn');
       const reason = error instanceof Error && error.message.includes('Refusing to overwrite')
         ? 'The employer field changed before Maxer could fill it.'
         : 'The browser rejected the autofill operation (' + (error instanceof Error ? error.name : 'unknown error') + ').';
