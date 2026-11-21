@@ -411,8 +411,10 @@ describe('confirmed-profile autofill field selection', () => {
     const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(assistance).toContain('locator.pressSequentially(search, { timeout: 4000 })');
-    expect(assistance).toContain(".click({ timeout: 1500 })");
+    expect(assistance).toContain("locator.click({ timeout: 1500 }).catch(() => undefined)");
+    expect(assistance).toContain('locator.fill(search, { timeout: 4000 })');
+    expect(assistance).toContain('international phone control re-resolved after country selection');
+    expect(assistance).toContain('input[type="tel"][data-intl-tel-input-id="');
     expect(driver).toContain('this.locator.pressSequentially(value, options)');
     expect(driver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
     expect(worker).toContain('cdp.input_.insert_text(value)');
