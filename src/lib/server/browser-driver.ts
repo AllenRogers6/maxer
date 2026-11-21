@@ -268,9 +268,11 @@ class PlaywrightSubmissionPayloadGate {
       gate.resolve(gate.result);
       return 'abort';
     }
-    gate.status = 'matched';
-    gate.result = { status: 'matched', reason: null };
-    gate.resolve(gate.result);
+    if (gate.status !== 'uncertain') {
+      gate.status = 'matched';
+      gate.result = { status: 'matched', reason: null };
+      gate.resolve(gate.result);
+    }
     return 'continued';
   }
 
@@ -306,6 +308,14 @@ class PlaywrightSubmissionPayloadGate {
           gate.status = 'rejected';
           gate.result = result;
           gate.resolve(result);
+        } else if (gate.status === 'allowing') {
+          const uncertain: BrowserSubmissionPayloadGateResult = {
+            status: 'uncertain',
+            reason: 'The matching request was intercepted but the browser did not confirm whether it was transmitted. Verify directly with the employer.'
+          };
+          gate.status = 'uncertain';
+          gate.result = uncertain;
+          gate.resolve(uncertain);
         }
         resolve(gate.result ?? result);
       }, Math.max(1000, Math.min(20_000, timeoutMs)));
