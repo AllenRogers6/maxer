@@ -1,12 +1,113 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
+import { PlaywrightSubmissionPayloadGate, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
 afterEach(() => {
   if (originalDriver === undefined) delete process.env.MAXER_BROWSER_DRIVER;
   else process.env.MAXER_BROWSER_DRIVER = originalDriver;
+});
+
+
+function createPayloadGateFixture() {
+  const secretHex = Buffer.alloc(32, 11).toString('hex');
+  const pageUrl = 'https://jobs.example.test/apply-form';
+  const captured: CapturedSubmissionPayload = {
+    action: 'https://jobs.example.test/submit',
+    method: 'POST',
+    enctype: 'application/x-www-form-urlencoded',
+    entries: [
+      { name: 'first_name', kind: 'text', value: 'Ada' },
+      { name: 'csrf_token', kind: 'text', value: 'single-use-token' }
+    ]
+  };
+  const snapshot = createSubmissionPayloadSnapshot(captured, secretHex)!;
+  const body = Buffer.from(new URLSearchParams([
+    ['first_name', 'Ada'],
+    ['csrf_token', 'single-use-token']
+  ]).toString());
+  return { secretHex, pageUrl, snapshot, body };
+}
+
+function createInterceptedRequest(body: Buffer, options: { abortFails?: boolean } = {}) {
+  const state = { continued: false, aborted: false };
+  const route = {
+    request: () => ({
+      url: () => 'https://jobs.example.test/submit',
+      method: () => 'POST',
+      headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
+      postDataBuffer: () => body,
+      isNavigationRequest: () => true,
+      frame: () => ({ parentFrame: () => null })
+    }),
+    continue: async () => { state.continued = true; },
+    abort: async () => {
+      if (options.abortFails) throw new Error('interception could not abort');
+      state.aborted = true;
+    }
+  };
+  return { route, state };
+}
+
+describe('Playwright submission payload gate', () => {
+  it('releases only the exact reviewed request and blocks a second mutation', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    expect(gate.status().available).toBe(true);
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+    expect(gate.status().available).toBe(false);
+
+    const first = createInterceptedRequest(fixture.body);
+    expect(await gate.inspect(first.route as never)).toBe('continued');
+    expect(first.state.continued).toBe(true);
+    expect(first.state.aborted).toBe(false);
+    expect(await gate.wait(1000)).toEqual({ status: 'matched', reason: null });
+
+    const duplicate = createInterceptedRequest(fixture.body);
+    expect(await gate.inspect(duplicate.route as never)).toBe('abort');
+    expect(duplicate.state.aborted).toBe(true);
+    expect(gate.status().available).toBe(false);
+  });
+
+  it('aborts a changed payload and unlocks only after reloading the same form URL', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    const changed = createInterceptedRequest(Buffer.from('first_name=Ada&csrf_token=changed'));
+    expect(await gate.inspect(changed.route as never)).toBe('abort');
+    expect(changed.state.aborted).toBe(true);
+    expect((await gate.wait(1000)).status).toBe('rejected');
+    expect(gate.status().available).toBe(false);
+
+    gate.resetAfterNavigation('https://jobs.example.test/other-page');
+    expect(gate.status().available).toBe(false);
+    gate.resetAfterNavigation(fixture.pageUrl);
+    expect(gate.status().available).toBe(true);
+  });
+
+  it('marks an interception failure uncertain instead of claiming the request was blocked', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    const changed = createInterceptedRequest(Buffer.from('first_name=Ada&csrf_token=changed'), { abortFails: true });
+    expect(await gate.inspect(changed.route as never)).toBe('abort');
+    expect((await gate.wait(1000)).status).toBe('uncertain');
+  });
+
+  it('blocks WebSocket-based submission attempts while the gate is armed', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    gate.blockWebSocketMessage();
+    const result = await gate.wait(1000);
+    expect(result.status).toBe('rejected');
+    expect(result.reason).toContain('WebSocket submission');
+  });
 });
 
 describe('browser driver selection', () => {
@@ -22,7 +123,7 @@ describe('browser driver selection', () => {
     expect(source).toContain('compareSubmissionPayloadRequest');
     expect(source).toContain("context.routeWebSocket('**/*'");
     expect(source).toContain('submissionPayloadGate.blockWebSocketMessage()');
-    expect(source).toContain('server.send(message)');
+    expect(source).not.toContain('server.send(message)');
     expect(source).toContain('A second employer request could not be confirmed blocked');
     expect(source).toContain("gate.status = 'uncertain'");
   });
