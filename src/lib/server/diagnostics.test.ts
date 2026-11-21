@@ -102,5 +102,7 @@ describe('diagnostic redaction', () => {
   });
   it('rejects personal identifiers masquerading as exception names or error codes', () => {
     expect(sanitizeDiagnosticExceptionMessage('Morgan Smith', 'private details', 'MORGAN_SMITH_123')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('Elizabeth', 'private details', 'ELIZABETH_SMITH')).toBe('Exception message withheld to protect personal data.');
+    expect(sanitizeDiagnosticExceptionMessage('TypeError', 'private details', 'ECONNRESET')).toBe('TypeError (ECONNRESET)');
   });
 });

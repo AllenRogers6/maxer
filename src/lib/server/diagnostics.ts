@@ -46,10 +46,10 @@ const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credent
 const IDENTIFIER_KEY = /^(?:value|raw|text|body|headers?|url|uri|path|filename|prompt|label|name|email|phone|address|query|selector|html|dom|source|content|answer|fieldvalue)$/i;
 const SAFE_STRING_DETAIL_KEYS = new Set([
   'provider','driver','runtime','origin','source','method','resourceType','failureCode','routeClass',
-  'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','exceptionType',
-  'errorCode','statusText','host','taskType','scope','event','category','code','syscall','operation',
+  'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','exceptionType','errorType',
+  'errorCode','host','taskType','scope','event','category','code','syscall','operation',
   'signal','type','consoleType','platform','runtimeVersion','nodeVersion','pythonVersion','browserVersion',
-  'errorKind','severity','controlId','fieldType','controlType','sourceKind'
+  'errorKind','severity','fieldType','controlType','sourceKind'
 ]);
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
@@ -162,7 +162,7 @@ const SAFE_EXCEPTION_MESSAGES = [
 
 export function sanitizeDiagnosticExceptionMessage(name: string, message: string, code?: string | null): string {
   const safeCode = safeErrorCode(code);
-  if (safeCode) return sanitizeDiagnosticText(name, 100) + ' (' + safeCode + ')';
+  if (safeCode) return safeExceptionName(name) + ' (' + safeCode + ')';
   const safe = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
   return SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(safe))
     ? safe
@@ -170,12 +170,29 @@ export function sanitizeDiagnosticExceptionMessage(name: string, message: string
 }
 
 function safeExceptionName(value: string): string {
-  return /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(value) ? value : 'Error';
+  const knownBuiltIns = new Set([
+    'Error','TypeError','RangeError','ReferenceError','SyntaxError','URIError','EvalError',
+    'AggregateError','AbortError','TimeoutError','NetworkError','DOMException','NotAllowedError',
+    'InvalidStateError','NotFoundError','SecurityError','DataCloneError','QuotaExceededError',
+    'ValueError','TypeError','KeyError','IndexError','AttributeError','RuntimeError',
+    'OSError','IOError','PermissionError','FileNotFoundError','ConnectionError','ConnectionResetError',
+    'ConnectionRefusedError','TimeoutError','CancelledError','AssertionError','ImportError',
+    'ModuleNotFoundError','JSONDecodeError','UnicodeDecodeError','UnicodeEncodeError'
+  ]);
+  return knownBuiltIns.has(value) || /^[A-Z][A-Za-z0-9]*(?:Error|Exception|Failure|Interrupt|Exit)$/.test(value)
+    ? value
+    : 'Error';
 }
 
 function safeErrorCode(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  return /^(?:E[A-Z0-9_.-]{1,79}|ERR_[A-Z0-9_.-]{1,76}|SQLITE_[A-Z0-9_.-]{1,70}|HTTP_[1-5]\d\d|MAXER_[A-Z0-9_.-]{1,70})$/i.test(value)
+  const knownSystemCodes = new Set([
+    'EACCES','EADDRINUSE','ECONNABORTED','ECONNREFUSED','ECONNRESET','EEXIST','EHOSTUNREACH',
+    'EINTR','EINVAL','EIO','EISDIR','EMFILE','ENOENT','ENOSPC','ENOTDIR','ENOTEMPTY','ENOTFOUND',
+    'ENOMEM','ENETUNREACH','ENOTSOCK','EPIPE','EPERM','ETIMEDOUT','EAI_AGAIN'
+  ]);
+  if (knownSystemCodes.has(value.toUpperCase())) return value.toUpperCase();
+  return /^(?:ERR_[A-Z0-9_.-]{1,76}|SQLITE_[A-Z0-9_.-]{1,70}|HTTP_[1-5]\d\d|MAXER_[A-Z0-9_.-]{1,70})$/i.test(value)
     ? value
     : null;
 }
@@ -357,6 +374,10 @@ export function clearDiagnosticEvents(scope?: string): void {
     else client.prepare('DELETE FROM diagnostic_events').run();
   } catch {
     // The in-memory ring buffer is still cleared below.
+  }
+  if (!scope) {
+    try { writeFileSync(join(getDataDirectory(), 'diagnostics-fallback.ndjson'), '', { mode: 0o600 }); }
+    catch { /* The fallback file may not exist or the data directory may be unavailable. */ }
   }
   if (scope) {
     const normalized = safeEventName(scope);

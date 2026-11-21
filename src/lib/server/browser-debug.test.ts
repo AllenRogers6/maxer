@@ -11,6 +11,13 @@ describe('browser debug log buffer', () => {
     expect(listBrowserDebugEntries()[0]).toMatchObject({ scope: 'browser', event: 'navigation inspected', details: { host: 'stripe.com', controls: 4 } });
   });
 
+  it('always records warnings and errors even when verbose debugging is disabled', () => {
+    recordBrowserDebug(false, 'browser', 'browser operation failed', { errorType: 'TimeoutError' }, 'error');
+    recordBrowserDebug(false, 'browser', 'optional trace skipped', { step: 2 }, 'info');
+    expect(listBrowserDebugEntries()).toHaveLength(1);
+    expect(listBrowserDebugEntries()[0]?.level).toBe('error');
+  });
+
   it('redacts sensitive detail keys', () => {
     recordBrowserDebug(true, 'auto-apply', 'step inspected', { email: 'person@example.com', answerText: 'private', host: 'stripe.com' });
     expect(listBrowserDebugEntries()[0]?.details).toEqual({ host: 'stripe.com' });
