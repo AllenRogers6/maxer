@@ -2620,9 +2620,15 @@ export async function submitReviewedBrowserApplication(
     // A matching intercepted request is authoritative even if the click action subsequently reports an error.
   }
   const payloadGate = await payloadGatePromise;
-  if (payloadGate.status !== 'matched') {
+  if (payloadGate.status === 'rejected') {
     throw new BrowserSubmissionPayloadRejectedError(
       payloadGate.reason ?? 'Maxer blocked the outgoing request because it did not match the reviewed form. No submission request was sent.'
+    );
+  }
+  if (payloadGate.status !== 'matched') {
+    throw new BrowserAssistanceError(
+      payloadGate.reason ?? 'The browser could not confirm whether the employer received the application. Verify directly with the employer.',
+      503
     );
   }
   const confirmationStartedAt = Date.now();
