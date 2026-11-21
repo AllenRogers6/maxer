@@ -1,0 +1,203 @@
+import { createHash, createHmac } from 'node:crypto';
+
+export interface SubmissionPayloadEntry {
+  name: string;
+  kind: 'text' | 'file';
+  fingerprint: string;
+  filename?: string;
+  sizeBytes?: number;
+  contentType?: string;
+}
+
+export interface SubmissionPayloadSnapshot {
+  action: string;
+  method: 'POST';
+  enctype: 'multipart/form-data' | 'application/x-www-form-urlencoded';
+  entries: SubmissionPayloadEntry[];
+  fingerprint: string;
+}
+
+export interface SubmissionPayloadRequest {
+  url: string;
+  method: string;
+  contentType: string;
+  body: Buffer;
+}
+
+export interface SubmissionPayloadComparison {
+  matched: boolean;
+  reason: string | null;
+}
+
+type ParsedPayloadEntry =
+  | { name: string; kind: 'text'; value: string }
+  | { name: string; kind: 'file'; filename: string; sizeBytes: number; contentType: string; bytes: Buffer };
+
+const MAX_SUBMISSION_BODY_BYTES = 100_000_000;
+const MAX_SUBMISSION_ENTRIES = 200;
+const MAX_FIELD_NAME_LENGTH = 512;
+const MAX_FIELD_VALUE_BYTES = 8_000_000;
+
+function normalizedContentType(value: string): string {
+  return value.split(';', 1)[0]!.trim().toLowerCase();
+}
+
+function hmac(secret: Buffer, value: string | Buffer): string {
+  return createHmac('sha256', secret).update(value).digest('hex');
+}
+
+function canonicalEntry(entry: SubmissionPayloadEntry): string {
+  return JSON.stringify(entry.kind === 'file'
+    ? [entry.name, entry.kind, entry.fingerprint, entry.filename, entry.sizeBytes, normalizedContentType(entry.contentType ?? '')]
+    : [entry.name, entry.kind, entry.fingerprint]);
+}
+
+function sortedCanonicalEntries(entries: readonly SubmissionPayloadEntry[]): string[] {
+  return entries.map(canonicalEntry).sort();
+}
+
+export function createSubmissionPayloadFingerprint(
+  snapshot: Omit<SubmissionPayloadSnapshot, 'fingerprint'>
+): string {
+  return createHash('sha256').update(JSON.stringify([
+    snapshot.action,
+    snapshot.method,
+    snapshot.enctype,
+    sortedCanonicalEntries(snapshot.entries)
+  ])).digest('hex');
+}
+
+function dispositionParameter(value: string, parameter: string): string | null {
+  const match = new RegExp('(?:^|;)\\s*' + parameter + '="((?:\\\\.|[^"])*)"', 'i').exec(value);
+  return match?.[1]?.replace(/\\\\(.)/g, '$1') ?? null;
+}
+
+function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[] | null {
+  const boundaryMatch = /(?:^|;)\\s*boundary=(?:"([^"]+)"|([^;\\s]+))/i.exec(contentType);
+  const boundary = boundaryMatch?.[1] ?? boundaryMatch?.[2];
+  if (!boundary || boundary.length > 200 || /[\\r\\n]/.test(boundary)) return null;
+
+  const delimiter = Buffer.from('--' + boundary, 'ascii');
+  const headerSeparator = Buffer.from('\\r\\n\\r\\n');
+  let cursor = body.indexOf(delimiter);
+  if (cursor !== 0) return null;
+  const entries: ParsedPayloadEntry[] = [];
+
+  while (cursor >= 0) {
+    cursor += delimiter.length;
+    if (body.subarray(cursor, cursor + 2).toString('ascii') === '--') {
+      const trailer = body.subarray(cursor + 2).toString('ascii');
+      return /^[\\r\\n]*$/.test(trailer) && entries.length <= MAX_SUBMISSION_ENTRIES ? entries : null;
+    }
+    if (body.subarray(cursor, cursor + 2).toString('ascii') !== '\\r\\n') return null;
+    cursor += 2;
+
+    const headerEnd = body.indexOf(headerSeparator, cursor);
+    if (headerEnd < 0 || headerEnd - cursor > 16_384) return null;
+    const headerText = body.subarray(cursor, headerEnd).toString('utf8');
+    const disposition = /^content-disposition:\\s*form-data\\s*;[^\\r\\n]*$/im.exec(headerText)?.[0];
+    if (!disposition) return null;
+    const name = dispositionParameter(disposition, 'name');
+    if (!name || name.length > MAX_FIELD_NAME_LENGTH) return null;
+    const filename = dispositionParameter(disposition, 'filename');
+    const contentStart = headerEnd + headerSeparator.length;
+    const nextBoundary = body.indexOf(delimiter, contentStart);
+    if (nextBoundary < 0) return null;
+    let contentEnd = nextBoundary;
+    if (body.subarray(contentEnd - 2, contentEnd).toString('ascii') === '\\r\\n') contentEnd -= 2;
+    if (contentEnd < contentStart) return null;
+    const bytes = body.subarray(contentStart, contentEnd);
+    if (bytes.length > MAX_SUBMISSION_BODY_BYTES) return null;
+
+    if (filename !== null) {
+      const rawType = /^content-type:\\s*([^\\r\\n]+)/im.exec(headerText)?.[1] ?? 'application/octet-stream';
+      entries.push({
+        name,
+        kind: 'file',
+        filename,
+        sizeBytes: bytes.length,
+        contentType: normalizedContentType(rawType) || 'application/octet-stream',
+        bytes
+      });
+    } else {
+      if (bytes.length > MAX_FIELD_VALUE_BYTES) return null;
+      const value = bytes.toString('utf8');
+      if (!Buffer.from(value, 'utf8').equals(bytes)) return null;
+      entries.push({ name, kind: 'text', value });
+    }
+    if (entries.length > MAX_SUBMISSION_ENTRIES) return null;
+    cursor = nextBoundary;
+  }
+  return null;
+}
+
+function parseUrlEncoded(body: Buffer): ParsedPayloadEntry[] | null {
+  if (body.length > MAX_SUBMISSION_BODY_BYTES) return null;
+  const text = body.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(body)) return null;
+  const params = new URLSearchParams(text);
+  const entries: ParsedPayloadEntry[] = [];
+  for (const [name, value] of params.entries()) {
+    if (!name || name.length > MAX_FIELD_NAME_LENGTH || Buffer.byteLength(value, 'utf8') > MAX_FIELD_VALUE_BYTES) return null;
+    entries.push({ name, kind: 'text', value });
+    if (entries.length > MAX_SUBMISSION_ENTRIES) return null;
+  }
+  return entries;
+}
+
+function fingerprintParsedEntries(entries: readonly ParsedPayloadEntry[], secret: Buffer): SubmissionPayloadEntry[] {
+  return entries.map((entry) => entry.kind === 'file'
+    ? {
+        name: entry.name,
+        kind: 'file',
+        fingerprint: hmac(secret, entry.bytes),
+        filename: entry.filename,
+        sizeBytes: entry.sizeBytes,
+        contentType: entry.contentType
+      }
+    : {
+        name: entry.name,
+        kind: 'text',
+        fingerprint: hmac(secret, entry.value)
+      });
+}
+
+export function compareSubmissionPayloadRequest(
+  request: SubmissionPayloadRequest,
+  expected: SubmissionPayloadSnapshot,
+  secretHex: string
+): SubmissionPayloadComparison {
+  const reject = (reason: string): SubmissionPayloadComparison => ({ matched: false, reason });
+  if (!/^[a-f0-9]{64}$/i.test(secretHex)) return reject('The submission payload verification key is invalid.');
+  if (!expected || expected.method !== 'POST' || !expected.entries.length || expected.entries.length > MAX_SUBMISSION_ENTRIES ||
+      expected.fingerprint !== createSubmissionPayloadFingerprint(expected)) {
+    return reject('The reviewed form payload snapshot is incomplete or invalid.');
+  }
+  if (request.body.length > MAX_SUBMISSION_BODY_BYTES) return reject('The outgoing application payload exceeds the verification limit.');
+  if (request.method.toUpperCase() !== expected.method) return reject('The outgoing request method differs from the reviewed form.');
+  let actualUrl: URL;
+  let expectedUrl: URL;
+  try {
+    actualUrl = new URL(request.url);
+    expectedUrl = new URL(expected.action);
+  } catch {
+    return reject('The outgoing application request URL is invalid.');
+  }
+  if (actualUrl.href !== expectedUrl.href) return reject('The outgoing request destination differs from the reviewed form action.');
+  const mediaType = normalizedContentType(request.contentType);
+  if (mediaType !== expected.enctype) return reject('The outgoing request encoding differs from the reviewed form.');
+  const parsed = mediaType === 'multipart/form-data'
+    ? parseMultipart(request.body, request.contentType)
+    : mediaType === 'application/x-www-form-urlencoded'
+      ? parseUrlEncoded(request.body)
+      : null;
+  if (!parsed) return reject('The outgoing request body uses an unsupported or malformed encoding.');
+  if (parsed.length !== expected.entries.length) return reject('The outgoing request contains a different set of form fields.');
+  const secret = Buffer.from(secretHex, 'hex');
+  const actualEntries = sortedCanonicalEntries(fingerprintParsedEntries(parsed, secret));
+  const expectedEntries = sortedCanonicalEntries(expected.entries);
+  if (actualEntries.some((entry, index) => entry !== expectedEntries[index])) {
+    return reject('The outgoing request fields or attachment bytes differ from the reviewed form.');
+  }
+  return { matched: true, reason: null };
+}
