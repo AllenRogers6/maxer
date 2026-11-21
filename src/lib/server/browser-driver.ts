@@ -280,7 +280,11 @@ class PlaywrightBrowserDriver implements BrowserDriver {
               : 'OTHER';
             const headers = response.headers();
             const rawContentType = (headers['content-type'] ?? '').split(';', 1)[0]!.trim().toLowerCase();
-            const contentType = /^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/.test(rawContentType) ? rawContentType : 'unknown';
+            const [mediaType, mediaSubtype] = rawContentType.split('/');
+            const contentType = mediaType && mediaSubtype &&
+              /^[a-z0-9.+-]+$/.test(mediaType) && /^[a-z0-9.+-]+$/.test(mediaSubtype)
+              ? mediaType + '/' + mediaSubtype
+              : 'unknown';
             const contentLength = Number(headers['content-length'] ?? 0);
             const lengthLabel = Number.isSafeInteger(contentLength) && contentLength > 0 && contentLength <= 10_000_000
               ? ' bytes=' + contentLength
