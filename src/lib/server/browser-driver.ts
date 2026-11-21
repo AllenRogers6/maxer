@@ -449,6 +449,32 @@ function boundedNetworkLength(value: string | number | undefined): number | null
   return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
 }
 
+export function isPermittedGreenhouseUploadStorageRequest(
+  url: URL,
+  provider: BrowserProvider,
+  uploadDiagnosticsActive: boolean,
+  method: string,
+  resourceType: string,
+  requestMime: string
+): boolean {
+  const host = url.hostname.toLowerCase();
+  const requestMethod = method.toUpperCase();
+  const requestType = resourceType.toLowerCase();
+  return provider === 'greenhouse' &&
+    uploadDiagnosticsActive &&
+    url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/.test(host) &&
+    ['xhr', 'fetch'].includes(requestType) &&
+    (
+      requestMethod === 'OPTIONS' ||
+      requestMethod === 'PUT' ||
+      requestMethod === 'POST' && normalizedNetworkMime(requestMime) === 'multipart/form-data'
+    );
+}
+
 export function classifyUploadResponseStatus(status: number): string | null {
   if (status === 413) return 'payload_too_large';
   if (status === 415) return 'unsupported_media_type';
@@ -659,13 +685,54 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         serviceWorkers: 'block'
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
+      const uploadDiagnostics: BrowserUploadDiagnosticState = {
+        active: false,
+        events: [],
+        requests: new Map()
+      };
+      const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
+        uploadDiagnostics.events.push(event);
+        if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
+      };
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
+        const request = route.request();
+        const method = request.method().toUpperCase();
+        const resourceType = request.resourceType();
+        const headers = request.headers();
+        const requestMime = normalizedNetworkMime(headers['content-type']);
+        const greenhouseUploadStorageAllowed = isPermittedGreenhouseUploadStorageRequest(
+          requestUrl,
+          provider,
+          uploadDiagnostics.active,
+          method,
+          resourceType,
+          requestMime
+        );
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
-          !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) &&
+          !requestUrl.port && (isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) || greenhouseUploadStorageAllowed) &&
           (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
         if (!allowed) {
+          if (provider === 'greenhouse' && uploadDiagnostics.active) {
+            const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
+            if (routeClass) {
+              recordUploadDiagnostic({
+                host: requestUrl.hostname.toLowerCase().slice(0, 180),
+                routeClass,
+                method: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS', 'HEAD'].includes(method) ? method : 'OTHER',
+                resourceType: /^[a-z]{1,24}$/i.test(resourceType) ? resourceType : 'other',
+                phase: 'failed',
+                status: null,
+                responseErrorCategory: null,
+                failureCode: 'HOST_NOT_ALLOWLISTED',
+                requestBytes: boundedNetworkLength(headers['content-length']),
+                responseBytes: null,
+                requestMime,
+                responseMime: ''
+              });
+            }
+          }
           await submissionPayloadGate.rejectUnpermittedRequest(route);
           return;
         }
@@ -682,15 +749,6 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       let paused = false;
       let lastHttpStatus: number | null = null;
       const geocodingNetworkIssues: string[] = [];
-      const uploadDiagnostics: BrowserUploadDiagnosticState = {
-        active: false,
-        events: [],
-        requests: new Map()
-      };
-      const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
-        uploadDiagnostics.events.push(event);
-        if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
-      };
       const recordGeocodingIssue = (issue: string) => {
         geocodingNetworkIssues.push(issue);
         if (geocodingNetworkIssues.length > 5) geocodingNetworkIssues.shift();
