@@ -1,6 +1,7 @@
 import {
   claimNextApplicationSessionItem,
   createApplicationSession,
+  getApplicationSessionItemCheckpoint,
   listApplicationAnswerDrafts,
   stableApplicationAnswerQuestionKey,
   getActiveApplicationSessionItemForApplication,
@@ -8,7 +9,8 @@ import {
   pauseApplicationSessionItemForInput,
   resumeApplicationSessionsAfterVerification,
   setApplicationSessionState,
-  updateApplicationSessionItem
+  updateApplicationSessionItem,
+  updateApplicationSessionItemCheckpoint
 } from './application-automation.js';
 import { getApplicationPreparationReview, saveApplicationPreparation, updateApplicationReview } from './application-preparation.js';
 import {
@@ -20,6 +22,7 @@ import {
   fillReviewedApplicationAnswers,
   getApplicationBrowserAssistanceState,
   getApplicationBrowserQuestions,
+  getApplicationFormCheckpointHash,
   getBrowserFinalApplicationReview,
   reopenApplicationBrowserAssistanceVisible,
   resumeApplicationBrowserAssistance,
@@ -474,6 +477,20 @@ export async function runApplicationAutoApply(input: {
   try {
     if (!browserSessionReady) await startApplicationBrowserAssistance(applicationId, account.accountId, requestedHeadless);
     await openEmployerApplicationForm(applicationId);
+    const savedCheckpoint = getApplicationSessionItemCheckpoint(activeQueue.itemId);
+    const initialFormHash = await getApplicationFormCheckpointHash(applicationId);
+    let checkpointStep = savedCheckpoint?.step ?? 0;
+    if (checkpointStep > 0 && savedCheckpoint?.answerHash !== initialFormHash) {
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'form checkpoint changed; rescanning the live employer form', {
+        previousStep: checkpointStep
+      }, 'warn');
+      checkpointStep = 0;
+    } else if (checkpointStep > 0) {
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'resuming from matching form checkpoint', {
+        step: checkpointStep
+      });
+    }
+    updateApplicationSessionItemCheckpoint(activeQueue.itemId, checkpointStep, initialFormHash);
     let stepMissingFields: string[] = [];
     let stepValidationErrors: string[] = [];
     let reviewedAnswerSkips: Array<{ prompt: string; reason: string }> = [];
@@ -481,7 +498,11 @@ export async function runApplicationAutoApply(input: {
     let exceededStepLimit = false;
     let preparation = getApplicationPreparationReview(applicationId);
     for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS; step += 1) {
-      recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', { step: step + 1, limit: MAX_AUTOMATED_APPLICATION_STEPS });
+      recordBrowserDebug(debugEnabled, 'auto-apply', 'processing automation step', {
+        step: checkpointStep + 1,
+        batchStep: step + 1,
+        limit: MAX_AUTOMATED_APPLICATION_STEPS
+      });
       if (getConfirmedResumeProfile() && autofillPermission.allowed) {
         const profileFill = await autofillConfirmedProfile(applicationId);
         profileAutofillSkips = [...profileAutofillSkips, ...profileFill.skipped];
@@ -524,8 +545,11 @@ export async function runApplicationAutoApply(input: {
       const stepResult = await advanceApplicationFormStep(applicationId);
       stepMissingFields = stepResult.missingFields;
       stepValidationErrors = stepResult.validationErrors;
+      const nextFormHash = await getApplicationFormCheckpointHash(applicationId);
+      if (stepResult.advanced) checkpointStep = Math.min(10_000, checkpointStep + 1);
+      updateApplicationSessionItemCheckpoint(activeQueue.itemId, checkpointStep, nextFormHash);
       recordBrowserDebug(debugEnabled, 'auto-apply', 'automation step result', {
-        step: step + 1,
+        step: checkpointStep,
         advanced: stepResult.advanced,
         missingFields: stepMissingFields.length,
         validationErrors: stepValidationErrors.length
