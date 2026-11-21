@@ -83,6 +83,30 @@
     data.accounts.find((account) => account.platformId === app.provider)?.id ?? ''
   ]));
 
+  function pauseReasonLabel(code: string | null): string | null {
+    if (code === 'verification_required') return 'Complete the employer verification step';
+    if (code === 'browser_interrupted') return 'Restore the employer browser session';
+    if (code === 'uncertain_submission' || code === 'manual_review_required') return 'Verify the application outcome with the employer before retrying';
+    if (code === 'user_input_required') return 'Complete the missing answer or correct the form';
+    if (code === 'daily_quota_reached') return 'Daily application limit reached';
+    if (code === 'user_paused') return 'Paused by you';
+    if (code === 'stopped_by_user') return 'Stopped by you';
+    return null;
+  }
+
+  function itemAttentionLabel(item: { status: string; lastError: string | null }, pauseCode: string | null): string | null {
+    const message = item.lastError?.toLowerCase() ?? '';
+    if (item.status === 'needs_user' || pauseCode === 'uncertain_submission' || pauseCode === 'manual_review_required') {
+      return 'Verify with employer';
+    }
+    if (pauseCode === 'verification_required') return 'Complete employer verification';
+    if (pauseCode === 'browser_interrupted') return 'Restore browser session';
+    if (/unlock.{0,30}vault|vault.{0,30}unlock/.test(message)) return 'Unlock credential vault';
+    if (/autofill|could not fill|field.*retained/.test(message) || item.status === 'failed') return 'Autofill or preparation failed';
+    if (pauseCode === 'user_input_required' || item.status === 'paused') return 'Needs your answer';
+    return null;
+  }
+
   function toggleApplication(id: string, checked: boolean) {
     const next = new Set(selected);
     if (checked) next.add(id); else next.delete(id);
@@ -415,11 +439,12 @@
         {#each filteredSessions as session (session.id)}
           <article class="account-card">
             <div class="section-heading"><div><h3>Prepare/review session</h3><p>{session.status} · {session.items.length} application(s)</p></div></div>
+            {#if session.pauseReasonCode}<p class="fine-print">{pauseReasonLabel(session.pauseReasonCode) ?? 'Session paused'}</p>{/if}
             {#if session.pauseReason}<p class="fine-print">{session.pauseReason}</p>{/if}
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
                 <li>
-                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above and correct the issue before retrying. For an outgoing payload block, reload the employer form and review it again before another submission attempt. For an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
+                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if itemAttentionLabel(item, session.pauseReasonCode)}<p class="fine-print">Next step: {itemAttentionLabel(item, session.pauseReasonCode)}</p>{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above and correct the issue before retrying. For an outgoing payload block, reload the employer form and review it again before another submission attempt. For an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">
                       {#each item.submissionHistory as entry}
