@@ -1217,6 +1217,80 @@ export async function fillReviewedApplicationAnswers(
   return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
 
+async function readBrowserComboboxOptions(
+  page: BrowserPage,
+  locator: BrowserLocator
+): Promise<Array<{ label: string; value: string; index: number }>> {
+  const wasExpanded = await locator.evaluate((element) => element.getAttribute('aria-expanded') === 'true');
+  if (!wasExpanded) await locator.evaluate((element) => (element as HTMLElement).click());
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const options = await page.locator('[role="option"]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const option = element as HTMLElement;
+      if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
+          getComputedStyle(option).display === 'none' || option.closest('[aria-hidden="true"]')) return [];
+      const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!label) return [];
+      return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
+    }).slice(0, 100)
+  );
+  if (!wasExpanded) {
+    await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, cancelable: true
+    })));
+  }
+  return options;
+}
+
+function selectedBrowserComboboxValue(element: Element): string {
+  const container = element.closest('[class*="select__container"]');
+  return Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+    .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ');
+}
+
+function applicationComboboxSearchValue(value: string, prompt: string): string {
+  if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
+  const aliases: Record<string, string> = {
+    us: 'United States',
+    usa: 'United States',
+    unitedstatesofamerica: 'United States',
+    uk: 'United Kingdom',
+    greatbritain: 'United Kingdom',
+    britain: 'United Kingdom',
+    uae: 'United Arab Emirates'
+  };
+  const normalized = normalizeApplicationAnswerOption(value);
+  return aliases[normalized] ?? value;
+}
+
+async function selectBrowserComboboxOption(
+  page: BrowserPage,
+  locator: BrowserLocator,
+  prompt: string,
+  answer: string
+): Promise<string> {
+  const existing = await locator.evaluate(selectedBrowserComboboxValue);
+  if (existing) return existing;
+  await locator.evaluate((element) => (element as HTMLElement).click());
+  const search = applicationComboboxSearchValue(answer, prompt);
+  await locator.fill(search, { timeout: 2500 });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const options = await readBrowserComboboxOptions(page, locator);
+  const matches = options.filter((option) =>
+    applicationAnswerMatchesOption(prompt, answer, option.label, option.value)
+  );
+  if (matches.length !== 1) {
+    await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, cancelable: true
+    })));
+    return '';
+  }
+  await page.locator('[role="option"]').nth(matches[0]!.index)
+    .evaluate((element) => (element as HTMLElement).click());
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  return locator.evaluate(selectedBrowserComboboxValue);
+}
+
 export async function getApplicationBrowserQuestions(applicationId: string): Promise<BrowserApplicationQuestion[]> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -1269,11 +1343,17 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         ? Array.from(control.options).filter((option) => !option.disabled)
           .map((option) => option.label || option.textContent || '')
         : [];
+      const role = control.getAttribute('role') ?? '';
+      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const phoneCountry = role === 'combobox' && groupLabel.trim().toLowerCase() === 'phone' &&
+        /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
+      if (phoneCountry && selectedValue) return [];
 
       return [{
         controlIndex,
         tagName,
         type,
+        role,
         name,
         id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
@@ -1282,16 +1362,27 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
-        groupLabel: isChoice ? groupLabel || containerLabel : '',
+        groupLabel: groupLabel || containerLabel,
         groupName: name || id,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
+        selectedValue,
         choices,
-        multiple: control instanceof HTMLSelectElement && control.multiple,
+        multiple: control instanceof HTMLSelectElement ? control.multiple : control.getAttribute('aria-multiselectable') === 'true',
         required: control.required || control.getAttribute('aria-required') === 'true',
-        answered: isChoice ? control instanceof HTMLInputElement && control.checked : control.value.trim().length > 0
+        answered: isChoice ? control instanceof HTMLInputElement && control.checked
+          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
     })
   );
+
+  for (const control of controls) {
+    if (control.role !== 'combobox' || !control.required || control.answered) continue;
+    const options = await readBrowserComboboxOptions(
+      session.page,
+      session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(control.controlIndex ?? 0)
+    );
+    if (options.length) control.choices = options.map((option) => option.label);
+  }
 
   return buildBrowserApplicationQuestions(controls);
 }
