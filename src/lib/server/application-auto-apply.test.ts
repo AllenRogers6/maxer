@@ -11,6 +11,34 @@ const resumeSelection = source.slice(
 const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
+  it('runs a preflight that blocks missing or stale resumes before opening the employer browser', () => {
+    const readiness = source.slice(
+      source.indexOf('export function getApplicationAutoApplyReadiness'),
+      source.indexOf('function resolveAccount')
+    );
+    expect(readiness).toContain('!preparation.selection.resumeId && !preparation.selection.tailoringId');
+    expect(readiness).toContain('!item.stale.isStale && item.status === \'confirmed\'');
+    expect(readiness).toContain("getApplicationCapabilityStatus(applicationId, 'open')");
+    expect(readiness).toContain('return { ready: blockers.length === 0, blockers, warnings }');
+    expect(run).toContain('const readiness = getApplicationAutoApplyReadiness(applicationId)');
+    expect(run.indexOf('const readiness = getApplicationAutoApplyReadiness(applicationId)')).toBeLessThan(run.indexOf('startApplicationBrowserAssistance(applicationId'));
+  });
+
+  it('surfaces profile, vault, attachment, and submission readiness warnings without inventing values', () => {
+    const readiness = source.slice(
+      source.indexOf('export function getApplicationAutoApplyReadiness'),
+      source.indexOf('function resolveAccount')
+    );
+    expect(readiness).toContain('getConfirmedResumeProfile()');
+    expect(readiness).toContain('profile.email?.trim()');
+    expect(readiness).toContain('profile.phone?.trim()');
+    expect(readiness).toContain('profile.location?.trim()');
+    expect(readiness).toContain('!isVaultUnlocked()');
+    expect(readiness).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents')");
+    expect(readiness).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
+    expect(run).toContain('withReadinessNotes(');
+    expect(run).toContain('readinessWarnings: readiness.warnings');
+  });
   it('honors explicitly selected resumes and uses defaults only when no resume is selected', () => {
     expect(resumeSelection).toContain('if (!resumeId && tailoringId)');
     expect(resumeSelection).toContain('else if (!resumeId && !tailoringId)');
