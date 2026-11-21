@@ -676,6 +676,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('middleName', profileWithMiddleName)).toBe('Taylor');
     expect(confirmedProfileFieldValue('middleInitial', profileWithMiddleName)).toBe('T');
     expect(confirmedProfileFieldValue('lastName', profileWithMiddleName)).toBe('Lee');
+    const profileWithHonorific = { ...profile, fullName: 'Dr. Morgan Taylor Lee, PhD' };
+    expect(confirmedProfileFieldValue('firstName', profileWithHonorific)).toBe('Morgan');
+    expect(confirmedProfileFieldValue('middleName', profileWithHonorific)).toBe('Taylor');
+    expect(confirmedProfileFieldValue('lastName', profileWithHonorific)).toBe('Lee');
     const ambiguousCompoundName = { ...profile, fullName: 'Mary Ann Marie Smith' };
     expect(confirmedProfileFieldValue('middleName', ambiguousCompoundName)).toBe('');
     expect(confirmedProfileFieldValue('lastName', ambiguousCompoundName)).toBe('');
