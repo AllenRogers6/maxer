@@ -166,13 +166,15 @@ export interface BrowserFormField {
   dataTestId?: string;
   dataAutomationId?: string;
   dataTest?: string;
+  dataQa?: string;
+  dataFieldId?: string;
   title?: string;
   optionValue?: string;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.dataTestId, field.dataAutomationId, field.dataTest, field.optionLabel]
+  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
     .filter(Boolean)
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -302,6 +304,8 @@ export interface ConfirmedProfileControlIdentity extends BrowserFormField {
   dataTestId?: string;
   dataAutomationId?: string;
   dataTest?: string;
+  dataQa?: string;
+  dataFieldId?: string;
   visible?: boolean;
 }
 
@@ -317,6 +321,8 @@ export function matchesConfirmedProfileControl(
   if (expected.dataAutomationId && expected.dataAutomationId === candidate.dataAutomationId) return true;
   if (expected.dataTestId && expected.dataTestId === candidate.dataTestId) return true;
   if (expected.dataTest && expected.dataTest === candidate.dataTest) return true;
+  if (expected.dataQa && expected.dataQa === candidate.dataQa) return true;
+  if (expected.dataFieldId && expected.dataFieldId === candidate.dataFieldId) return true;
   if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
     expected.autocomplete === candidate.autocomplete) return true;
   const normalize = (value: string | undefined) => (value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -342,7 +348,9 @@ export function resolveConfirmedProfileControlIndex(
       ? (candidate) => candidate.autocomplete === expected.autocomplete : null,
     expected.dataAutomationId ? (candidate) => candidate.dataAutomationId === expected.dataAutomationId : null,
     expected.dataTestId ? (candidate) => candidate.dataTestId === expected.dataTestId : null,
-    expected.dataTest ? (candidate) => candidate.dataTest === expected.dataTest : null
+    expected.dataTest ? (candidate) => candidate.dataTest === expected.dataTest : null,
+    expected.dataQa ? (candidate) => candidate.dataQa === expected.dataQa : null,
+    expected.dataFieldId ? (candidate) => candidate.dataFieldId === expected.dataFieldId : null
   ];
   for (const identifier of identifiers) {
     if (!identifier) continue;
@@ -1079,6 +1087,9 @@ export interface BrowserQuestionControlIdentity {
   name: string;
   testId: string;
   automationId: string;
+  dataTest: string;
+  dataQa: string;
+  fieldId: string;
   tagName: string;
   type: string;
   role: string;
@@ -1184,6 +1195,9 @@ export function buildBrowserApplicationQuestions(
       name: control.name ?? '',
       testId: control.dataTestId ?? '',
       automationId: control.dataAutomationId ?? '',
+      dataTest: control.dataTest ?? '',
+      dataQa: control.dataQa ?? '',
+      fieldId: control.dataFieldId ?? '',
       tagName,
       type,
       role: control.role ?? '',
@@ -1355,6 +1369,9 @@ export function resolveBrowserQuestionControlIndices(
       ['id', target.id],
       ['automationId', target.automationId],
       ['testId', target.testId],
+      ['dataTest', target.dataTest],
+      ['dataQa', target.dataQa],
+      ['fieldId', target.fieldId],
       ['name', target.name]
     ];
     let match: (typeof live)[number] | undefined;
@@ -1452,6 +1469,9 @@ export async function fillReviewedApplicationAnswers(
           name: control.getAttribute('name') ?? '',
           testId: control.getAttribute('data-testid') ?? '',
           automationId: control.getAttribute('data-automation-id') ?? '',
+          dataTest: control.getAttribute('data-test') ?? '',
+          dataQa: control.getAttribute('data-qa') ?? '',
+          fieldId: control.getAttribute('data-field-id') ?? '',
           tagName,
           type,
           role: control.getAttribute('role') ?? '',
