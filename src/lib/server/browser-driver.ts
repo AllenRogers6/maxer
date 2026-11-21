@@ -647,10 +647,10 @@ class NodriverLocator implements BrowserLocator {
     });
   }
   async press(key: string, options?: { timeout?: number }): Promise<void> {
-    const result = await supervisor.request('press', {
+    const result = await supervisor.request<{ pressed: boolean }>('press', {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, key
     }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
-    if (!result) throw new Error('The browser did not accept keyboard input.');
+    if (!result.pressed) throw new Error('The browser did not accept keyboard input.');
   }
   async selectOption(value: string | string[]): Promise<void> {
     const values = Array.isArray(value) ? value : [value];
