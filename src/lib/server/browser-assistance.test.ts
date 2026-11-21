@@ -352,6 +352,20 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
   });
 
+  it('uses trusted text, keyboard, and pointer actions for custom menu widgets', () => {
+    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(assistance).toContain('locator.pressSequentially(search, { timeout: 4000 })');
+    expect(assistance).toContain(".click({ timeout: 1500 })");
+    expect(driver).toContain('this.locator.pressSequentially(value, options)');
+    expect(driver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
+    expect(worker).toContain('cdp.input_.insert_text(value)');
+    expect(worker).toContain('cdp.input_.dispatch_mouse_event');
+    expect(worker).toContain('cdp.input_.dispatch_key_event');
+    expect(worker).toContain('"type_text"} and self.paused');
+  });
+
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('async function ensureInternationalPhoneCountry'));
