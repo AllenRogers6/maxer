@@ -2252,7 +2252,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
     const value = confirmedProfileFieldValue(field, profile);
     if (!value) {
-      skipped.push({ field: fieldLabel, reason: 'No confirmed value for this field exists in your local profile.' });
+      if (control.required) skipped.push({ field: fieldLabel, reason: 'No confirmed value for this field exists in your local profile.' });
       continue;
     }
 
@@ -2285,7 +2285,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       );
       const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
       if (controlIndex === null) {
-        skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
+        if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
         continue;
       }
       const locator = session.page.locator(selector).nth(controlIndex);
@@ -2303,7 +2303,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           applicationAnswerMatchesOption(field, value, option.label, option.value)
         );
         if (matches.length !== 1) {
-          skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
+          if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
           continue;
         }
         await locator.selectOption(matches[0]!.value, { timeout: 2500 });
@@ -2312,13 +2312,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       const valid = await locator.evaluate((element) => (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).checkValidity());
       if (!valid) {
-        skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
+        if (control.required) skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
         continue;
       }
       filledCount += 1;
       fields.add(field);
     } catch {
-      skipped.push({ field: fieldLabel, reason: 'The employer control rejected the autofill operation.' });
+      if (control.required) skipped.push({ field: fieldLabel, reason: 'The employer control rejected the autofill operation.' });
     }
   }
 
