@@ -5,6 +5,7 @@ import { createConnection, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import { installBrowserPageHelpers } from './browser-page-helpers.js';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
@@ -484,19 +485,11 @@ class PlaywrightPage implements BrowserPage {
     normalizedBeforeUrl.hash = '';
     await Promise.race([
       this.page.waitForFunction(({ url, text }) => {
-        const visible = (element: Element) => {
-          const style = getComputedStyle(element);
-          return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
-            style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
-            !element.closest('[aria-hidden="true"]');
-        };
-        const formVisible = Array.from(document.querySelectorAll('form')).some((form) =>
-          Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"]'))
-            .filter(visible).length >= 2
-        );
         const currentUrl = new URL(location.href);
         currentUrl.hash = '';
-        return currentUrl.href !== url || (document.body?.innerText ?? '').slice(0, 8000) !== text || !formVisible;
+        const helpers = window.__maxerBrowserPageHelpers;
+        return currentUrl.href !== url || (helpers?.textSnapshot(8000) ?? '') !== text ||
+          (helpers ? !helpers.hasApplicationForm() : false);
       }, { url: normalizedBeforeUrl.href, text: beforeText }, { polling: 'mutation', timeout }).then(() => undefined).catch(() => undefined),
       this.page.waitForURL((url) => {
         const current = new URL(url.toString());
@@ -509,22 +502,17 @@ class PlaywrightPage implements BrowserPage {
   }
   async inspect(): Promise<BrowserPageInspection> {
     const data = await this.page.evaluate(() => {
-      const visible = (element: Element) => {
-        const style = getComputedStyle(element);
-        const rect = element.getBoundingClientRect();
-        return rect.width >= 120 && rect.height >= 50 && element.getClientRects().length > 0 &&
-          style.visibility !== 'hidden' && style.display !== 'none' &&
-          element.getAttribute('aria-hidden') !== 'true' && !element.closest('[aria-hidden="true"]');
-      };
+      const helpers = window.__maxerBrowserPageHelpers;
+      if (!helpers) throw new Error('The assisted browser page helpers were not initialized.');
       const captchaChallengeVisible = Array.from(document.querySelectorAll('iframe')).some((frame) => {
-        if (!visible(frame)) return false;
+        if (!helpers.isVisible(frame, 120, 50)) return false;
         const source = frame.getAttribute('src') ?? '';
         const title = frame.getAttribute('title') ?? '';
         return /recaptcha\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\.cloudflare\.com\/.*turnstile/i.test(source) ||
           /captcha challenge|human verification/i.test(title);
       });
       const otpInputVisible = Array.from(document.querySelectorAll('input')).some((input) => {
-        if (!visible(input)) return false;
+        if (!helpers.isVisible(input, 120, 50)) return false;
         const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase();
         if (autocomplete === 'one-time-code') return true;
         const hint = [
@@ -536,19 +524,10 @@ class PlaywrightPage implements BrowserPage {
           (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
           maxLength >= 4 && maxLength <= 8;
       });
-      const applicationFormVisible = Array.from(document.querySelectorAll('form')).some((form) => {
-        const visible = (element: Element) => {
-          const style = getComputedStyle(element);
-          return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
-            style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
-            !element.closest('[aria-hidden="true"]');
-        };
-        return Array.from(form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"]'))
-          .filter(visible).length >= 2;
-      });
+      const applicationFormVisible = helpers.hasApplicationForm();
       return {
         title: document.title.slice(0, 300),
-        text: (document.body?.innerText ?? '').slice(0, 8000),
+        text: helpers.textSnapshot(8000),
         applicationFormVisible,
         verificationSignals: { captchaChallengeVisible, otpInputVisible }
       };
@@ -614,6 +593,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
+      await installBrowserPageHelpers(page);
       let paused = false;
       let lastHttpStatus: number | null = null;
       const geocodingNetworkIssues: string[] = [];
