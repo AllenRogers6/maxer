@@ -352,6 +352,17 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
   });
 
+  it('keeps classifier, listbox, phone, and verification patterns correctly escaped', () => {
+    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    expect(assistance).toContain(String.raw`/\\b(application|candidate|job application)\\b/i`);
+    expect(assistance).toContain(String.raw`split(/\\s+/)`);
+    expect(assistance).toContain(String.raw`replace(/\\D/g, '')`);
+    expect(assistance).toContain(String.raw`const countryOption = page.locator('.iti__country[data-country-code="'`);
+    expect(driver).toContain(String.raw`/recaptcha\\/.*bframe`);
+    expect(driver).toContain(String.raw`/one[- ]?time|verification`);
+  });
+
   it('uses trusted text, keyboard, and pointer actions for custom menu widgets', () => {
     const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
