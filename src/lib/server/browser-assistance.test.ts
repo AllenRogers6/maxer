@@ -503,7 +503,16 @@ describe('user-controlled application question review', () => {
       source.indexOf('export async function getApplicationBrowserQuestions'),
       source.indexOf('export type BrowserReviewFieldStatus')
     );
-    expect(scan).toContain("groupLabel: groupLabel || (isChoice ? containerLabel : '')");
+    expect(scan).toContain("groupLabel: isChoice ? groupLabel || containerLabel : ''");
+  });
+
+  it('does not apply a fieldset section heading to ordinary text or select controls', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const scan = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    expect(scan).toContain("groupLabel: isChoice ? groupLabel || containerLabel : ''");
   });
 
   it('groups checkbox choices under their prompt for explicit answer review', () => {
