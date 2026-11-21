@@ -56,6 +56,14 @@ export const handle: Handle = async ({ event, resolve }) => {
     );
     if (!isAllowedLocalMutationOrigin(origin, event.url.protocol, host) &&
       !(extensionOrigin && extensionBearer)) {
+      recordDiagnostic({
+        scope: 'security',
+        level: 'warn',
+        event: 'http.request.cross_origin_mutation_blocked',
+        requestId,
+        traceId: requestId,
+        details: { method: event.request.method }
+      });
       throw error(403, 'Cross-origin requests are not allowed.');
     }
   }
@@ -71,6 +79,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       event: 'http.request.server_error',
       message: 'The request returned an HTTP server error response.',
       requestId,
+      traceId: requestId,
       durationMs,
       details: { method: event.request.method, status: response.status }
     });
@@ -82,6 +91,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       event: 'http.request.slow',
       message: 'Request exceeded the slow-request threshold.',
       requestId,
+      traceId: requestId,
       durationMs,
       details: { method: event.request.method, status: response.status }
     });
@@ -118,6 +128,7 @@ export const handleError: HandleServerError = ({ error: thrown, event, kind }) =
       scope: 'server',
       event: 'sveltekit.unhandled_error',
       requestId: event.locals.requestId,
+      traceId: event.locals.requestId,
       level: status >= 500 ? 'error' : 'warn',
       details: { status, kind, method: event.request.method }
     });

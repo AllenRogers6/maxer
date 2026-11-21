@@ -1,34 +1,20 @@
-import type { HandleClientError } from '@sveltejs/kit/hooks';
+import type { HandleClientError } from '@sveltejs/kit';
 
-export const handleError: HandleClientError = ({ error, kind }) => {
+export const handleError: HandleClientError = ({ error, message, status }) => {
   const exception = error instanceof Error ? error : null;
-  const errorStatus = error && typeof error === 'object'
-    ? (error as { status?: unknown }).status
-    : undefined;
-  const status = typeof errorStatus === 'number' && errorStatus >= 400 && errorStatus <= 599
-    ? errorStatus
-    : kind === 'unknown' ? 500 : 400;
-  const safeMessage = kind !== 'unknown' && error && typeof error === 'object' &&
-    typeof (error as { message?: unknown }).message === 'string'
-    ? (error as { message: string }).message.slice(0, 300)
-    : 'Maxer could not load this part of the workspace.';
-  try {
-    void fetch('/api/diagnostics/client', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        event: 'client.load.error',
-        name: exception?.name ?? 'ClientLoadError',
-        message: exception?.message ?? safeMessage,
-        stack: exception?.stack ?? '',
-        status,
-        source: 'sveltekit',
-        kind
-      })
-    }).catch(() => undefined);
-  } catch {
-    return { message: safeMessage };
-  }
-  return { message: safeMessage };
+  void fetch('/api/diagnostics/client', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      event: 'client.load.error',
+      name: exception?.name ?? 'ClientNavigationError',
+      message: exception?.message ?? message,
+      stack: exception?.stack ?? '',
+      source: 'sveltekit',
+      status,
+      kind: 'app'
+    })
+  }).catch(() => undefined);
+  return { message: 'Maxer could not complete this navigation.' };
 };
