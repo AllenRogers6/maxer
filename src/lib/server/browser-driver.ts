@@ -276,6 +276,21 @@ class PlaywrightSubmissionPayloadGate {
     return 'continued';
   }
 
+  async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
+    const gate = this.active;
+    const request = route.request();
+    let mainFrameNavigation = false;
+    try { mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null; }
+    catch { /* Ignore detached request frames. */ }
+    if (gate?.status === 'pending' &&
+        (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method().toUpperCase()) || mainFrameNavigation)) {
+      await this.reject(route, 'The outgoing application request destination is not permitted by browser policy.');
+      return;
+    }
+    try { await route.abort('blockedbyclient'); }
+    catch { /* The request remains blocked by the active route handler. */ }
+  }
+
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
     const gate = this.active;
     if (gate?.status === 'pending') gate.status = 'rejecting';
@@ -494,7 +509,10 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
           !requestUrl.port && isPermittedDriverHost(requestUrl.hostname, provider, expectedHost) &&
           (provider !== 'custom' || await isPublicHostname(requestUrl.hostname));
-        if (!allowed) { await route.abort('blockedbyclient'); return; }
+        if (!allowed) {
+          await submissionPayloadGate.rejectUnpermittedRequest(route);
+          return;
+        }
         const gateResult = await submissionPayloadGate.inspect(route);
         if (gateResult === 'abort' || gateResult === 'continued') return;
         await route.continue();
