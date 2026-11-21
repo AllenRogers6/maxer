@@ -1284,35 +1284,119 @@ export async function fillReviewedApplicationAnswers(
   return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
 
+interface BrowserComboboxOption {
+  label: string;
+  value: string;
+  index: number;
+  listboxId?: string;
+}
+
+interface BrowserComboboxRead {
+  options: BrowserComboboxOption[];
+  visibleOptionCount: number;
+  visibleListboxCount: number;
+  scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
+}
+
 async function readBrowserComboboxOptions(
   page: BrowserPage,
   locator: BrowserLocator,
   waitForOptionsMs = 500
-): Promise<Array<{ label: string; value: string; index: number }>> {
-  const wasExpanded = await locator.evaluate((element) => element.getAttribute('aria-expanded') === 'true');
-  if (!wasExpanded) await locator.evaluate((element) => (element as HTMLElement).click());
+): Promise<BrowserComboboxRead> {
+  const state = await locator.evaluate((element) => ({
+    expanded: element.getAttribute('aria-expanded') === 'true',
+    controlledIds: [...new Set([
+      ...(element.getAttribute('aria-controls') ?? '').split(/\s+/),
+      ...(element.getAttribute('aria-owns') ?? '').split(/\s+/)
+    ].filter(Boolean))].slice(0, 8)
+  }));
+  if (!state.expanded) {
+    await locator.evaluate((element) => {
+      (element as HTMLElement).focus();
+      element.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowDown', bubbles: true, cancelable: true
+      }));
+    });
+  }
+
   const deadline = Date.now() + Math.max(0, Math.min(waitForOptionsMs, 5000));
-  let options: Array<{ label: string; value: string; index: number }> = [];
+  let options: BrowserComboboxOption[] = [];
+  let visibleOptionCount = 0;
+  let visibleListboxCount = 0;
+  let scopeMode: BrowserComboboxRead['scopeMode'] = 'empty';
+  let previousSnapshot = '';
+  let stableSince = Date.now();
+
   do {
-    options = await page.locator('[role="option"]').evaluateAll((elements) =>
-      elements.flatMap((element, index) => {
-        const option = element as HTMLElement;
-        if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
-            getComputedStyle(option).display === 'none' || option.getAttribute('aria-hidden') === 'true' || option.closest('[aria-hidden="true"]')) return [];
-        const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
-        if (!label) return [];
-        return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
-      }).slice(0, 300)
-    );
-    if (options.length || Date.now() >= deadline) break;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const snapshot = await page.locator('[role="option"]').evaluateAll((elements) => {
+      const visible = (element: Element) => {
+        const style = getComputedStyle(element);
+        return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+          style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+          !element.closest('[aria-hidden="true"]');
+      };
+      const listboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter(visible);
+      const expandedComboboxes = Array.from(document.querySelectorAll('[role="combobox"][aria-expanded="true"]')).filter(visible);
+      return {
+        visibleListboxIds: listboxes.map((item) => item.id).filter(Boolean),
+        visibleListboxCount: listboxes.length,
+        expandedComboboxCount: expandedComboboxes.length,
+        options: elements.flatMap((element, index) => {
+          const option = element as HTMLElement;
+          if (!visible(option)) return [];
+          const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!label) return [];
+          return [{
+            label,
+            value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label,
+            index,
+            listboxId: option.closest('[role="listbox"]')?.id ?? ''
+          }];
+        }).slice(0, 500)
+      };
+    });
+
+    visibleOptionCount = snapshot.options.length;
+    visibleListboxCount = snapshot.visibleListboxCount;
+    let scoped = snapshot.options;
+    if (state.controlledIds.length) {
+      scoped = scoped.filter((option) => state.controlledIds.includes(option.listboxId));
+      scopeMode = 'controlled-listbox';
+    } else if (snapshot.visibleListboxCount === 1) {
+      const activeListboxId = snapshot.visibleListboxIds[0] ?? '';
+      scoped = activeListboxId ? scoped.filter((option) => option.listboxId === activeListboxId) : [];
+      scopeMode = 'single-listbox';
+    } else if (snapshot.visibleListboxCount > 1) {
+      scoped = [];
+      scopeMode = 'ambiguous';
+    } else if (snapshot.expandedComboboxCount === 1) {
+      scopeMode = 'single-expanded-combobox';
+    } else {
+      scoped = [];
+      scopeMode = snapshot.options.length ? 'ambiguous' : 'empty';
+    }
+
+    const key = scoped.map((option) => option.index + ':' + option.label).join('\u001f');
+    if (key !== previousSnapshot) {
+      previousSnapshot = key;
+      stableSince = Date.now();
+    } else if (scoped.length && Date.now() - stableSince >= 250) {
+      options = scoped;
+      break;
+    }
+    if (Date.now() >= deadline) {
+      options = scoped;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
   } while (Date.now() <= deadline);
-  if (!wasExpanded) {
+
+  if (!state.expanded) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
     })));
   }
-  return options;
+  return { options, visibleOptionCount, visibleListboxCount, scopeMode };
 }
 
 function selectedBrowserComboboxValue(element: Element): string {
@@ -1336,6 +1420,16 @@ function applicationComboboxSearchValue(value: string, prompt: string): string {
   return aliases[normalized] ?? value;
 }
 
+type BrowserComboboxStage = 'ok' | 'no_options' | 'no_match' | 'ambiguous' | 'not_retained' | 'invalid';
+
+interface BrowserComboboxSelection {
+  stage: BrowserComboboxStage;
+  selected: string;
+  optionCount: number;
+  matchCount: number;
+  reason?: string;
+}
+
 async function selectBrowserComboboxOption(
   page: BrowserPage,
   locator: BrowserLocator,
@@ -1343,32 +1437,50 @@ async function selectBrowserComboboxOption(
   answer: string,
   profileField?: ConfirmedProfileField,
   profile?: ExtractedResumeProfile
-): Promise<{ value: string; reason?: string }> {
+): Promise<BrowserComboboxSelection> {
   const existing = await locator.evaluate(selectedBrowserComboboxValue);
-  if (existing) return { value: existing };
-  await locator.evaluate((element) => (element as HTMLElement).click());
+  if (existing) return { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 };
+
   const location = profile ? profileLocationParts(profile) : null;
   const citySearch = profileField === 'city' && location?.city
     ? [location.city, location.state].filter(Boolean).join(', ')
     : answer;
   const search = applicationComboboxSearchValue(citySearch, prompt);
-  await locator.fill(search, { timeout: 4000 });
-  const options = await readBrowserComboboxOptions(page, locator, 4000);
-  if (!options.length) {
+  try {
+    await locator.fill(search, { timeout: 4000 });
+  } catch {
+    return {
+      stage: 'invalid', selected: '', optionCount: 0, matchCount: 0,
+      reason: 'The employer combobox could not accept the confirmed profile search. Maxer left it unchanged.'
+    };
+  }
+
+  const menu = await readBrowserComboboxOptions(page, locator, 4000);
+  const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
+  if (!menu.options.length) {
     const inspection = profileField === 'city' ? await page.inspect().catch(() => null) : null;
     const diagnostics = inspection?.geocodingNetworkIssues?.slice(-5) ?? [];
     const diagnosticMessage = diagnostics.length
       ? ' Greenhouse location service diagnostics: ' + diagnostics.join(', ') + '.'
       : '';
+    recordBrowserDebug(debugEnabled, 'browser', 'combobox options unavailable', {
+      fieldType: profileField ?? 'screening',
+      stage: 'no_options',
+      optionCount: menu.visibleOptionCount,
+      listboxCount: menu.visibleListboxCount,
+      scopeMode: menu.scopeMode
+    }, 'warn');
     return {
-      value: '',
-      reason: 'The employer dropdown exposed no visible suggestions after the search. Its location lookup may be unavailable.' + diagnosticMessage
+      stage: 'no_options', selected: '', optionCount: menu.visibleOptionCount, matchCount: 0,
+      reason: 'The employer combobox exposed no options in its active listbox. Maxer left the field unchanged.' + diagnosticMessage
     };
   }
-  const normalize = (value: string) => normalizeApplicationAnswerOption(value);
-  let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
+
+  let matches = menu.options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
   if (profileField === 'city' && location?.city) {
-    const cityMatches = options.filter((option) => normalizeApplicationCityOption(option.label).startsWith(normalizeApplicationCityOption(location.city)));
+    const cityMatches = menu.options.filter((option) =>
+      normalizeApplicationCityOption(option.label).startsWith(normalizeApplicationCityOption(location.city))
+    );
     const stateAliases = location.state ? applicationStateOptionAliases(location.state) : [];
     const stateMatches = stateAliases.length
       ? cityMatches.filter((option) => {
@@ -1378,24 +1490,50 @@ async function selectBrowserComboboxOption(
       : [];
     matches = stateMatches.length ? stateMatches : cityMatches;
   }
+
   if (matches.length !== 1) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
     })));
+    const stage = matches.length ? 'ambiguous' : 'no_match';
+    recordBrowserDebug(debugEnabled, 'browser', 'combobox option matching completed', {
+      fieldType: profileField ?? 'screening',
+      stage,
+      optionCount: menu.options.length,
+      matchCount: matches.length,
+      scopeMode: menu.scopeMode
+    }, 'warn');
     return {
-      value: '',
+      stage, selected: '', optionCount: menu.options.length, matchCount: matches.length,
       reason: matches.length
         ? 'Multiple employer suggestions matched the confirmed profile value; Maxer left the field unchanged.'
         : 'No employer suggestion matched the confirmed profile value; Maxer left the field unchanged.'
     };
   }
+
   await page.locator('[role="option"]').nth(matches[0]!.index)
     .evaluate((element) => (element as HTMLElement).click());
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  const selected = await locator.evaluate(selectedBrowserComboboxValue);
+  const selectedDeadline = Date.now() + 1500;
+  let selected = '';
+  while (Date.now() < selectedDeadline) {
+    selected = await locator.evaluate(selectedBrowserComboboxValue);
+    if (selected && applicationAnswerMatchesOption(prompt, answer, selected, selected)) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const stage = selected ? 'ok' : 'not_retained';
+  recordBrowserDebug(debugEnabled, 'browser', 'combobox selection completed', {
+    fieldType: profileField ?? 'screening',
+    stage,
+    optionCount: menu.options.length,
+    matchCount: matches.length,
+    scopeMode: menu.scopeMode
+  }, selected ? 'info' : 'warn');
   return selected
-    ? { value: selected }
-    : { value: '', reason: 'The employer dropdown did not retain the selected suggestion.' };
+    ? { stage: 'ok', selected, optionCount: menu.options.length, matchCount: matches.length }
+    : {
+        stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matches.length,
+        reason: 'The employer dropdown did not retain the selected suggestion. Maxer left the field unchanged.'
+      };
 }
 
 async function ensureInternationalPhoneCountry(
@@ -1543,11 +1681,11 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
 
   for (const control of controls) {
     if (control.role !== 'combobox' || !control.required || control.answered) continue;
-    const options = await readBrowserComboboxOptions(
+    const menu = await readBrowserComboboxOptions(
       session.page,
       session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(control.controlIndex ?? 0)
     );
-    if (options.length) control.choices = options.map((option) => option.label);
+    if (menu.options.length) control.choices = menu.options.map((option) => option.label);
   }
 
   return buildBrowserApplicationQuestions(controls);
@@ -2728,8 +2866,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       let retainedValue = '';
       if (control.role === 'combobox') {
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
-        retainedValue = selection.value;
-        if (!retainedValue) {
+        retainedValue = selection.selected;
+        if (selection.stage !== 'ok' || !retainedValue) {
           skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The employer dropdown did not retain the confirmed profile selection.' });
           continue;
         }
@@ -2771,16 +2909,51 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         skipped.push({ field: fieldLabel, reason: 'The employer form did not retain the profile value after its update. Enter the value in the Maxer question panel.' });
         continue;
       }
-      const valid = await locator.evaluate((element) => {
+      await locator.evaluate((element) => (element as HTMLElement).blur());
+      const validityDeadline = Date.now() + 1800;
+      let validity = await locator.evaluate((element) => {
         const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
         const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
           ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
           : null;
-        return input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
+        const valid = input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
           input.getAttribute('aria-invalid') !== 'true';
+        return {
+          valid,
+          message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
+          invalid: input.getAttribute('aria-invalid') === 'true',
+          hiddenRequiredInvalid: Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity())
+        };
       });
-      if (!valid) {
-        skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
+      while (!validity.valid && Date.now() < validityDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        validity = await locator.evaluate((element) => {
+          const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+          const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
+            ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+            : null;
+          return {
+            valid: input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
+              input.getAttribute('aria-invalid') !== 'true',
+            message: input.validationMessage || hiddenRequiredInput?.validationMessage || '',
+            invalid: input.getAttribute('aria-invalid') === 'true',
+            hiddenRequiredInvalid: Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity())
+          };
+        });
+      }
+      if (!validity.valid) {
+        recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'profile field validation failed', {
+          fieldType: field,
+          invalidAttribute: validity.invalid,
+          hiddenRequiredInvalid: validity.hiddenRequiredInvalid,
+          hasNativeMessage: Boolean(validity.message)
+        }, 'warn');
+        skipped.push({
+          field: fieldLabel,
+          reason: validity.message
+            ? 'The employer validation rejected this field after blur: ' + validity.message.slice(0, 160)
+            : 'The employer still rejects the confirmed profile value after blur. Check the required format.'
+        });
         continue;
       }
       filledCount += 1;
@@ -2793,6 +2966,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
   }
 
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'confirmed profile autofill summary', {
+    filledCount,
+    skippedCount: skipped.length,
+    fieldCount: fields.size
+  });
   return { filledCount, fields: [...fields], skipped };
 }
 
