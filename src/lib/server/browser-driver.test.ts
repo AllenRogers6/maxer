@@ -40,23 +40,24 @@ function createInterceptedRequest(body: Buffer, options: {
   resourceType?: string;
 } = {}) {
   const state = { continued: false, aborted: false };
+  const request = {
+    url: () => 'https://jobs.example.test/submit',
+    method: () => options.method ?? 'POST',
+    headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
+    postDataBuffer: () => body,
+    isNavigationRequest: () => options.navigation ?? true,
+    resourceType: () => options.resourceType ?? ((options.navigation ?? true) ? 'document' : 'image'),
+    frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
+  };
   const route = {
-    request: () => ({
-      url: () => 'https://jobs.example.test/submit',
-      method: () => options.method ?? 'POST',
-      headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
-      postDataBuffer: () => body,
-      isNavigationRequest: () => options.navigation ?? true,
-      resourceType: () => options.resourceType ?? ((options.navigation ?? true) ? 'document' : 'image'),
-      frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
-    }),
+    request: () => request,
     continue: async () => { await options.continuePromise; state.continued = true; },
     abort: async () => {
       if (options.abortFails) throw new Error('interception could not abort');
       state.aborted = true;
     }
   };
-  return { route, state };
+  return { route, request, state };
 }
 
 describe('Playwright submission payload gate', () => {
@@ -172,6 +173,26 @@ describe('Playwright submission payload gate', () => {
     releaseContinue();
     expect(await inspection).toBe('continued');
     expect((await gate.wait(1000)).status).toBe('uncertain');
+  });
+
+  it('correlates the response status only to the exact request released by the gate', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+    const request = createInterceptedRequest(fixture.body);
+    expect(await gate.inspect(request.route as never)).toBe('continued');
+
+    gate.recordResponse({
+      request: () => ({ ...request.request }),
+      status: () => 200
+    } as never);
+    expect(gate.matchedResponseStatus()).toBeNull();
+
+    gate.recordResponse({
+      request: () => request.request,
+      status: () => 202
+    } as never);
+    expect(gate.matchedResponseStatus()).toBe(202);
   });
 
   it('blocks WebSocket-based submission attempts while the gate is armed', async () => {
