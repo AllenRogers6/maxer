@@ -69,7 +69,7 @@
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
@@ -444,6 +444,14 @@
                                 <li><strong>{field.label}</strong> · {field.status === 'populated' ? field.value ?? 'Populated' : field.status === 'empty' ? 'Empty' : 'Manual review required'}{#if field.required} · Required{/if}</li>
                               {/each}
                             </ul>
+                            {#if submissionPreviews[item.id]!.review!.evidence.length}
+                              <h5>Autofill evidence</h5>
+                              <ul class="preparation-list">
+                                {#each submissionPreviews[item.id]!.review!.evidence as evidence}
+                                  <li><strong>{evidence.label}</strong> · {evidence.valueSource.replaceAll('_', ' ')} · {evidence.mappingRule.replaceAll('_', ' ')} · {evidence.verifyResult === 'passed' ? 'Verified' : 'Verification failed — manual correction required'} · {evidence.signals.map((signal) => signal.kind.replaceAll('_', ' ') + ': ' + signal.value).join('; ')}</li>
+                                {/each}
+                              </ul>
+                            {/if}
                             <h5>Attachments</h5>
                             <ul class="preparation-list">
                               {#each submissionPreviews[item.id]!.review!.attachments as attachment}
