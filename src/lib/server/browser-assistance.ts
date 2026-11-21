@@ -131,6 +131,8 @@ const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
 export type ConfirmedProfileField =
   | 'fullName'
   | 'firstName'
+  | 'middleName'
+  | 'middleInitial'
   | 'lastName'
   | 'email'
   | 'phone'
@@ -231,6 +233,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (phoneField) return 'phone';
 
   if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b/.test(signal)) return 'firstName';
+  if (autocomplete.includes('additional-name') || /\bmiddle\s+name\b/.test(signal)) return 'middleName';
+  if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
   if (/\bname\b/.test(signal)) return 'fullName';
@@ -272,16 +276,38 @@ function profileLocationParts(profile: ExtractedResumeProfile): { city: string; 
   };
 }
 
+function confirmedProfileNameParts(profile: ExtractedResumeProfile): {
+  firstName: string;
+  middleName: string;
+  middleInitial: string;
+  lastName: string;
+} {
+  const tokens = profile.fullName.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (/^(?:jr\.?|sr\.?|ii|iii|iv|v|vi|vii|viii)$/i.test(tokens.at(-1) ?? '')) tokens.pop();
+  const firstName = tokens[0] ?? '';
+  const lastName = tokens.length > 1 ? tokens.at(-1) ?? '' : '';
+  const middleName = tokens.length > 2 ? tokens.slice(1, -1).join(' ') : '';
+  const middleToken = middleName.split(/\s+/).filter(Boolean)[0] ?? '';
+  return {
+    firstName,
+    middleName,
+    middleInitial: middleToken.replace(/[^a-z]/gi, '').slice(0, 1),
+    lastName
+  };
+}
+
 export function confirmedProfileFieldValue(
   field: ConfirmedProfileField,
   profile: ExtractedResumeProfile
 ): string {
-  const names = profile.fullName.trim().split(/\s+/).filter(Boolean);
+  const names = confirmedProfileNameParts(profile);
   const location = profileLocationParts(profile);
   switch (field) {
     case 'fullName': return profile.fullName.trim();
-    case 'firstName': return names[0] ?? '';
-    case 'lastName': return names.length > 1 ? names[names.length - 1] ?? '' : '';
+    case 'firstName': return names.firstName;
+    case 'middleName': return names.middleName;
+    case 'middleInitial': return names.middleInitial;
+    case 'lastName': return names.lastName;
     case 'email': return profile.email.trim();
     case 'phone': return profile.phone.trim();
     case 'location': return profile.location.trim();
