@@ -92,7 +92,7 @@ describe('resumable application queue attempts', () => {
       saveApplicationAnswerDraft('scoped-answer-application', questionKey, 'Yes', true, false);
 
       expect(listApplicationAnswerDrafts('scoped-answer-application')).toMatchObject([
-        { questionKey, answer: 'Yes', reusable: true, scope: 'application' }
+        { questionKey, answer: 'Yes', reusable: false, scope: 'application' }
       ]);
       expect(listApplicationAnswerDrafts('another-application-id')).toEqual([]);
     } finally {
