@@ -1115,6 +1115,51 @@ export function applicationAnswerMatchesOption(
 }
 
 
+export function resolveBrowserQuestionControlIndices(
+  expected: readonly BrowserQuestionControlIdentity[],
+  live: readonly (BrowserQuestionControlIdentity & { index: number })[]
+): number[] | null {
+  if (!expected.length || expected.length > 40 || live.length > 500) return null;
+  const normalize = (value: string) => normalizeApplicationAnswerOption(value);
+  const compatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
+    if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;
+    if (target.role && candidate.role !== target.role) return false;
+    if (target.optionValue && candidate.optionValue !== target.optionValue) return false;
+    const expectedLabel = normalize(target.optionLabel || target.label);
+    const actualLabel = normalize(candidate.optionLabel || candidate.label);
+    return !expectedLabel || !actualLabel || expectedLabel === actualLabel;
+  };
+  const resolved: number[] = [];
+  for (const target of expected) {
+    const attributes: Array<[keyof BrowserQuestionControlIdentity, string]> = [
+      ['id', target.id],
+      ['automationId', target.automationId],
+      ['testId', target.testId],
+      ['name', target.name]
+    ];
+    let match: (typeof live)[number] | undefined;
+    for (const [attribute, value] of attributes) {
+      if (!value) continue;
+      const matches = live.filter((candidate) =>
+        candidate[attribute] === value && compatible(candidate, target)
+      );
+      if (matches.length === 1) {
+        match = matches[0];
+        break;
+      }
+    }
+    if (!match) {
+      const matches = live.filter((candidate) => compatible(candidate, target) &&
+        Boolean(target.label || target.optionLabel) &&
+        normalize(candidate.label || candidate.optionLabel) === normalize(target.label || target.optionLabel));
+      if (matches.length === 1) match = matches[0];
+    }
+    if (!match || resolved.includes(match.index)) return null;
+    resolved.push(match.index);
+  }
+  return resolved;
+}
+
 export async function fillReviewedApplicationAnswers(
   applicationId: string,
   questionKeys: string[]
@@ -1142,11 +1187,12 @@ export async function fillReviewedApplicationAnswers(
   const drafts = listApplicationAnswerDrafts(applicationId);
   const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const questions = await getApplicationBrowserQuestions(applicationId);
+  const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   const filledQuestions: string[] = [];
   const skipped: Array<{ prompt: string; reason: string }> = [];
 
   for (const key of questionKeys) {
-    const questions = await getApplicationBrowserQuestions(applicationId);
     const question = questions.find((item) => item.id === key) ??
       (() => {
         const matches = questions.filter((item) => stableApplicationAnswerQuestionKey(item.id) === stableApplicationAnswerQuestionKey(key));
@@ -1161,9 +1207,44 @@ export async function fillReviewedApplicationAnswers(
       skipped.push({ prompt: question.prompt, reason: 'Save and mark your answer as reviewed first.' });
       continue;
     }
-    const locators = question.controlIndexes.map((index) => session.page.locator(selector).nth(index));
+    const liveIdentities = await session.page.locator(selector).evaluateAll((elements) =>
+      elements.map((element, index) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const tagName = control.tagName.toLowerCase();
+        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+        const group = control.closest('fieldset, [role="group"]');
+        const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        const label = [labels.join(' '), labelledBy, control.getAttribute('aria-label') ?? '',
+          control.getAttribute('placeholder') ?? '', group?.querySelector('legend')?.textContent ?? '']
+          .filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 400);
+        return {
+          index,
+          id: control.id,
+          name: control.getAttribute('name') ?? '',
+          testId: control.getAttribute('data-testid') ?? '',
+          automationId: control.getAttribute('data-automation-id') ?? '',
+          tagName,
+          type,
+          role: control.getAttribute('role') ?? '',
+          label,
+          optionLabel: type === 'radio' || type === 'checkbox' ? label : '',
+          optionValue: type === 'radio' || type === 'checkbox' ? control.value : ''
+        };
+      })
+    );
+    const resolvedIndexes = resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities);
+    recordBrowserDebug(debugEnabled, 'browser', 'saved answer control identity resolved', {
+      questionKind: question.kind,
+      expectedControls: question.controlIdentities.length,
+      liveControls: liveIdentities.length,
+      matchedControls: resolvedIndexes?.length ?? 0,
+      resolved: resolvedIndexes !== null
+    }, resolvedIndexes ? 'info' : 'warn');
+    const locators = (resolvedIndexes ?? []).map((index) => session.page.locator(selector).nth(index));
     if (!locators.length) {
-      skipped.push({ prompt: question.prompt, reason: 'No matching employer form control was found.' });
+      skipped.push({ prompt: question.prompt, reason: 'Maxer could not uniquely re-identify the current employer controls. The answer was left unchanged.' });
       continue;
     }
     try {
@@ -1216,7 +1297,13 @@ export async function fillReviewedApplicationAnswers(
             continue;
           }
           const selected = await selectBrowserComboboxOption(session.page, locators[0]!, question.prompt, saved.answer);
-          if (!selected.value) {
+          if (selected.stage !== 'ok' || !selected.selected) {
+            recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox fill failed', {
+              questionKind: question.kind,
+              stage: selected.stage,
+              optionCount: selected.optionCount,
+              matchCount: selected.matchCount
+            }, 'warn');
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
@@ -1314,6 +1401,11 @@ export async function fillReviewedApplicationAnswers(
   getDatabase().sqlite.prepare(
     'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
+  recordBrowserDebug(debugEnabled, 'browser', 'saved application answers completed', {
+    selectedQuestions: questionKeys.length,
+    filledQuestions: filledQuestions.length,
+    skippedQuestions: skipped.length
+  });
   return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
 
