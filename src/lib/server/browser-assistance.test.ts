@@ -308,7 +308,9 @@ describe('confirmed-profile autofill field selection', () => {
       source.indexOf('export async function handoffExternalCredentialToActiveBrowser')
     );
     expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
-    expect(autofill).toContain('const retainedValue = (await locator.inputValue()).trim()');
+    expect(autofill).toContain("let retainedValue = ''");
+    expect(autofill).toContain('if (!retainedValue)');
+    expect(autofill).toContain('if (!valid)');
     expect(autofill).toContain("input.getAttribute('aria-invalid') !== 'true'");
   });
 
@@ -765,7 +767,7 @@ describe('DOM-first ATS control handling', () => {
 
     expect(questionScan).toContain("control.getAttribute('aria-hidden') === 'true'");
     expect(questionScan).toContain("item.getAttribute('aria-hidden') !== 'true'");
-    expect(finalReview).toContain("control.getAttribute('aria-hidden') === 'true'");
+    expect(finalReview).toContain("control.getAttribute('aria-hidden') !== 'true'");
     expect(finalReview).toContain("item.getAttribute('aria-hidden') !== 'true'");
     expect(advance).toContain("control.getAttribute('aria-hidden') === 'true'");
   });
