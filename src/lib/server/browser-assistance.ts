@@ -2071,6 +2071,17 @@ interface BrowserComboboxRead {
   scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
 }
 
+export function shouldRetryBrowserComboboxPointerOpen(
+  expanded: boolean,
+  visibleOptionCount: number,
+  visibleListboxCount: number,
+  scopeMode: BrowserComboboxRead['scopeMode'],
+  alreadyRetried: boolean
+): boolean {
+  return !alreadyRetried && !expanded && visibleOptionCount === 0 &&
+    visibleListboxCount <= 1 && scopeMode !== 'ambiguous';
+}
+
 async function readBrowserComboboxOptions(
   locator: BrowserLocator,
   waitForOptionsMs = 500
@@ -2171,7 +2182,13 @@ async function readBrowserComboboxOptions(
     visibleOptionCount = snapshot.visibleOptionCount;
     visibleListboxCount = snapshot.visibleListboxCount;
     scopeMode = snapshot.scopeMode;
-    if (!triedPointerOpen && !state.expanded && !snapshot.options.length && !snapshot.visibleListboxCount) {
+    if (shouldRetryBrowserComboboxPointerOpen(
+      state.expanded,
+      snapshot.options.length,
+      snapshot.visibleListboxCount,
+      snapshot.scopeMode,
+      triedPointerOpen
+    )) {
       triedPointerOpen = true;
       await locator.click({ timeout: 1200 }).catch(() => undefined);
       await locator.press('ArrowDown', { timeout: 1200 }).catch(() => undefined);

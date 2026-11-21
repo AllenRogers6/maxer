@@ -2,7 +2,24 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+
+describe('browser combobox opening retries', () => {
+  it('retries a closed combobox when one empty listbox is already present', () => {
+    expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 1, 'empty', false)).toBe(true);
+  });
+
+  it('retries when no listbox exists yet', () => {
+    expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 0, 'empty', false)).toBe(true);
+  });
+
+  it('does not retry expanded, ambiguous, populated, or already retried menus', () => {
+    expect(shouldRetryBrowserComboboxPointerOpen(true, 0, 1, 'empty', false)).toBe(false);
+    expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 2, 'ambiguous', false)).toBe(false);
+    expect(shouldRetryBrowserComboboxPointerOpen(false, 1, 1, 'single-listbox', false)).toBe(false);
+    expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 1, 'empty', true)).toBe(false);
+  });
+});
 
 describe('Greenhouse upload confirmation', () => {
   const successfulResponse = {
