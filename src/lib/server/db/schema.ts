@@ -869,6 +869,24 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   index('application_submission_history_idx').on(table.applicationId, table.createdAt)
 ]);
 
+export const applicationSubmissionEmailEvidence = sqliteTable('application_submission_email_evidence', {
+  id: text('id').primaryKey(),
+  submissionRunId: text('submission_run_id').notNull().references(() => applicationSubmissionRuns.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  mailboxKey: text('mailbox_key').notNull(),
+  messageUid: text('message_uid').notNull(),
+  messageId: text('message_id'),
+  contentHash: text('content_hash').notNull(),
+  senderDomain: text('sender_domain').notNull(),
+  subject: text('subject').notNull(),
+  messageDate: text('message_date').notNull(),
+  matchedSignalsJson: text('matched_signals_json').notNull(),
+  recordedAt: text('recorded_at').notNull()
+}, (table) => [
+  uniqueIndex('application_submission_email_evidence_unique').on(table.submissionRunId, table.contentHash),
+  index('application_submission_email_evidence_application_idx').on(table.applicationId, table.messageDate)
+]);
+
 export const applicationAnswerDrafts = sqliteTable('application_answer_drafts', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
@@ -1225,4 +1243,4 @@ export const clusterRequestNonces = sqliteTable('cluster_request_nonces', {
   createdAt: text('created_at').notNull()
 }, (table) => [index('cluster_request_nonces_expiry_idx').on(table.expiresAt)]);
 
-export const schema = { owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
+export const schema = { owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, careerAssessments, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, aiConsentEvents };
