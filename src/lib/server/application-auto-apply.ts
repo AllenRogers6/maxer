@@ -47,6 +47,7 @@ export interface AutoApplyResult {
   message: string;
   headless: boolean;
   missingFields: string[];
+  readinessWarnings?: string[];
   review: BrowserFinalApplicationReview | null;
 }
 
@@ -90,6 +91,51 @@ function selectApplicationResume(applicationId: string): void {
       attachmentIds: preparation.selection.attachmentIds
     });
   }
+}
+
+export interface ApplicationAutoApplyReadiness {
+  ready: boolean;
+  blockers: string[];
+  warnings: string[];
+}
+
+export function getApplicationAutoApplyReadiness(applicationId: string): ApplicationAutoApplyReadiness {
+  const client = getDatabase().sqlite;
+  const row = client.prepare('SELECT job_posting_id AS jobId FROM applications WHERE id = ?').get(applicationId) as { jobId: string } | undefined;
+  if (!row) return { ready: false, blockers: ['The saved application no longer exists.'], warnings: [] };
+
+  const preparation = getApplicationPreparationReview(applicationId);
+  const blockers: string[] = [];
+  const warnings: string[] = [];
+  if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
+    blockers.push('Select a confirmed resume or enable Auto Tailor and prepare a tailored resume.');
+  }
+  if (preparation.selection.tailoringId) {
+    const selected = listResumeTailorings(row.jobId).find((item) =>
+      item.id === preparation.selection.tailoringId && !item.stale.isStale && item.status === 'confirmed'
+    );
+    if (!selected) blockers.push('The selected tailored resume is stale or unconfirmed. Choose or regenerate a current version.');
+  }
+  const openPermission = getApplicationCapabilityStatus(applicationId, 'open');
+  if (!openPermission.allowed) blockers.push(openPermission.reason ?? 'Employer browser access is not permitted.');
+
+  const profile = getConfirmedResumeProfile();
+  if (!profile) {
+    warnings.push('No confirmed resume profile is available; contact and location fields may need manual entry.');
+  } else {
+    if (!profile.email?.trim()) warnings.push('The confirmed profile has no email address.');
+    if (!profile.phone?.trim()) warnings.push('The confirmed profile has no phone number.');
+    if (!profile.location?.trim()) warnings.push('The confirmed profile has no location.');
+  }
+  if (!isVaultUnlocked()) warnings.push('The credential vault is locked; saved credentials and encrypted reviewed answers will not be available.');
+  if (preparation.selection.attachmentIds.length && !getApplicationCapabilityStatus(applicationId, 'attach_documents').allowed) {
+    warnings.push('Document attachment is not permitted for this employer; selected files may need manual upload.');
+  }
+  if (!getApplicationCapabilityStatus(applicationId, 'submit').allowed) {
+    warnings.push('Automatic submission is not enabled for this employer; Maxer will prepare the application without submitting it.');
+  }
+
+  return { ready: blockers.length === 0, blockers, warnings };
 }
 
 function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string | null; platformId: string } {
@@ -244,6 +290,10 @@ export async function runApplicationAutoApply(input: {
   }
 
   selectApplicationResume(applicationId);
+  const readiness = getApplicationAutoApplyReadiness(applicationId);
+  if (!readiness.ready) throw new Error('Auto Apply readiness check failed: ' + readiness.blockers.join(' '));
+  const readinessNotice = readiness.warnings.length ? 'Readiness notes: ' + readiness.warnings.join(' ') : '';
+  const withReadinessNotes = (message: string) => readinessNotice ? message + ' ' + readinessNotice : message;
   ensureApplicationReview(applicationId);
 
   let browserSessionReady = false;
