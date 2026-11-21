@@ -1504,7 +1504,6 @@ interface BrowserComboboxRead {
 }
 
 async function readBrowserComboboxOptions(
-  page: BrowserPage,
   locator: BrowserLocator,
   waitForOptionsMs = 500
 ): Promise<BrowserComboboxRead> {
@@ -1547,7 +1546,7 @@ async function readBrowserComboboxOptions(
         ));
         if (scopedOptions.length) {
           scopeMode = 'controlled-listbox';
-        } else if (listboxes.length === 1 && expandedComboboxes.includes(combobox)) {
+        } else if (listboxes.length === 1 && (expandedComboboxes.includes(combobox) || document.activeElement === combobox)) {
           scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
           scopeMode = 'single-listbox';
         } else {
@@ -1555,7 +1554,7 @@ async function readBrowserComboboxOptions(
         }
       } else if (controlledIds.length && listboxes.length > 1) {
         scopeMode = 'ambiguous';
-      } else if (listboxes.length === 1 && (!expandedComboboxes.length || expandedComboboxes.includes(combobox))) {
+      } else if (listboxes.length === 1 && (expandedComboboxes.includes(combobox) || document.activeElement === combobox)) {
         scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
         scopeMode = 'single-listbox';
       } else if (listboxes.length > 1) {
@@ -1739,14 +1738,18 @@ async function selectBrowserComboboxOption(
   const search = applicationComboboxSearchValue(citySearch, prompt);
   try {
     await locator.pressSequentially(search, { timeout: 4000 });
-  } catch {
+  } catch (error) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox search input rejected', {
+      fieldType: profileField ?? 'screening',
+      errorType: error instanceof Error ? error.name : 'unknown'
+    }, 'warn');
     return {
       stage: 'invalid', selected: '', optionCount: 0, matchCount: 0,
       reason: 'The employer combobox could not accept the confirmed profile search. Maxer left it unchanged.'
     };
   }
 
-  const menu = await readBrowserComboboxOptions(page, locator, 4000);
+  const menu = await readBrowserComboboxOptions(locator, 4000);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   if (!menu.options.length) {
     const inspection = profileField === 'city' ? await page.inspect().catch(() => null) : null;
@@ -1759,11 +1762,13 @@ async function selectBrowserComboboxOption(
       stage: 'no_options',
       optionCount: menu.visibleOptionCount,
       listboxCount: menu.visibleListboxCount,
-      scopeMode: menu.scopeMode
+      scopeMode: menu.scopeMode,
+      hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
+    await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
     return {
       stage: 'no_options', selected: '', optionCount: menu.visibleOptionCount, matchCount: 0,
-      reason: 'The employer combobox exposed no options in its active listbox. Maxer left the field unchanged.' + diagnosticMessage
+      reason: 'The employer combobox exposed no readable options in its active listbox. Maxer left the field unchanged.' + diagnosticMessage
     };
   }
 
@@ -1800,7 +1805,7 @@ async function selectBrowserComboboxOption(
     };
   }
 
-  const currentMenu = await readBrowserComboboxOptions(page, locator, 1000);
+  const currentMenu = await readBrowserComboboxOptions(locator, 1000);
   const expectedOption = matches[0]!;
   const currentTargets = currentMenu.options.filter((option) =>
     expectedOption.id
