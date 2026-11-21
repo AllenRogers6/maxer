@@ -3013,7 +3013,8 @@ function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: Employ
 }
 
 async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: EmployerFileInput): Promise<BrowserLocator> {
-  const match = findEmployerFileInput(await inspectEmployerFileInputs(page), expected);
+  const liveInputs = await inspectEmployerFileInputs(page);
+  const match = findEmployerFileInput(liveInputs, expected);
   if (!match) {
     throw new BrowserAssistanceError(
       'The employer upload form changed after an earlier document was attached. Maxer could not safely identify the remaining upload field; review the visible form and continue again.',
@@ -3025,6 +3026,26 @@ async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: Empl
       'The employer upload field is no longer empty and enabled. Review the visible form before attaching another document.',
       409
     );
+  }
+  const identityAttributes = [
+    ['id', match.id],
+    ['name', match.name],
+    ['data-testid', match.testId],
+    ['data-automation-id', match.automationId]
+  ] as const;
+  for (const [attribute, value] of identityAttributes) {
+    if (!value) continue;
+    const matches = liveInputs.filter((input) => {
+      if (attribute === 'id') return input.id === value;
+      if (attribute === 'name') return input.name === value;
+      if (attribute === 'data-testid') return input.testId === value;
+      return input.automationId === value;
+    });
+    if (matches.length !== 1) continue;
+    const escaped = value.replace(/\\\\/g, '\\\\\\').replace(/\"/g, '\\\"')
+      .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
+    const selector = 'input[type="file"][' + attribute + '="' + escaped + '"]';
+    if (selector.length <= 512) return page.locator(selector).first();
   }
   return page.locator('input[type="file"]').nth(match.index);
 }
