@@ -31,12 +31,12 @@ function createPayloadGateFixture() {
   return { secretHex, pageUrl, snapshot, body };
 }
 
-function createInterceptedRequest(body: Buffer, options: { abortFails?: boolean } = {}) {
+function createInterceptedRequest(body: Buffer, options: { abortFails?: boolean; method?: string } = {}) {
   const state = { continued: false, aborted: false };
   const route = {
     request: () => ({
       url: () => 'https://jobs.example.test/submit',
-      method: () => 'POST',
+      method: () => options.method ?? 'POST',
       headers: () => ({ 'content-type': 'application/x-www-form-urlencoded' }),
       postDataBuffer: () => body,
       isNavigationRequest: () => true,
@@ -69,6 +69,19 @@ describe('Playwright submission payload gate', () => {
     expect(await gate.inspect(duplicate.route as never)).toBe('abort');
     expect(duplicate.state.aborted).toBe(true);
     expect(gate.status().available).toBe(false);
+  });
+
+  it('blocks GET, preflight, and other non-POST requests while submission is armed', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    for (const method of ['GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
+      const request = createInterceptedRequest(fixture.body, { method });
+      expect(await gate.inspect(request.route as never)).toBe('abort');
+      expect(request.state.aborted).toBe(true);
+    }
+    expect((await gate.wait(1000)).status).toBe('rejected');
   });
 
   it('aborts a changed payload and unlocks only after reloading the same form URL', async () => {
