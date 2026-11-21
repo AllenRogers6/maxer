@@ -237,7 +237,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const explicitlyProfileExperience = employmentContext && (employerField || jobTitleField);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
-      !explicitLegalNameField && !explicitlyProfileExperience && !educationInstitutionField) return null;
+      !explicitlyProfileExperience && !educationInstitutionField) return null;
 
   const phoneCountryCode = autocomplete.some((token) =>
     ['tel-country-code', 'tel-extension', 'tel-area-code', 'tel-local', 'tel-local-prefix', 'tel-local-suffix'].includes(token)
