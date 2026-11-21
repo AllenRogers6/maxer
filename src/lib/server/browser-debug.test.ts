@@ -16,6 +16,29 @@ describe('browser debug log buffer', () => {
     expect(listBrowserDebugEntries()[0]?.details).toEqual({ host: 'stripe.com' });
   });
 
+  it('keeps useful upload diagnostics while redacting raw form and network data', () => {
+    recordBrowserDebug(true, 'browser', 'employer upload requirements', {
+      controlId: 'resume',
+      acceptSpec: '.pdf,application/pdf',
+      advertisedMaxBytes: 10_000_000,
+      requestMime: 'application/pdf',
+      responseStatus: 422,
+      failureCode: 'HTTP_422',
+      body: 'private response body',
+      payload: 'private upload payload',
+      url: 'https://uploads.example.test/private?token=secret',
+      path: '/private/candidate/123'
+    });
+    expect(listBrowserDebugEntries()[0]?.details).toEqual({
+      controlId: 'resume',
+      acceptSpec: '.pdf,application/pdf',
+      advertisedMaxBytes: 10_000_000,
+      requestMime: 'application/pdf',
+      responseStatus: 422,
+      failureCode: 'HTTP_422'
+    });
+  });
+
   it('retains only the most recent 1000 entries', () => {
     for (let index = 0; index < 1005; index += 1) recordBrowserDebug(true, 'auto-apply', 'step', { step: index });
     expect(listBrowserDebugEntries()).toHaveLength(1000);
