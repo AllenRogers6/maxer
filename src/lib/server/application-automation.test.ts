@@ -66,7 +66,7 @@ describe('resumable application queue attempts', () => {
       saveApplicationAnswerDraft('answer-library-application', reusableKey + '-2', 'Unreviewed change', false);
 
       expect(listApplicationAnswerDrafts('another-application-id')).toMatchObject([
-        { questionKey: reusableKey, answer: 'Yes', reusable: true }
+        { questionKey: reusableKey, answer: 'Yes', reusable: true, scope: 'shared' }
       ]);
       expect(listApplicationAnswerDrafts('answer-library-application')).toMatchObject([
         { questionKey: reusableKey + '-1', answer: 'Yes', reusable: true }
