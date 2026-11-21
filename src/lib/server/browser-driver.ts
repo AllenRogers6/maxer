@@ -466,7 +466,7 @@ export function isPermittedGreenhouseUploadStorageRequest(
     !url.username &&
     !url.password &&
     !url.port &&
-    /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/.test(host) &&
+    /^grnhse-prod-[a-z0-9-]+\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/.test(host) &&
     ['xhr', 'fetch'].includes(requestType) &&
     (
       requestMethod === 'OPTIONS' ||
