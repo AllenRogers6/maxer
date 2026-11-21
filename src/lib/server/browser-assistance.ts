@@ -233,7 +233,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (phoneField) return 'phone';
 
-  if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b/.test(signal)) return 'firstName';
+  if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b|\bforename\b/.test(signal)) return 'firstName';
   if (autocomplete.includes('additional-name') || /\bmiddle\s+name\b/.test(signal)) return 'middleName';
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
