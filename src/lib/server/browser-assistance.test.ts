@@ -1203,6 +1203,13 @@ describe('Auto Apply browser and form progression', () => {
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
   });
 
+  it('does not trust an option value that conflicts with its visible label', () => {
+    expect(applicationAnswerMatchesOption('Work authorization', 'Yes', 'No', 'Yes')).toBe(false);
+    expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'United Kingdom', 'US')).toBe(false);
+    expect(applicationAnswerMatchesOption('Work authorization', 'yes', 'YES*', 'no')).toBe(true);
+    expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'US', 'CA')).toBe(true);
+  });
+
   it('matches city suggestions by exact city and bidirectional state aliases', () => {
     expect(applicationCityOptionMatches('Bloomington', 'Minnesota', 'Bloomington, MN, United States')).toBe(true);
     expect(applicationCityOptionMatches('Bloomington', 'MN', 'Bloomington, Minnesota, United States')).toBe(true);
