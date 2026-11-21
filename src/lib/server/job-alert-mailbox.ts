@@ -238,6 +238,19 @@ function messageStatus(mailboxKey: string, field: 'message_uid' | 'content_hash'
   ).get(mailboxKey, value) as { status: MessageStatus } | undefined;
   return row?.status ?? null;
 }
+
+function messageConfirmationScanned(mailboxKey: string, uid: string): boolean {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT confirmation_scanned_at AS scannedAt FROM job_alert_mailbox_messages WHERE mailbox_key = ? AND message_uid = ?'
+  ).get(mailboxKey, uid) as { scannedAt: string | null } | undefined;
+  return Boolean(row?.scannedAt);
+}
+
+function markMessageConfirmationScanned(mailboxKey: string, uid: string): void {
+  getDatabase().sqlite.prepare(
+    'UPDATE job_alert_mailbox_messages SET confirmation_scanned_at = ? WHERE mailbox_key = ? AND message_uid = ?'
+  ).run(new Date().toISOString(), mailboxKey, uid);
+}
 function recordMessage(input: {
   mailboxKey: string; uid: string; messageId: string | null; hash: string;
   status: MessageStatus; importedCount: number; error: string | null; receivedAt: string;
@@ -348,23 +361,24 @@ function captureApplicationConfirmationEmail(input: {
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {
   const hash = createHash('sha256').update(raw).digest('hex');
   const priorUid = messageStatus(mailboxKey, 'message_uid', uid);
-  if (priorUid === 'imported' || priorUid === 'ignored' || priorUid === 'rejected') return { checked: 0, imported: 0, failed: 0 };
+  const priorUidProcessed = priorUid === 'imported' || priorUid === 'ignored' || priorUid === 'rejected';
+  if (priorUidProcessed && messageConfirmationScanned(mailboxKey, uid)) return { checked: 0, imported: 0, failed: 0 };
   const priorHash = messageStatus(mailboxKey, 'content_hash', hash);
-  if (priorHash && !priorUid) {
-    recordMessage({
-      mailboxKey, uid, messageId: null, hash, status: 'ignored', importedCount: 0,
-      error: 'Duplicate message content.', receivedAt: new Date().toISOString()
-    });
-    return { checked: 0, imported: 0, failed: 0 };
-  }
-  if (priorHash === 'imported' || priorHash === 'ignored' || priorHash === 'rejected') return { checked: 0, imported: 0, failed: 0 };
   let parsed: ReturnType<typeof parseRawEmailMessage> | null = null;
   try {
     parsed = parseRawEmailMessage(raw);
-    try {
+    if (!messageConfirmationScanned(mailboxKey, uid)) {
       captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
-    } catch {
-      // Email evidence is supplemental and must never interrupt mailbox ingestion.
+      markMessageConfirmationScanned(mailboxKey, uid);
+    }
+    if (priorUidProcessed) return { checked: 0, imported: 0, failed: 0 };
+    if ((priorHash === 'imported' || priorHash === 'ignored' || priorHash === 'rejected') && !priorUid) {
+      recordMessage({
+        mailboxKey, uid, messageId: parsed.messageId, hash, status: 'ignored', importedCount: 0,
+        error: 'Duplicate message content.', receivedAt: new Date().toISOString()
+      });
+      markMessageConfirmationScanned(mailboxKey, uid);
+      return { checked: 0, imported: 0, failed: 0 };
     }
     const result = await importJobAlertPayload({
       From: parsed.sender, Subject: parsed.subject, TextBody: parsed.text, HtmlBody: parsed.html
@@ -430,7 +444,10 @@ export async function syncPop3Mailbox(host: string, port: number, user: string, 
       popWrite(socket, 'PASS ' + auth.secret); await expectPopOk(reader);
     }
     const messages = parsePop3UidList(await popMultiline(socket, reader, 'UIDL')).reverse()
-      .filter(message => !['imported', 'ignored', 'rejected'].includes(messageStatus(key, 'message_uid', message.uid) ?? ''))
+      .filter((message) => {
+        const status = messageStatus(key, 'message_uid', message.uid);
+        return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, message.uid);
+      })
       .slice(0, maxMessages);
     for (const message of messages) {
       const prior = messageStatus(key, 'message_uid', message.uid);
@@ -457,7 +474,10 @@ export async function syncImapMailbox(host: string, port: number, user: string, 
     const uidValidity = selected.lines.map(line => /\[UIDVALIDITY\s+(\d+)\]/i.exec(line)?.[1]).find(Boolean) || 'default';
     const key = 'imap:' + host.toLowerCase() + ':' + port + ':' + user + ':' + folder + ':' + uidValidity;
     const uids = parseImapSearchUids((await imapCommand(socket, reader, 'UID SEARCH ALL')).lines).reverse()
-      .filter(uid => !['imported', 'ignored', 'rejected'].includes(messageStatus(key, 'message_uid', uid) ?? ''))
+      .filter((uid) => {
+        const status = messageStatus(key, 'message_uid', uid);
+        return !['imported', 'ignored', 'rejected'].includes(status ?? '') || !messageConfirmationScanned(key, uid);
+      })
       .slice(0, maxMessages);
     for (const uid of uids) {
       const prior = messageStatus(key, 'message_uid', uid);
