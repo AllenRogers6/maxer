@@ -470,7 +470,7 @@ function profileRecordIndex(
   const signal = fieldSignal(control);
   const identifiers = [control.name, control.id, control.dataAutomationId, control.dataTestId, control.dataTest, control.dataQa]
     .filter(Boolean).join(' ');
-  const zeroBased = /(?:experience|employment|work|job|position|role|education|academic|school)[a-z_-]{0,24}[_\[](\d{1,2})[\]_-]/i.exec(identifiers);
+  const zeroBased = /(?:experience|employment|work|job|position|role|education|academic|school|skill|certification|certificate)[a-z_-]{0,24}[_\[](\d{1,2})[\]_-]/i.exec(identifiers);
   if (zeroBased) {
     const index = Number(zeroBased[1]);
     return index < recordCount ? index : null;
@@ -511,8 +511,9 @@ function profileCollectionValueForControl(
 ): string {
   const values = profileCollectionValues(field, profile);
   if (!values.length) return '';
-  if (!control || control.tagName.toLowerCase() === 'textarea' || control.multiple) {
-    return values.join(control?.tagName.toLowerCase() === 'textarea' ? '\n' : ', ');
+  if (!control) return values.join('\n');
+  if (control.tagName.toLowerCase() === 'textarea' || control.multiple) {
+    return values.join(control.tagName.toLowerCase() === 'textarea' ? '\n' : ', ');
   }
   const signal = fieldSignal(control);
   const peers = controls.filter((candidate) => classifyConfirmedProfileField(candidate) === field);
