@@ -2514,9 +2514,66 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   return true;
 }
 
+async function collectBrowserValidationErrors(page: BrowserPage): Promise<string[]> {
+  return page.locator('form input, form textarea, form select, form [role="combobox"], form [role="alert"], form [aria-live]')
+    .evaluateAll((elements) => {
+      const visible = (element: Element) => {
+        const style = getComputedStyle(element);
+        return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+          style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
+          !element.closest('[aria-hidden="true"]');
+      };
+      const clean = (value: string) => value.replace(/\\s+/g, ' ').trim().slice(0, 220);
+      const errors = new Set<string>();
+      for (const element of elements) {
+        if (!visible(element)) continue;
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const isControl = element.matches('input, textarea, select, [role="combobox"]');
+        if (!isControl) {
+          const message = clean(element.textContent ?? '');
+          if (message && errors.size < 12) errors.add(message);
+          continue;
+        }
+        const required = control.required || control.getAttribute('aria-required') === 'true' ||
+          control.getAttribute('data-required') === 'true';
+        const invalid = control.getAttribute('aria-invalid') === 'true' ||
+          (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement
+            ? !control.checkValidity()
+            : false);
+        if (!invalid && !(required && !String(control.value ?? '').trim())) continue;
+
+        const group = element.closest('fieldset, [role="group"]');
+        const container = element.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+        const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+        const label = clean([
+          ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
+          labelledBy,
+          element.getAttribute('aria-label') ?? '',
+          group?.querySelector('legend')?.textContent ?? group?.getAttribute('aria-label') ?? '',
+          container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? '',
+          element.getAttribute('placeholder') ?? ''
+        ].filter(Boolean).join(' ')) || 'Required field';
+        const describedBy = (element.getAttribute('aria-errormessage') ?? '') + ' ' +
+          (element.getAttribute('aria-describedby') ?? '');
+        const describedErrors = describedBy.trim().split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '')
+          .filter(Boolean);
+        const nearbyErrors = Array.from(container?.querySelectorAll('[role="alert"], [aria-live], .error, .error-message, [data-field-error]') ?? [])
+          .filter(visible).map((item) => item.textContent ?? '');
+        const nativeMessage = 'validationMessage' in control ? control.validationMessage : '';
+        const message = clean([...describedErrors, ...nearbyErrors, nativeMessage].filter(Boolean).join(' ')) ||
+          (required ? 'This required field is incomplete.' : 'The employer rejected this field.');
+        if (errors.size < 12) errors.add(label + ': ' + message);
+      }
+      return [...errors].slice(0, 12);
+    });
+}
+
 export async function advanceApplicationFormStep(applicationId: string): Promise<{
   advanced: boolean;
   missingFields: string[];
+  validationErrors: string[];
 }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -2552,7 +2609,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   );
   if (!hasApplicationForm) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no application form detected; refusing to advance', { provider: session.details.provider }, 'warn');
-    return { advanced: false, missingFields: [] };
+    return { advanced: false, missingFields: [], validationErrors: [] };
   }
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
   const fields = await session.page.locator(selector).evaluateAll((elements) =>
@@ -2643,7 +2700,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     if (group.required && missingChoice) missing.add(group.label);
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form fields inspected', { provider: session.details.provider, fields: fields.length, missingRequired: missing.size });
-  if (missing.size) return { advanced: false, missingFields: [...missing] };
+  if (missing.size) return { advanced: false, missingFields: [...missing], validationErrors: await collectBrowserValidationErrors(session.page) };
 
   const buttons = await session.page.locator('form button, form input[type="submit"], form [role="button"]').evaluateAll((elements) =>
     elements.flatMap((element, index) => {
@@ -2679,11 +2736,11 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   );
   if (!buttons.length) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no supported form progression control found', { provider: session.details.provider, fields: fields.length }, 'warn');
-    return { advanced: false, missingFields: [] };
+    return { advanced: false, missingFields: [], validationErrors: [] };
   }
   const longestLabel = Math.max(...buttons.map((button) => button.label.length));
   const best = buttons.filter((button) => button.label.length === longestLabel);
-  if (best.length !== 1) return { advanced: false, missingFields: [] };
+  if (best.length !== 1) return { advanced: false, missingFields: [], validationErrors: [] };
   const beforeInspection = await session.page.inspect();
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
   await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
@@ -2704,14 +2761,16 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     afterInspection.title !== beforeInspection.title ||
     afterInspection.text !== beforeInspection.text;
   if (!advanced) {
+    const validationErrors = await collectBrowserValidationErrors(session.page);
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form did not advance', {
       provider: session.details.provider,
-      fields: fields.length
+      fields: fields.length,
+      validationErrorCount: validationErrors.length
     }, 'warn');
-    return { advanced: false, missingFields: [] };
+    return { advanced: false, missingFields: [], validationErrors };
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form advanced', { provider: session.details.provider });
-  return { advanced: true, missingFields: [] };
+  return { advanced: true, missingFields: [], validationErrors: [] };
 }
 
 export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
