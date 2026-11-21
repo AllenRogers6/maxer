@@ -128,6 +128,11 @@ export interface BrowserFormField {
   id?: string;
   autocomplete?: string;
   inputMode?: string;
+  role?: string;
+  groupLabel?: string;
+  groupName?: string;
+  optionLabel?: string;
+  selectedValue?: string;
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
@@ -136,7 +141,7 @@ export interface BrowserFormField {
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
 
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.inputMode, field.label, field.ariaLabel, field.placeholder]
+  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupLabel, field.label, field.ariaLabel, field.placeholder]
     .filter(Boolean)
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -160,12 +165,14 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\b(phone|telephone|mobile)\b/.test(signal);
   if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip|postal code)\b/.test(signal)) return null;
 
+  const phoneCountry = field.role?.toLowerCase() === 'combobox' &&
+    field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal);
   const currentResidenceCountry = autocomplete.includes('country-name') ||
     /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
   const futureWorkCountry = /\b(anticipate|expect|plan|intend|working|work|role|locations?)\b/.test(signal) &&
     /\bcountr(?:y|ies)\b/.test(signal);
-  const countryField = currentResidenceCountry && !futureWorkCountry;
+  const countryField = (currentResidenceCountry || phoneCountry) && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
   if (tagName === 'select' && !countryField && !referralField) return null;
   if (countryField) return 'country';
@@ -192,7 +199,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
 export function isConfirmedCurrentResidenceCountry(field: BrowserFormField): boolean {
   const signal = fieldSignal(field);
-  return /\b(current country|country of residence|residence country)\b/.test(signal) ||
+  return (field.role?.toLowerCase() === 'combobox' &&
+      field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal)) ||
+    /\b(current country|country of residence|residence country)\b/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
 }
 
@@ -245,7 +254,8 @@ export function matchesConfirmedProfileControl(
   expected: ConfirmedProfileControlIdentity,
   candidate: ConfirmedProfileControlIdentity
 ): boolean {
-  if (expected.tagName !== candidate.tagName || expected.type !== candidate.type) return false;
+  if (expected.tagName !== candidate.tagName || expected.type !== candidate.type ||
+      (expected.role && expected.role !== candidate.role)) return false;
   if (expected.id && expected.id === candidate.id) return true;
   if (expected.name && expected.name === candidate.name &&
     (!expected.autocomplete || expected.autocomplete === candidate.autocomplete)) return true;
@@ -266,7 +276,8 @@ export function resolveConfirmedProfileControlIndex(
 ): number | null {
   const compatible = candidates.map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => candidate.visible !== false &&
-      candidate.tagName === expected.tagName && candidate.type === expected.type);
+      candidate.tagName === expected.tagName && candidate.type === expected.type &&
+      (!expected.role || candidate.role === expected.role));
   const uniqueMatch = (matches: typeof compatible): number | null => matches.length === 1 ? matches[0]!.index : null;
   const identifiers: Array<((candidate: ConfirmedProfileControlIdentity) => boolean) | null> = [
     expected.id ? (candidate) => candidate.id === expected.id : null,
