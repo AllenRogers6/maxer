@@ -316,7 +316,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
       (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
     return 'skillsSummary';
   }
-  if (/\b(?:certifications?|certificates|licenses|licences|professional credentials)\b/.test(signal) &&
+  if (/\b(?:certifications?|certificates?|licenses?|licences?|professional credentials)\b/.test(signal) &&
       (certificationTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
     return 'certificationsSummary';
   }
@@ -324,7 +324,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement)\b/.test(signal)) return 'volunteerSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages)\b/.test(signal)) return 'languagesSummary';
-  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b/.test(signal)) return 'profileSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
       !educationContext && !employmentContext && !multipleControl) return null;

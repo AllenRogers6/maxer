@@ -834,6 +834,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Degree name' }))).toBe('educationDegree');
     expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBe('experienceSummary');
     expect(classifyConfirmedProfileField(field({ label: 'Tell us about yourself', tagName: 'textarea' }))).toBe('profileSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Give a brief introduction of yourself', tagName: 'textarea' }))).toBe('profileSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'List any professional license you hold', tagName: 'textarea' }))).toBe('certificationsSummary');
     expect(classifyConfirmedProfileField(field({ label: 'Which school did you attend?' }))).toBe('educationInstitution');
     expect(classifyConfirmedProfileField(field({ label: 'Have you attended college?' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Have you graduated?' }))).toBeNull();
