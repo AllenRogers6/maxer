@@ -253,6 +253,29 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
   });
 
+  it('recognizes Greenhouse question_* profile controls without treating their IDs as screening questions', () => {
+    expect(classifyConfirmedProfileField(field({
+      name: 'question_69718889',
+      id: 'question_69718889',
+      label: 'Please select the country where you currently reside.'
+    }))).toBe('country');
+    expect(classifyConfirmedProfileField(field({
+      name: 'question_70039174',
+      id: 'question_70039174',
+      label: 'What is your current or previous job title?'
+    }))).toBe('jobTitle');
+    expect(classifyConfirmedProfileField(field({
+      name: 'question_70039269',
+      id: 'question_70039269',
+      label: 'If located in the US, in what city and state do you reside?'
+    }))).toBe('cityState');
+    expect(classifyConfirmedProfileField(field({
+      name: 'question_69718891',
+      id: 'question_69718891',
+      label: 'Are you authorized to work in the location(s) you selected?'
+    }))).toBeNull();
+  });
+
   it('recognizes standard contact and location fields', () => {
     expect(classifyConfirmedProfileField(field({ name: 'firstName' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ name: 'name' }))).toBe('fullName');
