@@ -39,6 +39,8 @@ export interface ApplicationSessionItem {
   status: string;
   attempts: number;
   submissionResult: string | null;
+  checkpointStep: number;
+  checkpointAnswerHash: string | null;
   submittedAt: string | null;
   lastError: string | null;
   submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
@@ -294,7 +296,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
   const session = client.prepare('SELECT * FROM application_sessions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
   if (!session) return null;
   const rows = client.prepare(
-    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.submitted_at AS submittedAt, i.last_error AS lastError FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE i.session_id = ? ORDER BY i.created_at, i.id'
+    'SELECT i.id, i.application_id AS applicationId, j.title, j.employer_name AS employerName, i.adapter_id AS adapterId, i.account_id AS accountId, i.status, i.attempts, i.submission_result AS submissionResult, i.checkpoint_step AS checkpointStep, i.checkpoint_answer_hash AS checkpointAnswerHash, i.submitted_at AS submittedAt, i.last_error AS lastError FROM application_session_items i JOIN applications a ON a.id = i.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE i.session_id = ? ORDER BY i.created_at, i.id'
   ).all(id) as Array<Record<string, unknown>>;
   const readSubmissionHistory = client.prepare('SELECT id, status, approved_at AS approvedAt, started_at AS startedAt, completed_at AS completedAt, error FROM application_submission_runs WHERE session_item_id = ? ORDER BY created_at DESC LIMIT 10');
   const readEmailEvidence = client.prepare(
@@ -313,6 +315,8 @@ export function getApplicationSession(id: string): ApplicationSession | null {
         employerName: String(row.employerName), host, adapterId: row.adapterId ? String(row.adapterId) : null,
         accountId: row.accountId ? String(row.accountId) : null, status: String(row.status),
         attempts: Number(row.attempts), submissionResult: row.submissionResult ? String(row.submissionResult) : null,
+        checkpointStep: Math.max(0, Number(row.checkpointStep) || 0),
+        checkpointAnswerHash: row.checkpointAnswerHash ? String(row.checkpointAnswerHash) : null,
         submittedAt: row.submittedAt ? String(row.submittedAt) : null,
         lastError: row.lastError ? String(row.lastError) : null,
         submissionHistory: readSubmissionHistory.all(String(row.id)) as ApplicationSessionItem['submissionHistory'],
@@ -476,6 +480,24 @@ export function claimNextApplicationSessionItem(id: string, countAttempt = true)
       submissionResult: null, submittedAt: null, lastError: null, submissionHistory: []
     };
   }).immediate();
+}
+
+export function getApplicationSessionItemCheckpoint(id: string): { step: number; answerHash: string | null } | null {
+  const row = getDatabase().sqlite.prepare(
+    'SELECT checkpoint_step AS step, checkpoint_answer_hash AS answerHash FROM application_session_items WHERE id = ?'
+  ).get(id) as { step: number; answerHash: string | null } | undefined;
+  return row ? { step: Math.max(0, Number(row.step) || 0), answerHash: row.answerHash } : null;
+}
+
+export function updateApplicationSessionItemCheckpoint(id: string, step: number, answerHash: string | null): void {
+  if (!Number.isSafeInteger(step) || step < 0 || step > 10_000 ||
+      (answerHash !== null && !/^[a-f0-9]{64}$/.test(answerHash))) {
+    throw new Error('Application form checkpoint is invalid.');
+  }
+  const changed = getDatabase().sqlite.prepare(
+    "UPDATE application_session_items SET checkpoint_step = ?, checkpoint_answer_hash = ?, updated_at = ? WHERE id = ? AND status IN ('queued','preparing','ready','paused','needs_user','awaiting_approval')"
+  ).run(step, answerHash, now(), id).changes;
+  if (!changed) throw new Error('The application queue item cannot save a form checkpoint in its current state.');
 }
 
 export function updateApplicationSessionItem(id: string, status: 'ready' | 'awaiting_approval' | 'needs_user' | 'blocked' | 'failed', message?: string): void {
