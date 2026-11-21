@@ -38,8 +38,15 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_STACK_LENGTH = 16000;
 const MAX_DETAIL_DEPTH = 5;
 const MAX_DETAIL_KEYS = 40;
-const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credential|api.?key|private.?key|session.?id|csrf|xsrf|otp|one.?time.?code|access.?key|refresh.?token|signature|answer|field.?value|input.?value|form.?data|request.?body|response.?body|payload|content|resume.?text|cover.?letter.?text|email.?body|phone.?number|date.?of.?birth|social.?security|ssn|full.?name|first.?name|last.?name|middle.?name|candidate|applicant|person.?name|street.?address|postal.?code|zip.?code|(?:user|owner|account|candidate|applicant|application|session|request|plugin|profile|jobposting|source)[_-]?id)/i;
+const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credential|api.?key|private.?key|session.?id|csrf|xsrf|otp|one.?time.?code|access.?key|refresh.?token|signature|answer|field.?value|input.?value|form.?data|request.?body|response.?body|payload|content|resume.?text|cover.?letter.?text|email.?body|phone.?number|date.?of.?birth|social.?security|ssn|full.?name|first.?name|last.?name|middle.?name|candidate|applicant|person.?name|street.?address|postal.?code|zip.?code|(?:user|owner|account|candidate|applicant|application|session|request|plugin|profile|jobposting|source)[_-]?id|employer|company|organization|organisation|school|salary|compensation|wage|birth|gender|ethnicity|nationality|location|address|city|state|country|age|race)/i;
 const IDENTIFIER_KEY = /^(?:value|raw|text|body|headers?|url|uri|path|filename|prompt|label|name|email|phone|address|query|selector|html|dom|source|content|answer|fieldvalue)$/i;
+const SAFE_STRING_DETAIL_KEYS = new Set([
+  'provider','driver','runtime','origin','source','method','resourceType','failureCode','routeClass',
+  'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','exceptionType',
+  'errorCode','statusText','host','taskType','scope','event','category','code','syscall','operation',
+  'signal','type','consoleType','platform','runtimeVersion','nodeVersion','pythonVersion','browserVersion',
+  'message','errorKind','severity','controlId','fieldType','controlType','sourceKind'
+]);
 const EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g;
@@ -91,6 +98,8 @@ export function sanitizeDiagnosticDetails(value: unknown, depth = 0): unknown {
   const output: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, MAX_DETAIL_KEYS)) {
     if (SECRET_KEY.test(key) || IDENTIFIER_KEY.test(key)) continue;
+    if (typeof item === 'string' && !SAFE_STRING_DETAIL_KEYS.has(key)) continue;
+    if (Array.isArray(item) && !['causes','attempts','codes'].includes(key)) continue;
     const safeKey = key.replace(/[^a-zA-Z0-9_.:-]/g, '_').slice(0, 80);
     const safeValue = sanitizeDiagnosticDetails(item, depth + 1);
     if (safeValue !== undefined) output[safeKey] = safeValue;
@@ -151,7 +160,7 @@ function errorParts(error: unknown): {
     if (depth === 0) {
       primaryName = sanitizeDiagnosticText(name, 100);
       primaryMessage = sanitizeDiagnosticText(message, MAX_MESSAGE_LENGTH);
-      primaryStack = typeof item?.stack === 'string' ? safeStack(item.stack) : null;
+      primaryStack = typeof item?.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null;
       primaryCode = typeof item?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/i.test(item.code) ? item.code : null;
     } else {
       causes.push(name);
@@ -325,12 +334,18 @@ export function getDiagnosticSummary(): {
 export function installProcessDiagnostics(runtime: string): void {
   if (processHooksInstalled) return;
   processHooksInstalled = true;
+  let pendingUnhandledRejection: Error | null = null;
   process.on('uncaughtExceptionMonitor', (error, origin) => {
+    if (pendingUnhandledRejection === error) {
+      pendingUnhandledRejection = null;
+      return;
+    }
     recordException(error, { scope: 'system', event: 'process.uncaught_exception', level: 'fatal', details: { origin, runtime } });
   });
   process.on('unhandledRejection', (reason) => {
+    pendingUnhandledRejection = reason instanceof Error ? reason : new Error('Unhandled promise rejection.');
     recordException(reason, { scope: 'system', event: 'process.unhandled_rejection', level: 'fatal', details: { runtime } });
-    queueMicrotask(() => { throw reason instanceof Error ? reason : new Error('Unhandled promise rejection.'); });
+    queueMicrotask(() => { throw pendingUnhandledRejection ?? new Error('Unhandled promise rejection.'); });
   });
   process.on('warning', (warning) => {
     recordException(warning, { scope: 'system', event: 'process.warning', level: 'warn', details: { runtime } });

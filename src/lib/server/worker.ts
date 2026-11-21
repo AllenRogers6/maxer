@@ -81,10 +81,20 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     }
   }
   const leaseHeartbeat = setInterval(() => {
-    heartbeatSourceCrawl(task, workerId);
+    try {
+      heartbeatSourceCrawl(task, workerId);
+    } catch (error) {
+      logWorkerFailure('worker.source_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
+    }
     if (distributedLease) {
       void heartbeatDistributedSourceLease(distributedLease).then((valid) => {
-        if (!valid) distributedLeaseValid = false;
+        if (!valid) {
+          distributedLeaseValid = false;
+          logWorkerFailure('worker.distributed_lease.lost', new Error('Distributed source lease ownership was lost.'), { sourceKind: task.sourceKind });
+        }
+      }).catch((error) => {
+        distributedLeaseValid = false;
+        logWorkerFailure('worker.distributed_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
       });
     }
   }, CRAWL_LEASE_HEARTBEAT_MS);

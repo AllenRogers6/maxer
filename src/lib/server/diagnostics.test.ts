@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDiagnosticDetails, sanitizeDiagnosticText } from './diagnostics.js';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticStack, sanitizeDiagnosticText } from './diagnostics.js';
 
 describe('diagnostic redaction', () => {
   it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
@@ -71,5 +71,28 @@ describe('diagnostic redaction', () => {
   it('redacts user and session identifiers from nested detail keys', () => {
     const output = sanitizeDiagnosticDetails({ requestId: 'request-123', userId: 'user-123', profileId: 7, provider: 'playwright' }) as Record<string, unknown>;
     expect(output).toEqual({ provider: 'playwright' });
+  });
+  it('keeps sanitized stack frames while removing source paths and exception values', () => {
+    const stack = sanitizeDiagnosticStack([
+      'Error: private email alex@example.com',
+      '    at fill (/home/alex/maxer/src/browser.ts:42:9)',
+      '    at processTicksAndRejections (node:internal/process/task_queues:105:5)'
+    ].join('\n'));
+    expect(stack).toContain('browser.ts:42:9');
+    expect(stack).toContain('processTicksAndRejections');
+    expect(stack).not.toContain('/home/alex');
+    expect(stack).not.toContain('alex@example.com');
+  });
+
+  it('drops unrecognized strings from structured metadata', () => {
+    const output = sanitizeDiagnosticDetails({
+      provider: 'playwright',
+      fieldValue: 'Morgan Lee',
+      candidateName: 'Morgan Lee',
+      arbitraryText: 'private value',
+      responseStatus: 422,
+      requestMime: 'application/pdf'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'playwright', responseStatus: 422, requestMime: 'application/pdf' });
   });
 });

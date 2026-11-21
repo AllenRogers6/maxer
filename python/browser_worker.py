@@ -890,7 +890,10 @@ def main() -> None:
         report_exception("browser.worker.runtime_failed", error)
         raise SystemExit(1) from None
     finally:
-        loop.run_until_complete(loop.shutdown_asyncgens())
+        try:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        except Exception as error:
+            report_exception("browser.worker.asyncio_shutdown_failed", error)
         loop.close()
 
 
