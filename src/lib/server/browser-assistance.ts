@@ -1254,7 +1254,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         placeholder: control.getAttribute('placeholder') ?? '',
         groupLabel: groupLabel ?? '',
         groupName: name || id,
-        optionLabel: isChoice ? labels.join(' ') : '',
+        optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         choices,
         multiple: control instanceof HTMLSelectElement && control.multiple,
         required: control.required || control.getAttribute('aria-required') === 'true',
