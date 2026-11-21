@@ -400,7 +400,7 @@ class BrowserWorker:
                 raise ValueError("Invalid employer page scroll position.")
             await tab.evaluate("window.scrollTo(" + str(x) + ", " + str(y) + "); true", return_by_value=True)
             return {"scrolled": True}
-        if op in {"count", "evaluate", "fill", "select_option", "set_files"} and self.paused:
+        if op in {"count", "evaluate", "fill", "select_option", "set_files", "click", "press", "type_text"} and self.paused:
             raise ValueError("Browser assistance is paused for manual attention.")
         if op == "count":
             tab = self._require_session(request)
