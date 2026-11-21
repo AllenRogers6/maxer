@@ -27,6 +27,13 @@ import {
 } from './application-automation.js';
 import { isVaultUnlocked, registerVaultLockHandler, requireRecentVaultAuthentication } from './vault.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
+import {
+  buildBrowserFieldIdentitySignals,
+  createBrowserFieldEvidenceRecord,
+  mayWriteBrowserField,
+  type BrowserFieldEvidenceRecord,
+  type BrowserFieldMappingRule
+} from './application-field-evidence.js';
 
 export type BrowserVerificationKind = 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
 
@@ -60,6 +67,7 @@ interface ActiveBrowserSession {
   driverSession: BrowserDriverSession;
   page: BrowserPage;
   monitor: NodeJS.Timeout | null;
+  evidenceLedger: BrowserFieldEvidenceRecord[];
 }
 
 interface BrowserHandoffField {
@@ -862,7 +870,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     let driverSession: BrowserDriverSession | null = null;
     try {
       driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
-      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null };
+      const current: ActiveBrowserSession = { details, driverSession, page: driverSession.page, monitor: null, evidenceLedger: [] };
       activeSession = current;
       persistBrowserSession(details);
       current.monitor = setInterval(() => { void monitorBrowserSession(current); }, 3000);
@@ -1937,6 +1945,15 @@ function phoneWidgetNationalValue(value: string, dialCode: string): string {
     : digits;
 }
 
+function confirmedProfileReadbackMatches(field: ConfirmedProfileField, expected: string, actual: string): boolean {
+  const normalizedExpected = expected.trim();
+  const normalizedActual = actual.trim();
+  if (!normalizedExpected || !normalizedActual) return false;
+  if (field === 'phone') return normalizedExpected.replace(/\D/g, '') === normalizedActual.replace(/\D/g, '');
+  if (field === 'email') return normalizedExpected.toLowerCase() === normalizedActual.toLowerCase();
+  return normalizedExpected === normalizedActual;
+}
+
 export interface GreenhouseSchemaField {
   name: string;
   label: string;
@@ -2224,6 +2241,7 @@ export interface BrowserFinalApplicationReview {
   pageUrl: string;
   reviewedAt: string;
   fields: BrowserReviewField[];
+  evidence: BrowserFieldEvidenceRecord[];
   additionalFieldCount: number;
   attachments: BrowserReviewAttachmentField[];
   submitControlCount: number;
@@ -2436,6 +2454,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     pageUrl: `${url.origin}${url.pathname}`,
     reviewedAt: new Date().toISOString(),
     fields: buildBrowserReviewFields(controls, populatedStandardFields, standardFieldValues),
+    evidence: [...session.evidenceLedger],
     additionalFieldCount: Math.max(0, controls.filter((control) =>
       control.visible && !control.disabled && !control.readOnly &&
       ['input', 'textarea', 'select'].includes(control.tagName) &&
@@ -2454,7 +2473,7 @@ export async function submitReviewedBrowserApplication(
   expectedHost: string,
   expectedPageUrl: string,
   expectedControlIndex: number,
-  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel'>
+  expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel'>
 ): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -2476,6 +2495,7 @@ export async function submitReviewedBrowserApplication(
   const review = await getBrowserFinalApplicationReview(applicationId);
   if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex ||
       JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields) ||
+      JSON.stringify(review.evidence) !== JSON.stringify(expectedReview.evidence) ||
       JSON.stringify(review.attachments) !== JSON.stringify(expectedReview.attachments) ||
       review.additionalFieldCount !== expectedReview.additionalFieldCount ||
       review.submitControlLabel !== expectedReview.submitControlLabel) {
@@ -2531,6 +2551,7 @@ export interface BrowserAutofillResult {
   filledCount: number;
   fields: ConfirmedProfileField[];
   skipped: Array<{ field: string; reason: string }>;
+  evidence: BrowserFieldEvidenceRecord[];
 }
 
 
@@ -3348,6 +3369,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
 
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const pageUrl = await session.page.url();
+  const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const controls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -3422,6 +3445,52 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
     const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
+    const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
+      schemaField.name === control.name || schemaField.name === control.id
+    ) ?? [];
+    const exactSchemaField = schemaMatches.length === 1 && controls.filter((candidate) =>
+      candidate.name === schemaMatches[0]!.name || candidate.id === schemaMatches[0]!.name
+    ).length === 1 ? schemaMatches[0] : undefined;
+    const identitySignals = buildBrowserFieldIdentitySignals(control, exactSchemaField?.name);
+    const fieldId = 'field-' + createHash('sha256').update(JSON.stringify([
+      applicationId, session.details.provider, exactSchemaField?.name ?? '', control.name, control.id, field, fieldLabel
+    ])).digest('hex').slice(0, 20);
+    if (!mayWriteBrowserField({
+      fieldId,
+      signals: identitySignals,
+      valueSource: 'confirmed_profile',
+      mappingRule: 'profile_field'
+    })) {
+      recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field identity insufficient; abstaining', {
+        fieldType: field,
+        hasSchemaIdentity: identitySignals.some((signal) => signal.kind === 'ats_schema'),
+        signalCount: identitySignals.length
+      }, 'warn');
+      if (control.required) skipped.push({
+        field: fieldLabel,
+        reason: 'Maxer could not establish this field identity from an exact ATS schema ID or two independent signals. The field was left unchanged.'
+      });
+      continue;
+    }
+    let attemptedWrite = false;
+    let evidenceMappingRule: BrowserFieldMappingRule = 'profile_field';
+    const recordEvidence = (verifyResult: 'passed' | 'failed', verificationReason: string) => {
+      const record = createBrowserFieldEvidenceRecord({
+        fieldId,
+        label: fieldLabel,
+        pageUrl,
+        signals: identitySignals,
+        valueSource: 'confirmed_profile',
+        mappingRule: evidenceMappingRule,
+        verifyResult,
+        verificationReason,
+        recordedAt: new Date().toISOString()
+      });
+      session.evidenceLedger = [
+        ...session.evidenceLedger.filter((entry) => entry.fieldId !== fieldId),
+        record
+      ].slice(-150);
+    };
     const existingValue = control.role === 'combobox'
       ? control.selectedValue?.trim() ?? ''
       : control.value.trim();
@@ -3513,9 +3582,17 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
+      let readbackMatchesSource = false;
       if (control.role === 'combobox') {
+        attemptedWrite = true;
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
         retainedValue = selection.selected;
+        if (selection.stage === 'ok' && retainedValue) {
+          evidenceMappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(retainedValue)
+            ? 'exact_option'
+            : 'closed_alias';
+          readbackMatchesSource = true;
+        }
         if (selection.stage !== 'ok' || !retainedValue) {
           skipped.push({ field: fieldLabel, reason: selection.reason ?? 'The employer dropdown did not retain the confirmed profile selection.' });
           continue;
@@ -3532,8 +3609,16 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
           continue;
         }
+        attemptedWrite = true;
         await locator.selectOption(matches[0]!.value, { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
+        const selectedLabel = await locator.evaluate((element) =>
+          (element as HTMLSelectElement).selectedOptions[0]?.label ?? ''
+        );
+        evidenceMappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(selectedLabel)
+          ? 'exact_option'
+          : 'closed_alias';
+        readbackMatchesSource = applicationAnswerMatchesOption(field, value, selectedLabel, retainedValue);
       } else {
         const fillValue = field === 'phone' && phoneCountry
           ? phoneWidgetNationalValue(value, phoneCountry.dialCode)
@@ -3542,20 +3627,24 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             : control.type.toLowerCase() === 'tel'
               ? value.replace(/[^\d+]/g, '')
               : value;
+        attemptedWrite = true;
         await locator.fill(fillValue, currentPhoneDialCode
           ? { timeout: 2500, expectedCurrentValue: currentValue }
           : { timeout: 2500 });
         retainedValue = (await locator.inputValue()).trim();
+        readbackMatchesSource = confirmedProfileReadbackMatches(field, fillValue, retainedValue);
         if (!retainedValue && control.type.toLowerCase() === 'tel') {
           const digitsOnly = value.replace(/\D/g, '');
           if (digitsOnly) {
             await locator.fill(digitsOnly, { timeout: 2500 });
             retainedValue = (await locator.inputValue()).trim();
+            readbackMatchesSource = confirmedProfileReadbackMatches(field, digitsOnly, retainedValue);
           }
         }
       }
-      if (!retainedValue) {
-        recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty', {
+      if (!retainedValue || !readbackMatchesSource) {
+        recordEvidence('failed', retainedValue ? 'dom_value_mismatch' : 'dom_value_not_retained');
+        recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty or mismatched', {
           fieldType: field,
           controlType: control.type,
           elapsedMs: Date.now() - fillStartedAt
@@ -3605,6 +3694,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
       }
       if (!validity.valid) {
+        recordEvidence('failed', 'employer_validation_failed');
         recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'profile field validation failed', {
           fieldType: field,
           invalidAttribute: validity.invalid,
@@ -3632,6 +3722,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         });
         continue;
       }
+      recordEvidence('passed', 'dom_readback_and_native_validity');
       filledCount += 1;
       fields.add(field);
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill verified', {
@@ -3640,6 +3731,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         elapsedMs: Date.now() - fillStartedAt
       });
     } catch (error) {
+      if (attemptedWrite) recordEvidence('failed', 'browser_operation_failed');
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill threw', {
         fieldType: field,
         errorType: error instanceof Error ? error.name : 'unknown'
@@ -3656,7 +3748,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     skippedCount: skipped.length,
     fieldCount: fields.size
   });
-  return { filledCount, fields: [...fields], skipped };
+  return { filledCount, fields: [...fields], skipped, evidence: [...session.evidenceLedger] };
 }
 
 export async function handoffExternalCredentialToActiveBrowser(
