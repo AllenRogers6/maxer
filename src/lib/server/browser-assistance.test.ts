@@ -437,6 +437,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Cell phone number' }))).toBe('phone');
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ label: 'Last name' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ label: 'Family name' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ label: 'Region' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ dataTestId: 'candidate-email' }))).toBe('email');
     expect(classifyConfirmedProfileField(field({ title: 'LinkedIn profile URL' }))).toBe('linkedinUrl');
     expect(classifyConfirmedProfileField(field({ label: 'Location' }))).toBe('location');
