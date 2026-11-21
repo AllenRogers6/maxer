@@ -1981,26 +1981,37 @@ export async function submitReviewedBrowserApplication(
     return true;
   });
   if (!clicked) throw new BrowserAssistanceError('The expected employer submit control is no longer available.', 409);
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  try {
-    const result = await session.page.inspect();
-    const after = new URL(result.url);
-    const successSignal = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i.test(result.text) ||
-      /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
-    return {
-      clicked: true,
-      confirmed: successSignal,
-      result: successSignal ? 'success_signal' : 'outcome_uncertain',
-      pageUrl: after.origin + after.pathname
-    };
-  } catch {
-    return {
-      clicked: true,
-      confirmed: false,
-      result: 'outcome_uncertain',
-      pageUrl: expectedPageUrl
-    };
+  const confirmationStartedAt = Date.now();
+  const confirmationDeadline = confirmationStartedAt + 10_000;
+  let confirmationAttempts = 0;
+  let lastPageUrl = expectedPageUrl;
+  let successSignal = false;
+  while (Date.now() < confirmationDeadline) {
+    confirmationAttempts += 1;
+    try {
+      const result = await session.page.inspect();
+      const after = new URL(result.url);
+      lastPageUrl = after.origin + after.pathname;
+      successSignal = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i.test(result.text) ||
+        /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
+      if (successSignal) break;
+    } catch {
+      if (await session.page.isClosed().catch(() => true)) break;
+    }
+    if (Date.now() < confirmationDeadline) await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer submission confirmation checked', {
+    confirmed: successSignal,
+    attempts: confirmationAttempts,
+    elapsedMs: Date.now() - confirmationStartedAt,
+    pageChanged: lastPageUrl !== expectedPageUrl
+  }, successSignal ? 'info' : 'warn');
+  return {
+    clicked: true,
+    confirmed: successSignal,
+    result: successSignal ? 'success_signal' : 'outcome_uncertain',
+    pageUrl: lastPageUrl
+  };
 }
 
 export interface BrowserAutofillResult {
