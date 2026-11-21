@@ -64,7 +64,7 @@ def report_exception(event: str, error: BaseException) -> None:
     payload = {
         "event": event[:120],
         "exceptionType": type(error).__name__[:100],
-        "traceback": traceback.format_exc()[-12000:],
+        "traceback": "".join(traceback.format_exception(type(error), error, error.__traceback__))[-12000:],
     }
     try:
         sys.stderr.write("MAXER_DIAGNOSTIC " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\n")

@@ -67,4 +67,9 @@ describe('diagnostic redaction', () => {
     expect(output).not.toContain('abcdefghijklmnopqrstuv');
     expect(output).not.toContain('anothersecret');
   });
+
+  it('redacts user and session identifiers from nested detail keys', () => {
+    const output = sanitizeDiagnosticDetails({ requestId: 'request-123', userId: 'user-123', profileId: 7, provider: 'playwright' }) as Record<string, unknown>;
+    expect(output).toEqual({ provider: 'playwright' });
+  });
 });

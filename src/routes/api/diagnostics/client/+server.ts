@@ -9,20 +9,32 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
   const ownerId = locals.ownerId;
   const now = Date.now();
-  let window = rateLimits.get(ownerId);
-  if (!window || now - window.startedAt >= 60_000) {
-    window = { startedAt: now, count: 0 };
-    rateLimits.set(ownerId, window);
+  let rateWindow = rateLimits.get(ownerId);
+  if (!rateWindow || now - rateWindow.startedAt >= 60_000) {
+    rateWindow = { startedAt: now, count: 0 };
+    rateLimits.set(ownerId, rateWindow);
   }
-  if (window.count >= MAX_PER_MINUTE) return json({ error: 'Diagnostic rate limit exceeded.' }, { status: 429 });
+  if (rateWindow.count >= MAX_PER_MINUTE) return json({ error: 'Diagnostic rate limit exceeded.' }, { status: 429 });
   const length = Number(request.headers.get('content-length') ?? 0);
   if (length > 24_000) return json({ error: 'Diagnostic payload is too large.' }, { status: 413 });
 
   let value: unknown;
   try {
-    const body = await request.text();
-    if (body.length > 24_000) return json({ error: 'Diagnostic payload is too large.' }, { status: 413 });
-    value = JSON.parse(body);
+    const reader = request.body?.getReader();
+    if (!reader) return json({ error: 'Diagnostic payload is empty.' }, { status: 400 });
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 24_000) {
+        await reader.cancel();
+        return json({ error: 'Diagnostic payload is too large.' }, { status: 413 });
+      }
+      chunks.push(chunk.value);
+    }
+    value = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
   } catch {
     return json({ error: 'Invalid diagnostic payload.' }, { status: 400 });
   }
@@ -34,9 +46,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const name = typeof payload.name === 'string' ? payload.name.slice(0, 100) : 'ClientError';
   const message = typeof payload.message === 'string' ? payload.message.slice(0, 1800) : 'Unhandled client-side exception.';
   const stack = typeof payload.stack === 'string' ? payload.stack.slice(0, 12_000) : null;
-  window.count += 1;
-  const source = typeof payload.source === 'string' && /^[a-zA-Z0-9_.:-]{1,80}$/.test(payload.source)
-    ? payload.source
+  rateWindow.count += 1;
+  const sourceCandidate = typeof payload.source === 'string' ? payload.source : '';
+  const source = ['plugin', 'sveltekit', 'window'].includes(sourceCandidate)
+    ? sourceCandidate
     : payload.event === 'plugin.error' ? 'plugin' : payload.event === 'client.load.error' ? 'sveltekit' : 'window';
   const status = typeof payload.status === 'number' && Number.isInteger(payload.status) && payload.status >= 400 && payload.status <= 599
     ? payload.status
