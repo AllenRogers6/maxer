@@ -770,6 +770,28 @@ describe('user-controlled application question review', () => {
     expect(JSON.stringify(questions)).not.toMatch(/Morgan|selected|answer value/i);
   });
 
+  it('uses accessible descriptions and ATS metadata for unlabeled screening questions', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'textarea',
+      type: 'textarea',
+      title: 'Describe your relevant experience',
+      dataTestId: 'candidate-experience',
+      required: true,
+      labels: [],
+      answered: false
+    }]);
+    expect(questions[0]?.prompt).toBe('Describe your relevant experience');
+
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const scan = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    expect(scan).toContain("control.getAttribute('aria-describedby')");
+    expect(scan).toContain("control.getAttribute('title')");
+    expect(scan).toContain("control.getAttribute('data-test')");
+  });
+
   it('re-identifies saved-answer controls after DOM reordering and rejects ambiguous matches', () => {
     const expected = [
       { id: 'auth-yes', name: 'work_authorization', testId: '', automationId: '', tagName: 'input', type: 'radio', role: '', label: 'Yes', optionLabel: 'Yes', optionValue: 'yes' },
