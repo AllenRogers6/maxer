@@ -1885,7 +1885,7 @@ async function selectBrowserComboboxOption(
     matchCount: matches.length,
     scopeMode: menu.scopeMode
   }, selected ? 'info' : 'warn');
-  return selected
+  return selected && selectedMatches
     ? { stage: 'ok', selected, optionCount: menu.options.length, matchCount: matches.length }
     : {
         stage: 'not_retained', selected: '', optionCount: menu.options.length, matchCount: matches.length,
