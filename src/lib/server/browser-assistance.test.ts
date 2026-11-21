@@ -813,6 +813,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[0]!, profile, skillRows)).toBe('TypeScript');
     expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[1]!, profile, skillRows)).toBe('Python');
     expect(confirmedProfileFieldValueForControl('skillsSummary', skillRows[2]!, profile, skillRows)).toBe('Linux');
+    expect(confirmedProfileFieldValueForControl('skillsSummary', field({ name: 'skill_1', label: 'Skills' }), profile)).toBe('Python');
+    expect(confirmedProfileFieldValueForControl('certificationsSummary', field({ name: 'certification_1', label: 'Certifications' }), profile)).toBe('CompTIA Security+');
     expect(confirmedProfileFieldValueForControl('skillsSummary', field({ label: 'Skills' }), profile)).toBe('TypeScript, Python, Linux');
     const certificationRows = [
       field({ name: 'certification_0', label: 'Certification' }),
