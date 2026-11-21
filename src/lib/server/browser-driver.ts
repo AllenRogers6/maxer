@@ -700,6 +700,10 @@ class PlaywrightBrowserDriver implements BrowserDriver {
                 requestBytes: boundedNetworkLength(headers['content-length']),
                 requestMime
               };
+              if (uploadDiagnostics.requests.size >= 32) {
+                const oldest = uploadDiagnostics.requests.keys().next();
+                if (!oldest.done) uploadDiagnostics.requests.delete(oldest.value);
+              }
               uploadDiagnostics.requests.set(request, snapshot);
               recordUploadDiagnostic({
                 ...snapshot,
