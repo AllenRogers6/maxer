@@ -120,7 +120,10 @@ describe('employer upload network diagnostics', () => {
     expect(diagnostics).toContain('requestMime');
     expect(diagnostics).toContain('responseMime');
     expect(diagnostics).toContain('failureCode');
-    expect(diagnostics).not.toContain('postDataBuffer');
+    expect(diagnostics).toContain('request.postDataBuffer()');
+    expect(diagnostics).toContain('requestBody.byteLength');
+    expect(diagnostics).not.toContain('requestBody.toString');
+    expect(diagnostics).not.toContain('postData:');
     expect(diagnostics).not.toContain('url: requestUrl');
     expect(diagnostics).not.toContain('requestUrl.href');
   });
