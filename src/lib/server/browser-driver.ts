@@ -19,6 +19,10 @@ export interface BrowserPageInspection {
   text: string;
   httpStatus: number | null;
   geocodingNetworkIssues?: string[];
+  verificationSignals?: {
+    captchaChallengeVisible: boolean;
+    otpInputVisible: boolean;
+  };
 }
 
 export interface BrowserLocator {
@@ -154,11 +158,48 @@ class PlaywrightPage implements BrowserPage {
     });
   }
   async inspect(): Promise<BrowserPageInspection> {
-    const data = await this.page.evaluate(() => ({
-      title: document.title.slice(0, 300),
-      text: (document.body?.innerText ?? '').slice(0, 8000)
-    }));
-    return { url: this.page.url(), title: data.title, text: data.text, httpStatus: this.responseStatus(), geocodingNetworkIssues: this.geocodingIssues() };
+    const data = await this.page.evaluate(() => {
+      const visible = (element: Element) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return rect.width >= 120 && rect.height >= 50 && element.getClientRects().length > 0 &&
+          style.visibility !== 'hidden' && style.display !== 'none' &&
+          element.getAttribute('aria-hidden') !== 'true' && !element.closest('[aria-hidden="true"]');
+      };
+      const captchaChallengeVisible = Array.from(document.querySelectorAll('iframe')).some((frame) => {
+        if (!visible(frame)) return false;
+        const source = frame.getAttribute('src') ?? '';
+        const title = frame.getAttribute('title') ?? '';
+        return /recaptcha\\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\\.cloudflare\\.com\\/.*turnstile/i.test(source) ||
+          /captcha challenge|human verification/i.test(title);
+      });
+      const otpInputVisible = Array.from(document.querySelectorAll('input')).some((input) => {
+        if (!visible(input)) return false;
+        const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase();
+        if (autocomplete === 'one-time-code') return true;
+        const hint = [
+          input.getAttribute('aria-label'), input.getAttribute('name'), input.id,
+          input.getAttribute('placeholder')
+        ].filter(Boolean).join(' ');
+        const maxLength = input.maxLength;
+        return /one[- ]?time|verification|security|authentication|authenticator|passcode|\\botp\\b/i.test(hint) &&
+          (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
+          maxLength >= 4 && maxLength <= 8;
+      });
+      return {
+        title: document.title.slice(0, 300),
+        text: (document.body?.innerText ?? '').slice(0, 8000),
+        verificationSignals: { captchaChallengeVisible, otpInputVisible }
+      };
+    });
+    return {
+      url: this.page.url(),
+      title: data.title,
+      text: data.text,
+      httpStatus: this.responseStatus(),
+      geocodingNetworkIssues: this.geocodingIssues(),
+      verificationSignals: data.verificationSignals
+    };
   }
   async scrollTo(x: number, y: number): Promise<void> {
     await this.page.evaluate(({ left, top }) => window.scrollTo(left, top), {
@@ -210,16 +251,23 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         geocodingNetworkIssues.push(issue);
         if (geocodingNetworkIssues.length > 5) geocodingNetworkIssues.shift();
       };
+      page.on('request', (request) => {
+        try {
+          if (request.isNavigationRequest() && request.frame() === page.mainFrame()) lastHttpStatus = null;
+        } catch { /* Ignore detached navigation requests. */ }
+      });
       page.on('response', (response) => {
         try {
           const responseUrl = new URL(response.url());
           if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
             recordGeocodingIssue('HTTP ' + response.status());
           }
-          if (response.request().resourceType() === 'document' && isPermittedDriverHost(responseUrl.hostname, provider, expectedHost)) {
-            lastHttpStatus = [401, 403, 429].includes(response.status()) ? response.status() : null;
+          const request = response.request();
+          if (request.isNavigationRequest() && request.frame() === page.mainFrame() &&
+              isPermittedDriverHost(responseUrl.hostname, provider, expectedHost)) {
+            lastHttpStatus = response.status();
           }
-        } catch { /* Ignore malformed response URLs. */ }
+        } catch { /* Ignore malformed response URLs and detached frames. */ }
       });
       page.on('requestfailed', (request) => {
         try {
