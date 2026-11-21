@@ -143,8 +143,7 @@ export interface BrowserFormField {
   dataIntlTelInputId?: string;
 }
 
-const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
-
+const SENSITIVE_FIELD_SIGNAL = /\\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\\bssn\\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|question|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\\b/i;
 function fieldSignal(field: BrowserFormField): string {
   return [field.name, field.id, field.autocomplete, field.inputMode, field.groupLabel, field.label, field.ariaLabel, field.placeholder]
     .filter(Boolean)
@@ -2459,7 +2458,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
           ? control.checked
           : type === 'file'
-            ? Boolean((control as HTMLInputElement).files?.length)
+            ? (control.files?.length ?? 0) > 0
             : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
     })
