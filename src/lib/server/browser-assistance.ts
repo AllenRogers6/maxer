@@ -425,9 +425,9 @@ export interface BrowserPageControlSignal {
 
 function hasBrowserApplicationForm(controls: readonly BrowserPageControlSignal[]): boolean {
   return controls.some((control) => control.type === 'file') ||
-    controls.some((control) => /\\b(application|candidate|job application)\\b/i.test(control.formSignal)) ||
+    controls.some((control) => /\b(application|candidate|job application)\b/i.test(control.formSignal)) ||
     controls.filter((control) =>
-      /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(control.label)
+      /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(control.label)
     ).length >= 2;
 }
 
@@ -466,7 +466,7 @@ export function classifyBrowserPageKind(
   const hasFileInput = controls.some((control) => control.type === 'file');
   const passwordFields = controls.filter((control) => control.type === 'password').length;
   const hasProfileControls = controls.filter((control) =>
-    /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(control.label)
+    /\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\b/i.test(control.label)
   ).length;
   if (!hasFileInput && passwordFields >= 2) return 'account_creation';
   if (!hasFileInput && passwordFields === 1 && hasProfileControls < 2) return 'login';
@@ -1293,11 +1293,11 @@ export async function fillReviewedApplicationAnswers(
         const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
         const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
         const group = control.closest('fieldset, [role="group"]');
-        const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
         const label = [labels.join(' '), labelledBy, control.getAttribute('aria-label') ?? '',
           control.getAttribute('placeholder') ?? '', group?.querySelector('legend')?.textContent ?? '']
-          .filter(Boolean).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 400);
+          .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
         return {
           index,
           id: control.id,
@@ -1529,8 +1529,8 @@ async function readBrowserComboboxOptions(
           !element.closest('[aria-hidden="true"]');
       };
       const controlledIds = [...new Set([
-        ...(combobox.getAttribute('aria-controls') ?? '').split(/\\s+/),
-        ...(combobox.getAttribute('aria-owns') ?? '').split(/\\s+/)
+        ...(combobox.getAttribute('aria-controls') ?? '').split(/\s+/),
+        ...(combobox.getAttribute('aria-owns') ?? '').split(/\s+/)
       ].filter(Boolean))].slice(0, 8);
       const controlledRoots = controlledIds.map((id) => document.getElementById(id)).filter((root): root is HTMLElement => Boolean(root));
       const listboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter(visible);
@@ -1586,7 +1586,7 @@ async function readBrowserComboboxOptions(
           const item = option as HTMLElement;
           return {
             id: item.id,
-            label: (item.innerText || item.textContent || '').replace(/\\s+/g, ' ').trim(),
+            label: (item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim(),
             value: item.getAttribute('data-value') ?? item.getAttribute('value') ?? item.id,
             index: allOptions.indexOf(item),
             listboxId: item.closest('[role="listbox"]')?.id ?? ''
@@ -1598,7 +1598,7 @@ async function readBrowserComboboxOptions(
     visibleOptionCount = snapshot.visibleOptionCount;
     visibleListboxCount = snapshot.visibleListboxCount;
     scopeMode = snapshot.scopeMode;
-    const key = snapshot.options.map((option) => [option.id, option.value, option.label].join(':')).join('\\u001f');
+    const key = snapshot.options.map((option) => [option.id, option.value, option.label].join(':')).join('\u001f');
     if (key !== previousSnapshot) {
       previousSnapshot = key;
       stableSince = Date.now();
@@ -1688,7 +1688,7 @@ function readBrowserControlValidity(element: Element): BrowserControlValidity {
 function selectedBrowserComboboxValue(element: Element): string {
   const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
   const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-    .map((item) => (item.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean);
+    .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (visibleLabels.length) return visibleLabels.join(', ');
   const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
     .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
@@ -1859,7 +1859,7 @@ async function ensureInternationalPhoneCountry(
 ): Promise<{ code: string; dialCode: string } | null> {
   const widgetSelector = await locator.evaluate((element) => {
     const id = element.getAttribute('data-intl-tel-input-id') ?? '';
-    return /^\\d{1,4}$/.test(id)
+    return /^\d{1,4}$/.test(id)
       ? '.iti:has(input[data-intl-tel-input-id="' + id + '"]) .iti__selected-country'
       : '';
   });
@@ -2441,7 +2441,7 @@ export async function submitReviewedBrowserApplication(
   const control = session.page.locator(selector).nth(expectedControlIndex);
   const submitReady = await control.evaluate((element) => {
     const button = element as HTMLButtonElement | HTMLInputElement;
-    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\\n', ' ').replaceAll('\\r', ' ').trim();
+    const label = (button instanceof HTMLInputElement ? button.value : button.innerText).replaceAll('\n', ' ').replaceAll('\r', ' ').trim();
     return /^submit (?:my |your )?application$/i.test(label) &&
       !button.disabled && button.getClientRects().length > 0;
   });
@@ -3044,7 +3044,7 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
-      const clean = (value: string) => value.replace(/\\s+/g, ' ').trim().slice(0, 220);
+      const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 220);
       const errors = new Set<string>();
       for (const element of elements) {
         if (!visible(element)) continue;
@@ -3065,7 +3065,7 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
 
         const group = element.closest('fieldset, [role="group"]');
         const container = element.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
-        const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+        const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
         const label = clean([
           ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
@@ -3077,7 +3077,7 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
         ].filter(Boolean).join(' ')) || 'Required field';
         const describedBy = (element.getAttribute('aria-errormessage') ?? '') + ' ' +
           (element.getAttribute('aria-describedby') ?? '');
-        const describedErrors = describedBy.trim().split(/\\s+/)
+        const describedErrors = describedBy.trim().split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '')
           .filter(Boolean);
         const nearbyErrors = Array.from(container?.querySelectorAll('[role="alert"], [aria-live], .error, .error-message, [data-field-error]') ?? [])
@@ -3532,7 +3532,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         validity = await locator.evaluate(readBrowserControlValidity);
       }
       if (!validity.valid && field === 'phone' && control.dataIntlTelInputId && validity.intlTelInputValid === false) {
-        const nationalDigits = retainedValue.replace(/\\D/g, '');
+        const nationalDigits = retainedValue.replace(/\D/g, '');
         if (nationalDigits.length >= 7 && nationalDigits.length <= 15 && nationalDigits !== retainedValue) {
           try {
             await locator.fill(nationalDigits, { timeout: 2500, expectedCurrentValue: retainedValue });
