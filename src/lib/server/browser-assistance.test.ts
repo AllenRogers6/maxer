@@ -246,6 +246,13 @@ describe('confirmed-profile autofill field selection', () => {
     ...overrides
   });
 
+  it('does not autofill preferred, manager, screening, or street-address fields', () => {
+    for (const label of ['Preferred name', 'Hiring manager name', 'Manager name', 'Recruiter name', 'Street address', 'Preferred location', 'Screening question']) {
+      expect(classifyConfirmedProfileField(field({ label }))).toBeNull();
+    }
+    expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
+  });
+
   it('recognizes standard contact and location fields', () => {
     expect(classifyConfirmedProfileField(field({ name: 'firstName' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ name: 'name' }))).toBe('fullName');
