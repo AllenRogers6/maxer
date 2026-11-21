@@ -44,6 +44,18 @@ describe('application submission payload gate', () => {
       contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
       body
     }, expected, secretHex)).toEqual({ matched: true, reason: null });
+    const reordered = Buffer.from(new URLSearchParams([
+      ['skills[]', 'TypeScript'],
+      ['first_name', 'Ada'],
+      ['skills[]', 'Security'],
+      ['csrf_token', 'one-time-token']
+    ]).toString());
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded',
+      body: reordered
+    }, expected, secretHex).matched).toBe(false);
   });
 
   it('matches multipart fields and the exact attachment bytes', () => {
