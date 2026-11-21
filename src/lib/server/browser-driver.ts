@@ -220,32 +220,29 @@ class PlaywrightSubmissionPayloadGate {
     const request = route.request();
     const method = request.method().toUpperCase();
     const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
-    if (gate.status !== 'pending') {
-      if (mutating) {
-        try {
-          await route.abort('blockedbyclient');
-        } catch {
-          const uncertain: BrowserSubmissionPayloadGateResult = {
-            status: 'uncertain',
-            reason: 'A second employer request could not be confirmed blocked after the approved payload was released. Verify directly with the employer.'
-          };
-          gate.status = 'uncertain';
-          gate.result = uncertain;
-          gate.resolve(uncertain);
-        }
-        return 'abort';
+
+    if (gate.status === 'matched' && !mutating) return 'pass';
+    if (gate.status === 'rejected' && method === 'GET') {
+      let isSameFormReload = false;
+      try {
+        const mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
+        const reloadUrl = new URL(request.url());
+        reloadUrl.hash = '';
+        isSameFormReload = mainFrameNavigation && reloadUrl.href === gate.resetUrl;
+      } catch { /* Reject malformed reload destinations. */ }
+      if (isSameFormReload) {
+        this.active = null;
+        return 'pass';
       }
-      return 'pass';
     }
-    let mainFrameNavigation = false;
-    try {
-      mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
-    } catch { /* Ignore detached request frames. */ }
-    if (!mutating && mainFrameNavigation) {
-      await this.reject(route, 'The employer form attempted a navigation without a verifiable POST payload.');
+    if (gate.status !== 'pending') {
+      await this.reject(route, 'The browser session is locked after an application submission attempt. Reload the same form only after a confirmed pre-send block.');
       return 'abort';
     }
-    if (!mutating) return 'pass';
+    if (method !== 'POST') {
+      await this.reject(route, 'Only the exact reviewed HTTPS POST payload is permitted while application submission is armed.');
+      return 'abort';
+    }
 
     const contentLength = Number(request.headers()['content-length'] ?? 0);
     if (Number.isFinite(contentLength) && contentLength > 120_000_000) {
@@ -287,28 +284,12 @@ class PlaywrightSubmissionPayloadGate {
   }
 
   async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
-    const gate = this.active;
-    const request = route.request();
-    let mainFrameNavigation = false;
-    try { mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null; }
-    catch { /* Ignore detached request frames. */ }
-    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method().toUpperCase());
-    if (gate?.status === 'pending' && (mutating || mainFrameNavigation)) {
+    if (this.active) {
       await this.reject(route, 'The outgoing application request destination is not permitted by browser policy.');
       return;
     }
     try { await route.abort('blockedbyclient'); }
-    catch {
-      if (gate && mutating) {
-        const uncertain: BrowserSubmissionPayloadGateResult = {
-          status: 'uncertain',
-          reason: 'An additional employer request to an unapproved destination could not be confirmed blocked. Verify directly with the employer.'
-        };
-        gate.status = 'uncertain';
-        gate.result = uncertain;
-        gate.resolve(uncertain);
-      }
-    }
+    catch { /* No active submission gate is waiting on this request. */ }
   }
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
@@ -317,14 +298,16 @@ class PlaywrightSubmissionPayloadGate {
     let abortSucceeded = true;
     try { await route.abort('blockedbyclient'); }
     catch { abortSucceeded = false; }
-    if (gate?.status === 'rejecting') {
-      gate.status = abortSucceeded ? 'rejected' : 'uncertain';
+    if (!abortSucceeded && gate) {
+      gate.status = 'uncertain';
       gate.result = {
-        status: abortSucceeded ? 'rejected' : 'uncertain',
-        reason: abortSucceeded
-          ? reason
-          : 'The browser could not confirm that the outgoing request was blocked. Verify directly with the employer.'
+        status: 'uncertain',
+        reason: 'The browser could not confirm that the outgoing request was blocked. Verify directly with the employer.'
       };
+      gate.resolve(gate.result);
+    } else if (gate?.status === 'rejecting') {
+      gate.status = 'rejected';
+      gate.result = { status: 'rejected', reason };
       gate.resolve(gate.result);
     }
   }
