@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
-import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
+import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
 import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
@@ -2949,11 +2949,18 @@ interface EmployerFileInput {
   hasRemoveAction: boolean;
   uploadPending: boolean;
   uploadError: string;
+  uploadErrorCategory: string;
   accept: string;
   multiple: boolean;
   hasFiles: boolean;
   files: Array<{ name: string; size: number }>;
   disabled: boolean;
+  required: boolean;
+  visible: boolean;
+  triggerVisible: boolean;
+  helpPresent: boolean;
+  advertisedMaxBytes: number | null;
+  advertisedMaxCount: number | null;
 }
 
 async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
@@ -2965,6 +2972,8 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         .map((label) => label.textContent ?? '');
       const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '');
+      const describedByIds = (input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+      const helpText = describedByIds.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid="field"], [data-test="field"], [data-field]');
       const context = fieldContainer?.textContent ?? [
         input.parentElement?.textContent,
@@ -2982,7 +2991,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
       ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
       let uploadContainer: HTMLElement | null = input.parentElement;
       let hasRemoveAction = false;
-      for (let ancestor = input.parentElement, depth = 0; ancestor && depth < 6; ancestor = ancestor.parentElement, depth += 1) {
+      for (let ancestor = input.parentElement, depth = 0; ancestor && depth < 7; ancestor = ancestor.parentElement, depth += 1) {
         const removeControl = Array.from(ancestor.querySelectorAll('button, [role="button"], a')).find((control) => {
           const label = [
             control.textContent,
@@ -2990,7 +2999,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
             control.getAttribute('title')
           ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
           const style = getComputedStyle(control);
-          return /\b(remove|delete)\b(?:.*\b(file|attachment|resume|document)\b)?/i.test(label) &&
+          return /\b(remove|delete)\b/i.test(label) &&
             control.getClientRects().length > 0 && style.visibility !== 'hidden' && style.display !== 'none';
         });
         if (removeControl) {
@@ -2999,9 +3008,27 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
           break;
         }
       }
-      const contextText = ((hasRemoveAction ? uploadContainer?.innerText : context) ?? context).replace(/\s+/g, ' ').trim().slice(0, 1200);
+      const contextText = ((hasRemoveAction ? uploadContainer?.innerText : context) ?? context).replace(/\s+/g, ' ').trim().slice(0, 1600);
+      const constraintText = [helpText, context, contextText].filter(Boolean).join(' ');
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
-      const uploadError = contextText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size)[^.!\n]{0,180}/i)?.[0] ?? '';
+      const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required)[^.!\n]{0,180}/i)?.[0] ?? '';
+      const uploadErrorCategory = !uploadError ? '' :
+        /unsupported|invalid file type|type not allowed/i.test(uploadError) ? 'unsupported_type' :
+        /too large|exceeds|maximum file size/i.test(uploadError) ? 'size_limit' :
+        /required/i.test(uploadError) ? 'required' :
+        /network|connection|timeout/i.test(uploadError) ? 'network' : 'employer_validation';
+      const maxSizeMatch = /(?:max(?:imum)?(?: file)? size|file size limit|up to|limit of|no larger than|less than)(?: is| of|:)??\s*(\d+(?:[.,]\d+)?)\s*(bytes?|b|kb|mb|gb|kib|mib|gib)\b/i.exec(constraintText);
+      const maxSizeUnit = (maxSizeMatch?.[2] ?? '').toLowerCase();
+      const maxSizeMultiplier = maxSizeUnit.startsWith('g') ? 1024 ** 3 :
+        maxSizeUnit.startsWith('m') ? 1024 ** 2 :
+        maxSizeUnit.startsWith('k') ? 1024 : 1;
+      const advertisedMaxBytes = maxSizeMatch
+        ? Math.round(Number(maxSizeMatch[1]!.replace(',', '.')) * maxSizeMultiplier)
+        : null;
+      const maxCountMatch = /(?:max(?:imum)?|up to|limit of)\s*(\d+)\s*(?:files?|documents?)\b/i.exec(constraintText);
+      const controlStyle = getComputedStyle(input);
+      const triggerVisible = Boolean(uploadContainer && uploadContainer.getClientRects().length > 0 &&
+        getComputedStyle(uploadContainer).visibility !== 'hidden' && getComputedStyle(uploadContainer).display !== 'none');
       return {
         index,
         id: input.id,
@@ -3014,14 +3041,45 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         hasRemoveAction,
         uploadPending,
         uploadError,
+        uploadErrorCategory,
         accept: input.accept ?? '',
         multiple: input.multiple,
         hasFiles: files.length > 0,
         files,
-        disabled: input.disabled
+        disabled: input.disabled,
+        required: input.required || input.getAttribute('aria-required') === 'true',
+        visible: input.getClientRects().length > 0 && controlStyle.visibility !== 'hidden' && controlStyle.display !== 'none',
+        triggerVisible,
+        helpPresent: Boolean(helpText.trim()),
+        advertisedMaxBytes,
+        advertisedMaxCount: maxCountMatch ? Number(maxCountMatch[1]) : null
       };
     })
   );
+}
+
+function recordEmployerUploadNetworkDiagnostics(
+  enabled: boolean,
+  provider: BrowserProvider,
+  events: BrowserUploadNetworkDiagnostic[]
+): void {
+  for (const [index, event] of events.entries()) {
+    recordBrowserDebug(enabled, 'browser', 'employer upload network activity', {
+      provider,
+      eventIndex: index + 1,
+      host: event.host,
+      routeClass: event.routeClass,
+      method: event.method,
+      resourceType: event.resourceType,
+      phase: event.phase,
+      status: event.status,
+      failureCode: event.failureCode,
+      requestBytes: event.requestBytes,
+      responseBytes: event.responseBytes,
+      requestMime: event.requestMime || 'unknown',
+      responseMime: event.responseMime || 'unknown'
+    }, event.phase === 'failed' || (event.status !== null && event.status >= 400) ? 'warn' : 'info');
+  }
 }
 
 function findEmployerFileInput(liveInputs: EmployerFileInput[], expected: EmployerFileInput): EmployerFileInput | undefined {
