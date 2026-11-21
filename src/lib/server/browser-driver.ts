@@ -174,11 +174,12 @@ class PlaywrightLocator implements BrowserLocator {
     if (!paths.length || paths.length > 10 || paths.some((path) => typeof path !== 'string' || path.length > 4096)) {
       throw new Error('Choose between one and ten valid document files.');
     }
+    await this.locator.waitFor({ state: 'attached', timeout: 5000 });
     const state = await this.locator.evaluate((element) => ({
       isFileInput: element instanceof HTMLInputElement && element.type === 'file',
       disabled: 'disabled' in element && Boolean((element as HTMLInputElement).disabled),
       hasFiles: element instanceof HTMLInputElement && Boolean(element.files?.length)
-    }), undefined, { timeout: 5000 });
+    }));
     if (!state.isFileInput || state.disabled) throw new Error('The selected employer control is not an enabled file upload field.');
     if (state.hasFiles) throw new Error('The employer upload field already contains files. Existing selections were left unchanged.');
     await this.locator.setInputFiles(paths, { timeout: 15000 });
