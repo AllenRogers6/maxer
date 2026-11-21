@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
-import { getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
+import { BrowserSubmissionPayloadRejectedError, getBrowserFinalApplicationReview, submitReviewedBrowserApplication } from './browser-assistance.js';
 import { createUserNotification } from './notifications.js';
 
 function snapshotHash(value: unknown): string {
@@ -11,6 +11,7 @@ function snapshotHash(value: unknown): string {
 
 type ApplicationSubmissionResult =
   | { status: 'submitted'; confirmed: true; result: string }
+  | { status: 'blocked'; confirmed: false; error: string }
   | { status: 'uncertain'; confirmed: false; error: string };
 
 export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
@@ -49,6 +50,9 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
     if (missingAttachments.length) reasons.push('Select the required employer attachments manually: ' + missingAttachments.map((field) => field.label).join(', ') + '.');
     if (review.submitControlCount !== 1 || review.submitControlIndex === null) reasons.push('A single unambiguous “Submit application” control was not detected. Use manual submission.');
+    if (!review.submissionPayloadGate.supported || !review.submissionPayloadGate.available) {
+      reasons.push(review.submissionPayloadGate.reason ?? 'Maxer cannot verify the outgoing application payload in this browser session. Submit manually.');
+    }
   }
   if (adapter) {
     const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(adapter.platformId) as { count: number };
@@ -87,7 +91,8 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
       attachments: review.attachments,
       submitControlCount: review.submitControlCount,
       submitControlIndex: review.submitControlIndex,
-      submitControlLabel: review.submitControlLabel
+      submitControlLabel: review.submitControlLabel,
+      submissionPayloadGate: review.submissionPayloadGate
     } : null
   };
   return {
@@ -102,7 +107,8 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     review: review ? {
       pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence, attachments: review.attachments,
       additionalFieldCount: review.additionalFieldCount,
-      submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel
+      submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel,
+      submissionPayloadGate: review.submissionPayloadGate
     } : null,
     selectedDocuments: preparation.selectedDocuments,
     requiresManualReview: Boolean(
@@ -188,6 +194,9 @@ export async function approveAndSubmitApplication(input: {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The browser submission outcome could not be verified.';
+    if (error instanceof BrowserSubmissionPayloadRejectedError) {
+      return markSubmissionPayloadRejected(id, input.itemId, input.sessionId, message);
+    }
     return markUncertainSubmission(id, input.itemId, input.sessionId, message);
   }
   if (result.confirmed) {
@@ -195,6 +204,32 @@ export async function approveAndSubmitApplication(input: {
     return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
   }
   return markUncertainSubmission(id, input.itemId, input.sessionId, 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
+}
+
+function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
+  const client = getDatabase().sqlite;
+  const timestamp = new Date().toISOString();
+  const error = message.replace(/\\s+/g, ' ').slice(0, 500);
+  client.transaction(() => {
+    client.prepare("UPDATE application_submission_runs SET status = 'manual_required', error = ?, completed_at = ?, updated_at = ? WHERE id = ?")
+      .run(error, timestamp, timestamp, id);
+    client.prepare("UPDATE application_session_items SET status = 'awaiting_approval', submission_result = 'Outgoing request blocked before transmission.', last_error = ?, updated_at = ? WHERE id = ?")
+      .run(error, timestamp, itemId);
+    client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, updated_at = ? WHERE id = ?")
+      .run(timestamp, sessionId);
+  }).immediate();
+  createUserNotification({
+    kind: 'action_required',
+    title: 'Application request blocked before submission',
+    body: 'Maxer stopped the outgoing request because its payload did not match the reviewed form. No application request was sent. Reload the employer form before trying again.',
+    href: '/application-sessions',
+    dedupeKey: 'submission-payload-blocked:' + id
+  });
+  return {
+    status: 'blocked',
+    confirmed: false,
+    error: 'The outgoing request was blocked before it was sent. Reload the employer form and review it again, or submit manually.'
+  };
 }
 
 function recordSubmissionResult(
