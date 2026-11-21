@@ -1237,7 +1237,13 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
       const isChoice = type === 'radio' || type === 'checkbox';
-      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const containerControls = container
+        ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility !== 'hidden' &&
+            getComputedStyle(item).display !== 'none' &&
+            !item.closest('[aria-hidden="true"]'))
+        : [];
       const choiceGroup = isChoice && containerControls.length > 1 &&
         containerControls.every((item) => {
           const candidate = item as HTMLInputElement;
@@ -1384,7 +1390,13 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
-      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const containerControls = container
+        ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility !== 'hidden' &&
+            getComputedStyle(item).display !== 'none' &&
+            !item.closest('[aria-hidden="true"]'))
+        : [];
       const isChoice = type === 'radio' || type === 'checkbox';
       const controlName = control.getAttribute('name') ?? '';
       const choiceGroup = isChoice && containerControls.length > 1 &&
@@ -2114,7 +2126,13 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
-      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const containerControls = container
+        ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility !== 'hidden' &&
+            getComputedStyle(item).display !== 'none' &&
+            !item.closest('[aria-hidden="true"]'))
+        : [];
       const isChoice = type === 'radio' || type === 'checkbox';
       const controlName = control.getAttribute('name') ?? '';
       const choiceGroup = isChoice && containerControls.length > 1 &&
@@ -2261,7 +2279,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
-      const containerControls = container ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')) : [];
+      const containerControls = container
+        ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility !== 'hidden' &&
+            getComputedStyle(item).display !== 'none' &&
+            !item.closest('[aria-hidden="true"]'))
+        : [];
       const containerLabel = containerControls.length === 1
         ? container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
