@@ -29,6 +29,17 @@ export interface SubmissionPayloadComparison {
   reason: string | null;
 }
 
+export type CapturedSubmissionPayloadEntry =
+  | { name: string; kind: 'text'; value: string }
+  | { name: string; kind: 'file'; sha256: string; filename: string; sizeBytes: number; contentType: string };
+
+export interface CapturedSubmissionPayload {
+  action: string;
+  method: 'POST';
+  enctype: SubmissionPayloadSnapshot['enctype'];
+  entries: CapturedSubmissionPayloadEntry[];
+}
+
 type ParsedPayloadEntry =
   | { name: string; kind: 'text'; value: string }
   | { name: string; kind: 'file'; filename: string; sizeBytes: number; contentType: string; bytes: Buffer };
@@ -65,6 +76,47 @@ export function createSubmissionPayloadFingerprint(
     snapshot.enctype,
     canonicalEntries(snapshot.entries)
   ])).digest('hex');
+}
+
+export function createSubmissionPayloadSnapshot(
+  captured: CapturedSubmissionPayload,
+  secretHex: string
+): SubmissionPayloadSnapshot | null {
+  if (!/^[a-f0-9]{64}$/i.test(secretHex) || !captured.entries.length ||
+      captured.entries.length > MAX_SUBMISSION_ENTRIES) return null;
+  const secret = Buffer.from(secretHex, 'hex');
+  let totalTextBytes = 0;
+  let totalFileBytes = 0;
+  const entries: SubmissionPayloadEntry[] = [];
+  for (const entry of captured.entries) {
+    if (!entry.name || entry.name.length > MAX_FIELD_NAME_LENGTH) return null;
+    if (entry.kind === 'text') {
+      const size = Buffer.byteLength(entry.value, 'utf8');
+      totalTextBytes += size;
+      if (size > MAX_FIELD_VALUE_BYTES) return null;
+      entries.push({ name: entry.name, kind: 'text', fingerprint: hmac(secret, entry.value) });
+    } else {
+      if (!/^[a-f0-9]{64}$/i.test(entry.sha256) || !Number.isSafeInteger(entry.sizeBytes) ||
+          entry.sizeBytes < 0 || !entry.filename || entry.filename.length > 1024) return null;
+      totalFileBytes += entry.sizeBytes;
+      entries.push({
+        name: entry.name,
+        kind: 'file',
+        fingerprint: hmac(secret, entry.sha256.toLowerCase()),
+        filename: entry.filename,
+        sizeBytes: entry.sizeBytes,
+        contentType: normalizedContentType(entry.contentType) || 'application/octet-stream'
+      });
+    }
+  }
+  if (totalTextBytes > 8_000_000 || totalFileBytes > 100_000_000) return null;
+  const snapshot = {
+    action: captured.action,
+    method: captured.method,
+    enctype: captured.enctype,
+    entries
+  };
+  return { ...snapshot, fingerprint: createSubmissionPayloadFingerprint(snapshot) };
 }
 
 function dispositionParameter(value: string, parameter: string): string | null {
@@ -150,7 +202,7 @@ function fingerprintParsedEntries(entries: readonly ParsedPayloadEntry[], secret
     ? {
         name: entry.name,
         kind: 'file',
-        fingerprint: hmac(secret, entry.bytes),
+        fingerprint: hmac(secret, createHash('sha256').update(entry.bytes).digest('hex')),
         filename: entry.filename,
         sizeBytes: entry.sizeBytes,
         contentType: entry.contentType
