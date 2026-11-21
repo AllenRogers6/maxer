@@ -1500,6 +1500,7 @@ interface BrowserComboboxRead {
   options: BrowserComboboxOption[];
   visibleOptionCount: number;
   visibleListboxCount: number;
+  pointerOpenRetried: boolean;
   scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
 }
 
@@ -1624,7 +1625,7 @@ async function readBrowserComboboxOptions(
   } while (Date.now() <= deadline);
 
   if (!state.expanded) await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
-  return { options, visibleOptionCount, visibleListboxCount, scopeMode };
+  return { options, visibleOptionCount, visibleListboxCount, pointerOpenRetried: triedPointerOpen, scopeMode };
 }
 
 interface BrowserControlValidity {
@@ -1773,7 +1774,7 @@ async function selectBrowserComboboxOption(
       optionCount: menu.visibleOptionCount,
       listboxCount: menu.visibleListboxCount,
       scopeMode: menu.scopeMode,
-      pointerOpenRetried: true,
+      pointerOpenRetried: menu.pointerOpenRetried,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
