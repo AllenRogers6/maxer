@@ -143,6 +143,14 @@ class BrowserWorkerTests(unittest.TestCase):
             asyncio.run(worker.handle({"op": "set_files", **request, "selector": "input[type=file]", "files": []}))
         with self.assertRaisesRegex(ValueError, "paused for manual attention"):
             asyncio.run(worker.handle({"op": "scroll", **request, "x": 0, "y": 100}))
+        for operation in [
+            {"op": "click", "selector": "button", "index": 0},
+            {"op": "press", "selector": "input", "index": 0, "key": "ArrowDown"},
+            {"op": "type_text", "selector": "input", "index": 0, "value": "query"},
+        ]:
+            with self.subTest(operation=operation["op"]):
+                with self.assertRaisesRegex(ValueError, "paused for manual attention"):
+                    asyncio.run(worker.handle({**operation, **request}))
         self.assertTrue(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
         self.assertEqual(asyncio.run(worker.handle({"op": "resume", **request})), {"paused": False})
         self.assertFalse(asyncio.run(worker.handle({"op": "status", **request}))["paused"])
