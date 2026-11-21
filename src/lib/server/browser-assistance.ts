@@ -2936,7 +2936,11 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     throw new BrowserAssistanceError('Multiple equally likely Apply controls were found. Select the correct Apply control manually in the visible browser, then continue Auto Apply.', 409);
   }
   const selected = best[0]!;
-  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'opening supported application destination', { provider: session.details.provider, host: currentUrl.hostname, candidates: safeCandidates.length });
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'opening supported application destination', {
+    provider: session.details.provider,
+    host: currentUrl.hostname,
+    candidates: safeCandidates.length
+  });
   const selectedDestination = selected.href ? resolveSupportedApplicationUrl(selected.href) : null;
   if (selectedDestination && selectedDestination.provider !== 'custom') {
     await session.page.navigate(selectedDestination.url);
@@ -2946,16 +2950,25 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     }
     await session.page.navigate(selected.href);
   } else {
-    await session.page.locator(selected.selector).nth(selected.index).evaluate((element) => {
-      (element as HTMLElement).click();
-    });
+    await session.page.locator(selected.selector).nth(selected.index).click({ timeout: 2000 });
   }
-  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  const transitionDeadline = Date.now() + 10_000;
   let nextUrl = new URL(await session.page.url());
-  for (let attempt = 0; attempt < 8 && nextUrl.hostname.toLowerCase() === currentUrl.hostname.toLowerCase(); attempt += 1) {
+  let nextInspection = await session.page.inspect();
+  let nextControls = await getBrowserPageControlSignals(session.page);
+  let nextKind = classifyBrowserPageKind(nextInspection, nextControls);
+  while (Date.now() < transitionDeadline &&
+    nextUrl.toString() === currentUrl.toString() &&
+    ['job_posting', 'unknown'].includes(nextKind)) {
     await new Promise((resolve) => setTimeout(resolve, 250));
+    await requireRunningBrowserSession(session);
     nextUrl = new URL(await session.page.url());
+    nextInspection = await session.page.inspect();
+    nextControls = await getBrowserPageControlSignals(session.page);
+    nextKind = classifyBrowserPageKind(nextInspection, nextControls);
   }
+
   if (nextUrl.hostname.toLowerCase() !== currentUrl.hostname.toLowerCase()) {
     const destination = resolveSupportedApplicationUrl(nextUrl.toString());
     if (!destination || destination.provider === 'custom') {
@@ -2971,11 +2984,47 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   } else if (nextUrl.toString() !== currentUrl.toString()) {
     setApplicationBrowserAssistanceUrl(applicationId, nextUrl.toString());
   }
+
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer Apply link moved outside the permitted application host.', 403);
   }
+  if (nextKind === 'application_form') {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form appeared after Apply navigation', {
+      provider: session.details.provider,
+      controls: nextControls.length
+    });
+    return false;
+  }
+  if (nextKind === 'verification') {
+    throw new BrowserAssistanceError('The employer requires verification or has denied access. Complete the employer’s verification manually before continuing.', 423);
+  }
+  if (nextKind === 'login' || nextKind === 'account_creation') {
+    throw new BrowserAssistanceError('The employer requires sign-in or account creation. Complete that step in the visible browser, then continue Auto Apply.', 423);
+  }
+  if (nextKind === 'closed_posting') {
+    throw new BrowserAssistanceError('This employer posting appears to be closed or no longer accepting applications.', 410);
+  }
+  if (nextKind === 'confirmation') {
+    throw new BrowserAssistanceError('The employer page shows an application confirmation. Maxer will not submit the application again.', 409);
+  }
+  if (nextKind === 'error') {
+    throw new BrowserAssistanceError('The employer application page returned a server error. Maxer stopped without retrying.', 502);
+  }
+  if (nextUrl.toString() === currentUrl.toString()) {
+    recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Apply control did not produce a detectable page transition', {
+      provider: session.details.provider,
+      pageKind: nextKind,
+      controls: nextControls.length
+    }, 'warn');
+    throw new BrowserAssistanceError('Maxer clicked Apply but could not confirm that the employer opened an application form. Continue in the visible browser.', 409);
+  }
   await requireRunningBrowserSession(session);
-  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer Apply navigation completed', { provider: session.details.provider, host: nextUrl.hostname });
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer Apply navigation completed', {
+    provider: session.details.provider,
+    host: nextUrl.hostname,
+    pageKind: nextKind,
+    controls: nextControls.length
+  });
   return true;
 }
 
@@ -3200,7 +3249,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   const beforeInspection = await session.page.inspect();
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
   await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
-    .evaluate((element) => (element as HTMLElement).click());
+    .click({ timeout: 2000 });
   let afterInspection = beforeInspection;
   for (let attempt = 0; attempt < 8; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 250));
