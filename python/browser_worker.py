@@ -482,6 +482,40 @@ class BrowserWorker:
             await tab.send(cdp.input_.dispatch_mouse_event("mouseReleased", x, y, button="left", click_count=1))
             return {"clicked": True}
 
+        if op == "type_text":
+            tab = self._require_session(request)
+            selector = request.get("selector")
+            value = request.get("value")
+            index = request.get("index", 0)
+            if (
+                not valid_selector(selector)
+                or not isinstance(value, str)
+                or not value
+                or len(value.encode("utf-8")) > MAX_FIELD_BYTES
+                or not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index > 1000
+            ):
+                raise ValueError("Invalid browser text input.")
+            selector_json, visible_only = selector_source(selector)
+            filter_expression = (
+                "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
+                if visible_only else "all"
+            )
+            script = (
+                "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
+                "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
+                "if (!el || !('value' in el) || el.disabled || el.readOnly || String(el.value).trim()) return false; "
+                "el.focus({preventScroll:true}); return document.activeElement === el && !String(el.value).trim(); })()"
+            )
+            focused = await tab.evaluate(script, return_by_value=True)
+            if unpack_evaluation_result(focused) is not True:
+                raise ValueError("The selected browser field is populated or cannot receive text.")
+            from nodriver import cdp
+            await tab.send(cdp.input_.insert_text(value))
+            return {"typed": True}
+
         if op == "press":
             tab = self._require_session(request)
             selector = request.get("selector")
