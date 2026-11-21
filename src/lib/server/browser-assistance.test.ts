@@ -476,7 +476,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(isConfirmedCurrentResidenceCountry(anticipatedWorkCountry)).toBe(false);
     expect(isConfirmedCurrentResidenceCountry(field({ tagName: 'select', name: 'country' }))).toBe(false);
     expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'country' }))).toBe('country');
-    expect(classifyConfirmedProfileField(field({ autocomplete: 'country-name' }))).toBe('country');
+    const autocompleteResidenceCountry = field({ tagName: 'select', autocomplete: 'country-name' });
+    expect(classifyConfirmedProfileField(autocompleteResidenceCountry)).toBe('country');
+    expect(isConfirmedCurrentResidenceCountry(autocompleteResidenceCountry)).toBe(true);
     expect(classifyConfirmedProfileField(field({ label: 'How did you hear about this job?' }))).toBe('applicationSource');
     expect(classifyConfirmedProfileField(field({ tagName: 'select', label: 'How did you hear about this job?' }))).toBe('applicationSource');
   });
