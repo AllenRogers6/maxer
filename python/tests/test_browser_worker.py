@@ -214,6 +214,7 @@ class BrowserWorkerTests(unittest.TestCase):
             calls.append(command)
 
         input_api = SimpleNamespace(
+            MouseButton=SimpleNamespace(LEFT="left"),
             dispatch_mouse_event=lambda *args, **kwargs: ("mouse", args, kwargs),
             dispatch_key_event=lambda *args, **kwargs: ("key", args, kwargs),
             insert_text=lambda value: ("text", value),
