@@ -100,6 +100,16 @@ describe('diagnostic redaction', () => {
     expect(sanitizeDiagnosticExceptionMessage('TimeoutError', 'Timeout 30000ms exceeded')).toBe('Timeout 30000ms exceeded');
     expect(sanitizeDiagnosticExceptionMessage('Error', 'A private failure', 'ECONNRESET')).toBe('Error (ECONNRESET)');
   });
+  it('does not retain unvalidated exception metadata labels', () => {
+    const output = sanitizeDiagnosticDetails({
+      exceptionName: 'TypeError',
+      exceptionType: 'MorganSmith',
+      errorType: 'AlexError',
+      provider: 'playwright'
+    }) as Record<string, unknown>;
+    expect(output).toEqual({ exceptionName: 'TypeError', provider: 'playwright' });
+  });
+
   it('rejects personal identifiers masquerading as exception names or error codes', () => {
     expect(sanitizeDiagnosticExceptionMessage('Morgan Smith', 'private details', 'MORGAN_SMITH_123')).toBe('Exception message withheld to protect personal data.');
     expect(sanitizeDiagnosticExceptionMessage('Elizabeth', 'private details', 'ELIZABETH_SMITH')).toBe('Exception message withheld to protect personal data.');

@@ -46,7 +46,7 @@ const SECRET_KEY = /(?:password|passwd|token|secret|authorization|cookie|credent
 const IDENTIFIER_KEY = /^(?:value|raw|text|body|headers?|url|uri|path|filename|prompt|label|name|email|phone|address|query|selector|html|dom|source|content|answer|fieldvalue)$/i;
 const SAFE_STRING_DETAIL_KEYS = new Set([
   'provider','driver','runtime','origin','source','method','resourceType','failureCode','routeClass',
-  'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','exceptionType','errorType',
+  'phase','requestMime','responseMime','responseErrorCategory','acceptSpec','exceptionName','errorType',
   'errorCode','host','taskType','scope','event','category','code','syscall','operation',
   'signal','type','consoleType','platform','runtimeVersion','nodeVersion','pythonVersion','browserVersion',
   'errorKind','severity','fieldType','controlType','sourceKind'
