@@ -137,7 +137,7 @@ describe('browser driver selection', () => {
     expect(source).toContain("context.routeWebSocket('**/*'");
     expect(source).toContain('submissionPayloadGate.blockWebSocketMessage()');
     expect(source).not.toContain('server.send(message)');
-    expect(source).toContain('A second employer request could not be confirmed blocked');
+    expect(source).toContain('Only the exact reviewed HTTPS POST payload is permitted while application submission is armed.');
     expect(source).toContain("gate.status = 'uncertain'");
   });
 
