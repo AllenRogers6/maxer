@@ -37,6 +37,7 @@ export interface BrowserLocator {
   isEnabled(): Promise<boolean>;
   isDisabled(): Promise<boolean>;
   fill(value: string, options?: { timeout?: number; expectedCurrentValue?: string }): Promise<void>;
+  pressSequentially(value: string, options?: { timeout?: number }): Promise<void>;
   press(key: string, options?: { timeout?: number }): Promise<void>;
   selectOption(value: string | string[], options?: { timeout?: number }): Promise<void>;
   setInputFiles(paths: string[]): Promise<void>;
@@ -126,6 +127,12 @@ class PlaywrightLocator implements BrowserLocator {
       throw new Error('Refusing to overwrite a populated browser field.');
     }
     await this.locator.fill(value, fillOptions);
+  }
+  async pressSequentially(value: string, options?: { timeout?: number }): Promise<void> {
+    this.assertActive();
+    if (!value || Buffer.byteLength(value, 'utf8') > 8192) throw new Error('Invalid browser text input.');
+    if ((await this.locator.inputValue(options)).trim()) throw new Error('Refusing to overwrite a populated browser field.');
+    await this.locator.pressSequentially(value, options);
   }
   async press(key: string, options?: { timeout?: number }): Promise<void> {
     this.assertActive();
@@ -645,6 +652,14 @@ class NodriverLocator implements BrowserLocator {
       sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value,
       ...(options?.expectedCurrentValue !== undefined ? { expectedCurrentValue: options.expectedCurrentValue } : {})
     });
+  }
+  async pressSequentially(value: string, options?: { timeout?: number }): Promise<void> {
+    if (!value || Buffer.byteLength(value, 'utf8') > 8192) throw new Error('Invalid browser text input.');
+    if ((await this.inputValue()).trim()) throw new Error('Refusing to overwrite a populated browser field.');
+    const result = await supervisor.request<{ typed: boolean }>('type_text', {
+      sessionId: this.sessionId, selector: this.selector, index: this.index ?? 0, value
+    }, options?.timeout ?? WORKER_REQUEST_TIMEOUT_MS);
+    if (!result.typed) throw new Error('The browser did not accept the requested text.');
   }
   async press(key: string, options?: { timeout?: number }): Promise<void> {
     const result = await supervisor.request<{ pressed: boolean }>('press', {
