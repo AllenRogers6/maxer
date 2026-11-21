@@ -52,8 +52,8 @@ function canonicalEntry(entry: SubmissionPayloadEntry): string {
     : [entry.name, entry.kind, entry.fingerprint]);
 }
 
-function sortedCanonicalEntries(entries: readonly SubmissionPayloadEntry[]): string[] {
-  return entries.map(canonicalEntry).sort();
+function canonicalEntries(entries: readonly SubmissionPayloadEntry[]): string[] {
+  return entries.map(canonicalEntry);
 }
 
 export function createSubmissionPayloadFingerprint(
@@ -63,7 +63,7 @@ export function createSubmissionPayloadFingerprint(
     snapshot.action,
     snapshot.method,
     snapshot.enctype,
-    sortedCanonicalEntries(snapshot.entries)
+    canonicalEntries(snapshot.entries)
   ])).digest('hex');
 }
 
@@ -194,8 +194,8 @@ export function compareSubmissionPayloadRequest(
   if (!parsed) return reject('The outgoing request body uses an unsupported or malformed encoding.');
   if (parsed.length !== expected.entries.length) return reject('The outgoing request contains a different set of form fields.');
   const secret = Buffer.from(secretHex, 'hex');
-  const actualEntries = sortedCanonicalEntries(fingerprintParsedEntries(parsed, secret));
-  const expectedEntries = sortedCanonicalEntries(expected.entries);
+  const actualEntries = canonicalEntries(fingerprintParsedEntries(parsed, secret));
+  const expectedEntries = canonicalEntries(expected.entries);
   if (actualEntries.some((entry, index) => entry !== expectedEntries[index])) {
     return reject('The outgoing request fields or attachment bytes differ from the reviewed form.');
   }
