@@ -13,7 +13,7 @@ export function recordBrowserDebug(enabled: boolean, scope: BrowserDebugEntry['s
   if (!enabled) return;
   const safeDetails: Record<string, string | number | boolean | null> = {};
   for (const [key, value] of Object.entries(details).slice(0, 20)) {
-    if (/value|answer|email|phone|name|token|password|cookie|resume|file|content|text|query|secret/i.test(key)) continue;
+    if (/value|answer|email|phone|name|token|password|cookie|resume|file|content|text|query|secret|body|payload|url|path|label|header|authorization|raw/i.test(key)) continue;
     if (typeof value === 'string') safeDetails[key] = value.slice(0, 240);
     else if (typeof value === 'number' || typeof value === 'boolean' || value === null) safeDetails[key] = value;
   }
