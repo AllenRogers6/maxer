@@ -195,7 +195,7 @@
         body: JSON.stringify({
           event: kind,
           name: exception?.name ?? 'ClientError',
-          message: exception?.message ?? fallback || 'Unhandled client-side exception.',
+          message: (exception?.message ?? fallback) || 'Unhandled client-side exception.',
           stack: exception?.stack ?? ''
         })
       }).catch(() => undefined);

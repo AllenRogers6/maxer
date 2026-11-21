@@ -1260,7 +1260,7 @@ export const diagnosticEvents = sqliteTable('diagnostic_events', {
   requestId: text('request_id'),
   durationMs: integer('duration_ms')
 }, (table) => [
-  check('diagnostic_event_level_check', sql`\${table.level} in ('debug','info','warn','error','fatal')`),
+  check('diagnostic_event_level_check', sql`${table.level} in ('debug','info','warn','error','fatal')`),
   index('diagnostic_events_occurred_idx').on(table.occurredAt, table.id),
   index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
   index('diagnostic_events_trace_idx').on(table.traceId)

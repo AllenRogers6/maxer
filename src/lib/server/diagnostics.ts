@@ -92,7 +92,7 @@ export function sanitizeDiagnosticDetails(value: unknown, depth = 0): unknown {
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, MAX_DETAIL_KEYS)) {
     if (SECRET_KEY.test(key) || IDENTIFIER_KEY.test(key)) continue;
     const safeKey = key.replace(/[^a-zA-Z0-9_.:-]/g, '_').slice(0, 80);
-    const safeValue = sanitizeDetails(item, depth + 1);
+    const safeValue = sanitizeDiagnosticDetails(item, depth + 1);
     if (safeValue !== undefined) output[safeKey] = safeValue;
   }
   return output;
@@ -162,7 +162,7 @@ export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
   const durationMs = typeof input.durationMs === 'number' && Number.isFinite(input.durationMs)
     ? Math.max(0, Math.min(600000, Math.round(input.durationMs)))
     : null;
-  let id = -(++memoryId);
+  let id = 1_000_000_000 + (++memoryId);
   try {
     const client = getDatabase().sqlite;
     const inserted = client.prepare(

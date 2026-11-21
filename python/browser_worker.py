@@ -67,7 +67,7 @@ def report_exception(event: str, error: BaseException) -> None:
         "traceback": traceback.format_exc()[-12000:],
     }
     try:
-        sys.stderr.write("MAXER_DIAGNOSTIC " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\\n")
+        sys.stderr.write("MAXER_DIAGNOSTIC " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\n")
         sys.stderr.flush()
     except Exception:
         pass
