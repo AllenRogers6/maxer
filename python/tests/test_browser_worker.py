@@ -208,6 +208,7 @@ class BrowserWorkerTests(unittest.TestCase):
         input_api = SimpleNamespace(
             dispatch_mouse_event=lambda *args, **kwargs: ("mouse", args, kwargs),
             dispatch_key_event=lambda *args, **kwargs: ("key", args, kwargs),
+            insert_text=lambda value: ("text", value),
         )
         nodriver = ModuleType("nodriver")
         nodriver.cdp = SimpleNamespace(input_=input_api)
@@ -240,6 +241,43 @@ class BrowserWorkerTests(unittest.TestCase):
         self.assertEqual(len(calls), 5)
         self.assertIn("getBoundingClientRect", scripts[0])
         self.assertIn("document.activeElement === el", scripts[1])
+
+    def test_trusted_text_entry_requires_an_empty_enabled_control(self):
+        worker = BrowserWorker()
+        scripts = []
+        calls = []
+
+        async def evaluate(script, return_by_value=False):
+            scripts.append(script)
+            return SimpleNamespace(value=True)
+
+        async def send(command):
+            calls.append(command)
+
+        input_api = SimpleNamespace(insert_text=lambda value: ("text", value))
+        nodriver = ModuleType("nodriver")
+        nodriver.cdp = SimpleNamespace(input_=input_api)
+        worker.browser = SimpleNamespace(stopped=False)
+        worker.tab = SimpleNamespace(
+            url="https://boards.greenhouse.io/acme/jobs/1",
+            evaluate=evaluate,
+            send=send,
+        )
+        worker.session_id = "01234567-89ab-cdef-0123-456789abcdef"
+        worker.provider = "greenhouse"
+
+        with mock.patch.dict(sys.modules, {"nodriver": nodriver}):
+            result = asyncio.run(worker.handle({
+                "op": "type_text",
+                "sessionId": worker.session_id,
+                "selector": '[role="combobox"]',
+                "index": 0,
+                "value": "Minneapolis, MN",
+            }))
+
+        self.assertEqual(result, {"typed": True})
+        self.assertIn("String(el.value).trim()", scripts[0])
+        self.assertEqual(calls, [("text", "Minneapolis, MN")])
 
     def test_keyboard_operation_rejects_unapproved_keys(self):
         worker = BrowserWorker()
