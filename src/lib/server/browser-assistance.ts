@@ -406,6 +406,58 @@ export function detectBrowserVerification(inspection: BrowserPageInspection): Br
   return null;
 }
 
+export type BrowserPageKind =
+  | 'job_posting'
+  | 'application_form'
+  | 'login'
+  | 'account_creation'
+  | 'verification'
+  | 'confirmation'
+  | 'closed_posting'
+  | 'error'
+  | 'unknown';
+
+export interface BrowserPageControlSignal {
+  type: string;
+  formSignal: string;
+  label: string;
+}
+
+function hasBrowserApplicationForm(controls: readonly BrowserPageControlSignal[]): boolean {
+  return controls.some((control) => control.type === 'file') ||
+    controls.some((control) => /\\b(application|candidate|job application)\\b/i.test(control.formSignal)) ||
+    controls.filter((control) =>
+      /\\b(first name|last name|given name|family name|email|phone|resume|cover letter|work authorization|years of experience)\\b/i.test(control.label)
+    ).length >= 2;
+}
+
+export function classifyBrowserPageKind(
+  inspection: BrowserPageInspection,
+  controls: readonly BrowserPageControlSignal[]
+): BrowserPageKind {
+  if (detectBrowserVerification(inspection)) return 'verification';
+  const hasApplicationForm = hasBrowserApplicationForm(controls);
+  const pageUrl = inspection.url.toLowerCase();
+  const content = (inspection.title + ' ' + inspection.text).slice(0, 10_000);
+  if ([404, 410].includes(inspection.httpStatus ?? 0) ||
+      (!hasApplicationForm && /no longer accepting applications|position has been filled|job posting (?:is )?closed|applications are no longer being accepted/i.test(content))) {
+    return 'closed_posting';
+  }
+  if ((inspection.httpStatus ?? 0) >= 500) return 'error';
+  if (!hasApplicationForm &&
+      (/(?:confirmation|thank-you|application-received|submission-success)/i.test(pageUrl) ||
+       /thank you for applying|application (?:has been )?submitted|successfully submitted|we received your application|application received|your application was received/i.test(content))) {
+    return 'confirmation';
+  }
+  if (!hasApplicationForm) {
+    const passwordFields = controls.filter((control) => control.type === 'password').length;
+    if (passwordFields >= 2) return 'account_creation';
+    if (passwordFields === 1) return 'login';
+  }
+  if (hasApplicationForm) return 'application_form';
+  return controls.length ? 'job_posting' : 'unknown';
+}
+
 async function markBrowserSessionInterrupted(session: ActiveBrowserSession): Promise<void> {
   if (session.monitor) clearInterval(session.monitor);
   session.monitor = null;
