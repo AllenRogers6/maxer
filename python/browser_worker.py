@@ -397,11 +397,16 @@ class BrowserWorker:
             tab = self._require_session(request)
             selector = request.get("selector")
             value = request.get("value")
+            expected_current_value = request.get("expectedCurrentValue")
             index = request.get("index", 0)
             if (
                 not valid_selector(selector)
                 or not isinstance(value, str)
                 or len(value.encode("utf-8")) > MAX_FIELD_BYTES
+                or (expected_current_value is not None and (
+                    not isinstance(expected_current_value, str)
+                    or len(expected_current_value.encode("utf-8")) > MAX_FIELD_BYTES
+                ))
                 or not isinstance(index, int)
                 or isinstance(index, bool)
                 or index < 0
@@ -413,10 +418,13 @@ class BrowserWorker:
                 "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
                 if visible_only else "all"
             )
+            expected_json = json.dumps(expected_current_value)
             script = (
                 "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
                 "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
-                "if (!el || !('value' in el) || el.disabled || el.readOnly || String(el.value).trim()) return false; "
+                "if (!el || !('value' in el) || el.disabled || el.readOnly) return false; "
+                "const current = String(el.value).trim(); const expected = " + expected_json + "; "
+                "if (expected === null ? current.length > 0 : current !== String(expected).trim()) return false; "
                 "const proto = Object.getPrototypeOf(el); const desc = Object.getOwnPropertyDescriptor(proto, 'value'); "
                 "if (!desc || typeof desc.set !== 'function') return false; "
                 "desc.set.call(el, " + json.dumps(value) + "); "
