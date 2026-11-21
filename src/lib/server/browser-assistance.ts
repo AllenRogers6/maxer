@@ -2411,6 +2411,12 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const role = control.getAttribute('role') ?? '';
+      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
@@ -2429,6 +2435,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
+        role,
+        groupLabel,
+        groupName: control.getAttribute('name') ?? control.id,
+        selectedValue,
         label: [
           Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
           labelledBy,
@@ -2455,12 +2465,18 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const fields = new Set<ConfirmedProfileField>();
   const skipped: Array<{ field: string; reason: string }> = [];
   let filledCount = 0;
-  for (const control of controls) {
+  const orderedControls = [...controls].sort((left, right) =>
+    Number(right.role === 'combobox') - Number(left.role === 'combobox')
+  );
+  for (const control of orderedControls) {
     if (!control.visible || control.disabled || control.readOnly) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
     const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
-    if (control.value.trim()) {
+    const existingValue = control.role === 'combobox'
+      ? control.selectedValue?.trim() ?? ''
+      : control.value.trim();
+    if (existingValue) {
       if (control.required && !control.valid) {
         skipped.push({ field: fieldLabel, reason: 'The employer field already contains a value that fails validation. Maxer did not overwrite it.' });
       }
@@ -2488,6 +2504,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             id: control.id,
             autocomplete: control.getAttribute('autocomplete') ?? '',
             inputMode: control.getAttribute('inputmode') ?? '',
+            role: control.getAttribute('role') ?? '',
             visible: control.getClientRects().length > 0 &&
               getComputedStyle(control).visibility !== 'hidden' &&
               getComputedStyle(control).display !== 'none' &&
@@ -2516,8 +2533,12 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         skipped.push({ field: fieldLabel, reason: 'The matching employer field is hidden or disabled.' });
         continue;
       }
-      if ((await locator.inputValue()).trim()) continue;
-      if (control.tagName.toLowerCase() === 'select') {
+      const currentValue = (await locator.inputValue()).trim();
+      if (currentValue || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
+      let retainedValue = '';
+      if (control.role === 'combobox') {
+        retainedValue = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value);
+      } else if (control.tagName.toLowerCase() === 'select') {
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
           label: option.label || option.textContent || ''
@@ -2530,20 +2551,34 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           continue;
         }
         await locator.selectOption(matches[0]!.value, { timeout: 2500 });
+        retainedValue = (await locator.inputValue()).trim();
       } else {
-        const fillValue = field === 'phone' && control.type.toLowerCase() === 'number'
+        const fillValue = (field === 'phone' && control.type.toLowerCase() === 'number')
           ? value.replace(/\D/g, '')
-          : value;
+          : control.type.toLowerCase() === 'tel'
+            ? value.replace(/[^\d+]/g, '')
+            : value;
         await locator.fill(fillValue, { timeout: 2500 });
+        retainedValue = (await locator.inputValue()).trim();
+        if (!retainedValue && control.type.toLowerCase() === 'tel') {
+          const digitsOnly = value.replace(/\D/g, '');
+          if (digitsOnly) {
+            await locator.fill(digitsOnly, { timeout: 2500 });
+            retainedValue = (await locator.inputValue()).trim();
+          }
+        }
       }
-      const retainedValue = (await locator.inputValue()).trim();
       if (!retainedValue) {
         skipped.push({ field: fieldLabel, reason: 'The employer form did not retain the profile value after its update. Enter the value in the Maxer question panel.' });
         continue;
       }
       const valid = await locator.evaluate((element) => {
         const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-        return input.checkValidity() && input.getAttribute('aria-invalid') !== 'true';
+        const hiddenRequiredInput = input.getAttribute('role') === 'combobox'
+          ? input.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+          : null;
+        return input.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
+          input.getAttribute('aria-invalid') !== 'true';
       });
       if (!valid) {
         skipped.push({ field: fieldLabel, reason: 'The employer still rejects the confirmed profile value. Check its required format.' });
