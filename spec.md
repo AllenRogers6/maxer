@@ -151,7 +151,8 @@ The platform directory recognizes common ATS and job-board systems including Gre
 ## 7. Matching and review
 
 - Apply user-selected hard filters before ranking.
-- Explain each 0–100 score with a persisted breakdown and scoring version.
+- Explain each 0–100 score with a breakdown and scoring version; the deterministic match remains persisted.
+- When local semantic vectors are indexed and enabled, blend semantic relevance into job-search ranking as a separate, visible signal without changing qualification evidence.
 - Use confirmed resume skills, target titles, keywords, qualifications, compensation, schedule, location, employment type, and freshness when available.
 - Unknown values remain unknown and are not proof of poor quality or a confirmed match.
 - Never use protected characteristics for filtering or ranking.

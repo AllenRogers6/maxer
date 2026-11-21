@@ -1384,9 +1384,19 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     conditions.push('j.posted_at >= ?');
     values.push(new Date(Date.now() - postedWithinDays * 86400000).toISOString());
   }
+  const semanticCandidates = preferences.recommendationSemanticEnabled === false
+    ? []
+    : getSemanticRecommendationCandidates(400);
+  const semanticParameters: Array<string | number> = semanticCandidates.flatMap((item) => [item.id, item.similarity]);
+  const semanticCte = semanticCandidates.length
+    ? 'WITH semantic_match(id, similarity) AS (VALUES ' + semanticCandidates.map(() => '(?, ?)').join(',') + ')'
+    : 'WITH semantic_match(id, similarity) AS (SELECT NULL AS id, NULL AS similarity WHERE 0)';
+  const semanticScoreExpression = 'CASE WHEN semantic_match.similarity IS NOT NULL AND m.score IS NOT NULL ' +
+    'THEN CAST(ROUND(m.score * 0.85 + semantic_match.similarity * 15) AS INTEGER) ELSE m.score END';
+  const semanticJoin = 'LEFT JOIN semantic_match ON semantic_match.id = j.id';
   const minScore = [0, 40, 60, 75, 90].includes(filters.minScore ?? 0) ? (filters.minScore ?? 0) : 0;
   if (minScore > 0) {
-    conditions.push('COALESCE(m.score, 0) >= ?');
+    conditions.push('COALESCE(' + semanticScoreExpression + ', 0) >= ?');
     values.push(minScore);
   }
   if (filters.hasDescription === true) conditions.push("length(trim(COALESCE(j.description_text, ''))) > 0");
@@ -1394,30 +1404,35 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
 
   const where = conditions.join(' AND ');
   const totalRow = client.prepare(`
+    ${semanticCte}
     SELECT COUNT(*) AS total
     FROM job_postings j
     ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    ${semanticJoin}
     WHERE ${where}
-  `).get(...ftsParameters, ...values) as { total: number };
+  `).get(...semanticParameters, ...ftsParameters, ...values) as { total: number };
   const pageCount = Math.max(1, Math.ceil(totalRow.total / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const ordering: Record<JobSearchFilters['sort'], string> = {
-    relevance: `(${relevanceExpression} * 0.6 + COALESCE(m.score, 0) * 0.4) DESC, searchRelevance DESC, j.last_seen_at DESC`,
+    relevance: `(${relevanceExpression} * 0.6 + COALESCE(${semanticScoreExpression}, 0) * 0.4) DESC, searchRelevance DESC, j.last_seen_at DESC`,
     newest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at DESC, j.last_seen_at DESC",
     oldest: "CASE WHEN j.posted_at IS NULL THEN 1 ELSE 0 END ASC, j.posted_at ASC, j.last_seen_at DESC",
     company: 'j.employer_name COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC',
     recently_seen: 'j.last_seen_at DESC'
   };
   const rows = client.prepare(`
+    ${semanticCte}
     SELECT j.id, j.title, j.employer_name AS employerName, j.location_text AS locationText,
       j.employment_type AS employmentType, j.work_arrangement AS workArrangement,
       j.pay_min_cents AS payMinCents, j.pay_max_cents AS payMaxCents,
       j.pay_period AS payPeriod, j.currency, j.description_text AS descriptionText,
       j.manual_url AS manualUrl, j.posted_at AS postedAt, j.status,
       j.first_seen_at AS firstSeenAt, j.last_seen_at AS lastSeenAt, j.last_verified_at AS lastVerifiedAt,
-      m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
+      ${semanticScoreExpression} AS score, m.reasons_json AS reasonsJson,
+      m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson,
+      semantic_match.similarity AS semanticSimilarity, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
         (SELECT source_url FROM job_source_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
@@ -1440,19 +1455,39 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
     ${ftsJoin}
     LEFT JOIN job_matches m ON m.job_posting_id = j.id
     LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    ${semanticJoin}
     WHERE ${where}
     ORDER BY ${ordering[sort]}
     LIMIT ? OFFSET ?
-  `).all(...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
+  `).all(...semanticParameters, ...ftsParameters, ...values, pageSize, (page - 1) * pageSize) as JobRow[];
   const jobs = enrichJobRows(rows, preferences).map((job) => {
     const assessment = assessStoredJobQuality(job.id);
-    return assessment ? {
+    const assessedJob = assessment ? {
       ...job,
       qualityScore: assessment.score,
       riskLevel: assessment.riskLevel,
       sourceAssurance: assessment.sourceAssurance,
       qualitySignals: assessment.signals
     } : job;
+    if (typeof job.semanticSimilarity !== 'number' || job.score === null) return assessedJob;
+    const semanticPercent = Math.round(Math.max(0, Math.min(1, job.semanticSimilarity)) * 100);
+    let breakdown: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(job.breakdownJson ?? '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) breakdown = parsed as Record<string, unknown>;
+    } catch { /* Keep the existing explanation empty if stored JSON is invalid. */ }
+    breakdown['signal:semantic'] = semanticPercent;
+    let reasons: string[] = [];
+    try {
+      const parsed: unknown = JSON.parse(job.reasonsJson ?? '[]');
+      if (Array.isArray(parsed)) reasons = parsed.filter((item): item is string => typeof item === 'string').slice(0, 20);
+    } catch { /* Keep the existing explanation empty if stored JSON is invalid. */ }
+    reasons.push('Local semantic relevance: ' + semanticPercent + '% similarity to your confirmed profile and search preferences');
+    return {
+      ...assessedJob,
+      breakdownJson: JSON.stringify(breakdown),
+      reasonsJson: JSON.stringify([...new Set(reasons)].slice(0, 20))
+    };
   });
   return {
     jobs,

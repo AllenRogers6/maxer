@@ -498,6 +498,7 @@
     industry: 'Industry preference',
     schedule: 'Schedule preference',
     behavior: 'Job-search history',
+    semantic: 'Local semantic relevance',
     plugins: 'Plugin adjustment'
   };
 
