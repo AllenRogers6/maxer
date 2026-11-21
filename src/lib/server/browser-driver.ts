@@ -448,13 +448,13 @@ function boundedNetworkLength(value: string | undefined): number | null {
   return Number.isSafeInteger(length) && length > 0 && length <= 100_000_000 ? length : null;
 }
 
-function classifyUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
+export function classifyBrowserUploadRoute(url: URL, method: string, resourceType: string, requestMime: string): string | null {
   const path = url.pathname.toLowerCase();
-  if (/upload/.test(path)) return 'upload';
-  if (/attachment/.test(path)) return 'attachment';
-  if (/resume|curriculum/.test(path)) return 'resume';
-  if (/document/.test(path)) return 'document';
-  if (/file/.test(path)) return 'file';
+  if (/(?:^|\\/)uploads?(?:\\/|$)/.test(path)) return 'upload';
+  if (/(?:^|\\/)attachments?(?:\\/|$)/.test(path)) return 'attachment';
+  if (/(?:^|\\/)(?:resume|resumes|curriculum)(?:\\/|$)/.test(path)) return 'resume';
+  if (/(?:^|\\/)documents?(?:\\/|$)/.test(path)) return 'document';
+  if (/(?:^|\\/)files?(?:\\/|$)/.test(path)) return 'file';
   if (method === 'PUT') return 'object_storage';
   if (requestMime === 'multipart/form-data') return 'multipart';
   if (['POST', 'PATCH'].includes(method) && ['xhr', 'fetch'].includes(resourceType)) return 'api_write';
@@ -690,7 +690,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
             const headers = request.headers();
             const requestMime = normalizedNetworkMime(headers['content-type']);
             const resourceType = request.resourceType();
-            const routeClass = classifyUploadRoute(requestUrl, method, resourceType, requestMime);
+            const routeClass = classifyBrowserUploadRoute(requestUrl, method, resourceType, requestMime);
             if (routeClass) {
               const snapshot: BrowserUploadRequestSnapshot = {
                 host: requestUrl.hostname.toLowerCase().slice(0, 180),
