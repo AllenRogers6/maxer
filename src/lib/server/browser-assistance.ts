@@ -431,6 +431,31 @@ function hasBrowserApplicationForm(controls: readonly BrowserPageControlSignal[]
     ).length >= 2;
 }
 
+async function getBrowserPageControlSignals(page: BrowserPage): Promise<BrowserPageControlSignal[]> {
+  return page.locator('form input, form textarea, form select').evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
+      const style = getComputedStyle(control);
+      if (control.disabled || control.getClientRects().length === 0 || style.visibility === 'hidden' ||
+          style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
+          control.closest('[aria-hidden="true"]') ||
+          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image'].includes(type))) return [];
+      const form = control.closest('form');
+      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
+        .filter(Boolean).join(' ');
+      const label = [
+        ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
+        control.getAttribute('aria-label') ?? '',
+        control.getAttribute('placeholder') ?? '',
+        control.getAttribute('name') ?? '',
+        control.id
+      ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      return [{ type, formSignal, label }];
+    })
+  );
+}
+
 export function classifyBrowserPageKind(
   inspection: BrowserPageInspection,
   controls: readonly BrowserPageControlSignal[]
@@ -2820,25 +2845,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     }
     persistBrowserSession(session.details);
   }
-  const applicationControls = await session.page.locator('form input, form textarea, form select').evaluateAll((elements) =>
-    elements.flatMap((element) => {
-      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
-      if (control.disabled || control.getClientRects().length === 0 ||
-          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image'].includes(type))) return [];
-      const form = control.closest('form');
-      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
-        .filter(Boolean).join(' ');
-      const label = [
-        ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
-        control.getAttribute('aria-label') ?? '',
-        control.getAttribute('placeholder') ?? '',
-        control.getAttribute('name') ?? '',
-        control.id
-      ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-      return [{ type, formSignal, label }];
-    })
-  );
+  const applicationControls = await getBrowserPageControlSignals(session.page);
   const pageInspection = await session.page.inspect();
   const pageKind = classifyBrowserPageKind(pageInspection, applicationControls);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer page classified', {
@@ -3043,25 +3050,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   }
 
   const pageInspection = await session.page.inspect();
-  const pageControls = await session.page.locator('form input, form textarea, form select').evaluateAll((elements) =>
-    elements.flatMap((element) => {
-      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
-      if (control.disabled || control.getClientRects().length === 0 ||
-          getComputedStyle(control).visibility === 'hidden' || getComputedStyle(control).display === 'none') return [];
-      const form = control.closest('form');
-      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
-        .filter(Boolean).join(' ');
-      const label = [
-        ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
-        control.getAttribute('aria-label') ?? '',
-        control.getAttribute('placeholder') ?? '',
-        control.getAttribute('name') ?? '',
-        control.id
-      ].join(' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-      return [{ type, formSignal, label }];
-    })
-  );
+  const pageControls = await getBrowserPageControlSignals(session.page);
   const pageKind = classifyBrowserPageKind(pageInspection, pageControls);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application step page classified', {
     provider: session.details.provider,
