@@ -3448,7 +3448,7 @@ export async function getApplicationFormCheckpointHash(applicationId: string): P
       const answered = control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
         ? control.checked
         : control instanceof HTMLSelectElement
-          ? control.selectedIndex > 0 && Boolean(control.value)
+          ? Boolean(control.value)
           : role === 'combobox'
             ? Boolean(selectedText)
             : control.value.trim().length > 0;
