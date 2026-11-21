@@ -93,6 +93,63 @@ function selectApplicationResume(applicationId: string): void {
   }
 }
 
+function normalizeDuplicateFingerprint(value: string | null | undefined): string {
+  return (value ?? '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+}
+
+function applicationPostingSignals(jobId: string, manualUrl: string | null): { sourceIds: Set<string>; urls: Set<string> } {
+  const client = getDatabase().sqlite;
+  const sourceRows = client.prepare(
+    'SELECT source_job_id AS sourceId, apply_url AS applyUrl, source_url AS sourceUrl FROM job_source_records WHERE job_posting_id = ? UNION ALL SELECT source_job_id AS sourceId, apply_url AS applyUrl, source_url AS sourceUrl FROM custom_feed_job_records WHERE job_posting_id = ?'
+  ).all(jobId, jobId) as Array<{ sourceId: string; applyUrl: string | null; sourceUrl: string | null }>;
+  const sourceIds = new Set(sourceRows.map((row) => normalizeDuplicateFingerprint(row.sourceId)).filter(Boolean));
+  const urls = new Set<string>();
+  for (const value of [manualUrl, ...sourceRows.flatMap((row) => [row.applyUrl, row.sourceUrl])]) {
+    if (!value) continue;
+    try {
+      const url = new URL(value);
+      if (url.protocol !== 'https:' || url.username || url.password) continue;
+      const requisition = ['gh_jid', 'job_id', 'jid', 'req', 'requisition_id', 'opening_id', 'posting_id']
+        .map((key) => url.searchParams.get(key)?.trim()).find(Boolean);
+      urls.add(url.origin.toLowerCase() + url.pathname.replace(/\\/+$/, '').toLowerCase() +
+        (requisition ? '#' + requisition.toLowerCase() : ''));
+    } catch { /* Ignore malformed source URLs. */ }
+  }
+  return { sourceIds, urls };
+}
+
+function findRecentApplicationDuplicate(applicationId: string): string | null {
+  const client = getDatabase().sqlite;
+  const current = client.prepare(
+    'SELECT a.job_posting_id AS jobId, j.employer_name AS employerName, j.title, j.location_text AS locationText, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
+  ).get(applicationId) as { jobId: string; employerName: string; title: string; locationText: string | null; manualUrl: string | null } | undefined;
+  if (!current) return null;
+  const employerKey = normalizeDuplicateFingerprint(current.employerName);
+  const titleKey = normalizeDuplicateFingerprint(current.title);
+  const locationKey = normalizeDuplicateFingerprint(current.locationText);
+  if (!employerKey || !titleKey) return null;
+  const currentSignals = applicationPostingSignals(current.jobId, current.manualUrl);
+  const candidates = client.prepare(
+    "SELECT a.id, a.status, a.created_at AS createdAt, a.applied_at AS appliedAt, j.id AS jobId, j.title, j.location_text AS locationText, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id <> ? AND lower(trim(j.employer_name)) = lower(trim(?)) AND (julianday(a.created_at) >= julianday('now', '-90 days') OR a.applied_at IS NOT NULL OR EXISTS (SELECT 1 FROM application_submission_runs r WHERE r.application_id = a.id AND r.status IN ('approved','submitting','submitted','uncertain'))) ORDER BY COALESCE(a.applied_at, a.created_at) DESC LIMIT 100"
+  ).all(applicationId, current.employerName) as Array<{
+    id: string; status: string; createdAt: string; appliedAt: string | null; jobId: string;
+    title: string; locationText: string | null; manualUrl: string | null
+  }>;
+  for (const candidate of candidates) {
+    const candidateSignals = applicationPostingSignals(candidate.jobId, candidate.manualUrl);
+    const exactSourceId = [...currentSignals.sourceIds].some((id) => candidateSignals.sourceIds.has(id));
+    const exactApplyUrl = [...currentSignals.urls].some((url) => candidateSignals.urls.has(url));
+    const sameTitleAndLocation = normalizeDuplicateFingerprint(candidate.title) === titleKey &&
+      normalizeDuplicateFingerprint(candidate.locationText) === locationKey;
+    if (!exactSourceId && !exactApplyUrl && !sameTitleAndLocation) continue;
+    const date = (candidate.appliedAt ?? candidate.createdAt).slice(0, 10);
+    return 'Possible duplicate: Maxer already tracks “' + candidate.title.slice(0, 160) + '” at ' +
+      current.employerName.slice(0, 120) + ' (' + date + '). Review the earlier application before continuing. Legitimate reapplications remain allowed.';
+  }
+  return null;
+}
+
 export interface ApplicationAutoApplyReadiness {
   ready: boolean;
   blockers: string[];
@@ -107,6 +164,9 @@ export function getApplicationAutoApplyReadiness(applicationId: string): Applica
   const preparation = getApplicationPreparationReview(applicationId);
   const blockers: string[] = [];
   const warnings: string[] = [];
+  const duplicateWarning = findRecentApplicationDuplicate(applicationId);
+  if (duplicateWarning) warnings.push(duplicateWarning);
+  blockers.push(...preparation.missing);
   if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
     blockers.push('Select a confirmed resume or enable Auto Tailor and prepare a tailored resume.');
   }
