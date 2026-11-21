@@ -753,7 +753,7 @@ export function listApplicationAnswerDrafts(applicationId: string): Array<{
     const questionDigest = createHash('sha256').update(row.questionKey).digest('hex');
     answers.set(reusableKey, {
       ...row,
-      reusable: Boolean(row.reviewedAt),
+      reusable: false,
       scope: 'application',
       purpose: 'application-answer-v1:' + applicationId + ':' + questionDigest
     });
