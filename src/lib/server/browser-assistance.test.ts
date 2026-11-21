@@ -463,6 +463,29 @@ describe('user-controlled application question review', () => {
     ]);
   });
 
+  it('groups checkbox choices under their prompt for explicit answer review', () => {
+    const questions = buildBrowserApplicationQuestions([
+      {
+        tagName: 'input', type: 'checkbox', name: 'remote_work', id: 'remote-yes',
+        label: 'Yes', labels: ['Yes'], groupLabel: 'If this role offers remote work, do you plan to work remotely?',
+        groupName: 'remote_work', optionLabel: 'Yes', required: true, answered: false
+      },
+      {
+        tagName: 'input', type: 'checkbox', name: 'remote_work', id: 'remote-no',
+        label: 'No', labels: ['No'], groupLabel: 'If this role offers remote work, do you plan to work remotely?',
+        groupName: 'remote_work', optionLabel: 'No', required: true, answered: false
+      }
+    ]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'If this role offers remote work, do you plan to work remotely?',
+      kind: 'checkbox',
+      options: ['Yes', 'No'],
+      controlIndexes: [0, 1],
+      controlOptionLabels: ['Yes', 'No']
+    });
+  });
+
   it('tracks only whether required answers are present, never the answer text', () => {
     const questions = buildBrowserApplicationQuestions([
       {
