@@ -2951,6 +2951,7 @@ interface EmployerFileInput {
   uploadError: string;
   uploadErrorCategory: string;
   accept: string;
+  advertisedFormats: string[];
   multiple: boolean;
   hasFiles: boolean;
   files: Array<{ name: string; size: number }>;
@@ -3021,6 +3022,10 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         .filter((text) => /\b(upload|file|resume|document|attachment)\b/i.test(text))
         .slice(0, 5);
       const constraintText = [helpText, context, contextText, ...globalAlerts].filter(Boolean).join(' ');
+      const advertisedFormats = [...new Set([
+        ...Array.from((input.accept ?? '').matchAll(/\\.([a-z0-9]{2,8})\\b/gi)).map((match) => match[1]!.toLowerCase()),
+        ...Array.from(constraintText.matchAll(/\\b(pdf|docx?|rtf|txt|odt|pages|jpe?g|png|gif)\\b/gi)).map((match) => match[1]!.toLowerCase())
+      ])].slice(0, 12);
       const uploadPending = /\b(uploading|processing upload|scanning file|upload pending|please wait)\b/i.test(contextText);
       const uploadError = constraintText.match(/(?:upload failed|could not upload|unable to upload|unsupported file type|file type not allowed|file is too large|file exceeds the maximum|maximum file size|invalid file type|file is required|only (?:pdf|docx?|rtf|txt) files?[^.!\\n]{0,100})[^.!\\n]{0,180}/i)?.[0] ?? '';
       const uploadErrorCategory = !uploadError ? '' :
@@ -3069,6 +3074,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         uploadError,
         uploadErrorCategory,
         accept: input.accept ?? '',
+        advertisedFormats,
         multiple: input.multiple,
         hasFiles: files.length > 0,
         files,
@@ -3288,6 +3294,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         controlId: /^[a-z][a-z0-9_-]{0,40}$/i.test(input.id) ? input.id : 'custom',
         fieldRole,
         acceptSpec: input.accept || 'not_declared',
+        advertisedFormats: input.advertisedFormats.join(',') || 'not_declared',
         hasAcceptAttribute: Boolean(input.accept.trim()),
         required: input.required,
         disabled: input.disabled,
