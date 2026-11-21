@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
-import { parseRawEmailMessage } from './job-alert-import.js';
+import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -255,6 +255,96 @@ function recordMessage(input: {
   `).run(input.mailboxKey, input.uid, input.messageId, input.hash, input.status, input.importedCount,
     input.error, input.receivedAt, new Date().toISOString());
 }
+function normalizeConfirmationText(value: string): string {
+  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')
+    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+}
+
+export function matchApplicationConfirmationEmail(input: {
+  subject: string;
+  text: string;
+  html: string;
+  employerName: string;
+  jobTitle: string;
+  startedAt: string;
+  messageDate: string;
+}): string[] | null {
+  const attemptAt = Date.parse(input.startedAt);
+  const messageAt = Date.parse(input.messageDate);
+  if (!Number.isFinite(attemptAt) || !Number.isFinite(messageAt) ||
+      messageAt < attemptAt - 2 * 60_000 || messageAt > attemptAt + 14 * 24 * 60 * 60_000 ||
+      messageAt > Date.now() + 5 * 60_000) return null;
+
+  const content = normalizeConfirmationText(
+    input.subject.slice(0, 1000) + ' ' + input.text.slice(0, 500_000) + ' ' + input.html.slice(0, 1_000_000)
+  );
+  if (!/\\b(?:thank you for (?:applying|your application)|application (?:has been |was |is )?(?:successfully )?(?:received|submitted)|we (?:have |'ve )?received your application|successfully submitted your application)\\b/.test(content)) {
+    return null;
+  }
+
+  const employerTerms = normalizeConfirmationText(input.employerName)
+    .split(' ').filter((term) => term.length > 1 && !['the', 'inc', 'llc', 'ltd', 'corp', 'corporation', 'company', 'co', 'plc'].includes(term));
+  const titleTerms = normalizeConfirmationText(input.jobTitle).split(' ').filter((term) => term.length > 1);
+  const contentTerms = new Set(content.split(' '));
+  if (!employerTerms.length || !titleTerms.length ||
+      !employerTerms.every((term) => contentTerms.has(term)) ||
+      !titleTerms.every((term) => contentTerms.has(term))) return null;
+
+  return ['confirmation_language', 'employer_name_match', 'job_title_match', 'message_after_submission_attempt'];
+}
+
+function parseMessageDate(raw: string): string | null {
+  const headerBlock = raw.slice(0, Math.min(raw.length, 32_768)).split(/\\r?\\n\\r?\\n/, 1)[0] ?? '';
+  const dateHeader = /^date:\\s*(.+)$/im.exec(headerBlock)?.[1]?.trim();
+  if (!dateHeader || dateHeader.length > 200) return null;
+  const timestamp = Date.parse(dateHeader);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+function captureApplicationConfirmationEmail(input: {
+  mailboxKey: string;
+  uid: string;
+  contentHash: string;
+  parsed: ReturnType<typeof parseRawEmailMessage>;
+  raw: string;
+}): void {
+  const sender = normalizeEmailSender(input.parsed.sender);
+  const messageDate = parseMessageDate(input.raw);
+  if (!sender || !messageDate) return;
+  const senderDomain = sender.slice(sender.lastIndexOf('@') + 1).toLowerCase();
+  if (!/^[a-z0-9.-]{1,253}$/.test(senderDomain) || senderDomain.startsWith('.') || senderDomain.endsWith('.')) return;
+
+  const client = getDatabase().sqlite;
+  const uncertain = client.prepare(
+    "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, j.employer_name AS employerName, j.title FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE r.status = 'uncertain' AND r.started_at IS NOT NULL ORDER BY r.started_at DESC LIMIT 100"
+  ).all() as Array<{ runId: string; applicationId: string; startedAt: string; employerName: string; title: string }>;
+  const matches = uncertain.flatMap((run) => {
+    const matchedSignals = matchApplicationConfirmationEmail({
+      subject: input.parsed.subject,
+      text: input.parsed.text,
+      html: input.parsed.html,
+      employerName: run.employerName,
+      jobTitle: run.title,
+      startedAt: run.startedAt,
+      messageDate
+    });
+    return matchedSignals ? [{ ...run, matchedSignals }] : [];
+  });
+  if (matches.length !== 1) return;
+  const match = matches[0]!;
+  client.prepare(
+    'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    randomUUID(), match.runId, match.applicationId, input.mailboxKey, input.uid, input.parsed.messageId,
+    input.contentHash, senderDomain, input.parsed.subject.replace(/[\\r\\n\\0]/g, ' ').slice(0, 240),
+    messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
+  );
+}
+
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {
   const hash = createHash('sha256').update(raw).digest('hex');
   const priorUid = messageStatus(mailboxKey, 'message_uid', uid);
@@ -271,6 +361,11 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
   let parsed: ReturnType<typeof parseRawEmailMessage> | null = null;
   try {
     parsed = parseRawEmailMessage(raw);
+    try {
+      captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
+    } catch {
+      // Email evidence is supplemental and must never interrupt mailbox ingestion.
+    }
     const result = await importJobAlertPayload({
       From: parsed.sender, Subject: parsed.subject, TextBody: parsed.text, HtmlBody: parsed.html
     });
