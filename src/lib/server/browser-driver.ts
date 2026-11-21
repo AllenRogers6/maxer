@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
+import { recordDiagnostic, recordException } from './diagnostics.js';
 import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
@@ -754,6 +755,61 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
+      page.on('pageerror', (error) => recordException(error, {
+        scope: 'browser',
+        event: 'browser.page.uncaught_error',
+        details: { provider, driver: 'playwright' }
+      }));
+      page.on('crash', () => recordDiagnostic({
+        scope: 'browser',
+        level: 'error',
+        event: 'browser.page.crashed',
+        message: 'The employer tab renderer crashed.',
+        details: { provider, driver: 'playwright' }
+      }));
+      page.on('console', (message) => {
+        if (message.type() !== 'error') return;
+        recordDiagnostic({
+          scope: 'browser',
+          level: 'warn',
+          event: 'browser.page.console_error',
+          message: message.text(),
+          details: { provider, driver: 'playwright' }
+        });
+      });
+      page.on('requestfailed', (request) => {
+        const resourceType = request.resourceType();
+        if (!['document', 'xhr', 'fetch', 'script'].includes(resourceType)) return;
+        let host = '';
+        try { host = new URL(request.url()).hostname.toLowerCase(); } catch { host = 'invalid-host'; }
+        recordDiagnostic({
+          scope: 'browser',
+          level: 'warn',
+          event: 'browser.network.request_failed',
+          message: 'An employer-page resource request failed.',
+          details: {
+            provider,
+            host,
+            method: request.method().toUpperCase(),
+            resourceType,
+            failureCode: request.failure()?.errorText?.split(':')[0]?.slice(0, 80) ?? 'unknown'
+          }
+        });
+      });
+      page.on('response', (response) => {
+        const status = response.status();
+        const resourceType = response.request().resourceType();
+        if (status < 500 && !(resourceType === 'document' && status >= 400)) return;
+        let host = '';
+        try { host = new URL(response.url()).hostname.toLowerCase(); } catch { host = 'invalid-host'; }
+        recordDiagnostic({
+          scope: 'browser',
+          level: status >= 500 ? 'error' : 'warn',
+          event: status >= 500 ? 'browser.network.server_error' : 'browser.navigation.http_error',
+          message: 'An employer-page resource returned an unsuccessful HTTP response.',
+          details: { provider, host, status, resourceType, method: response.request().method().toUpperCase() }
+        });
+      });
       await installBrowserPageHelpers(page);
       let paused = false;
       let lastHttpStatus: number | null = null;
@@ -1015,11 +1071,38 @@ class NodriverWorkerSupervisor {
     const child = spawn(executable, ['-I', '-B', '-u', script, '--socket', this.socketPath, '--parent-pid', String(process.pid)], {
       cwd: process.cwd(),
       env,
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
       detached: true
     });
     this.child = child;
+    let diagnosticBuffer = '';
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      diagnosticBuffer = (diagnosticBuffer + String(chunk)).slice(-32768);
+      let newline = diagnosticBuffer.indexOf('\n');
+      while (newline >= 0) {
+        const line = diagnosticBuffer.slice(0, newline).trim();
+        diagnosticBuffer = diagnosticBuffer.slice(newline + 1);
+        if (line.startsWith('MAXER_DIAGNOSTIC ')) {
+          try {
+            const payload = JSON.parse(line.slice('MAXER_DIAGNOSTIC '.length)) as {
+              event?: unknown; exceptionType?: unknown; traceback?: unknown;
+            };
+            recordDiagnostic({
+              scope: 'browser-worker',
+              level: 'error',
+              event: typeof payload.event === 'string' ? payload.event : 'browser.worker.exception',
+              message: typeof payload.exceptionType === 'string' ? payload.exceptionType : 'Python worker exception',
+              stack: typeof payload.traceback === 'string' ? payload.traceback : null,
+              details: { runtime: 'python-nodriver' }
+            });
+          } catch {
+            recordDiagnostic({ scope: 'browser-worker', level: 'warn', event: 'browser.worker.diagnostic_parse_failed' });
+          }
+        }
+        newline = diagnosticBuffer.indexOf('\n');
+      }
+    });
     let spawnFailure: Error | null = null;
     child.once('exit', () => {
       this.signalProcessGroup(child, 'SIGTERM');

@@ -12,6 +12,13 @@ import { claimRecommendationTask, completeRecommendationTask, enqueueRecommendat
 import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommendationEmbeddingStatus } from './recommendation-embeddings.js';
 import { refreshNationalLaborMarketData } from './labor-market.js';
 import { dispatchProgressReminder } from './gamification.js';
+import { installProcessDiagnostics, recordException } from './diagnostics.js';
+
+installProcessDiagnostics('worker');
+
+function logWorkerFailure(event: string, error: unknown, details: Record<string, string | number | boolean> = {}): void {
+  recordException(error, { scope: 'worker', event, details });
+}
 
 const workerId = randomUUID();
 const startedAt = new Date().toISOString();
@@ -100,6 +107,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
     });
     enqueuePostSearchTasks(result.resultCount);
   } catch (error) {
+    logWorkerFailure('worker.source_crawl.failed', error, { sourceKind: task.sourceKind });
     completeSourceCrawl(task, workerId, {
       success: false,
       jobsReturned: 0,
@@ -118,35 +126,52 @@ async function poll(): Promise<void> {
   if (isClusterManaged()) await refreshClusterMembership();
   if (Date.now() - lastNotificationEmailCheck >= 60000) {
     lastNotificationEmailCheck = Date.now();
-    await sendPendingEmailNotifications().catch(() => ({ sent: 0, configured: false }));
+    await sendPendingEmailNotifications().catch((error) => {
+      logWorkerFailure('worker.email_notifications.failed', error);
+      return { sent: 0, configured: false };
+    });
   }
   if (!availabilityCheckBusy && Date.now() - lastAvailabilityCheck >= 15 * 60 * 1000) {
     lastAvailabilityCheck = Date.now();
     availabilityCheckBusy = true;
-    void runJobAvailabilityChecks(8).catch(() => ({ checked: 0, active: 0, closed: 0, unknown: 0 }))
+    void runJobAvailabilityChecks(8).catch((error) => {
+      logWorkerFailure('worker.availability_checks.failed', error);
+      return { checked: 0, active: 0, closed: 0, unknown: 0 };
+    })
       .finally(() => { availabilityCheckBusy = false; });
   }
   if (!mailboxSyncBusy && Date.now() - lastMailboxSync >= 5 * 60 * 1000) {
     lastMailboxSync = Date.now();
     mailboxSyncBusy = true;
-    void syncConfiguredJobAlertMailboxes(20).catch(() => ({ configured: 0, checked: 0, imported: 0, failed: 0 }))
+    void syncConfiguredJobAlertMailboxes(20).catch((error) => {
+      logWorkerFailure('worker.mailbox_sync.failed', error);
+      return { configured: 0, checked: 0, imported: 0, failed: 0 };
+    })
       .finally(() => { mailboxSyncBusy = false; });
   }
   if (!employerDirectoryRefreshBusy && Date.now() - lastEmployerDirectoryRefresh >= 30 * 60 * 1000) {
     lastEmployerDirectoryRefresh = Date.now();
     employerDirectoryRefreshBusy = true;
-    void refreshEmployerBoardDirectory(20).catch(() => ({ checked: 0, live: 0, empty: 0, failed: 0 }))
+    void refreshEmployerBoardDirectory(20).catch((error) => {
+      logWorkerFailure('worker.employer_directory_refresh.failed', error);
+      return { checked: 0, live: 0, empty: 0, failed: 0 };
+    })
       .finally(() => { employerDirectoryRefreshBusy = false; });
   }
   if (!laborMarketRefreshBusy && Date.now() - lastLaborMarketRefreshCheck >= 60000) {
     lastLaborMarketRefreshCheck = Date.now();
     laborMarketRefreshBusy = true;
-    void refreshNationalLaborMarketData().catch(() => null)
+    void refreshNationalLaborMarketData().catch((error) => {
+      logWorkerFailure('worker.labor_market_refresh.failed', error);
+      return null;
+    })
       .finally(() => { laborMarketRefreshBusy = false; });
   }
   if (Date.now() - lastProgressReminderCheck >= 60000) {
     lastProgressReminderCheck = Date.now();
-    try { dispatchProgressReminder(); } catch { /* Reminder delivery must not stop other worker tasks. */ }
+    try { dispatchProgressReminder(); } catch (error) {
+      logWorkerFailure('worker.progress_reminder.failed', error);
+    }
   }
   if (recommendationBusy) return;
   if (getSearchSchedule().enabled) {
@@ -154,7 +179,10 @@ async function poll(): Promise<void> {
       const crawlTask = claimDueSourceCrawl(workerId);
       if (!crawlTask) break;
       activeCrawls++;
-      void runCrawl(crawlTask);
+      void runCrawl(crawlTask).catch((error) => {
+        logWorkerFailure('worker.source_crawl.unhandled', error, { sourceKind: crawlTask.sourceKind });
+        activeCrawls = Math.max(0, activeCrawls - 1);
+      });
     }
   }
   if (activeCrawls > 0) return;
@@ -199,6 +227,7 @@ async function poll(): Promise<void> {
       }
       completeRecommendationTask(recommendationTask.id, workerId);
     } catch (error) {
+      logWorkerFailure('worker.recommendation_task.failed', error, { taskType: recommendationTask.taskType });
       failRecommendationTask(recommendationTask, workerId, error);
     } finally {
       recommendationBusy = false;
@@ -238,7 +267,8 @@ async function main(): Promise<void> {
 process.once('SIGINT', () => { stopping = true; });
 process.once('SIGTERM', () => { stopping = true; });
 
-main().catch(() => {
-  process.stderr.write('Maxer worker stopped after an unrecoverable error.\n');
+main().catch((error) => {
+  logWorkerFailure('worker.startup_or_poll.unrecoverable', error);
+  process.stderr.write('Maxer worker stopped after an unrecoverable error. Diagnostic details were saved locally.\n');
   process.exitCode = 1;
 });

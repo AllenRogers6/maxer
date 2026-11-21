@@ -14,6 +14,8 @@ import socket
 import stat
 import struct
 import tempfile
+import sys
+import traceback
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -56,6 +58,19 @@ AUXILIARY_HOSTS = {
 SESSION_ID_RE = re.compile(r"^[0-9a-f-]{36}$")
 SELECTOR_REJECT_RE = re.compile(r"[\x00-\x1f]")
 CALLBACK_RE = re.compile(r"^(?:async\s*)?(?:function\b|\(?[\w\s,]*\)?\s*=>)", re.S)
+
+
+def report_exception(event: str, error: BaseException) -> None:
+    payload = {
+        "event": event[:120],
+        "exceptionType": type(error).__name__[:100],
+        "traceback": traceback.format_exc()[-12000:],
+    }
+    try:
+        sys.stderr.write("MAXER_DIAGNOSTIC " + json.dumps(payload, separators=(",", ":"), ensure_ascii=True) + "\\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
 
 
 def is_public_hostname(host: str) -> bool:
@@ -759,8 +774,10 @@ async def serve_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
         result = await worker.handle(request)
         response = {"v": 1, "id": request_id, "ok": True, "result": result}
     except ValueError as error:
-        response = {"v": 1, "id": request_id, "ok": False, "error": str(error)[:200]}
-    except Exception:
+        report_exception("browser.worker.request_rejected", error)
+        response = {"v": 1, "id": request_id, "ok": False, "error": "The browser worker rejected an invalid request."}
+    except Exception as error:
+        report_exception("browser.worker.request_exception", error)
         response = {"v": 1, "id": request_id, "ok": False, "error": "Browser worker request failed."}
     try:
         encoded = (json.dumps(response, separators=(",", ":"), ensure_ascii=True) + "\n").encode("utf-8")
@@ -860,6 +877,9 @@ def main() -> None:
     asyncio.set_event_loop(loop)
     try:
         loop.run_until_complete(run_server(args.socket, args.parent_pid))
+    except Exception as error:
+        report_exception("browser.worker.runtime_failed", error)
+        raise SystemExit(1) from None
     finally:
         loop.run_until_complete(loop.shutdown_asyncgens())
         loop.close()

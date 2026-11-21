@@ -1,12 +1,19 @@
 import { error } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { randomUUID } from 'node:crypto';
+import { installProcessDiagnostics, recordDiagnostic, recordException } from '#lib/server/diagnostics.js';
 import { getSessionOwner, sessionCookieName } from '#lib/server/auth.js';
 import { isAllowedBrowserExtensionOrigin, isAllowedLocalMutationOrigin } from '#lib/server/request-origin.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+installProcessDiagnostics('web');
+
 export const handle: Handle = async ({ event, resolve }) => {
+  const requestId = randomUUID();
+  const startedAt = performance.now();
+  event.locals.requestId = requestId;
   const host = event.request.headers.get('host');
   if (!host) throw error(400, 'Invalid host.');
 
@@ -49,6 +56,19 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
 
   const response = await resolve(event);
+  const durationMs = performance.now() - startedAt;
+  if (durationMs >= 5000) {
+    recordDiagnostic({
+      scope: 'http',
+      level: 'warn',
+      event: 'http.request.slow',
+      message: 'Request exceeded the slow-request threshold.',
+      requestId,
+      durationMs,
+      details: { method: event.request.method, status: response.status }
+    });
+  }
+  response.headers.set('X-Request-Id', requestId);
   if (extensionOrigin && origin) {
     response.headers.set('Access-Control-Allow-Origin', origin);
     response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
@@ -61,4 +81,19 @@ export const handle: Handle = async ({ event, resolve }) => {
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   response.headers.set('Cache-Control', 'no-store');
   return response;
+};
+
+
+export const handleError: HandleServerError = ({ error: thrown, event, status }) => {
+  const diagnostic = recordException(thrown, {
+    scope: 'server',
+    event: 'sveltekit.unhandled_error',
+    requestId: event.locals.requestId,
+    level: status >= 500 ? 'error' : 'warn',
+    details: { status, method: event.request.method }
+  });
+  return {
+    message: 'Maxer could not complete this request.',
+    diagnosticId: diagnostic.id
+  };
 };
