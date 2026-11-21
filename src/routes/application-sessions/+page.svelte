@@ -419,7 +419,7 @@
             <ul class="preparation-list">
               {#each session.items as item (item.id)}
                 <li>
-                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above, correct the issue in the relevant section, then use Retry preparation only when the cause has been resolved. If the result mentions an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
+                  {item.employerName} — {item.title}: {item.status === 'blocked' && item.lastError?.includes('Cancelled') ? 'cancelled' : item.status}{#if item.submissionResult} · {item.submissionResult}{/if}{#if item.lastError}<section class="application-preparation" role="alert" aria-label="Why application preparation stopped"><h4>Why Maxer stopped</h4><p class="error">{item.lastError}</p><p class="fine-print">Read the reason above and correct the issue before retrying. For an outgoing payload block, reload the employer form and review it again before another submission attempt. For an uncertain submission, verify directly with the employer before taking another action.</p></section>{/if}
                   {#if item.submissionHistory.length}
                     <ul class="preparation-list">
                       {#each item.submissionHistory as entry}
