@@ -44,6 +44,16 @@ export interface ApplicationSessionItem {
   submissionHistory: Array<{ id: string; status: string; approvedAt: string; startedAt: string | null; completedAt: string | null; error: string | null }>;
 }
 
+export type ApplicationPauseReasonCode =
+  | 'user_paused'
+  | 'verification_required'
+  | 'browser_interrupted'
+  | 'uncertain_submission'
+  | 'user_input_required'
+  | 'daily_quota_reached'
+  | 'stopped_by_user'
+  | 'manual_review_required';
+
 export interface ApplicationSession {
   id: string;
   mode: ApplicationSessionMode;
@@ -51,6 +61,7 @@ export interface ApplicationSession {
   maxConcurrency: number;
   dailyQuota: number;
   pauseReason: string | null;
+  pauseReasonCode: ApplicationPauseReasonCode | null;
   createdAt: string;
   updatedAt: string;
   items: ApplicationSessionItem[];
@@ -289,6 +300,7 @@ export function getApplicationSession(id: string): ApplicationSession | null {
     id, mode: session.mode as ApplicationSessionMode, status: String(session.status),
     maxConcurrency: Number(session.max_concurrency), dailyQuota: Number(session.daily_quota),
     pauseReason: session.pause_reason === null ? null : String(session.pause_reason),
+    pauseReasonCode: session.pause_reason_code === null ? null : session.pause_reason_code as ApplicationPauseReasonCode,
     createdAt: String(session.created_at), updatedAt: String(session.updated_at),
     items: rows.map((row) => {
       const host = resolveApplication(String(row.applicationId)).host;
@@ -312,7 +324,7 @@ export function listApplicationSessions(): ApplicationSession[] {
 
 export function setApplicationSessionState(id: string, action: 'pause' | 'resume' | 'stop'): ApplicationSession {
   const client = getDatabase().sqlite;
-  const session = client.prepare('SELECT status, pause_reason AS pauseReason FROM application_sessions WHERE id = ?').get(id) as { status: string; pauseReason: string | null } | undefined;
+  const session = client.prepare('SELECT status, pause_reason AS pauseReason, pause_reason_code AS pauseReasonCode FROM application_sessions WHERE id = ?').get(id) as { status: string; pauseReason: string | null; pauseReasonCode: ApplicationPauseReasonCode | null } | undefined;
   if (!session) throw new Error('Application session was not found.');
   if (action !== 'stop') {
     const verification = client.prepare(
@@ -325,15 +337,15 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
     if (interrupted) throw new Error('Restore each interrupted browser in Applications and review its employer page before resuming this queue.');
   }
   if (action === 'pause') {
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Paused by user', updated_at = ? WHERE id = ?").run(now(), id);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Paused by user', pause_reason_code = 'user_paused', updated_at = ? WHERE id = ?").run(now(), id);
     client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), id);
   }
   if (action === 'resume') {
     if (!['paused','queued','running'].includes(session.status)) throw new Error('This application session cannot be resumed.');
-    if (session.pauseReason?.startsWith('Verification required:')) {
+    if (session.pauseReasonCode === 'verification_required' || session.pauseReason?.startsWith('Verification required:')) {
       throw new Error('Complete the employer verification in Applications, then resume the browser session there.');
     }
-    if (session.pauseReason?.startsWith('Browser interrupted:')) {
+    if (session.pauseReasonCode === 'browser_interrupted' || session.pauseReason?.startsWith('Browser interrupted:')) {
       const unrecovered = client.prepare(
         "SELECT 1 FROM application_session_items i WHERE i.session_id = ? AND i.status = 'paused' AND i.last_error LIKE 'Browser interrupted:%' AND NOT EXISTS (SELECT 1 FROM browser_assistance_sessions b WHERE b.application_id = i.application_id AND b.state = 'running') LIMIT 1"
       ).get(id);
@@ -341,11 +353,11 @@ export function setApplicationSessionState(id: string, action: 'pause' | 'resume
     }
     const unresolved = client.prepare("SELECT 1 FROM application_session_items WHERE session_id = ? AND status = 'needs_user' LIMIT 1").get(id);
     if (unresolved) throw new Error('Resolve the uncertain application outcome before resuming this session.');
-    client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, updated_at = ? WHERE id = ?").run(now(), id);
+    client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?").run(now(), id);
     client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'").run(now(), id);
   }
   if (action === 'stop') {
-    client.prepare("UPDATE application_sessions SET status = 'stopped', pause_reason = 'Stopped by user', updated_at = ?, completed_at = ? WHERE id = ?").run(now(), now(), id);
+    client.prepare("UPDATE application_sessions SET status = 'stopped', pause_reason = 'Stopped by user', pause_reason_code = 'stopped_by_user', updated_at = ?, completed_at = ? WHERE id = ?").run(now(), now(), id);
     client.prepare("UPDATE application_session_items SET status = 'blocked', last_error = 'Cancelled when the session was stopped by the user', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','paused')").run(now(), id);
   }
   audit('application_session_' + action, 'application_session', id);
@@ -364,7 +376,7 @@ export function pauseApplicationSessionsForVerification(applicationId: string, m
   ).all(applicationId) as Array<{ id: string }>;
   client.transaction(() => {
     for (const { id } of ids) {
-      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, pause_reason_code = 'verification_required', updated_at = ? WHERE id = ?")
         .run(reason, timestamp, id);
       client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
         .run(timestamp, id);
@@ -384,7 +396,7 @@ export function pauseApplicationSessionsForInterruption(applicationId: string, m
   ).all(applicationId) as Array<{ id: string }>;
   client.transaction(() => {
     for (const { id } of ids) {
-      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, pause_reason_code = 'browser_interrupted', updated_at = ? WHERE id = ?")
         .run(reason, timestamp, id);
       client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')")
         .run(timestamp, id);
@@ -402,7 +414,7 @@ export function resumeApplicationSessionsAfterVerification(applicationId: string
   ).all(applicationId) as Array<{ id: string }>;
   client.transaction(() => {
     for (const { id } of ids) {
-      client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?")
+      client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, pause_reason_code = NULL, completed_at = NULL, updated_at = ? WHERE id = ?")
         .run(timestamp, id);
       client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE session_id = ? AND status = 'paused'")
         .run(timestamp, id);
@@ -421,7 +433,7 @@ export function claimNextApplicationSessionItem(id: string, countAttempt = true)
     const quota = client.prepare("SELECT daily_quota FROM application_sessions WHERE id = ?").get(id) as { daily_quota: number };
     const submitted = client.prepare("SELECT COUNT(*) AS count FROM application_session_items WHERE session_id = ? AND julianday(submitted_at) >= julianday('now','-1 day')").get(id) as { count: number };
     if (submitted.count >= quota.daily_quota) {
-      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Daily submission quota reached', updated_at = ? WHERE id = ?").run(now(), id);
+      client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Daily submission quota reached', pause_reason_code = 'daily_quota_reached', updated_at = ? WHERE id = ?").run(now(), id);
       return null;
     }
     const row = client.prepare(
@@ -462,7 +474,7 @@ export function updateApplicationSessionItem(id: string, status: 'ready' | 'awai
     client.prepare("UPDATE applications SET status = 'ready', updated_at = ? WHERE id = ? AND status IN ('saved','preparing')").run(now(), row.application_id);
   }
   if (status === 'needs_user') {
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An application outcome needs manual verification', updated_at = ? WHERE id = ?").run(now(), row.session_id);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'An application outcome needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(now(), row.session_id);
     client.prepare("UPDATE application_session_items SET status = 'paused', updated_at = ? WHERE session_id = ? AND status IN ('queued','preparing','ready','awaiting_approval')").run(now(), row.session_id);
   }
   if (status === 'awaiting_approval') {
@@ -515,7 +527,7 @@ export function pauseApplicationSessionItemForInput(itemId: string, message: str
       "UPDATE application_session_items SET status = 'paused', last_error = ?, updated_at = ? WHERE id = ? AND status IN ('preparing','queued','paused')"
     ).run(reason, timestamp, itemId).changes;
     if (!changed) throw new Error('This application can no longer be paused for input.');
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, updated_at = ? WHERE id = ?")
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = ?, pause_reason_code = 'user_input_required', updated_at = ? WHERE id = ?")
       .run(reason, timestamp, row.sessionId);
   }).immediate();
   createUserNotification({
@@ -539,7 +551,7 @@ export function retryApplicationSessionItem(id: string): void {
     if (duplicate) throw new Error('Another queue already contains this application.');
     if (row.sessionStatus === 'stopped') throw new Error('A stopped session cannot be retried. Create a new session instead.');
     client.prepare("UPDATE application_session_items SET status = 'queued', last_error = NULL, updated_at = ? WHERE id = ? AND status = 'failed'").run(now(), id);
-    if (['completed','failed'].includes(row.sessionStatus)) client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, completed_at = NULL, updated_at = ? WHERE id = ?").run(now(), row.sessionId);
+    if (['completed','failed'].includes(row.sessionStatus)) client.prepare("UPDATE application_sessions SET status = 'queued', pause_reason = NULL, pause_reason_code = NULL, completed_at = NULL, updated_at = ? WHERE id = ?").run(now(), row.sessionId);
   }).immediate();
   audit('application_session_item_retried', 'application_session_item', id);
 }
@@ -666,7 +678,7 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
     if (!changed) throw new Error('The submission outcome was already resolved.');
     client.prepare("UPDATE application_session_items SET status = 'failed', submission_result = 'User verified not submitted; retry requires a new review and approval.', last_error = 'User verified the previous attempt was not submitted.', updated_at = ? WHERE id = ? AND status = 'needs_user'")
       .run(timestamp, itemId);
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Previous submission verified not sent; review before retrying', updated_at = ? WHERE id = ?")
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Previous submission verified not sent; review before retrying', pause_reason_code = 'manual_review_required', updated_at = ? WHERE id = ?")
       .run(timestamp, row.sessionId);
   }).immediate();
   audit('application_submission_verified_not_sent', 'application_session_item', itemId);
