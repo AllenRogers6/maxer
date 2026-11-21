@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { recordException } from './diagnostics.js';
 import { resolve } from 'node:path';
 
 export interface Coordinates {
@@ -29,7 +30,12 @@ function loadZipCentroids(): Map<string, Coordinates> {
     }
     if (points.size < 30000) throw new Error('ZIP centroid dataset is incomplete.');
   } catch (error) {
-    console.error('Maxer geographic ZIP reference data is unavailable:', error instanceof Error ? error.message : 'read failed');
+    recordException(error, {
+      scope: 'system',
+      level: 'warn',
+      event: 'geodata.zip_centroids.unavailable',
+      details: { dataset: 'zip-centroids' }
+    });
     points.clear();
   }
   return points;
@@ -48,7 +54,12 @@ function loadMinnesotaCityCentroids(): Map<string, Coordinates> {
     }
     if (points.size < 30) throw new Error('Minnesota city centroid dataset is incomplete.');
   } catch (error) {
-    console.error('Maxer Minnesota city reference data is unavailable:', error instanceof Error ? error.message : 'read failed');
+    recordException(error, {
+      scope: 'system',
+      level: 'warn',
+      event: 'geodata.mn_city_centroids.unavailable',
+      details: { dataset: 'mn-city-centroids' }
+    });
     points.clear();
   }
   return points;
