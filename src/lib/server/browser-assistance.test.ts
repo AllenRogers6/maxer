@@ -437,6 +437,12 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ tagName: 'input', type: 'number', label: 'Postcode' }))).toBe('postalCode');
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-country-code' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ autocomplete: 'tel-extension' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Phone country code' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ name: 'phone_country_code' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Phone extension' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Legal first name' }))).toBe('firstName');
+    expect(classifyConfirmedProfileField(field({ label: 'Government last name' }))).toBe('lastName');
+    expect(classifyConfirmedProfileField(field({ label: 'Legal name' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Given name' }))).toBe('firstName');
     expect(classifyConfirmedProfileField(field({ label: 'Surname' }))).toBe('lastName');
     expect(classifyConfirmedProfileField(field({ label: 'Last name' }))).toBe('lastName');
@@ -506,6 +512,13 @@ describe('confirmed-profile autofill field selection', () => {
     expect(assistance).toContain("control.getAttribute('aria-describedby')");
     expect(assistance).toContain("control.getAttribute('title')");
     expect(assistance).toContain("control.getAttribute('data-test')");
+    expect(assistance).toContain("control.getAttribute('data-qa')");
+    expect(assistance).toContain("control.getAttribute('data-field-id')");
+    expect(assistance).toContain("control.getAttribute('aria-description')");
+    expect(assistance).toContain("requiredIndicator");
+    expect(assistance).toContain("host.endsWith('.lever.co')");
+    expect(assistance).toContain(".iCIMS_JobAppFormFieldLabel");
+    expect(assistance).toContain(".application-field__description");
     expect(classifyConfirmedProfileField(field({ type: 'email', label: 'Email', title: 'Work authorization question' }))).toBeNull();
   });
 
@@ -579,6 +592,25 @@ describe('confirmed-profile autofill field selection', () => {
       { tagName: 'input', type: 'text', placeholder: 'Phone number' },
       { tagName: 'input', type: 'text', placeholder: 'Phone number' }
     )).toBe(true);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'text', dataQa: 'profile-phone', ariaLabel: 'Phone' },
+      { tagName: 'input', type: 'text', dataQa: 'profile-phone', ariaLabel: 'Phone' }
+    )).toBe(true);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'text', dataFieldId: 'candidate-email', ariaLabel: 'Email' },
+      { tagName: 'input', type: 'text', dataFieldId: 'candidate-email', ariaLabel: 'Email' }
+    )).toBe(true);
+    expect(matchesConfirmedProfileControl(
+      { tagName: 'input', type: 'text', ariaLabelledBy: 'phone-label', ariaLabel: 'Phone' },
+      { tagName: 'input', type: 'text', ariaLabelledBy: 'phone-label', ariaLabel: 'Phone' }
+    )).toBe(true);
+    expect(resolveConfirmedProfileControlIndex(
+      { tagName: 'input', type: 'text', dataQa: 'candidate-email' },
+      [
+        { tagName: 'input', type: 'text', dataQa: 'candidate-name' },
+        { tagName: 'input', type: 'text', dataQa: 'candidate-email' }
+      ]
+    )).toBe(1);
   });
 
   it('resolves a unique profile field when ATS data attributes are shared by every field', () => {
@@ -807,6 +839,30 @@ describe('user-controlled application question review', () => {
       { ...expected[0]!, id: 'duplicate', index: 1 },
       { ...expected[1]!, index: 2 }
     ])).toBeNull();
+  });
+
+  it('re-identifies questions using provider-specific data attributes and accessible references', () => {
+    const expected = [{
+      id: '',
+      name: '',
+      testId: '',
+      automationId: '',
+      dataTest: 'application-question-email',
+      dataQa: 'candidate-email',
+      fieldId: 'applicant-email',
+      labelledBy: 'email-label',
+      tagName: 'input',
+      type: 'text',
+      role: '',
+      label: 'Email address',
+      optionLabel: '',
+      optionValue: ''
+    }];
+    const live = [
+      { ...expected[0]!, dataQa: 'candidate-name', index: 0 },
+      { ...expected[0]!, index: 1 }
+    ];
+    expect(resolveBrowserQuestionControlIndices(expected, live)).toEqual([1]);
   });
 
   it('keeps identical unlabeled employer questions separate when their field identities differ', () => {
