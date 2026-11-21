@@ -334,7 +334,10 @@ describe('manual verification handoff detection', () => {
     expect(driver).toContain('request.isNavigationRequest() && request.frame() === page.mainFrame()');
     expect(driver).toContain('verificationSignals: data.verificationSignals');
     expect(worker).toContain('cdp.page.FrameNavigated');
-    expect(worker).toContain('resource_type == "document" and frame_id and frame_id == self.main_frame_id');
+    expect(worker).toContain('cdp.network.RequestWillBeSent');
+    expect(worker).toContain('async def on_request_will_be_sent');
+    expect(worker).toContain('resource_type == "document" and frame_id and (');
+    expect(worker).toContain('self.main_frame_id is None or frame_id == self.main_frame_id');
     expect(worker).toContain('"otpInputVisible": signals.get("otpInputVisible") is True');
   });
 
