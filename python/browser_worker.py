@@ -444,6 +444,40 @@ class BrowserWorker:
                 )
             result = await tab.evaluate(script, return_by_value=True)
             return {"value": unpack_evaluation_result(result)}
+        if op == "press":
+            tab = self._require_session(request)
+            selector = request.get("selector")
+            key = request.get("key")
+            index = request.get("index", 0)
+            key_codes = {"ArrowDown": 40, "ArrowUp": 38, "Enter": 13, "Escape": 27}
+            if (
+                not valid_selector(selector)
+                or key not in key_codes
+                or not isinstance(index, int)
+                or isinstance(index, bool)
+                or index < 0
+                or index > 1000
+            ):
+                raise ValueError("Invalid browser keyboard input.")
+            selector_json, visible_only = selector_source(selector)
+            filter_expression = (
+                "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
+                if visible_only else "all"
+            )
+            script = (
+                "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
+                "const selected = " + filter_expression + "; const el = selected[" + str(index) + "]; "
+                "if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return false; "
+                "el.focus({preventScroll:true}); return document.activeElement === el; })()"
+            )
+            focused = await tab.evaluate(script, return_by_value=True)
+            if unpack_evaluation_result(focused) is not True:
+                raise ValueError("The selected browser control could not receive keyboard focus.")
+            code = key_codes[key]
+            await tab.send(cdp.input.dispatch_key_event("keyDown", key=key, code=key, windows_virtual_key_code=code))
+            await tab.send(cdp.input.dispatch_key_event("keyUp", key=key, code=key, windows_virtual_key_code=code))
+            return {"pressed": True}
+
         if op == "fill":
             tab = self._require_session(request)
             selector = request.get("selector")
