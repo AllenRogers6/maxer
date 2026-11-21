@@ -73,12 +73,12 @@ function dispositionParameter(value: string, parameter: string): string | null {
 }
 
 function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[] | null {
-  const boundaryMatch = /(?:^|;)\\s*boundary=(?:"([^"]+)"|([^;\\s]+))/i.exec(contentType);
+  const boundaryMatch = /(?:^|;)\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
   const boundary = boundaryMatch?.[1] ?? boundaryMatch?.[2];
-  if (!boundary || boundary.length > 200 || /[\\r\\n]/.test(boundary)) return null;
+  if (!boundary || boundary.length > 200 || /[\r\n]/.test(boundary)) return null;
 
   const delimiter = Buffer.from('--' + boundary, 'ascii');
-  const headerSeparator = Buffer.from('\\r\\n\\r\\n');
+  const headerSeparator = Buffer.from('\r\n\r\n');
   let cursor = body.indexOf(delimiter);
   if (cursor !== 0) return null;
   const entries: ParsedPayloadEntry[] = [];
@@ -87,15 +87,15 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
     cursor += delimiter.length;
     if (body.subarray(cursor, cursor + 2).toString('ascii') === '--') {
       const trailer = body.subarray(cursor + 2).toString('ascii');
-      return /^[\\r\\n]*$/.test(trailer) && entries.length <= MAX_SUBMISSION_ENTRIES ? entries : null;
+      return /^[\r\n]*$/.test(trailer) && entries.length <= MAX_SUBMISSION_ENTRIES ? entries : null;
     }
-    if (body.subarray(cursor, cursor + 2).toString('ascii') !== '\\r\\n') return null;
+    if (body.subarray(cursor, cursor + 2).toString('ascii') !== '\r\n') return null;
     cursor += 2;
 
     const headerEnd = body.indexOf(headerSeparator, cursor);
     if (headerEnd < 0 || headerEnd - cursor > 16_384) return null;
     const headerText = body.subarray(cursor, headerEnd).toString('utf8');
-    const disposition = /^content-disposition:\\s*form-data\\s*;[^\\r\\n]*$/im.exec(headerText)?.[0];
+    const disposition = /^content-disposition:\s*form-data\s*;[^\r\n]*$/im.exec(headerText)?.[0];
     if (!disposition) return null;
     const name = dispositionParameter(disposition, 'name');
     if (!name || name.length > MAX_FIELD_NAME_LENGTH) return null;
@@ -110,7 +110,7 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
     if (bytes.length > MAX_SUBMISSION_BODY_BYTES) return null;
 
     if (filename !== null) {
-      const rawType = /^content-type:\\s*([^\\r\\n]+)/im.exec(headerText)?.[1] ?? 'application/octet-stream';
+      const rawType = /^content-type:\s*([^\r\n]+)/im.exec(headerText)?.[1] ?? 'application/octet-stream';
       entries.push({
         name,
         kind: 'file',
