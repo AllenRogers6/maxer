@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -59,6 +59,46 @@ function createInterceptedRequest(body: Buffer, options: {
   };
   return { route, request, state };
 }
+
+describe('scoped Greenhouse upload storage access', () => {
+  it('allows only active Greenhouse multipart uploads to Greenhouse S3 buckets', () => {
+    const storageUrl = new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com/');
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(true);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', true, 'OPTIONS', 'xhr', ''
+    )).toBe(true);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', true, 'PUT', 'fetch', 'application/pdf'
+    )).toBe(true);
+  });
+
+  it('blocks unrelated, inactive, insecure, and non-upload storage requests', () => {
+    const storageUrl = new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com/');
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', false, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'lever', true, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      new URL('https://other-bucket.s3.amazonaws.com/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      new URL('http://grnhse-prod-jben-us-east-1.s3.amazonaws.com/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      new URL('https://grnhse-prod-jben-us-east-1.s3.amazonaws.com:8443/'), 'greenhouse', true, 'POST', 'xhr', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', true, 'POST', 'document', 'multipart/form-data'
+    )).toBe(false);
+    expect(isPermittedGreenhouseUploadStorageRequest(
+      storageUrl, 'greenhouse', true, 'POST', 'xhr', 'application/json'
+    )).toBe(false);
+  });
+});
 
 describe('employer upload network diagnostics', () => {
   it('classifies Greenhouse upload and storage requests without preserving URL paths or query strings', () => {
