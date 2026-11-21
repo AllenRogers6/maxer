@@ -1248,7 +1248,7 @@ async function readBrowserComboboxOptions(
     elements.flatMap((element, index) => {
       const option = element as HTMLElement;
       if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
-          getComputedStyle(option).display === 'none' || option.closest('[aria-hidden="true"]')) return [];
+          getComputedStyle(option).display === 'none' || option.getAttribute('aria-hidden') === 'true' || option.closest('[aria-hidden="true"]')) return [];
       const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
       if (!label) return [];
       return [{ label, value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label, index }];
@@ -1333,7 +1333,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
       if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
           control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden' ||
-          getComputedStyle(control).display === 'none' || control.closest('[aria-hidden="true"]')) return [];
+          getComputedStyle(control).display === 'none' || control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
       if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
 
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
@@ -1352,7 +1352,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
             item.getClientRects().length > 0 &&
             getComputedStyle(item).visibility !== 'hidden' &&
             getComputedStyle(item).display !== 'none' &&
-            !item.closest('[aria-hidden="true"]'))
+            item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
         : [];
       const choiceGroup = isChoice && containerControls.length > 1 &&
         containerControls.every((item) => {
@@ -1542,7 +1542,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             item.getClientRects().length > 0 &&
             getComputedStyle(item).visibility !== 'hidden' &&
             getComputedStyle(item).display !== 'none' &&
-            !item.closest('[aria-hidden="true"]'))
+            item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
         : [];
       const isChoice = type === 'radio' || type === 'checkbox';
       const controlName = control.getAttribute('name') ?? '';
@@ -1577,7 +1577,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
-          !control.closest('[aria-hidden="true"]'),
+          control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
         disabled: control.disabled,
         readOnly: (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly
       };
@@ -2273,7 +2273,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
           (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password'].includes(type)) ||
           control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
           control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden' ||
-          getComputedStyle(control).display === 'none' || control.closest('[aria-hidden="true"]')) return [];
+          getComputedStyle(control).display === 'none' || control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const group = control.closest('fieldset, [role="group"]');
       const groupLabel = group?.querySelector('legend')?.textContent ??
@@ -2287,7 +2287,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
             item.getClientRects().length > 0 &&
             getComputedStyle(item).visibility !== 'hidden' &&
             getComputedStyle(item).display !== 'none' &&
-            !item.closest('[aria-hidden="true"]'))
+            item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
         : [];
       const isChoice = type === 'radio' || type === 'checkbox';
       const controlName = control.getAttribute('name') ?? '';
@@ -2457,7 +2457,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             item.getClientRects().length > 0 &&
             getComputedStyle(item).visibility !== 'hidden' &&
             getComputedStyle(item).display !== 'none' &&
-            !item.closest('[aria-hidden="true"]'))
+            item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
         : [];
       const containerLabel = containerControls.length === 1
         ? container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
@@ -2487,7 +2487,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
-          !control.closest('[aria-hidden="true"]'),
+          control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
         required: control.required || control.getAttribute('aria-required') === 'true',
         valid: control.checkValidity(),
         disabled: control.disabled,
@@ -2542,7 +2542,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             visible: control.getClientRects().length > 0 &&
               getComputedStyle(control).visibility !== 'hidden' &&
               getComputedStyle(control).display !== 'none' &&
-              !control.closest('[aria-hidden="true"]'),
+              control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
             dataTestId: control.getAttribute('data-testid') ?? '',
             dataAutomationId: control.getAttribute('data-automation-id') ?? '',
             dataTest: control.getAttribute('data-test') ?? '',
