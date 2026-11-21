@@ -3104,7 +3104,7 @@ export function hasSuccessfulGreenhouseUploadStorageResponse(
   events: readonly BrowserUploadNetworkDiagnostic[]
 ): boolean {
   return events.some((event) =>
-    /^grnhse-prod-[a-z0-9-]+\\.s3(?:[.-][a-z0-9-]+)?\\.amazonaws\\.com$/i.test(event.host) &&
+    /^grnhse-prod-[a-z0-9-]+\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$/i.test(event.host) &&
     event.phase === 'response' &&
     event.routeClass === 'multipart' &&
     event.method.toUpperCase() === 'POST' &&
