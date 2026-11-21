@@ -1409,6 +1409,16 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('uploadDeadline = Date.now() + (current.details.provider === \'greenhouse\' ? 30_000 : 15_000)');
     expect(source).toContain('hasRemoveAction: boolean');
     expect(source).toContain('The employer has not confirmed that the selected document finished uploading');
+    expect(source).toContain("input.getAttribute('aria-describedby')");
+    expect(source).toContain('advertisedMaxBytes');
+    expect(source).toContain('advertisedMaxCount');
+    expect(source).toContain('uploadErrorCategory');
+    expect(source).toContain('hasProgressIndicator');
+    expect(source).toContain('employer upload control requirements');
+    expect(source).toContain('employer document compatibility checked');
+    expect(source).toContain('employer upload size requirements compared');
+    expect(source).toContain('employer upload confirmation missing');
+    expect(source).toContain('recordEmployerUploadNetworkDiagnostics');
   });
 
   it('does not wait indefinitely on a stale Playwright file input locator', () => {
