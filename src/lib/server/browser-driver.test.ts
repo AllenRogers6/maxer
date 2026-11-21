@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
@@ -9,6 +10,28 @@ afterEach(() => {
 });
 
 describe('browser driver selection', () => {
+  it('keeps the payload signing key outside employer-page JavaScript', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const capture = source.slice(
+      source.indexOf('async captureSubmissionPayload(selector'),
+      source.indexOf('async armSubmissionPayloadGate(snapshot')
+    );
+    expect(capture).toContain('crypto.subtle.digest');
+    expect(capture).not.toContain('crypto.subtle.importKey');
+    expect(capture).not.toContain('keyHex');
+    expect(source).toContain('compareSubmissionPayloadRequest');
+  });
+
+  it('keeps Nodriver automatic submission disabled until it can inspect request bodies', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const nodriverPage = source.slice(
+      source.indexOf('class NodriverPage'),
+      source.indexOf('class NodriverBrowserDriver')
+    );
+    expect(nodriverPage).toContain('supported: false');
+    expect(nodriverPage).toContain('does not yet expose outgoing request-body interception');
+  });
+
   it('keeps Playwright as the default driver', () => {
     delete process.env.MAXER_BROWSER_DRIVER;
     expect(getBrowserDriverName()).toBe('playwright');
