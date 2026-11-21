@@ -68,6 +68,8 @@ def is_public_hostname(host: str) -> bool:
 
 def host_matches_provider(host: str, provider: str, expected_host: str | None = None) -> bool:
     normalized = host.lower()
+    if provider == "greenhouse" and normalized == "api-geocode-earth-proxy.greenhouse.io":
+        return True
     supported_ats_host = any(
         normalized == domain or normalized.endswith("." + domain)
         for domains in PROVIDER_HOSTS.values()
