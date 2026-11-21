@@ -1051,7 +1051,7 @@ export function buildBrowserApplicationQuestions(
         ? `checkbox:${control.groupName}`
         : `field:${control.id || control.name || index}`;
     const existing = grouped.get(groupingKey);
-    const optionLabel = cleanQuestionText(control.optionLabel || control.labels.join(' '));
+    const optionLabel = isChoice ? cleanQuestionText(control.optionLabel || control.labels.join(' ')) : '';
     const controlIdentity: BrowserQuestionControlIdentity = {
       id: control.id ?? '',
       name: control.name ?? '',
@@ -3610,7 +3610,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           invalidAttribute: validity.invalid,
           hiddenRequiredInvalid: validity.hiddenRequiredInvalid,
           hasNativeMessage: Boolean(validity.message),
-          nativeFlags: validity.nativeFlags,
+          nativeValueMissing: validity.nativeFlags.valueMissing,
+          nativeTypeMismatch: validity.nativeFlags.typeMismatch,
+          nativePatternMismatch: validity.nativeFlags.patternMismatch,
+          nativeTooShort: validity.nativeFlags.tooShort,
+          nativeTooLong: validity.nativeFlags.tooLong,
+          nativeBadInput: validity.nativeFlags.badInput,
+          nativeCustomError: validity.nativeFlags.customError,
           intlTelInputValid: validity.intlTelInputValid,
           intlTelInputErrorCode: validity.intlTelInputErrorCode
         }, 'warn');
