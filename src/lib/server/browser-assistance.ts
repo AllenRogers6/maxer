@@ -221,7 +221,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
     /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\b(?:current|previous|prior|former)\s+(?:employer|company|organization|organisation|job|position|role)\b|\bemployment\b/i.test(signal);
-  const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study)\b/i.test(signal);
+  const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study|stud(?:y|ied|ying))\b/i.test(signal);
   const asksForEducationDetail =
     /\b(?:what|which|where)\s+(?:school|university|college|institution|degree|qualification|major|field|year)\b|\bwhen did you graduate\b|\b(?:school|university|college|institution)\s+(?:name|attended)\b|\bname of (?:your )?(?:school|university|college|institution)\b/i.test(signal);
   const educationPresenceQuestion = /\b(?:have|has|did|do|are|were)\s+you\b/i.test(signal) && !asksForEducationDetail;
@@ -277,7 +277,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   if (educationContext) {
     if (/\b(?:gpa|grade point average)\b/.test(signal)) return 'educationGpa';
-    if (/\b(?:graduation|completion)\s+(?:date|year)\b|\b(?:date|year) of (?:graduation|completion)\b|\b(?:graduated|completed)\s+(?:in|on)\s+(?:19|20)\d{2}\b/.test(signal)) return 'educationGraduationDate';
+    if (/\b(?:graduation|completion)\s+(?:date|year)\b|\b(?:date|year) of (?:graduation|completion)\b|\bwhen did you graduate\b|\b(?:graduated|completed)\s+(?:in|on)\s+(?:19|20)\d{2}\b/.test(signal)) return 'educationGraduationDate';
     if (/\b(?:start|from|beginning)\s*(?:date|year)|\battended from\b/.test(signal)) return 'educationStartDate';
     if (/\b(?:end|to)\s*(?:date|year)|\battended to\b/.test(signal)) return 'educationEndDate';
     if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline|what did you study|what subject did you study)\b/.test(signal)) return 'educationField';

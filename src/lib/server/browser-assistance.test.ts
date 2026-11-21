@@ -813,6 +813,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'Have you attended college?' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Have you graduated?' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'When did you graduate?' }))).toBe('educationGraduationDate');
+    expect(classifyConfirmedProfileField(field({ label: 'Where did you study?' }))).toBe('educationInstitution');
+    expect(classifyConfirmedProfileField(field({ label: 'What did you study?' }))).toBe('educationField');
     expect(classifyConfirmedProfileField(field({ label: 'Graduation year' }))).toBe('educationGraduationDate');
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Bachelor of Science in Computer Science', "Bachelor's Degree", 'bachelor')).toBe(true);
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Master of Science', "Bachelor's Degree", 'bachelor')).toBe(false);
