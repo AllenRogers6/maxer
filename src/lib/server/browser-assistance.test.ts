@@ -880,7 +880,8 @@ describe('confirmed-profile autofill field selection', () => {
     )).toBe('Bachelor of Science in Computer Science');
     expect(confirmedProfileOptionMatches('skillsSummary', 'JavaScript', 'JS', 'js')).toBe(true);
     expect(confirmedProfileOptionMatches('skillsSummary', 'AWS', 'Amazon Web Services', 'aws')).toBe(true);
-    expect(confirmedProfileOptionMatches('certificationsSummary', 'AWS', 'Amazon Web Services', 'aws')).toBe(false);
+    expect(confirmedProfileOptionMatches('certificationsSummary', 'AWS', 'Amazon Web Services', 'amazon-web-services')).toBe(false);
+    expect(confirmedProfileOptionMatches('certificationsSummary', 'AWS', 'AWS', 'aws')).toBe(true);
   });
 
   it('does not infer motivation, eligibility, or sensitive demographic answers from resume content', () => {

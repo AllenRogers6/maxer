@@ -1,6 +1,6 @@
 export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'customer service': ['customer support', 'client service', 'client support', 'guest services'],
-  'microsoft excel': ['excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
+  'microsoft excel': ['excel', 'ms excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
   'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
   'data entry': ['data processing', 'record entry', 'database updates'],
@@ -14,7 +14,6 @@ export const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   'node.js': ['node', 'nodejs'],
   'postgresql': ['postgres'],
   'amazon web services': ['aws'],
-  'microsoft excel': ['ms excel', 'excel'],
   'microsoft word': ['ms word', 'word']
 };
 
