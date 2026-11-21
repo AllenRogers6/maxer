@@ -3117,6 +3117,16 @@ export function hasSuccessfulGreenhouseUploadStorageResponse(
   );
 }
 
+export function isConfirmedGreenhouseUploadAttachment(
+  filenameVisible: boolean,
+  uploadPending: boolean,
+  uploadErrorCategory: string,
+  events: readonly BrowserUploadNetworkDiagnostic[]
+): boolean {
+  return filenameVisible && !uploadPending && uploadErrorCategory === 'none' &&
+    hasSuccessfulGreenhouseUploadStorageResponse(events);
+}
+
 function recordEmployerUploadNetworkDiagnostics(
   enabled: boolean,
   provider: BrowserProvider,
@@ -3557,8 +3567,12 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         const greenhouseStorageResponseConfirmed = current.details.provider === 'greenhouse' &&
           hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents);
         const pageLevelStorageConfirmed = current.details.provider === 'greenhouse' &&
-          pageLevelFilenameVisible && !pageLevelPending && pageLevelErrorCategory === 'none' &&
-          greenhouseStorageResponseConfirmed;
+          isConfirmedGreenhouseUploadAttachment(
+            pageLevelFilenameVisible,
+            pageLevelPending,
+            pageLevelErrorCategory,
+            uploadNetworkEvents
+          );
         pageLevelUploadConfirmed = pageLevelUploadConfirmed || pageLevelStorageConfirmed;
         recordBrowserDebug(debugEnabled, 'browser', 'employer upload page state inspected', {
           provider: current.details.provider,
