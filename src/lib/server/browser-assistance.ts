@@ -1508,6 +1508,11 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const role = control.getAttribute('role') ?? '';
+      const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
+      const hiddenRequiredInput = role === 'combobox'
+        ? control.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+        : null;
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
@@ -1533,12 +1538,19 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
+        role,
+        groupLabel: groupLabel || containerLabel,
+        groupName: control.getAttribute('name') ?? control.id,
+        optionLabel: labels.join(' '),
+        selectedValue,
         label: [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         required: control.required || control.getAttribute('aria-required') === 'true',
-        answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked : control.value.trim().length > 0,
-        valid: control.checkValidity(),
+        answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked
+          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
+        valid: control.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
+          control.getAttribute('aria-invalid') !== 'true',
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
@@ -1555,7 +1567,9 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     if (!control.visible || control.disabled || control.readOnly) continue;
     if (!classifyConfirmedProfileField(control)) continue;
     try {
-      const value = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
+      const value = control.role === 'combobox'
+        ? (control.selectedValue ?? '')
+        : await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
       if (value.trim()) {
         populatedStandardFields.add(index);
         standardFieldValues.set(index, value.trim().slice(0, 500));
