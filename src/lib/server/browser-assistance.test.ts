@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -513,7 +513,12 @@ describe('user-controlled application question review', () => {
       source.indexOf('export async function getApplicationBrowserQuestions'),
       source.indexOf('export type BrowserReviewFieldStatus')
     );
-    expect(scan).toContain("groupLabel: isChoice ? groupLabel || containerLabel : ''");
+    expect(scan).toContain("groupLabel: groupLabel || containerLabel");
+    const builder = source.slice(
+      source.indexOf('export function buildBrowserApplicationQuestions'),
+      source.indexOf('function normalizeApplicationAnswerOption')
+    );
+    expect(builder).toContain("isChoice\n        ? control.groupLabel");
   });
 
   it('groups checkbox choices under their prompt for explicit answer review', () => {
@@ -667,7 +672,8 @@ describe('DOM-first ATS control handling', () => {
     };
 
     expect(classifyConfirmedProfileField(control)).toBe('country');
-    expect(isConfirmedCurrentResidenceCountry(control)).toBe(true);
+    expect(isConfirmedPhoneCountryControl(control)).toBe(true);
+    expect(isConfirmedCurrentResidenceCountry(control)).toBe(false);
     expect(buildBrowserApplicationQuestions([control])).toMatchObject([{
       prompt: 'Phone country',
       kind: 'single-choice',
