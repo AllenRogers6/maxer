@@ -681,6 +681,29 @@ describe('DOM-first ATS control handling', () => {
     }]);
   });
 
+  it('classifies simplified profile dropdown descriptors used by Auto Apply summaries', () => {
+    expect(classifyConfirmedProfileField({
+      tagName: 'select',
+      type: 'select',
+      label: 'Phone country'
+    })).toBe('country');
+    expect(classifyConfirmedProfileField({
+      tagName: 'select',
+      type: 'select',
+      label: 'Location (City)'
+    })).toBe('city');
+    expect(classifyConfirmedProfileField({
+      tagName: 'select',
+      type: 'select',
+      label: 'Please select the country or countries you anticipate working in for the role in which you are applying.'
+    })).toBeNull();
+    expect(classifyConfirmedProfileField({
+      tagName: 'select',
+      type: 'select',
+      label: 'Will you require Stripe to sponsor you for a work permit now or in the future?'
+    })).toBeNull();
+  });
+
   it('summarizes a checkbox group once and ignores per-option native required validity', () => {
     const fields = buildBrowserReviewFields([
       {
