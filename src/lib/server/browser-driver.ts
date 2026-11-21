@@ -188,7 +188,7 @@ type ActiveSubmissionPayloadGate = {
   resetUrl: string;
 };
 
-class PlaywrightSubmissionPayloadGate {
+export class PlaywrightSubmissionPayloadGate {
   private active: ActiveSubmissionPayloadGate | null = null;
 
   status(): BrowserSubmissionPayloadGateStatus {
