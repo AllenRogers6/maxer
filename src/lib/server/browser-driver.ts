@@ -519,6 +519,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         serviceWorkers: 'block'
       });
       const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
+      await context.routeWebSocket('**/*', (socket) => {
+        socket.close({ code: 1008, reason: 'WebSocket connections are not permitted in assisted application sessions.' });
+      });
       await context.route('**/*', async (route) => {
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
