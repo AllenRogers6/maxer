@@ -1,14 +1,16 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   compareSubmissionPayloadRequest,
   createSubmissionPayloadFingerprint,
+  createSubmissionPayloadSnapshot,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
 
 const secret = Buffer.alloc(32, 7);
 const secretHex = secret.toString('hex');
 const fingerprint = (value: string | Buffer) => createHmac('sha256', secret).update(value).digest('hex');
+const fingerprintFile = (value: Buffer) => fingerprint(createHash('sha256').update(value).digest('hex'));
 
 function snapshot(
   enctype: SubmissionPayloadSnapshot['enctype'],
@@ -24,6 +26,40 @@ function snapshot(
 }
 
 describe('application submission payload gate', () => {
+  it('signs browser-captured values locally without retaining plaintext in the snapshot', () => {
+    const file = Buffer.from('resume bytes');
+    const captured = {
+      action: 'https://jobs.example.test/apply',
+      method: 'POST' as const,
+      enctype: 'multipart/form-data' as const,
+      entries: [
+        { name: 'screening', kind: 'text' as const, value: 'I confirm this is my answer.' },
+        {
+          name: 'resume',
+          kind: 'file' as const,
+          sha256: createHash('sha256').update(file).digest('hex'),
+          filename: 'resume.pdf',
+          sizeBytes: file.length,
+          contentType: 'application/pdf'
+        },
+        {
+          name: 'optional_attachment',
+          kind: 'file' as const,
+          sha256: createHash('sha256').update(Buffer.alloc(0)).digest('hex'),
+          filename: '',
+          sizeBytes: 0,
+          contentType: 'application/octet-stream'
+        }
+      ]
+    };
+    const snapshot = createSubmissionPayloadSnapshot(captured, secretHex);
+    expect(snapshot).not.toBeNull();
+    expect(snapshot!.entries[0]!.fingerprint).toBe(fingerprint('I confirm this is my answer.'));
+    expect(snapshot!.entries[1]!.fingerprint).toBe(fingerprintFile(file));
+    expect(snapshot!.entries[2]!.fingerprint).toBe(fingerprintFile(Buffer.alloc(0)));
+    expect(JSON.stringify(snapshot)).not.toContain('I confirm this is my answer.');
+  });
+
   it('matches the exact url-encoded form payload, including repeated fields', () => {
     const expected = snapshot('application/x-www-form-urlencoded', [
       { name: 'first_name', kind: 'text', fingerprint: fingerprint('Ada') },
@@ -65,7 +101,7 @@ describe('application submission payload gate', () => {
       {
         name: 'resume',
         kind: 'file',
-        fingerprint: fingerprint(file),
+        fingerprint: fingerprintFile(file),
         filename: 'resume.pdf',
         sizeBytes: file.length,
         contentType: 'application/pdf'
