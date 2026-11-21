@@ -20,6 +20,8 @@ describe('browser driver selection', () => {
     expect(capture).not.toContain('crypto.subtle.importKey');
     expect(capture).not.toContain('keyHex');
     expect(source).toContain('compareSubmissionPayloadRequest');
+    expect(source).toContain('A second employer request could not be confirmed blocked');
+    expect(source).toContain("gate.status = 'uncertain'");
   });
 
   it('keeps Nodriver automatic submission disabled until it can inspect request bodies', () => {
