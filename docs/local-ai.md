@@ -46,7 +46,7 @@ The selected context, output length, batch size, and model size still have to fi
 
 ## Local semantic job matching
 
-The optional Nomic embedding model creates job-description and confirmed-profile vectors locally. Once vectors are indexed, enabling **Use local semantic matching in job search and recommendations** adds semantic relevance to the main job-search score and recommendation ranking. In job search, semantic similarity contributes 15% of the 0–100 match score when a matching vector exists; the existing deterministic match contributes the remaining 85%. Jobs without an indexed vector keep their original score.
+The optional Nomic embedding model creates job-description and confirmed-profile vectors locally. Once vectors are indexed, enabling **Use local semantic matching in job search and recommendations** adds semantic relevance to the main job-search score and recommendation ranking. In job search, semantic similarity contributes 15% of the 0–100 match score when a matching vector exists; the existing deterministic match contributes the remaining 85%. Recommendation ranking retains its separate semantic feature weight. Jobs without an indexed vector keep their original score.
 
 Semantic relevance is a relevance signal, not evidence that a candidate meets a requirement. It does not change matched, missing, or unknown qualification states, and user-selected hard exclusions are applied independently before ranking. The match breakdown labels this factor **Local semantic relevance**. Disabling the setting removes the semantic contribution; no resume or job text is sent to an external provider for this feature.
 

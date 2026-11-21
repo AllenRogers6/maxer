@@ -1708,7 +1708,7 @@
       {#if recommendationSignalResetNotice}<p class="notice" role="status">{recommendationSignalResetNotice}</p>{/if}
       {#if recommendationSignalResetError}<p class="error" role="alert">{recommendationSignalResetError}</p>{/if}
       <h3>Local semantic matching</h3>
-      <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. When indexed vectors are available, local semantic relevance contributes up to 15% of the job match score and recommendation ranking. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
+      <p class="muted">The Nomic embedding model compares job descriptions with your confirmed resume/profile on this device. In job search, indexed similarity contributes 15% of the match score when a matching vector exists; recommendation ranking uses its existing semantic weighting. It does not change qualification evidence or override hard filters. Vectors remain in Maxer’s SQLite database.</p>
       <label class="check-option"><input type="checkbox" bind:checked={recommendationSemanticEnabled} /> Use local semantic matching in job search and recommendations</label>
       {#if recommendationSemanticStatus}
         <p class="fine-print">

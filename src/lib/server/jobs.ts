@@ -1482,11 +1482,14 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
       const parsed: unknown = JSON.parse(job.reasonsJson ?? '[]');
       if (Array.isArray(parsed)) reasons = parsed.filter((item): item is string => typeof item === 'string').slice(0, 20);
     } catch { /* Keep the existing explanation empty if stored JSON is invalid. */ }
-    reasons.push('Local semantic relevance: ' + semanticPercent + '% similarity to your confirmed profile and search preferences');
+    const semanticReason = 'Local semantic relevance: ' + semanticPercent + '% similarity to your confirmed profile and search preferences';
+    const uniqueReasons = [...new Set(reasons.filter((reason) => reason !== semanticReason))];
+    if (uniqueReasons.length >= 20) uniqueReasons.length = 19;
+    uniqueReasons.push(semanticReason);
     return {
       ...assessedJob,
       breakdownJson: JSON.stringify(breakdown),
-      reasonsJson: JSON.stringify([...new Set(reasons)].slice(0, 20))
+      reasonsJson: JSON.stringify(uniqueReasons)
     };
   });
   return {
