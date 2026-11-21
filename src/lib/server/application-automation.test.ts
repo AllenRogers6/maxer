@@ -146,7 +146,11 @@ describe('resumable application queue attempts', () => {
 
     for (let batch = 0; batch < 12; batch += 1) {
       pauseApplicationSessionItemForInput(item.id, 'Continue the next supported batch.');
+      expect(client.prepare('SELECT pause_reason_code AS code FROM application_sessions WHERE id = ?').get(session.id))
+        .toEqual({ code: 'user_input_required' });
       setApplicationSessionState(session.id, 'resume');
+      expect(client.prepare('SELECT pause_reason_code AS code FROM application_sessions WHERE id = ?').get(session.id))
+        .toEqual({ code: null });
       item = claimNextApplicationSessionItem(session.id, false);
       expect(item?.attempts).toBe(1);
       if (!item) throw new Error('Expected the paused application queue item to resume.');
@@ -156,7 +160,7 @@ describe('resumable application queue attempts', () => {
       .toMatchObject({ attempts: 1 });
 
     client.prepare("UPDATE application_session_items SET status = 'paused', last_error = 'Browser interrupted: previous browser stopped' WHERE id = ?").run(item.id);
-    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Browser interrupted: previous browser stopped' WHERE id = ?").run(session.id);
+    client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Browser interrupted: previous browser stopped', pause_reason_code = 'browser_interrupted' WHERE id = ?").run(session.id);
     client.prepare('INSERT INTO browser_assistance_sessions (id, application_id, account_id, provider, state, headless, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run('01234567-89ab-cdef-0123-456789abcdef', 'resumable-attempt-application', null, 'greenhouse', 'running', 0, timestamp, timestamp);
     expect(() => setApplicationSessionState(session.id, 'resume')).not.toThrow();
