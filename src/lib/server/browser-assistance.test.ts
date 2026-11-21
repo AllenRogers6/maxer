@@ -289,6 +289,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ type: 'file', name: 'resume' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ tagName: 'select', name: 'city' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ name: 'workAuthorization', autocomplete: 'off' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'LinkedIn profile URL', type: 'url' }))).toBe('linkedinUrl');
+    expect(classifyConfirmedProfileField(field({ label: 'GitHub profile', type: 'url' }))).toBe('githubUrl');
+    expect(classifyConfirmedProfileField(field({ label: 'Portfolio website', type: 'url' }))).toBe('portfolioUrl');
   });
 
   it('matches refreshed profile controls by stable identity rather than stale position', () => {
@@ -374,6 +377,9 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
     expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
     expect(confirmedProfileFieldValue('applicationSource', profile)).toBe('LinkedIn');
+    expect(confirmedProfileFieldValue('linkedinUrl', { ...profile, linkedinUrl: 'https://linkedin.com/in/morgan' })).toBe('https://linkedin.com/in/morgan');
+    expect(confirmedProfileFieldValue('githubUrl', { ...profile, githubUrl: 'https://github.com/morgan' })).toBe('https://github.com/morgan');
+    expect(confirmedProfileFieldValue('portfolioUrl', { ...profile, portfolioUrl: 'https://morgan.dev' })).toBe('https://morgan.dev');
   });
 });
 
