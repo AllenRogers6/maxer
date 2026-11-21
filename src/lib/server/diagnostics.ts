@@ -81,12 +81,12 @@ function safeEventName(value: string): string {
   return value.replace(/[^a-zA-Z0-9_.:-]+/g, '.').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 120) || 'diagnostic.event';
 }
 
-function sanitizeDetails(value: unknown, depth = 0): unknown {
+export function sanitizeDiagnosticDetails(value: unknown, depth = 0): unknown {
   if (value === null || typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string') return sanitizeDiagnosticText(value, 1000);
   if (depth >= MAX_DETAIL_DEPTH) return '[max-depth]';
-  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeDetails(item, depth + 1));
+  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeDiagnosticDetails(item, depth + 1));
   if (typeof value !== 'object') return typeof value === 'undefined' ? undefined : sanitizeDiagnosticText(String(value), 300);
   const output: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, MAX_DETAIL_KEYS)) {
@@ -155,7 +155,7 @@ export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
   const level = input.level ?? 'info';
   const message = sanitizeDiagnosticText(input.message ?? '', MAX_MESSAGE_LENGTH);
   const stack = safeStack(input.stack);
-  const details = (sanitizeDetails(input.details ?? {}) ?? {}) as Record<string, unknown>;
+  const details = (sanitizeDiagnosticDetails(input.details ?? {}) ?? {}) as Record<string, unknown>;
   const timestamp = new Date().toISOString();
   const traceId = input.traceId && /^[a-f0-9-]{16,64}$/i.test(input.traceId) ? input.traceId : null;
   const requestId = input.requestId && /^[a-f0-9-]{16,64}$/i.test(input.requestId) ? input.requestId : null;

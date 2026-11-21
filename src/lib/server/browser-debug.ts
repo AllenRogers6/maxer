@@ -21,9 +21,11 @@ export function recordBrowserDebug(
 }
 
 export function listBrowserDebugEntries(after = 0): BrowserDebugEntry[] {
-  return listDiagnosticEvents({ after, limit: 1000 })
-    .filter((entry) => entry.scope === 'auto-apply' || entry.scope === 'browser')
-    .map((entry) => ({
+  const entries = [
+    ...listDiagnosticEvents({ after, limit: 1000, scope: 'browser' }),
+    ...listDiagnosticEvents({ after, limit: 1000, scope: 'auto-apply' })
+  ].sort((left, right) => left.id - right.id).slice(-1000);
+  return entries.map((entry) => ({
       id: entry.id,
       timestamp: entry.occurredAt,
       level: entry.level === 'fatal' ? 'error' : entry.level === 'debug' ? 'info' : entry.level,

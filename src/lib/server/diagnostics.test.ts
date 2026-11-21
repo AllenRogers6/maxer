@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { sanitizeDiagnosticDetails, sanitizeDiagnosticText } from './diagnostics.js';
+
+describe('diagnostic redaction', () => {
+  it('removes email addresses, phone numbers, bearer tokens, URLs and local paths', () => {
+    const input = [
+      'login failed for alex@example.com',
+      'phone +1 (612) 555-0199',
+      'Authorization: Bearer abcdefghijklmnopqrstuvwxyz1234567890',
+      'token=secret-value',
+      'https://example.test/private/user/123?access_token=private',
+      '/home/alex/.local/share/maxer/private.sqlite'
+    ].join(' ');
+    const output = sanitizeDiagnosticText(input);
+    expect(output).not.toContain('alex@example.com');
+    expect(output).not.toContain('555-0199');
+    expect(output).not.toContain('abcdefghijklmnopqrstuvwxyz1234567890');
+    expect(output).not.toContain('secret-value');
+    expect(output).not.toContain('/private/user/123');
+    expect(output).not.toContain('/home/alex');
+  });
+
+  it('recursively removes sensitive keys and redacts sensitive values', () => {
+    const details = sanitizeDiagnosticDetails({
+      provider: 'greenhouse',
+      status: 500,
+      email: 'alex@example.com',
+      answer: 'private response',
+      nested: { accessToken: 'private', category: 'validation', message: 'Request failed for user alex@example.com' }
+    }) as Record<string, unknown>;
+    expect(details).toEqual({
+      provider: 'greenhouse',
+      status: 500,
+      nested: { category: 'validation', message: 'Request failed for user [redacted-email]' }
+    });
+  });
+
+  it('bounds arrays, objects and depth', () => {
+    const result = sanitizeDiagnosticDetails({
+      items: Array.from({ length: 60 }, (_, index) => index),
+      nested: { deep: { deeper: { deepest: { value: 'ignored' } } } }
+    }) as Record<string, unknown>;
+    expect((result.items as unknown[]).length).toBe(30);
+    expect(JSON.stringify(result)).not.toContain('"value"');
+  });
+
+  it('masks quoted dynamic values in exception messages', () => {
+    const output = sanitizeDiagnosticText('Locator.fill("Morgan Lee") failed for field "email"');
+    expect(output).not.toContain('Morgan Lee');
+    expect(output).not.toContain('"email"');
+  });
+});
