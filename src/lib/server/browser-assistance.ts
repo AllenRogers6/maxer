@@ -1162,7 +1162,18 @@ const US_STATE_OPTION_NAMES: Record<string, string> = {
 function applicationStateOptionAliases(value: string): string[] {
   const normalized = normalizeApplicationAnswerOption(value);
   const fullName = US_STATE_OPTION_NAMES[normalized];
-  return [...new Set([normalized, fullName ?? ''].filter(Boolean))];
+  const abbreviation = Object.entries(US_STATE_OPTION_NAMES)
+    .find(([, name]) => name === normalized)?.[0];
+  return [...new Set([normalized, fullName ?? '', abbreviation ?? ''].filter(Boolean))];
+}
+
+export function applicationCityOptionMatches(city: string, state: string, optionLabel: string): boolean {
+  const parts = optionLabel.split(/[,|·]/).map((part) => part.trim()).filter(Boolean);
+  const optionCity = normalizeApplicationCityOption(parts[0] ?? optionLabel);
+  if (!optionCity || optionCity !== normalizeApplicationCityOption(city)) return false;
+  if (!state.trim()) return true;
+  const aliases = applicationStateOptionAliases(state);
+  return parts.slice(1).some((part) => aliases.includes(normalizeApplicationAnswerOption(part)));
 }
 
 function normalizeApplicationCountryOption(value: string): string {
@@ -1800,17 +1811,9 @@ async function selectBrowserComboboxOption(
 
   let matches = menu.options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
   if (profileField === 'city' && location?.city) {
-    const cityMatches = menu.options.filter((option) =>
-      normalizeApplicationCityOption(option.label).startsWith(normalizeApplicationCityOption(location.city))
+    matches = menu.options.filter((option) =>
+      applicationCityOptionMatches(location.city, location.state, option.label)
     );
-    const stateAliases = location.state ? applicationStateOptionAliases(location.state) : [];
-    const stateMatches = stateAliases.length
-      ? cityMatches.filter((option) => {
-          const labelParts = option.label.split(/[,|·]/).map(normalizeApplicationAnswerOption);
-          return stateAliases.some((alias) => labelParts.includes(alias));
-        })
-      : [];
-    matches = location.state ? stateMatches : cityMatches;
   }
 
   if (matches.length !== 1) {
