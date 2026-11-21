@@ -82,6 +82,15 @@ describe('employer upload network diagnostics', () => {
     )).toBe('upload');
   });
 
+  it('captures preflight requests for employer upload APIs', () => {
+    expect(classifyBrowserUploadRoute(
+      new URL('https://boards-api.greenhouse.io/api/v1/applications/123'),
+      'OPTIONS',
+      'fetch',
+      ''
+    )).toBe('preflight');
+  });
+
   it('maps employer upload HTTP failures to actionable categories', () => {
     expect(classifyUploadResponseStatus(413)).toBe('payload_too_large');
     expect(classifyUploadResponseStatus(415)).toBe('unsupported_media_type');
