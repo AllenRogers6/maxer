@@ -8,7 +8,11 @@ export const handleError: HandleClientError = ({ error, kind }) => {
   const status = typeof errorStatus === 'number' && errorStatus >= 400 && errorStatus <= 599
     ? errorStatus
     : kind === 'unknown' ? 500 : 400;
-  if (typeof window !== 'undefined') {
+  const safeMessage = kind !== 'unknown' && error && typeof error === 'object' &&
+    typeof (error as { message?: unknown }).message === 'string'
+    ? (error as { message: string }).message.slice(0, 300)
+    : 'Maxer could not load this part of the workspace.';
+  try {
     void fetch('/api/diagnostics/client', {
       method: 'POST',
       credentials: 'same-origin',
@@ -16,12 +20,15 @@ export const handleError: HandleClientError = ({ error, kind }) => {
       body: JSON.stringify({
         event: 'client.load.error',
         name: exception?.name ?? 'ClientLoadError',
-        message: exception?.message ?? 'A client-side route or data load failed.',
+        message: exception?.message ?? safeMessage,
         stack: exception?.stack ?? '',
         status,
-        source: 'sveltekit'
+        source: 'sveltekit',
+        kind
       })
     }).catch(() => undefined);
+  } catch {
+    return { message: safeMessage };
   }
-  return { message: 'Maxer could not load this part of the workspace.' };
+  return { message: safeMessage };
 };

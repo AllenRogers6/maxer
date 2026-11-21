@@ -102,15 +102,20 @@ export const handleError: HandleServerError = ({ error: thrown, event, kind }) =
   const status = typeof errorStatus === 'number' && errorStatus >= 400 && errorStatus <= 599
     ? errorStatus
     : kind === 'unknown' ? 500 : 400;
-  const diagnostic = recordException(thrown, {
-    scope: 'server',
-    event: 'sveltekit.unhandled_error',
-    requestId: event.locals.requestId,
-    level: status >= 500 ? 'error' : 'warn',
-    details: { status, kind, method: event.request.method }
-  });
-  return {
-    message: 'Maxer could not complete this request.',
-    diagnosticId: diagnostic.id
-  };
+  const safeMessage = kind !== 'unknown' && thrown && typeof thrown === 'object' &&
+    typeof (thrown as { message?: unknown }).message === 'string'
+    ? (thrown as { message: string }).message.slice(0, 300)
+    : 'Maxer could not complete this request.';
+  try {
+    const diagnostic = recordException(thrown, {
+      scope: 'server',
+      event: 'sveltekit.unhandled_error',
+      requestId: event.locals.requestId,
+      level: status >= 500 ? 'error' : 'warn',
+      details: { status, kind, method: event.request.method }
+    });
+    return { message: safeMessage, diagnosticId: diagnostic.id };
+  } catch {
+    return { message: safeMessage };
+  }
 };
