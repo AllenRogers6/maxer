@@ -98,13 +98,35 @@ export function sanitizeDiagnosticDetails(value: unknown, depth = 0): unknown {
   return output;
 }
 
-function safeStack(stack: string | null | undefined): string | null {
+export function sanitizeDiagnosticStack(stack: string | null | undefined): string | null {
   if (!stack) return null;
-  const lines = stack.split(/\r?\n/).slice(0, 80).map((line) => {
-    const sanitized = sanitizeDiagnosticText(line, 500);
-    return sanitized.replace(/\s+at\s+(?:file:\/\/)?(?:[^()\s]+\/)?([^/\\():]+:\d+:\d+)(?:\s.*)?$/, '    at $1');
-  });
-  return lines.join('\n').slice(0, MAX_STACK_LENGTH);
+  const output: string[] = [];
+  for (const line of stack.split(/\r?\n/).slice(0, 160)) {
+    const js = /^\s*at\s+(?:(.*?)\s+\()?(.+?):(\d+):(\d+)\)?\s*$/.exec(line);
+    if (js) {
+      const fn = (js[1] ?? '').replace(/[^a-zA-Z0-9_$./<>:-]/g, '').slice(0, 100);
+      const file = (js[2] ?? '').replace(/\\/g, '/').split('/').at(-1) ?? 'unknown';
+      const row = Number(js[3]), column = Number(js[4]);
+      if (/^[a-zA-Z0-9_.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(column) && column > 0) {
+        output.push('    at ' + (fn ? fn + ' (' : '') + file + ':' + row + ':' + column + (fn ? ')' : ''));
+      }
+      continue;
+    }
+    const py = /^\s*File\s+["']([^"']+)["'],\s+line\s+(\d+),\s+in\s+([a-zA-Z0-9_<>.-]+)/.exec(line);
+    if (py) {
+      const file = (py[1] ?? '').replace(/\\/g, '/').split('/').at(-1) ?? 'unknown';
+      const row = Number(py[2]);
+      if (/^[a-zA-Z0-9_.-]{1,160}$/.test(file) && Number.isSafeInteger(row) && row > 0) output.push('  File "' + file + '", line ' + row + ', in ' + (py[3] ?? '<unknown>'));
+      continue;
+    }
+    if (/^\s*Traceback \(most recent call last\):\s*$/.test(line)) output.push('Traceback (most recent call last):');
+    if (/^\s*During handling of the above exception, another exception occurred:\s*$/.test(line) ||
+        /^\s*The above exception was the direct cause of the following exception:\s*$/.test(line)) output.push('Exception chaining:');
+    const summary = /^\s*([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Failure|Interrupt|Exit))(?::.*)?\s*$/.exec(line);
+    if (summary) output.push(summary[1]!.slice(0, 120));
+    if (output.length >= 80) break;
+  }
+  return output.length ? output.join('\n').slice(0, MAX_STACK_LENGTH) : null;
 }
 
 function errorParts(error: unknown): {
@@ -132,13 +154,13 @@ function errorParts(error: unknown): {
       primaryStack = typeof item?.stack === 'string' ? safeStack(item.stack) : null;
       primaryCode = typeof item?.code === 'string' && /^[A-Z0-9_.-]{1,80}$/i.test(item.code) ? item.code : null;
     } else {
-      causes.push(sanitizeDiagnosticText(name + ': ' + message, 500));
+      causes.push(name);
     }
     if (Array.isArray(item?.errors)) {
       for (const nested of item.errors.slice(0, 8)) {
         const nestedName = nested instanceof Error ? nested.name : 'NestedError';
         const nestedMessage = nested instanceof Error ? nested.message : 'Nested failure';
-        causes.push(sanitizeDiagnosticText(nestedName + ': ' + nestedMessage, 500));
+        causes.push(nestedName);
       }
     }
     current = item?.cause;
@@ -154,7 +176,7 @@ function pushMemory(event: DiagnosticEvent): void {
 export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
   const level = input.level ?? 'info';
   const message = sanitizeDiagnosticText(input.message ?? '', MAX_MESSAGE_LENGTH);
-  const stack = safeStack(input.stack);
+  const stack = sanitizeDiagnosticStack(input.stack);
   const details = (sanitizeDiagnosticDetails(input.details ?? {}) ?? {}) as Record<string, unknown>;
   const timestamp = new Date().toISOString();
   const traceId = input.traceId && /^[a-f0-9-]{16,64}$/i.test(input.traceId) ? input.traceId : null;
@@ -282,12 +304,22 @@ export function getDiagnosticSummary(): {
 } {
   const byLevel: Record<DiagnosticLevel, number> = { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
   const byScope: Record<string, number> = {};
-  const events = listDiagnosticEvents({ limit: 500 });
-  for (const event of events) {
-    byLevel[event.level] += 1;
-    byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
+  try {
+    const client = getDatabase().sqlite;
+    const total = client.prepare('SELECT COUNT(*) AS count FROM diagnostic_events').get() as { count: number };
+    const levels = client.prepare('SELECT level, COUNT(*) AS count FROM diagnostic_events GROUP BY level').all() as Array<{ level: DiagnosticLevel; count: number }>;
+    const scopes = client.prepare('SELECT scope, COUNT(*) AS count FROM diagnostic_events GROUP BY scope').all() as Array<{ scope: string; count: number }>;
+    const latest = client.prepare('SELECT MAX(occurred_at) AS latestAt FROM diagnostic_events').get() as { latestAt: string | null };
+    for (const item of levels) byLevel[item.level] = item.count;
+    for (const item of scopes) byScope[item.scope] = item.count;
+    return { total: total.count, byLevel, byScope, latestAt: latest.latestAt };
+  } catch {
+    for (const event of memory) {
+      byLevel[event.level] += 1;
+      byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
+    }
+    return { total: memory.length, byLevel, byScope, latestAt: memory.at(-1)?.occurredAt ?? null };
   }
-  return { total: events.length, byLevel, byScope, latestAt: events.at(-1)?.occurredAt ?? null };
 }
 
 export function installProcessDiagnostics(runtime: string): void {

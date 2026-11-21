@@ -16,7 +16,7 @@ export function recordBrowserDebug(
   details: Record<string, string | number | boolean | null> = {},
   level: BrowserDebugEntry['level'] = 'info'
 ): void {
-  if (!enabled) return;
+  if (!enabled && level === 'info') return;
   recordDiagnostic({ scope, level, event, details });
 }
 
