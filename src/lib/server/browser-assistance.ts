@@ -855,9 +855,6 @@ export interface BrowserQuestionControl extends BrowserFormField {
   controlIndex?: number;
   required: boolean;
   labels: string[];
-  groupLabel?: string;
-  groupName?: string;
-  optionLabel?: string;
   choices?: string[];
   multiple?: boolean;
   answered?: boolean;
@@ -896,15 +893,19 @@ export function buildBrowserApplicationQuestions(
 
     const isRadio = tagName === 'input' && type === 'radio';
     const isCheckbox = tagName === 'input' && type === 'checkbox';
-    const isSelect = tagName === 'select';
+    const isCustomSelect = tagName === 'input' && control.role?.toLowerCase() === 'combobox';
+    const isSelect = tagName === 'select' || isCustomSelect;
     const isChoice = isRadio || isCheckbox;
+    const phoneCountry = isCustomSelect && control.groupLabel?.trim().toLowerCase() === 'phone' &&
+      /\\bcountry\\b/i.test([control.label, control.ariaLabel].filter(Boolean).join(' '));
     const prompt = cleanQuestionText(
-      control.groupLabel ||
-      control.ariaLabel ||
-      (isChoice ? '' : control.label || control.labels.join(' ')) ||
-      control.placeholder ||
-      humanizeQuestionName(control.groupName || control.name || control.id) ||
-      (control.required ? 'Unlabeled required field' : 'Unlabeled field')
+      isChoice
+        ? control.groupLabel || control.ariaLabel || control.label || control.labels.join(' ')
+        : phoneCountry
+          ? 'Phone country'
+          : control.ariaLabel || control.label || control.labels.join(' ') ||
+            control.placeholder || humanizeQuestionName(control.groupName || control.name || control.id) ||
+            (control.required ? 'Unlabeled required field' : 'Unlabeled field')
     );
     if (!prompt) continue;
 
