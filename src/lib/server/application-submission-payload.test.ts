@@ -85,6 +85,18 @@ describe('application submission payload gate', () => {
       contentType: 'multipart/form-data; boundary=' + boundary,
       body
     }, expected, secretHex)).toEqual({ matched: true, reason: null });
+    const changedFileBody = Buffer.concat([
+      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="name"\\r\\n\\r\\nAda Lovelace\\r\\n'),
+      Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="resume"; filename="resume.pdf"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n'),
+      Buffer.from('%PDF-1.7\\nchanged resume\\n%%EOF', 'utf8'),
+      Buffer.from('\\r\\n--' + boundary + '--\\r\\n')
+    ]);
+    expect(compareSubmissionPayloadRequest({
+      url: expected.action,
+      method: 'POST',
+      contentType: 'multipart/form-data; boundary=' + boundary,
+      body: changedFileBody
+    }, expected, secretHex).matched).toBe(false);
   });
 
   it('rejects changed, missing, and unexpected fields', () => {
