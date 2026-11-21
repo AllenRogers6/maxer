@@ -1519,6 +1519,7 @@ async function readBrowserComboboxOptions(
   let scopeMode: BrowserComboboxRead['scopeMode'] = 'empty';
   let previousSnapshot = '';
   let stableSince = Date.now();
+  let triedPointerOpen = false;
 
   do {
     const snapshot = await locator.evaluate((combobox) => {
@@ -1598,6 +1599,15 @@ async function readBrowserComboboxOptions(
     visibleOptionCount = snapshot.visibleOptionCount;
     visibleListboxCount = snapshot.visibleListboxCount;
     scopeMode = snapshot.scopeMode;
+    if (!triedPointerOpen && !state.expanded && !snapshot.options.length && !snapshot.visibleListboxCount) {
+      triedPointerOpen = true;
+      await locator.click({ timeout: 1200 }).catch(() => undefined);
+      await locator.press('ArrowDown', { timeout: 1200 }).catch(() => undefined);
+      previousSnapshot = '';
+      stableSince = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      continue;
+    }
     const key = snapshot.options.map((option) => [option.id, option.value, option.label].join(':')).join('\u001f');
     if (key !== previousSnapshot) {
       previousSnapshot = key;
@@ -1763,6 +1773,7 @@ async function selectBrowserComboboxOption(
       optionCount: menu.visibleOptionCount,
       listboxCount: menu.visibleListboxCount,
       scopeMode: menu.scopeMode,
+      pointerOpenRetried: true,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
