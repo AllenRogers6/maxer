@@ -103,6 +103,7 @@ const AUXILIARY_HOSTS = new Set([
   'www.hcaptcha.com',
   'hcaptcha.com'
 ]);
+const GREENHOUSE_GEOCODING_HOST = 'api-geocode-earth-proxy.greenhouse.io';
 
 
 export type ConfirmedProfileField =
@@ -257,10 +258,10 @@ export function confirmedProfileFieldValue(
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
     case 'employer': return buildStructuredResumeEntries(profile).find((entry) =>
-      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim()
+      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim() && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
     )?.organization?.trim() ?? '';
     case 'jobTitle': return buildStructuredResumeEntries(profile).find((entry) =>
-      entry.section === 'experience' && entry.entryType === 'experience' && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
+      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim() && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
     )?.title?.trim() ?? '';
     case 'linkedinUrl': return profile.linkedinUrl?.trim() ?? '';
     case 'githubUrl': return profile.githubUrl?.trim() ?? '';
@@ -487,7 +488,7 @@ export function isPermittedBrowserRequestUrl(value: string, provider: BrowserPro
   try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   const hostname = url.hostname.toLowerCase();
-  if (AUXILIARY_HOSTS.has(hostname)) return true;
+  if (AUXILIARY_HOSTS.has(hostname) || (provider === 'greenhouse' && hostname === GREENHOUSE_GEOCODING_HOST)) return true;
   if (provider === 'custom') return Boolean(expectedHost && hostname === expectedHost.toLowerCase() && isApplicationAdapterHost(hostname, 'custom'));
   if (expectedHost && hostname !== expectedHost.toLowerCase()) return false;
   return isApplicationAdapterHost(hostname, provider);
@@ -1021,6 +1022,10 @@ function normalizeApplicationAnswerOption(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
+function normalizeApplicationCityOption(value: string): string {
+  return normalizeApplicationAnswerOption(value.replace(/\bst\.?\s/gi, 'saint '));
+}
+
 function normalizeApplicationCountryOption(value: string): string {
   const countryLabel = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ');
   const normalized = normalizeApplicationAnswerOption(countryLabel);
@@ -1283,7 +1288,7 @@ async function readBrowserComboboxOptions(
     if (options.length || Date.now() >= deadline) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   } while (Date.now() <= deadline);
-  if (!wasExpanded && !options.length) {
+  if (!wasExpanded) {
     await locator.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', bubbles: true, cancelable: true
     })));
@@ -1333,7 +1338,7 @@ async function selectBrowserComboboxOption(
   const normalize = (value: string) => normalizeApplicationAnswerOption(value);
   let matches = options.filter((option) => applicationAnswerMatchesOption(prompt, answer, option.label, option.value));
   if (profileField === 'city' && location?.city) {
-    const cityMatches = options.filter((option) => normalize(option.label).startsWith(normalize(location.city)));
+    const cityMatches = options.filter((option) => normalizeApplicationCityOption(option.label).startsWith(normalizeApplicationCityOption(location.city)));
     const stateMatches = location.state
       ? cityMatches.filter((option) => normalize(option.label).includes(normalize(location.state)))
       : [];
@@ -2551,7 +2556,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const existingValue = control.role === 'combobox'
       ? control.selectedValue?.trim() ?? ''
       : control.value.trim();
-    const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\\+\\d{1,3}$/.test(existingValue);
+    const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(existingValue);
     if (existingValue && !hasGeneratedPhoneDialCode) {
       if (control.required && !control.valid) {
         skipped.push({ field: fieldLabel, reason: 'The employer field already contains a value that fails validation. Maxer did not overwrite it.' });
@@ -2610,7 +2615,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         continue;
       }
       const currentValue = (await locator.inputValue()).trim();
-      const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\\+\\d{1,3}$/.test(currentValue);
+      const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
       if (control.role === 'combobox') {
