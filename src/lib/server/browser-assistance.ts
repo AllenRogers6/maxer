@@ -2277,12 +2277,12 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const ariaDescribedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const name = control.getAttribute('name') ?? '';
+      const id = control.id;
       const associatedLabel = id
         ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === id)?.textContent ?? ''
         : '';
       const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
-      const name = control.getAttribute('name') ?? '';
-      const id = control.id;
       const isChoice = type === 'radio' || type === 'checkbox';
       const containerControls = container
         ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
