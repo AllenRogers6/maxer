@@ -468,10 +468,10 @@ function classifyBrowserUploadRoute(url: URL, method: string, resourceType: stri
   if (/(?:^|\/)(?:resume|resumes|curriculum)(?:\/|$)/.test(path)) return 'resume';
   if (/(?:^|\/)documents?(?:\/|$)/.test(path)) return 'document';
   if (/(?:^|\/)files?(?:\/|$)/.test(path)) return 'file';
+  if (method === 'OPTIONS' && ['xhr', 'fetch'].includes(resourceType)) return 'preflight';
   if (method === 'PUT') return 'object_storage';
   if (requestMime === 'multipart/form-data') return 'multipart';
   if (['POST', 'PATCH'].includes(method) && ['xhr', 'fetch'].includes(resourceType)) return 'api_write';
-  if (method === 'OPTIONS' && /upload|attachment|resume|document|file/.test(path)) return 'preflight';
   return null;
 }
 
