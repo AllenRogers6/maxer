@@ -3419,6 +3419,60 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
     });
 }
 
+export async function getApplicationFormCheckpointHash(applicationId: string): Promise<string> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) ||
+      !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted employer browser before reading its form checkpoint.', 409);
+  }
+  await requireRunningBrowserSession(session);
+  const pageUrl = new URL(await session.page.url());
+  if (!isPermittedBrowserRequestUrl(pageUrl.href, session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
+  }
+  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      if (!['input', 'textarea', 'select'].includes(tagName) ||
+          (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'password', 'file'].includes(type)) ||
+          control.disabled || control.getClientRects().length === 0 ||
+          getComputedStyle(control).visibility === 'hidden' || getComputedStyle(control).display === 'none' ||
+          control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
+      const role = control.getAttribute('role') ?? '';
+      const selectedText = role === 'combobox'
+        ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+            .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join('|')
+        : '';
+      const answered = control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
+        ? control.checked
+        : control instanceof HTMLSelectElement
+          ? control.selectedIndex > 0 && Boolean(control.value)
+          : role === 'combobox'
+            ? Boolean(selectedText)
+            : control.value.trim().length > 0;
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ');
+      return [{
+        index,
+        tagName,
+        type,
+        name: (control.getAttribute('name') ?? '').slice(0, 160),
+        id: control.id.slice(0, 160),
+        autocomplete: (control.getAttribute('autocomplete') ?? '').slice(0, 80),
+        label: labels.replace(/\\s+/g, ' ').trim().slice(0, 200),
+        required: control.required || control.getAttribute('aria-required') === 'true',
+        answered
+      }];
+    }).slice(0, 500)
+  );
+  pageUrl.hash = '';
+  return createHash('sha256').update(JSON.stringify({
+    path: pageUrl.pathname,
+    controls
+  })).digest('hex');
+}
+
 export async function advanceApplicationFormStep(applicationId: string): Promise<{
   advanced: boolean;
   missingFields: string[];
