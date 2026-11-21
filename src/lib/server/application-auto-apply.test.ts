@@ -39,6 +39,14 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
   });
 
+  it('reports missing screening fields without calling the protected question scan when screening is disabled', () => {
+    const finalReview = run.slice(run.indexOf('const review = await getBrowserFinalApplicationReview'));
+    expect(finalReview).toContain('screeningPermission.allowed');
+    expect(finalReview).toContain('const missingScreeningFieldLabels');
+    expect(finalReview).toContain('review.fields.filter');
+    expect(finalReview).toContain('Maxer cannot display employer screening questions until Screening is allowed');
+  });
+
   it('surfaces confirmed profile autofill failures in the Auto Apply pause reason', () => {
     expect(run).toContain('profileAutofillSkips');
     expect(run).toContain('Maxer could not autofill "');
