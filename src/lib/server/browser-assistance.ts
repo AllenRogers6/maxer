@@ -1897,7 +1897,12 @@ async function ensureInternationalPhoneCountry(
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       return null;
     }
-    await page.locator('.iti__country[data-country-code]').nth(matches[0]!.index).click({ timeout: 1500 });
+    const countryOption = page.locator('.iti__country[data-country-code="' + matches[0]!.code + '"]');
+    if (await countryOption.count() !== 1 || !(await countryOption.isVisible())) {
+      await countryButton.click({ timeout: 1500 }).catch(() => undefined);
+      return null;
+    }
+    await countryOption.click({ timeout: 1500 });
     await new Promise((resolve) => setTimeout(resolve, 100));
     selected = await readSelectedCountry();
   }
