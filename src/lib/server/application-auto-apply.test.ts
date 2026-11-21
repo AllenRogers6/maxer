@@ -43,8 +43,10 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('reviewedAnswerSkips');
     expect(run).toContain('Maxer could not fill "');
     expect(run).toContain("const screeningPermission = getApplicationCapabilityStatus(applicationId, 'screening')");
-    expect(run).toContain('Maxer cannot display or fill these employer questions until Screening is allowed');
-    expect(run).toContain('Unlock the credential vault, review and save the required answers in Maxer');
+    expect(run).toContain('Maxer cannot display employer screening questions until Screening is allowed');
+    expect(run).toContain('Unlock the credential vault to save your own verified screening answers in Maxer');
+    expect(run).toContain('ordinary profile autofill does not require unlocking the vault');
+    expect(run).toContain('missingProfileFieldLabels');
   });
 
   it('pauses the same durable queue item for missing information and bounds form progression', () => {
