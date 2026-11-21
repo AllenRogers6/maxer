@@ -1363,7 +1363,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         : [];
       const role = control.getAttribute('role') ?? '';
       const selectedValue = role === 'combobox' ? selectedBrowserComboboxValue(control) : '';
-      const phoneCountry = role === 'combobox' && groupLabel.trim().toLowerCase() === 'phone' &&
+      const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
         /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
       if (phoneCountry && selectedValue) return [];
 
@@ -1381,7 +1381,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         groupLabel: groupLabel || containerLabel,
-        groupName: name || id,
+        groupName: name || (isChoice ? group?.id : '') || id,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         selectedValue,
         choices,
@@ -1558,7 +1558,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         inputMode: control.getAttribute('inputmode') ?? '',
         role,
         groupLabel: groupLabel || containerLabel,
-        groupName: control.getAttribute('name') ?? control.id,
+        groupName: control.getAttribute('name') || group?.id || control.id,
         optionLabel: labels.join(' '),
         selectedValue,
         label: [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
