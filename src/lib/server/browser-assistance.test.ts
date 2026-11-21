@@ -1412,6 +1412,8 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain("input.getAttribute('aria-describedby')");
     expect(source).toContain('advertisedMaxBytes');
     expect(source).toContain('advertisedMaxCount');
+    expect(source).toContain('advertisedFormats');
+    expect(source).toContain("input.accept ?? ''");
     expect(source).toContain('uploadErrorCategory');
     expect(source).toContain('hasProgressIndicator');
     expect(source).toContain('employer upload control requirements');
