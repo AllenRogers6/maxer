@@ -2965,7 +2965,7 @@ interface EmployerFileInput {
   ariaInvalid: boolean;
   nativeValid: boolean;
   hasProgressIndicator: boolean;
-  progressValue: number | null;
+  progressPercent: number | null;
 }
 
 async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
@@ -3053,7 +3053,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         .find((node) => node.getClientRects().length > 0);
       const rawProgressValue = progressElement instanceof HTMLProgressElement ? progressElement.value :
         Number(progressElement?.getAttribute('aria-valuenow') ?? NaN);
-      const progressValue = Number.isFinite(rawProgressValue) && rawProgressValue >= 0 && rawProgressValue <= 100
+      const progressPercent = Number.isFinite(rawProgressValue) && rawProgressValue >= 0 && rawProgressValue <= 100
         ? Math.round(rawProgressValue) : null;
       return {
         index,
@@ -3083,7 +3083,7 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         ariaInvalid: input.getAttribute('aria-invalid') === 'true',
         nativeValid: input.checkValidity(),
         hasProgressIndicator: Boolean(progressElement),
-        progressValue
+        progressPercent
       };
     })
   );
@@ -3286,7 +3286,6 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
       recordBrowserDebug(debugEnabled, 'browser', 'employer upload control requirements', {
         controlIndex: input.index,
         controlId: /^[a-z][a-z0-9_-]{0,40}$/i.test(input.id) ? input.id : 'custom',
-        controlNamePresent: Boolean(input.name),
         fieldRole,
         acceptSpec: input.accept || 'not_declared',
         hasAcceptAttribute: Boolean(input.accept.trim()),
@@ -3464,7 +3463,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         let lastObservedInput: EmployerFileInput | undefined;
         let verificationPolls = 0;
         let pageLevelUploadConfirmed = false;
-        let visibleLabelMatchCount = 0;
+        let visibleItemMatchCount = 0;
         let nearbyRemoveSignalCount = 0;
         let pageLevelPending = false;
         let pageLevelErrorCategory = 'none';
@@ -3558,7 +3557,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
             inputPresent: Boolean(lastObservedInput),
             hasSelection: Boolean(lastObservedInput?.hasFiles),
             hasRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
-            expectedLabelRendered: Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
+            expectedItemVisible: Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
             uploadPending: Boolean(lastObservedInput?.uploadPending),
             uploadErrorCategory: lastObservedInput?.uploadErrorCategory || 'none',
             acceptedSpec: lastObservedInput?.accept || 'unknown',
