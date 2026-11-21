@@ -489,7 +489,7 @@ class PlaywrightPage implements BrowserPage {
         const helpers = window.__maxerBrowserPageHelpers;
         return currentUrl.href !== url || (helpers?.textSnapshot(8000) ?? '') !== text ||
           (helpers ? !helpers.hasApplicationForm() : false);
-      }, { url: normalizedBeforeUrl.href, text: beforeText }, { polling: 'mutation', timeout }).then(() => undefined).catch(() => undefined),
+      }, { url: normalizedBeforeUrl.href, text: beforeText }, { polling: 'raf', timeout }).then(() => undefined).catch(() => undefined),
       this.page.waitForURL((url) => {
         const current = new URL(url.toString());
         current.hash = '';
