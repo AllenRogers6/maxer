@@ -1445,8 +1445,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('findEmployerFileInput(await inspectEmployerFileInputs(current.page), expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
     expect(attachment).toContain('current.details.provider === \'greenhouse\' ? renderedUploadConfirmed');
-    expect(attachment).toContain('pageLevelFilenameVisible && !pageLevelPending');
-    expect(attachment).toContain('hasSuccessfulGreenhouseUploadStorageResponse(uploadNetworkEvents)');
+    expect(attachment).toContain('isConfirmedGreenhouseUploadAttachment(');
+    expect(source).toContain("return filenameVisible && !uploadPending && uploadErrorCategory === 'none'");
+    expect(source).toContain('hasSuccessfulGreenhouseUploadStorageResponse(events)');
     expect(attachment).toContain("page_filename_and_storage_response");
     expect(attachment).toContain('expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name))');
     expect(attachment).toContain('uploadDeadline = Date.now() + (current.details.provider === \'greenhouse\' ? 30_000 : 15_000)');
