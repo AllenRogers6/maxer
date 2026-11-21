@@ -300,7 +300,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const narrativeVerb = /\b(?:describe|tell us|summari[sz]e|outline|explain|provide details|discuss|walk us through)\b/.test(signal);
   const experienceNarrativeContext =
-    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b|\b(?:your|relevant|professional|work)\s+experience\b/.test(signal);
+    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b|\btell us about (?:your )?experience\b/.test(signal);
   if (textControl && experienceNarrativeContext && narrativeVerb &&
       !/\b(?:why|motivation|motivated|interest|interested|reason|passion|why should we hire)\b/.test(signal)) {
     return 'experienceSummary';
