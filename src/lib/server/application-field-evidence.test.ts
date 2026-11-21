@@ -73,6 +73,20 @@ describe('browser field evidence policy', () => {
     expect(hasStrongBrowserFieldIdentity(signals)).toBe(true);
   });
 
+  it('preserves multiple accessible label references as one stable identity', () => {
+    const signals = buildBrowserFieldIdentitySignals({
+      tagName: 'input',
+      type: 'text',
+      ariaLabelledBy: 'candidate-first-name-label candidate-first-name-hint',
+      ariaLabel: 'First name'
+    });
+    expect(signals[0]).toEqual({
+      kind: 'control_identifier',
+      value: 'aria-labelledby:candidate-first-name-label candidate-first-name-hint'
+    });
+    expect(hasStrongBrowserFieldIdentity(signals)).toBe(true);
+  });
+
   it('rejects generic and malformed accessible label references as field identities', () => {
     for (const ariaLabelledBy of ['label', 'form field', 'first name label<script>', 'x'.repeat(200)]) {
       const signals = buildBrowserFieldIdentitySignals({
