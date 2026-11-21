@@ -6,7 +6,7 @@ import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { getApplicationAdapterFieldSelector, isApplicationAdapterHost, resolveApplicationAdapterUrl, resolveApplicationAdapterUrlFromCandidates, resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider } from './browser-driver.js';
-import type { SubmissionPayloadSnapshot } from './application-submission-payload.js';
+import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
@@ -2500,11 +2500,13 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   };
   if (gateStatus.supported && gateStatus.available && submitControlIndex !== null) {
     try {
-      const snapshot = await session.page.captureSubmissionPayload(
+      const capturedPayload = await session.page.captureSubmissionPayload(
         'form button[type="submit"], form input[type="submit"]',
-        submitControlIndex,
-        session.submissionPayloadKey
+        submitControlIndex
       );
+      const snapshot = capturedPayload
+        ? createSubmissionPayloadSnapshot(capturedPayload, session.submissionPayloadKey)
+        : null;
       if (snapshot) {
         const action = new URL(snapshot.action);
         const currentPage = new URL(await session.page.url());
