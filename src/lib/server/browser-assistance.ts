@@ -1252,7 +1252,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
-        groupLabel: groupLabel ?? '',
+        groupLabel: groupLabel || (isChoice ? containerLabel : ''),
         groupName: name || id,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         choices,
