@@ -387,7 +387,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(combobox).toContain("diagnostics.join(', ')");
     expect(driver).toContain("headers['content-type']");
     expect(driver).toContain("request.method().toUpperCase()");
-    expect(worker).toContain('response.mime_type');
+    expect(worker).toContain('getattr(response, "mime_type"');
     expect(worker).toContain('self.geocoding_request_ids[request_id]');
     expect(worker).toContain('BLOCKED_BY_POLICY');
     expect(worker).not.toContain('request.url +');
