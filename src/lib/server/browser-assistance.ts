@@ -260,7 +260,8 @@ export function confirmedProfileFieldValue(
       entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim() && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
     )?.organization?.trim() ?? '';
     case 'jobTitle': return buildStructuredResumeEntries(profile).find((entry) =>
-      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim() && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
+      entry.section === 'experience' && entry.entryType === 'experience' &&
+      entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
     )?.title?.trim() ?? '';
     case 'linkedinUrl': return profile.linkedinUrl?.trim() ?? '';
     case 'githubUrl': return profile.githubUrl?.trim() ?? '';
