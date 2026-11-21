@@ -18,6 +18,7 @@ describe('diagnostic redaction', () => {
     expect(output).not.toContain('secret-value');
     expect(output).not.toContain('/private/user/123');
     expect(output).not.toContain('/home/alex');
+    expect(sanitizeDiagnosticText('Worker path /tmp/maxer-private/profile/browser.sock').toLowerCase()).not.toContain('/tmp/maxer-private');
   });
 
   it('recursively removes sensitive keys and redacts sensitive values', () => {
@@ -59,5 +60,11 @@ describe('diagnostic redaction', () => {
   it('removes personal-name fields from nested diagnostic metadata', () => {
     const output = sanitizeDiagnosticDetails({ provider: 'greenhouse', candidateName: 'Alex Morgan', firstName: 'Alex', fieldCount: 4 }) as Record<string, unknown>;
     expect(output).toEqual({ provider: 'greenhouse', fieldCount: 4 });
+  });
+
+  it('redacts authorization bearer tokens and access-token assignments', () => {
+    const output = sanitizeDiagnosticText('authorization=Bearer abcdefghijklmnopqrstuv access_token=anothersecret');
+    expect(output).not.toContain('abcdefghijklmnopqrstuv');
+    expect(output).not.toContain('anothersecret');
   });
 });

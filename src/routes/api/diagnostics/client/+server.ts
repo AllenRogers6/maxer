@@ -35,6 +35,12 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   const message = typeof payload.message === 'string' ? payload.message.slice(0, 1800) : 'Unhandled client-side exception.';
   const stack = typeof payload.stack === 'string' ? payload.stack.slice(0, 12_000) : null;
   window.count += 1;
+  const source = typeof payload.source === 'string' && /^[a-zA-Z0-9_.:-]{1,80}$/.test(payload.source)
+    ? payload.source
+    : payload.event === 'plugin.error' ? 'plugin' : payload.event === 'client.load.error' ? 'sveltekit' : 'window';
+  const status = typeof payload.status === 'number' && Number.isInteger(payload.status) && payload.status >= 400 && payload.status <= 599
+    ? payload.status
+    : null;
   const entry = recordDiagnostic({
     scope: payload.event === 'plugin.error' ? 'plugins' : 'client',
     level: 'error',
@@ -42,7 +48,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     message: name + ': ' + message,
     stack,
     requestId: locals.requestId,
-    details: { source: payload.event === 'plugin.error' ? 'plugin' : 'window', exceptionType: name }
+    details: { source, exceptionType: name, ...(status !== null ? { status } : {}) }
   });
   return json({ ok: true, id: entry.id }, { headers: { 'cache-control': 'no-store' } });
 };

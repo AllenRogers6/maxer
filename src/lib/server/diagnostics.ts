@@ -46,7 +46,7 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b
 const PHONE_RE = /(?<![\p{L}\p{N}])\+?\d[\d\s().-]{7,}\d(?![\p{L}\p{N}])/gu;
 const SECRET_ASSIGNMENT_RE = /\b(access[_-]?token|refresh[_-]?token|id[_-]?token|password|passwd|token|secret|authorization|cookie|api[_-]?key|client[_-]?secret|private[_-]?key|csrf|xsrf|otp|email|phone|ssn)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 const URL_RE = /\bhttps?:\/\/[^\s"'<>]+/gi;
-const LOCAL_PATH_RE = /(?:\/home\/|\/Users\/|\/private\/var\/|[A-Z]:\\Users\\)[^\s"'<>),;]*/gi;
+const LOCAL_PATH_RE = /(?:\/(?:home|Users|private|tmp|var|mnt|etc|opt|root|run|workspace|workspaces|app|data)\/|[A-Z]:\\(?:Users|ProgramData)\\)[^\s"'<>),;]*/gi;
 const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
 const QUOTED_VALUE_RE = /(["'])[^"'\r\n]{2,160}\1/g;
 const memory: DiagnosticEvent[] = [];
@@ -227,7 +227,7 @@ export function listDiagnosticEvents(options: {
       'SELECT id,occurred_at AS occurredAt,level,scope,event,message,stack,details_json AS detailsJson,trace_id AS traceId,request_id AS requestId,duration_ms AS durationMs FROM diagnostic_events WHERE ' +
       clauses.join(' AND ') + ' ORDER BY id DESC LIMIT ?'
     ).all(...values, limit) as Array<Record<string, unknown>>;
-    return rows.reverse().map((row) => {
+    const persisted = rows.reverse().map((row) => {
       let details: Record<string, unknown> = {};
       try {
         const parsed: unknown = JSON.parse(String(row.detailsJson ?? '{}'));
@@ -247,6 +247,10 @@ export function listDiagnosticEvents(options: {
         durationMs: typeof row.durationMs === 'number' ? row.durationMs : null
       };
     });
+    const fallback = memory.filter((entry) => entry.id >= 1_000_000_000 && entry.id > after &&
+      (!options.level || entry.level === options.level) &&
+      (!options.scope || entry.scope === options.scope));
+    return [...persisted, ...fallback].sort((left, right) => left.id - right.id).slice(-limit);
   } catch {
     return memory.filter((entry) => entry.id > after &&
       (!options.level || entry.level === options.level) &&
