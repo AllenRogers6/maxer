@@ -197,11 +197,15 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   return null;
 }
 
+export function isConfirmedPhoneCountryControl(field: BrowserFormField): boolean {
+  return field.role?.toLowerCase() === 'combobox' &&
+    field.groupLabel?.trim().toLowerCase() === 'phone' &&
+    /\bcountry\b/.test(fieldSignal(field));
+}
+
 export function isConfirmedCurrentResidenceCountry(field: BrowserFormField): boolean {
   const signal = fieldSignal(field);
-  return (field.role?.toLowerCase() === 'combobox' &&
-      field.groupLabel?.trim().toLowerCase() === 'phone' && /\bcountry\b/.test(signal)) ||
-    /\b(current country|country of residence|residence country)\b/.test(signal) ||
+  return /\b(current country|country of residence|residence country)\b/.test(signal) ||
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
 }
 
@@ -2511,7 +2515,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       continue;
     }
-    if (field === 'country' && !isConfirmedCurrentResidenceCountry(control)) {
+    if (field === 'country' && !isConfirmedCurrentResidenceCountry(control) && !isConfirmedPhoneCountryControl(control)) {
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
