@@ -446,7 +446,6 @@ class BrowserWorker:
             return {"value": unpack_evaluation_result(result)}
         if op == "click":
             tab = self._require_session(request)
-            from nodriver import cdp
             selector = request.get("selector")
             index = request.get("index", 0)
             if (
@@ -457,6 +456,7 @@ class BrowserWorker:
                 or index > 1000
             ):
                 raise ValueError("Invalid browser click request.")
+            from nodriver import cdp
             selector_json, visible_only = selector_source(selector)
             filter_expression = (
                 "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
@@ -484,7 +484,6 @@ class BrowserWorker:
 
         if op == "press":
             tab = self._require_session(request)
-            from nodriver import cdp
             selector = request.get("selector")
             key = request.get("key")
             index = request.get("index", 0)
@@ -498,6 +497,7 @@ class BrowserWorker:
                 or index > 1000
             ):
                 raise ValueError("Invalid browser keyboard input.")
+            from nodriver import cdp
             selector_json, visible_only = selector_source(selector)
             filter_expression = (
                 "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
