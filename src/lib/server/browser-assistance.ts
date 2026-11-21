@@ -1410,6 +1410,7 @@ export async function fillReviewedApplicationAnswers(
 }
 
 interface BrowserComboboxOption {
+  id: string;
   label: string;
   value: string;
   index: number;
@@ -1429,11 +1430,7 @@ async function readBrowserComboboxOptions(
   waitForOptionsMs = 500
 ): Promise<BrowserComboboxRead> {
   const state = await locator.evaluate((element) => ({
-    expanded: element.getAttribute('aria-expanded') === 'true',
-    controlledIds: [...new Set([
-      ...(element.getAttribute('aria-controls') ?? '').split(/\s+/),
-      ...(element.getAttribute('aria-owns') ?? '').split(/\s+/)
-    ].filter(Boolean))].slice(0, 8)
+    expanded: element.getAttribute('aria-expanded') === 'true'
   }));
   if (!state.expanded) await locator.press('ArrowDown', { timeout: 1500 });
 
@@ -1446,64 +1443,84 @@ async function readBrowserComboboxOptions(
   let stableSince = Date.now();
 
   do {
-    const snapshot = await page.locator('[role="option"]').evaluateAll((elements) => {
+    const snapshot = await locator.evaluate((combobox) => {
       const visible = (element: Element) => {
         const style = getComputedStyle(element);
         return element.getClientRects().length > 0 && style.visibility !== 'hidden' &&
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
+      const controlledIds = [...new Set([
+        ...(combobox.getAttribute('aria-controls') ?? '').split(/\\s+/),
+        ...(combobox.getAttribute('aria-owns') ?? '').split(/\\s+/)
+      ].filter(Boolean))].slice(0, 8);
+      const controlledRoots = controlledIds.map((id) => document.getElementById(id)).filter((root): root is HTMLElement => Boolean(root));
       const listboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter(visible);
+      const allOptions = Array.from(document.querySelectorAll('[role="option"]'));
+      const visibleOptions = allOptions.filter(visible);
       const expandedComboboxes = Array.from(document.querySelectorAll('[role="combobox"][aria-expanded="true"]')).filter(visible);
+      let scopedOptions: Element[] = [];
+      let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty' = 'empty';
+
+      if (controlledIds.length) {
+        scopedOptions = visibleOptions.filter((option) => controlledRoots.some((root) =>
+          root === option || root.contains(option) || root === option.closest('[role="listbox"]')
+        ));
+        scopeMode = scopedOptions.length ? 'controlled-listbox' : controlledRoots.length ? 'empty' : 'ambiguous';
+      } else if (listboxes.length === 1) {
+        scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
+        scopeMode = 'single-listbox';
+      } else if (listboxes.length > 1) {
+        const activeId = combobox.getAttribute('aria-activedescendant') ?? '';
+        const activeOption = activeId ? document.getElementById(activeId) : null;
+        const activeListbox = activeOption?.closest('[role="listbox"]');
+        if (activeListbox && listboxes.includes(activeListbox)) {
+          scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === activeListbox);
+          scopeMode = 'single-listbox';
+        } else {
+          scopeMode = 'ambiguous';
+        }
+      } else if (expandedComboboxes.length === 1 && expandedComboboxes[0] === combobox) {
+        const container = combobox.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+        const localOptions = container ? visibleOptions.filter((option) => container.contains(option)) : [];
+        if (localOptions.length) {
+          scopedOptions = localOptions;
+          scopeMode = 'single-expanded-combobox';
+        }
+      } else if (visibleOptions.length) {
+        scopeMode = 'ambiguous';
+      }
+
       return {
-        visibleListboxIds: listboxes.map((item) => item.id).filter(Boolean),
+        visibleOptionCount: visibleOptions.length,
         visibleListboxCount: listboxes.length,
-        expandedComboboxCount: expandedComboboxes.length,
-        options: elements.flatMap((element, index) => {
-          const option = element as HTMLElement;
-          if (!visible(option)) return [];
-          const label = (option.innerText || option.textContent || '').replace(/\s+/g, ' ').trim();
-          if (!label) return [];
-          return [{
-            label,
-            value: option.getAttribute('data-value') ?? option.getAttribute('value') ?? label,
-            index,
-            listboxId: option.closest('[role="listbox"]')?.id ?? ''
-          }];
-        }).slice(0, 500)
+        scopeMode,
+        options: scopedOptions.map((option) => {
+          const item = option as HTMLElement;
+          return {
+            id: item.id,
+            label: (item.innerText || item.textContent || '').replace(/\\s+/g, ' ').trim(),
+            value: item.getAttribute('data-value') ?? item.getAttribute('value') ?? item.id,
+            index: allOptions.indexOf(item),
+            listboxId: item.closest('[role="listbox"]')?.id ?? ''
+          };
+        }).filter((option) => option.label)
       };
     });
 
-    visibleOptionCount = snapshot.options.length;
+    visibleOptionCount = snapshot.visibleOptionCount;
     visibleListboxCount = snapshot.visibleListboxCount;
-    let scoped = snapshot.options;
-    if (state.controlledIds.length) {
-      scoped = scoped.filter((option) => state.controlledIds.includes(option.listboxId));
-      scopeMode = 'controlled-listbox';
-    } else if (snapshot.visibleListboxCount === 1) {
-      const activeListboxId = snapshot.visibleListboxIds[0] ?? '';
-      scoped = activeListboxId ? scoped.filter((option) => option.listboxId === activeListboxId) : [];
-      scopeMode = 'single-listbox';
-    } else if (snapshot.visibleListboxCount > 1) {
-      scoped = [];
-      scopeMode = 'ambiguous';
-    } else if (snapshot.expandedComboboxCount === 1) {
-      scopeMode = 'single-expanded-combobox';
-    } else {
-      scoped = [];
-      scopeMode = snapshot.options.length ? 'ambiguous' : 'empty';
-    }
-
-    const key = scoped.map((option) => option.index + ':' + option.label).join('\u001f');
+    scopeMode = snapshot.scopeMode;
+    const key = snapshot.options.map((option) => [option.id, option.value, option.label].join(':')).join('\\u001f');
     if (key !== previousSnapshot) {
       previousSnapshot = key;
       stableSince = Date.now();
-    } else if (scoped.length && Date.now() - stableSince >= 250) {
-      options = scoped;
+    } else if (snapshot.options.length && Date.now() - stableSince >= 250) {
+      options = snapshot.options;
       break;
     }
     if (Date.now() >= deadline) {
-      options = scoped;
+      options = snapshot.options;
       break;
     }
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -1514,9 +1531,13 @@ async function readBrowserComboboxOptions(
 }
 
 function selectedBrowserComboboxValue(element: Element): string {
-  const container = element.closest('[class*="select__container"]');
-  return Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
-    .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ');
+  const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+  const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+    .map((item) => (item.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean);
+  if (visibleLabels.length) return visibleLabels.join(', ');
+  const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
+    .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+  return hiddenValues.length === 1 ? hiddenValues[0]! : '';
 }
 
 function applicationComboboxSearchValue(value: string, prompt: string): string {
@@ -1602,7 +1623,7 @@ async function selectBrowserComboboxOption(
           return stateAliases.some((alias) => labelParts.includes(alias));
         })
       : [];
-    matches = stateMatches.length ? stateMatches : cityMatches;
+    matches = location.state ? stateMatches : cityMatches;
   }
 
   if (matches.length !== 1) {
@@ -1623,7 +1644,30 @@ async function selectBrowserComboboxOption(
     };
   }
 
-  await page.locator('[role="option"]').nth(matches[0]!.index).click({ timeout: 1500 });
+  const currentMenu = await readBrowserComboboxOptions(page, locator, 1000);
+  const expectedOption = matches[0]!;
+  const currentTargets = currentMenu.options.filter((option) =>
+    expectedOption.id
+      ? option.id === expectedOption.id && option.label === expectedOption.label
+      : option.label === expectedOption.label && option.value === expectedOption.value
+  );
+  if (currentTargets.length !== 1) {
+    recordBrowserDebug(debugEnabled, 'browser', 'combobox option identity changed before selection', {
+      fieldType: profileField ?? 'screening',
+      stage: currentTargets.length ? 'ambiguous' : 'not_retained',
+      optionCount: currentMenu.options.length,
+      matchCount: currentTargets.length,
+      scopeMode: currentMenu.scopeMode
+    }, 'warn');
+    return {
+      stage: currentTargets.length ? 'ambiguous' : 'not_retained',
+      selected: '',
+      optionCount: currentMenu.options.length,
+      matchCount: currentTargets.length,
+      reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
+    };
+  }
+  await page.locator('[role="option"]').nth(currentTargets[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   while (Date.now() < selectedDeadline) {
