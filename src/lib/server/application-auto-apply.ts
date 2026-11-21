@@ -228,7 +228,8 @@ export async function runApplicationAutoApply(input: {
         return {
           status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
           message: restored.attention?.message ?? 'The employer browser needs attention before Maxer can verify and submit this application.',
-          headless: requestedHeadless, missingFields: [], review: null
+          headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review: null
         };
       }
       const preview = await getApplicationSubmissionPreview(queue.sessionId, queue.itemId);
@@ -243,20 +244,23 @@ export async function runApplicationAutoApply(input: {
         if (submission.status === 'submitted') {
           return {
             status: 'submitted', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-            message: submission.result ?? 'The employer confirmed receipt of the application.',
-            headless: requestedHeadless, missingFields: [], review: null
+            message: withReadinessNotes(submission.result ?? 'The employer confirmed receipt of the application.'),
+            headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review: null
           };
         }
         return {
           status: 'needs_user', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
-          message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
-          headless: requestedHeadless, missingFields: [], review: null
+          message: withReadinessNotes(submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.'),
+          headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review: null
         };
       }
       return {
         status: 'awaiting_approval', sessionId: queue.sessionId, itemId: queue.itemId, applicationId,
         message: 'The application is prepared, but Maxer did not submit it automatically. ' + preview.reasons.join(' '),
-        headless: requestedHeadless, missingFields: [], review: null
+        headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review: null
       };
     }
     return {
@@ -271,6 +275,7 @@ export async function runApplicationAutoApply(input: {
           : 'A submission is already in progress. Check its outcome in Application Sessions; Auto Apply will not start another attempt.',
       headless: requestedHeadless,
       missingFields: [],
+          readinessWarnings: readiness.warnings,
       review: null
     };
   }
@@ -317,9 +322,10 @@ export async function runApplicationAutoApply(input: {
       sessionId: queue.sessionId,
       itemId: queue.itemId,
       applicationId,
-      message: [attentionMessage, progressMessage, 'Review the visible employer page, then select Continue Auto Apply.'].filter(Boolean).join(' '),
+      message: withReadinessNotes([attentionMessage, progressMessage, 'Review the visible employer page, then select Continue Auto Apply.'].filter(Boolean).join(' ')),
       headless: false,
       missingFields: [],
+          readinessWarnings: readiness.warnings,
       review: null
     };
   } else if (queue?.status === 'paused') {
@@ -334,10 +340,11 @@ export async function runApplicationAutoApply(input: {
           sessionId: queue.sessionId,
           itemId: queue.itemId,
           applicationId,
-          message: (error instanceof Error ? error.message : 'Complete the required verification in the visible employer browser.') +
-            ' Then select Continue Auto Apply again.',
+          message: withReadinessNotes((error instanceof Error ? error.message : 'Complete the required verification in the visible employer browser.') +
+            ' Then select Continue Auto Apply again.'),
           headless: requestedHeadless,
           missingFields: [],
+          readinessWarnings: readiness.warnings,
           review: null
         };
       }
@@ -349,10 +356,11 @@ export async function runApplicationAutoApply(input: {
           sessionId: queue.sessionId,
           itemId: queue.itemId,
           applicationId,
-          message: (recovered.attention?.message ?? 'The recovered employer browser needs your attention.') +
-            ' Complete the required step, then select Continue Auto Apply.',
+          message: withReadinessNotes((recovered.attention?.message ?? 'The recovered employer browser needs your attention.') +
+            ' Complete the required step, then select Continue Auto Apply.'),
           headless: requestedHeadless,
           missingFields: [],
+          readinessWarnings: readiness.warnings,
           review: null
         };
       }
@@ -530,9 +538,10 @@ export async function runApplicationAutoApply(input: {
         sessionId: activeQueue.sessionId,
         itemId: activeQueue.itemId,
         applicationId,
-        message: message + visibleHint,
+        message: withReadinessNotes(message + visibleHint),
         headless: requestedHeadless,
         missingFields: [...missingFields, ...missingAttachments, ...unattachedDocuments],
+        readinessWarnings: readiness.warnings,
         review
       };
     }
@@ -553,13 +562,15 @@ export async function runApplicationAutoApply(input: {
           return {
             status: 'submitted', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
             message: submission.result ?? 'The employer confirmed receipt of the application.',
-            headless: requestedHeadless, missingFields: [], review
+            headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review
           };
         }
         return {
           status: 'needs_user', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
           message: submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.',
-          headless: requestedHeadless, missingFields: [], review
+          headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review
         };
       }
       const manualReviewMessage = submissionPreview.requiresManualReview
@@ -568,14 +579,16 @@ export async function runApplicationAutoApply(input: {
       const readinessMessage = submissionPreview.reasons.length ? ' ' + submissionPreview.reasons.join(' ') : '';
       return {
         status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-        message: 'The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage,
-        headless: requestedHeadless, missingFields: [], review
+        message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage),
+        headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review
       };
     }
     return {
       status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-      message: 'The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.',
-      headless: requestedHeadless, missingFields: [], review
+      message: withReadinessNotes('The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.'),
+      headless: requestedHeadless, missingFields: [],
+          readinessWarnings: readiness.warnings, review
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
@@ -592,6 +605,7 @@ export async function runApplicationAutoApply(input: {
       message,
       headless: requestedHeadless,
       missingFields: [],
+          readinessWarnings: readiness.warnings,
       review: null
     };
   }
