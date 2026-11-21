@@ -222,7 +222,17 @@ class PlaywrightSubmissionPayloadGate {
     const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
     if (gate.status !== 'pending') {
       if (mutating) {
-        await route.abort('blockedbyclient').catch(() => undefined);
+        try {
+          await route.abort('blockedbyclient');
+        } catch {
+          const uncertain: BrowserSubmissionPayloadGateResult = {
+            status: 'uncertain',
+            reason: 'A second employer request could not be confirmed blocked after the approved payload was released. Verify directly with the employer.'
+          };
+          gate.status = 'uncertain';
+          gate.result = uncertain;
+          gate.resolve(uncertain);
+        }
         return 'abort';
       }
       return 'pass';
