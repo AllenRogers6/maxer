@@ -1464,7 +1464,6 @@ function browserReviewFieldLabel(control: BrowserReviewControl): string {
     'Unlabeled field'
   ) || 'Unlabeled field';
 }
-}
 
 export function buildBrowserReviewFields(
   controls: readonly BrowserReviewControl[],
@@ -2323,7 +2322,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
           ? control.checked
           : type === 'file'
-            ? (control as HTMLInputElement).files?.length > 0
+            ? Boolean((control as HTMLInputElement).files?.length)
             : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
     })
