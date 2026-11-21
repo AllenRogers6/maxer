@@ -2654,6 +2654,13 @@ export async function submitReviewedBrowserApplication(
     }
     if (Date.now() < confirmationDeadline) await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  const finalPayloadGate = await session.page.waitForSubmissionPayloadGate(1000);
+  if (finalPayloadGate.status !== 'matched') {
+    throw new BrowserAssistanceError(
+      finalPayloadGate.reason ?? 'The browser could not confirm that only the reviewed application request was released. Verify directly with the employer.',
+      503
+    );
+  }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer submission confirmation checked', {
     confirmed: successSignal,
     attempts: confirmationAttempts,
