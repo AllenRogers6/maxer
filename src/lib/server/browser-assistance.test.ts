@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
-import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, detectBrowserVerification, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('supported browser-assistance URLs', () => {
   it('resolves six ATS platforms and rejects host lookalikes', () => {
@@ -325,6 +325,28 @@ describe('confirmed-profile autofill field selection', () => {
       { tagName: 'input', type: 'text', placeholder: 'Phone number' },
       { tagName: 'input', type: 'text', placeholder: 'Phone number' }
     )).toBe(true);
+  });
+
+  it('resolves a unique profile field when ATS data attributes are shared by every field', () => {
+    const shared = { tagName: 'input', type: 'text', dataAutomationId: 'formField', dataTestId: 'field' };
+    expect(resolveConfirmedProfileControlIndex(
+      { ...shared, ariaLabel: 'Phone' },
+      [
+        { ...shared, ariaLabel: 'Location (City)' },
+        { ...shared, ariaLabel: 'Phone' },
+        { ...shared, ariaLabel: 'Email' }
+      ]
+    )).toBe(1);
+  });
+
+  it('prefers a unique field name over a non-unique wrapper identifier', () => {
+    expect(resolveConfirmedProfileControlIndex(
+      { tagName: 'input', type: 'tel', name: 'phone', dataAutomationId: 'formField' },
+      [
+        { tagName: 'input', type: 'tel', name: 'mobile', dataAutomationId: 'formField' },
+        { tagName: 'input', type: 'tel', name: 'phone', dataAutomationId: 'formField' }
+      ]
+    )).toBe(1);
   });
 
   it('derives only values explicitly present in the confirmed profile', () => {
