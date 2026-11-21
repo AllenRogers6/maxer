@@ -409,8 +409,9 @@ class PlaywrightPage implements BrowserPage {
       const action = new URL(submitter.getAttribute('formaction') ? submitter.formAction : form.action);
       action.hash = '';
       const method = (submitter.getAttribute('formmethod') || form.method).toUpperCase();
-      const enctype = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]!.trim().toLowerCase();
-      if (method !== 'POST' || (enctype !== 'multipart/form-data' && enctype !== 'application/x-www-form-urlencoded')) return null;
+      const enctypeValue = (submitter.getAttribute('formenctype') || form.enctype).split(';', 1)[0]!.trim().toLowerCase();
+      if (method !== 'POST' || (enctypeValue !== 'multipart/form-data' && enctypeValue !== 'application/x-www-form-urlencoded')) return null;
+      const enctype: CapturedSubmissionPayload['enctype'] = enctypeValue;
       const entries = Array.from(new FormData(form, submitter).entries());
       if (!entries.length || entries.length > 200) return null;
       if (enctype === 'application/x-www-form-urlencoded' && entries.some(([, value]) => typeof value !== 'string')) return null;
