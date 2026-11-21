@@ -274,7 +274,18 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         try {
           const responseUrl = new URL(response.url());
           if (provider === 'greenhouse' && responseUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
-            recordGeocodingIssue('HTTP ' + response.status());
+            const request = response.request();
+            const method = ['GET', 'POST', 'OPTIONS', 'HEAD'].includes(request.method().toUpperCase())
+              ? request.method().toUpperCase()
+              : 'OTHER';
+            const headers = response.headers();
+            const rawContentType = (headers['content-type'] ?? '').split(';', 1)[0]!.trim().toLowerCase();
+            const contentType = /^[a-z0-9.+-]+\\/[a-z0-9.+-]+$/.test(rawContentType) ? rawContentType : 'unknown';
+            const contentLength = Number(headers['content-length'] ?? 0);
+            const lengthLabel = Number.isSafeInteger(contentLength) && contentLength > 0 && contentLength <= 10_000_000
+              ? ' bytes=' + contentLength
+              : '';
+            recordGeocodingIssue(method + ' HTTP ' + response.status() + ' ' + contentType + lengthLabel);
           }
           const request = response.request();
           if (request.isNavigationRequest() && request.frame() === page.mainFrame() &&
@@ -287,8 +298,11 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         try {
           const requestUrl = new URL(request.url());
           if (provider === 'greenhouse' && requestUrl.hostname.toLowerCase() === GREENHOUSE_GEOCODING_HOST) {
+            const method = ['GET', 'POST', 'OPTIONS', 'HEAD'].includes(request.method().toUpperCase())
+              ? request.method().toUpperCase()
+              : 'OTHER';
             const failure = request.failure()?.errorText ?? '';
-            recordGeocodingIssue(/^[A-Z0-9_:-]{1,80}$/i.test(failure) ? failure : 'NETWORK_FAILURE');
+            recordGeocodingIssue(method + ' ' + (/^[A-Z0-9_:-]{1,80}$/i.test(failure) ? failure : 'NETWORK_FAILURE'));
           }
         } catch { /* Ignore malformed request URLs. */ }
       });
