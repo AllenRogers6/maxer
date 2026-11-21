@@ -37,7 +37,7 @@ export interface BrowserSubmissionPayloadGateStatus {
 }
 
 export interface BrowserSubmissionPayloadGateResult {
-  status: 'matched' | 'rejected';
+  status: 'matched' | 'rejected' | 'uncertain';
   reason: string | null;
 }
 
@@ -262,9 +262,9 @@ class PlaywrightSubmissionPayloadGate {
     try {
       await route.continue();
     } catch {
-      const reason = 'The matching request could not be released by the browser.';
-      gate.status = 'rejected';
-      gate.result = { status: 'rejected', reason };
+      const reason = 'The browser could not confirm whether the matching request was transmitted. Verify directly with the employer.';
+      gate.status = 'uncertain';
+      gate.result = { status: 'uncertain', reason };
       gate.resolve(gate.result);
       return 'abort';
     }
@@ -276,12 +276,19 @@ class PlaywrightSubmissionPayloadGate {
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {
     const gate = this.active;
+    let abortSucceeded = true;
+    try { await route.abort('blockedbyclient'); }
+    catch { abortSucceeded = false; }
     if (gate?.status === 'pending') {
-      gate.status = 'rejected';
-      gate.result = { status: 'rejected', reason };
+      gate.status = abortSucceeded ? 'rejected' : 'uncertain';
+      gate.result = {
+        status: abortSucceeded ? 'rejected' : 'uncertain',
+        reason: abortSucceeded
+          ? reason
+          : 'The browser could not confirm that the outgoing request was blocked. Verify directly with the employer.'
+      };
       gate.resolve(gate.result);
     }
-    await route.abort('blockedbyclient').catch(() => undefined);
   }
 
   async wait(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
