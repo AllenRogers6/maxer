@@ -22,6 +22,7 @@ export interface BrowserFieldIdentityInput {
   dataTest?: string;
   dataQa?: string;
   dataFieldId?: string;
+  ariaLabelledBy?: string;
 }
 
 export interface BrowserFieldEvidenceSignal {
@@ -79,8 +80,14 @@ export function buildBrowserFieldIdentitySignals(
   const atsIdentifier = atsIdentifiers.find(([, value]) =>
     value.length >= 3 && value.length <= 120 && !genericAtsIdentifiers.test(value)
   );
+  const labelledByIds = normalizedSignal(field.ariaLabelledBy);
+  const labelledByIdentifier = labelledByIds && labelledByIds.length <= 120 &&
+    /^[a-zA-Z0-9_:.\\-]+(?:\\s+[a-zA-Z0-9_:.\\-]+)*$/.test(labelledByIds) &&
+    !/^(?:label|prompt|field|input|form)$/i.test(labelledByIds)
+    ? 'aria-labelledby:' + labelledByIds
+    : '';
   const identifier = name ? 'name:' + name : id ? 'id:' + id :
-    atsIdentifier ? atsIdentifier[0] + ':' + atsIdentifier[1] : '';
+    atsIdentifier ? atsIdentifier[0] + ':' + atsIdentifier[1] : labelledByIdentifier;
   if (identifier) signals.push({ kind: 'control_identifier', value: identifier });
 
   const autocomplete = normalizedSignal(field.autocomplete)
