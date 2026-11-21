@@ -263,6 +263,44 @@ async function openEmployerApplicationForm(applicationId: string): Promise<void>
   throw new Error('Maxer followed four employer application links but could not confirm the actual application form. Open the employer’s final Apply link in the visible browser, then select Continue Auto Apply.');
 }
 
+const prewarmingApplicationIds = new Set<string>();
+
+function scheduleNextQueuedResumePrewarm(sessionId: string, currentItemId: string): void {
+  const preferences = getSearchPreferences();
+  if (!preferences.autoTailorApplications || !getConfirmedResumeProfile()) return;
+  const client = getDatabase().sqlite;
+  const next = client.prepare(
+    "SELECT id, application_id AS applicationId FROM application_session_items WHERE session_id = ? AND id <> ? AND status = 'queued' ORDER BY created_at, id LIMIT 1"
+  ).get(sessionId, currentItemId) as { id: string; applicationId: string } | undefined;
+  if (!next || prewarmingApplicationIds.has(next.applicationId)) return;
+  prewarmingApplicationIds.add(next.applicationId);
+
+  const timer = setTimeout(() => {
+    try {
+      const current = client.prepare(
+        "SELECT 1 FROM application_session_items WHERE id = ? AND session_id = ? AND application_id = ? AND status = 'queued'"
+      ).get(next.id, sessionId, next.applicationId);
+      if (!current || !getSearchPreferences().autoTailorApplications || !getConfirmedResumeProfile()) return;
+      const preparation = getApplicationPreparationReview(next.applicationId);
+      if (preparation.selection.resumeId || preparation.selection.tailoringId) return;
+      selectApplicationResume(next.applicationId);
+      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'prewarmed next queued application resume', {
+        sessionId,
+        queueItemId: next.id
+      });
+    } catch (error) {
+      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'next queued resume prewarm skipped', {
+        sessionId,
+        queueItemId: next.id,
+        errorType: error instanceof Error ? error.name : 'UnknownError'
+      }, 'warn');
+    } finally {
+      prewarmingApplicationIds.delete(next.applicationId);
+    }
+  }, 0);
+  timer.unref?.();
+}
+
 export async function runApplicationAutoApply(input: {
   applicationId: string;
   accountId?: string | null;
@@ -576,6 +614,7 @@ export async function runApplicationAutoApply(input: {
     if (reasons.length) {
       const message = reasons.join(' ');
       pauseApplicationSessionItemForInput(activeQueue.itemId, message);
+      scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId);
       const hints: string[] = [];
       if (missingProfileFieldLabels.length) {
         hints.push(!autofillPermission.allowed
@@ -607,6 +646,7 @@ export async function runApplicationAutoApply(input: {
     }
 
     updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval');
+    scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId);
     const submitPermission = getApplicationCapabilityStatus(applicationId, 'submit');
     if (submitPermission.allowed) {
       const submissionPreview = await getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId);
