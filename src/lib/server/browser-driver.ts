@@ -11,7 +11,8 @@ import { isApplicationAdapterHost, type ApplicationAdapterId } from '../applicat
 import { isPublicHostname } from './public-address.js';
 import {
   compareSubmissionPayloadRequest,
-  createSubmissionPayloadFingerprint,
+  createSubmissionPayloadSnapshot,
+  type CapturedSubmissionPayload,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
 
@@ -65,7 +66,7 @@ export interface BrowserPage {
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
-  captureSubmissionPayload(selector: string, index: number, secretHex: string): Promise<SubmissionPayloadSnapshot | null>;
+  captureSubmissionPayload(selector: string, index: number): Promise<SubmissionPayloadSnapshot | null>;
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult>;
   navigate(url: string): Promise<void>;
@@ -374,7 +375,7 @@ class PlaywrightPage implements BrowserPage {
   }
   async captureSubmissionPayload(selector: string, index: number, secretHex: string): Promise<SubmissionPayloadSnapshot | null> {
     if (!this.submissionPayloadGate.status().available || !/^[a-f0-9]{64}$/i.test(secretHex)) return null;
-    const captured = await this.page.locator(selector).nth(index).evaluate(async (element, keyHex: string) => {
+    const captured = await this.page.locator(selector).nth(index).evaluate(async (element) => {
       const submitter = element as HTMLButtonElement | HTMLInputElement;
       const form = submitter.form;
       if (!form || !(submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement && submitter.type === 'submit')) return null;
@@ -396,22 +397,17 @@ class PlaywrightPage implements BrowserPage {
         else totalFileBytes += value.size;
       }
       if (totalFileBytes > 100_000_000 || totalTextBytes > 8_000_000) return null;
-      const keyBytes = Uint8Array.from(keyHex.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
-      const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-      const fingerprint = async (bytes: Uint8Array): Promise<string> => {
-        const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes));
-        return Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('');
-      };
-      const payloadEntries = [];
+      const payloadEntries: CapturedSubmissionPayload['entries'] = [];
       for (const [name, value] of entries) {
         if (typeof value === 'string') {
-          payloadEntries.push({ name, kind: 'text' as const, fingerprint: await fingerprint(new TextEncoder().encode(value)) });
+          payloadEntries.push({ name, kind: 'text', value });
         } else {
-          const bytes = new Uint8Array(await value.arrayBuffer());
+          const bytes = await value.arrayBuffer();
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
           payloadEntries.push({
             name,
-            kind: 'file' as const,
-            fingerprint: await fingerprint(bytes),
+            kind: 'file',
+            sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join(''),
             filename: value.name,
             sizeBytes: value.size,
             contentType: value.type.toLowerCase() || 'application/octet-stream'
@@ -419,9 +415,9 @@ class PlaywrightPage implements BrowserPage {
         }
       }
       return { action: action.href, method: 'POST' as const, enctype, entries: payloadEntries };
-    }, secretHex);
+    });
     if (!captured) return null;
-    return { ...captured, fingerprint: createSubmissionPayloadFingerprint(captured) };
+    return createSubmissionPayloadSnapshot(captured, secretHex);
   }
   async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
     await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
