@@ -2308,7 +2308,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         .replace(/\s+/g, ' ').trim().slice(0, 200);
       return [{
         label,
-        name: control.getAttribute('name') ?? control.id,
+        name: control.getAttribute('name') || group?.id || control.id,
         type,
         role,
         groupLabel,
