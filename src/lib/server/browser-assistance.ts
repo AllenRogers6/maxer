@@ -2467,7 +2467,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
           ? control.checked
           : type === 'file'
-            ? (control.files?.length ?? 0) > 0
+            ? control instanceof HTMLInputElement && (control.files?.length ?? 0) > 0
             : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
     })
