@@ -9,6 +9,11 @@ import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 import { isPublicHostname } from './public-address.js';
+import {
+  compareSubmissionPayloadRequest,
+  createSubmissionPayloadFingerprint,
+  type SubmissionPayloadSnapshot
+} from './application-submission-payload.js';
 
 export type BrowserDriverName = 'playwright' | 'nodriver';
 export type BrowserProvider = ApplicationAdapterId;
@@ -23,6 +28,17 @@ export interface BrowserPageInspection {
     captchaChallengeVisible: boolean;
     otpInputVisible: boolean;
   };
+}
+
+export interface BrowserSubmissionPayloadGateStatus {
+  supported: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface BrowserSubmissionPayloadGateResult {
+  status: 'matched' | 'rejected';
+  reason: string | null;
 }
 
 export interface BrowserLocator {
@@ -48,6 +64,10 @@ export interface BrowserPage {
   isClosed(): Promise<boolean>;
   locator(selector: string): BrowserLocator;
   inspect(): Promise<BrowserPageInspection>;
+  getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
+  captureSubmissionPayload(selector: string, index: number, secretHex: string): Promise<SubmissionPayloadSnapshot | null>;
+  armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
+  waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult>;
   navigate(url: string): Promise<void>;
   scrollTo(x: number, y: number): Promise<void>;
   close(): Promise<void>;
@@ -158,8 +178,127 @@ class PlaywrightLocator implements BrowserLocator {
   }
 }
 
+type ActiveSubmissionPayloadGate = {
+  snapshot: SubmissionPayloadSnapshot;
+  secretHex: string;
+  status: 'pending' | 'matched' | 'rejected';
+  promise: Promise<BrowserSubmissionPayloadGateResult>;
+  resolve: (result: BrowserSubmissionPayloadGateResult) => void;
+  result: BrowserSubmissionPayloadGateResult | null;
+};
+
+class PlaywrightSubmissionPayloadGate {
+  private active: ActiveSubmissionPayloadGate | null = null;
+
+  status(): BrowserSubmissionPayloadGateStatus {
+    if (!this.active) return { supported: true, available: true, reason: null };
+    return {
+      supported: true,
+      available: false,
+      reason: this.active.status === 'pending'
+        ? 'An automatic submission payload check is already active.'
+        : 'A previous automatic submission attempt locked this page. Reload the employer form before another submission.'
+    };
+  }
+
+  arm(snapshot: SubmissionPayloadSnapshot, secretHex: string): void {
+    if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
+    let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
+    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
+    this.active = { snapshot, secretHex, status: 'pending', promise, resolve, result: null };
+  }
+
+  async inspect(route: import('playwright').Route): Promise<'pass' | 'abort'> {
+    const gate = this.active;
+    if (!gate) return 'pass';
+    const request = route.request();
+    const method = request.method().toUpperCase();
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+    if (gate.status !== 'pending') {
+      if (mutating) {
+        await route.abort('blockedbyclient').catch(() => undefined);
+        return 'abort';
+      }
+      return 'pass';
+    }
+    let mainFrameNavigation = false;
+    try {
+      mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
+    } catch { /* Ignore detached request frames. */ }
+    if (!mutating && mainFrameNavigation) {
+      await this.reject(route, 'The employer form attempted a navigation without a verifiable POST payload.');
+      return 'abort';
+    }
+    if (!mutating) return 'pass';
+
+    let body: Buffer;
+    try { body = request.postDataBuffer() ?? Buffer.alloc(0); }
+    catch {
+      await this.reject(route, 'The outgoing application request body could not be inspected.');
+      return 'abort';
+    }
+    const comparison = compareSubmissionPayloadRequest({
+      url: request.url(),
+      method,
+      contentType: request.headers()['content-type'] ?? '',
+      body
+    }, gate.snapshot, gate.secretHex);
+    if (!comparison.matched) {
+      await this.reject(route, comparison.reason ?? 'The outgoing application payload did not match the reviewed form.');
+      return 'abort';
+    }
+    gate.status = 'matched';
+    gate.result = { status: 'matched', reason: null };
+    gate.resolve(gate.result);
+    return 'pass';
+  }
+
+  private async reject(route: import('playwright').Route, reason: string): Promise<void> {
+    const gate = this.active;
+    if (gate?.status === 'pending') {
+      gate.status = 'rejected';
+      gate.result = { status: 'rejected', reason };
+      gate.resolve(gate.result);
+    }
+    await route.abort('blockedbyclient').catch(() => undefined);
+  }
+
+  async wait(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
+    const gate = this.active;
+    if (!gate) return { status: 'rejected', reason: 'The submission payload gate was not armed.' };
+    if (gate.result) return gate.result;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<BrowserSubmissionPayloadGateResult>((resolve) => {
+      timeout = setTimeout(() => {
+        const result: BrowserSubmissionPayloadGateResult = {
+          status: 'rejected',
+          reason: 'No matching outgoing application payload was observed. The submission request was not released.'
+        };
+        if (gate.status === 'pending') {
+          gate.status = 'rejected';
+          gate.result = result;
+          gate.resolve(result);
+        }
+        resolve(gate.result ?? result);
+      }, Math.max(1000, Math.min(20_000, timeoutMs)));
+    });
+    try { return await Promise.race([gate.promise, timedOut]); }
+    finally { if (timeout) clearTimeout(timeout); }
+  }
+
+  resetAfterNavigation(): void {
+    if (this.active && this.active.status !== 'pending') this.active = null;
+  }
+}
+
 class PlaywrightPage implements BrowserPage {
-  constructor(private readonly page: Page, private readonly isPaused: () => boolean, private readonly responseStatus: () => number | null, private readonly geocodingIssues: () => string[]) {}
+  constructor(
+    private readonly page: Page,
+    private readonly isPaused: () => boolean,
+    private readonly responseStatus: () => number | null,
+    private readonly geocodingIssues: () => string[],
+    private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate
+  ) {}
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
@@ -170,6 +309,65 @@ class PlaywrightPage implements BrowserPage {
     return new PlaywrightLocator(this.page.locator(selector), () => {
       if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
     });
+  }
+  getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
+    return this.submissionPayloadGate.status();
+  }
+  async captureSubmissionPayload(selector: string, index: number, secretHex: string): Promise<SubmissionPayloadSnapshot | null> {
+    if (!this.submissionPayloadGate.status().available || !/^[a-f0-9]{64}$/i.test(secretHex)) return null;
+    const captured = await this.page.locator(selector).nth(index).evaluate(async (element, keyHex: string) => {
+      const submitter = element as HTMLButtonElement | HTMLInputElement;
+      const form = submitter.form;
+      if (!form || !(submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement && submitter.type === 'submit')) return null;
+      const target = form.target.trim().toLowerCase();
+      if (target && target !== '_self') return null;
+      const action = new URL(form.action);
+      action.hash = '';
+      const method = form.method.toUpperCase();
+      const enctype = form.enctype.split(';', 1)[0]!.trim().toLowerCase();
+      if (method !== 'POST' || !['multipart/form-data', 'application/x-www-form-urlencoded'].includes(enctype)) return null;
+      const entries = Array.from(new FormData(form, submitter).entries());
+      if (!entries.length || entries.length > 200) return null;
+      let totalFileBytes = 0;
+      let totalTextBytes = 0;
+      for (const [name, value] of entries) {
+        if (!name || name.length > 512) return null;
+        if (typeof value === 'string') totalTextBytes += new TextEncoder().encode(value).length;
+        else totalFileBytes += value.size;
+      }
+      if (totalFileBytes > 100_000_000 || totalTextBytes > 8_000_000) return null;
+      const keyBytes = Uint8Array.from(keyHex.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
+      const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const fingerprint = async (bytes: Uint8Array): Promise<string> => {
+        const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes));
+        return Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('');
+      };
+      const payloadEntries = [];
+      for (const [name, value] of entries) {
+        if (typeof value === 'string') {
+          payloadEntries.push({ name, kind: 'text' as const, fingerprint: await fingerprint(new TextEncoder().encode(value)) });
+        } else {
+          const bytes = new Uint8Array(await value.arrayBuffer());
+          payloadEntries.push({
+            name,
+            kind: 'file' as const,
+            fingerprint: await fingerprint(bytes),
+            filename: value.name,
+            sizeBytes: value.size,
+            contentType: value.type.toLowerCase() || 'application/octet-stream'
+          });
+        }
+      }
+      return { action: action.href, method: 'POST' as const, enctype, entries: payloadEntries };
+    }, secretHex);
+    if (!captured) return null;
+    return { ...captured, fingerprint: createSubmissionPayloadFingerprint(captured) };
+  }
+  async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
+    this.submissionPayloadGate.arm(snapshot, secretHex);
+  }
+  waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
+    return this.submissionPayloadGate.wait(timeoutMs);
   }
   async inspect(): Promise<BrowserPageInspection> {
     const data = await this.page.evaluate(() => {
@@ -245,7 +443,9 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         acceptDownloads: false,
         serviceWorkers: 'block'
       });
+      const submissionPayloadGate = new PlaywrightSubmissionPayloadGate();
       await context.route('**/*', async (route) => {
+        if (await submissionPayloadGate.inspect(route) === 'abort') return;
         let requestUrl: URL;
         try { requestUrl = new URL(route.request().url()); } catch { await route.abort('blockedbyclient'); return; }
         const allowed = requestUrl.protocol === 'https:' && !requestUrl.username && !requestUrl.password &&
@@ -267,7 +467,10 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       };
       page.on('request', (request) => {
         try {
-          if (request.isNavigationRequest() && request.frame() === page.mainFrame()) lastHttpStatus = null;
+          if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+            lastHttpStatus = null;
+            if (request.method().toUpperCase() === 'GET') submissionPayloadGate.resetAfterNavigation();
+          }
         } catch { /* Ignore detached navigation requests. */ }
       });
       page.on('response', (response) => {
@@ -350,7 +553,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         }
       });
       return {
-        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues]),
+        page: new PlaywrightPage(page, () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues], submissionPayloadGate),
         isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
@@ -717,6 +920,20 @@ class NodriverPage implements BrowserPage {
   }
   async inspect(): Promise<BrowserPageInspection> {
     return supervisor.request<BrowserPageInspection>('inspect', { sessionId: this.sessionId }, 5000);
+  }
+  getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
+    return {
+      supported: false,
+      available: false,
+      reason: 'The Nodriver worker does not yet expose outgoing request-body interception. Automatic submission is disabled; submit manually in the employer browser.'
+    };
+  }
+  async captureSubmissionPayload(): Promise<null> { return null; }
+  async armSubmissionPayloadGate(): Promise<void> {
+    throw new Error('Automatic submission is disabled because Nodriver cannot inspect outgoing request bodies.');
+  }
+  async waitForSubmissionPayloadGate(): Promise<BrowserSubmissionPayloadGateResult> {
+    return { status: 'rejected', reason: 'Nodriver does not support the submission payload gate.' };
   }
   async isClosed(): Promise<boolean> {
     try {
