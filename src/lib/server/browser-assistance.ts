@@ -147,7 +147,26 @@ export type ConfirmedProfileField =
   | 'linkedinUrl'
   | 'githubUrl'
   | 'portfolioUrl'
-  | 'applicationSource';
+  | 'applicationSource'
+  | 'profileSummary'
+  | 'skillsSummary'
+  | 'experienceSummary'
+  | 'educationSummary'
+  | 'certificationsSummary'
+  | 'projectsSummary'
+  | 'volunteerSummary'
+  | 'awardsSummary'
+  | 'languagesSummary'
+  | 'experienceStartDate'
+  | 'experienceEndDate'
+  | 'experienceDescription'
+  | 'educationInstitution'
+  | 'educationDegree'
+  | 'educationField'
+  | 'educationStartDate'
+  | 'educationEndDate'
+  | 'educationGraduationDate'
+  | 'educationGpa';
 
 export interface BrowserFormField {
   tagName: string;
@@ -173,6 +192,7 @@ export interface BrowserFormField {
   dataFieldId?: string;
   title?: string;
   optionValue?: string;
+  multiple?: boolean;
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
@@ -191,15 +211,28 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const tagName = field.tagName.toLowerCase();
   const type = field.type.toLowerCase();
   if (!['input', 'textarea', 'select'].includes(tagName)) return null;
-  if (tagName === 'input' && !['text', 'email', 'tel', 'url', 'number'].includes(type)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel', 'url', 'number', 'date'].includes(type)) return null;
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
+  const textControl = tagName === 'textarea' || type === 'textarea';
+  const multipleControl = field.multiple === true;
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
+  const employmentContext = employmentEmployerField || employmentJobTitleField ||
+    /\b(?:work|employment|professional|career)\s*(?:experience|history|record|details|background)\b|\b(?:experience|employment)\s*(?:record|history|details)\b|\b(?:current|previous|prior|former)\s+(?:employer|company|organization|organisation|job|position|role)\b|\bemployment\b/i.test(signal);
+  const educationContext = /\b(?:educat\w*|academic|school|university|college|institution|degree|graduat\w*|major|field of study)\b/i.test(signal);
+  const educationInstitutionField = educationContext && /\b(?:school|university|college|institution|academy)\b/i.test(signal);
+  const employerField = employmentEmployerField ||
+    (employmentContext && /\b(?:employer|company|organization|organisation)\b/i.test(signal));
+  const jobTitleField = employmentJobTitleField ||
+    (employmentContext && /\b(?:job title|position title|role title|occupation|job role)\b/i.test(signal));
   const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
+  const explicitlyProfileExperience = employmentContext && (employerField || jobTitleField);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
-  if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) && !employmentEmployerField) return null;
+  if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
+      !explicitLegalNameField && !explicitlyProfileExperience && !educationInstitutionField) return null;
+
   const phoneCountryCode = autocomplete.some((token) =>
     ['tel-country-code', 'tel-extension', 'tel-area-code', 'tel-local', 'tel-local-prefix', 'tel-local-suffix'].includes(token)
   ) || /\b(?:(?:phone|telephone|tel|mobile)\s*)?(?:country|dial(?:ing)?|area|local(?:\s+(?:prefix|suffix))?)\s*code\b|\b(?:country|dial(?:ing)?|area)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?(?:extension|area code)\b/.test(signal);
@@ -225,21 +258,56 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const selectHasLocationMetadata = autocomplete.some((token) =>
     ['address-level1', 'address-level2', 'postal-code'].includes(token)
   ) || /\b(city|town|state|province|zip|postal code)\b/.test(selectLabelSignal);
-  if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata) return null;
-  if (countryField) return 'country';
-  if (employmentEmployerField) return 'employer';
-  if (employmentJobTitleField) return 'jobTitle';
 
+  if (countryField) return 'country';
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
   if (phoneField) return 'phone';
-
   if (autocomplete.includes('given-name') || /\b(first|given)\s+name\b|\bforename\b/.test(signal)) return 'firstName';
   if (autocomplete.includes('additional-name') || /\bmiddle\s+name\b/.test(signal)) return 'middleName';
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
   if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
-  if (/\bname\b/.test(signal)) return 'fullName';
+  if (/\bname\b/.test(signal) && !educationInstitutionField && !employerField) return 'fullName';
 
+  if (educationContext) {
+    if (/\b(?:gpa|grade point average)\b/.test(signal)) return 'educationGpa';
+    if (/\b(?:graduation|graduated|completion|completed)\s*(?:date|year)?\b|\byear of graduation\b/.test(signal)) return 'educationGraduationDate';
+    if (/\b(?:start|from|beginning)\s*(?:date|year)|\battended from\b/.test(signal)) return 'educationStartDate';
+    if (/\b(?:end|to)\s*(?:date|year)|\battended to\b/.test(signal)) return 'educationEndDate';
+    if (/\b(?:major|field of study|area of study|concentration|speciali[sz]ation|discipline)\b/.test(signal)) return 'educationField';
+    if (/\b(?:degree|qualification|credential)\b/.test(signal)) return 'educationDegree';
+    if (educationInstitutionField) return 'educationInstitution';
+    if (textControl && /\b(?:education|educational|academic)\b/.test(signal)) return 'educationSummary';
+  }
+
+  if (employmentContext) {
+    if (employerField) return 'employer';
+    if (jobTitleField) return 'jobTitle';
+    if (/\b(?:start|from|beginning)\s*(?:date|month|year)|\bstarted\b|\bstart date\b/.test(signal)) return 'experienceStartDate';
+    if (/\b(?:end|to)\s*(?:date|month|year)|\bended\b|\bend date\b/.test(signal)) return 'experienceEndDate';
+    if (/\b(?:responsibilit|duties|achievements|accomplishments|job description|role description)\b/.test(signal)) return 'experienceDescription';
+    if (textControl && /\b(?:work|employment|professional|career)\b/.test(signal)) return 'experienceSummary';
+  }
+
+  const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
+  const certificationTarget = skillTarget ||
+    /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
+  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|tools and technologies|technologies|programming languages)\b/.test(signal) &&
+      (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
+    return 'skillsSummary';
+  }
+  if (/\b(?:certifications?|certificates|licenses|licences|professional credentials)\b/.test(signal) &&
+      (certificationTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
+    return 'certificationsSummary';
+  }
+  if (textControl && /\b(?:projects?|portfolio projects?)\b/.test(signal)) return 'projectsSummary';
+  if (textControl && /\bvolunteer(?:ing)? experience\b/.test(signal)) return 'volunteerSummary';
+  if (textControl && /\b(?:awards?|honors?|honours|achievements)\b/.test(signal)) return 'awardsSummary';
+  if (textControl && /\b(?:languages?|language proficiency)\b/.test(signal)) return 'languagesSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio)\b|\bdescribe your professional background\b/.test(signal)) return 'profileSummary';
+
+  if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
+      !educationContext && !employmentContext && !multipleControl) return null;
   if (/\bcity\s*(?:(?:,|\/|\+)\s*|(?:and|&)\s+)(?:state|province)\b|\bcity\s+(?:state|province)\b/.test(signal)) return 'cityState';
   if (autocomplete.includes('address-level2') || /\b(city|town)\b/.test(signal)) return 'city';
   if (autocomplete.includes('address-level1') || /\b(state|province)\b/.test(signal)) return 'state';
@@ -251,7 +319,6 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
 }
-
 export function isConfirmedPhoneCountryControl(field: BrowserFormField): boolean {
   return field.role?.toLowerCase() === 'combobox' &&
     field.groupLabel?.trim().toLowerCase() === 'phone' &&
@@ -302,12 +369,134 @@ function confirmedProfileNameParts(profile: ExtractedResumeProfile): {
   };
 }
 
-export function confirmedProfileFieldValue(
+type EducationProfileRecord = {
+  institution: string;
+  degree: string;
+  field: string;
+  startDate: string;
+  endDate: string;
+  graduationDate: string;
+  gpa: string;
+};
+
+function parseEducationProfileRecords(profile: ExtractedResumeProfile): EducationProfileRecord[] {
+  const records: EducationProfileRecord[] = [];
+  let current: EducationProfileRecord = {
+    institution: '', degree: '', field: '', startDate: '', endDate: '', graduationDate: '', gpa: ''
+  };
+  const hasData = (record: EducationProfileRecord) => Object.values(record).some(Boolean);
+  const flush = () => {
+    if (hasData(current)) records.push(current);
+    current = { institution: '', degree: '', field: '', startDate: '', endDate: '', graduationDate: '', gpa: '' };
+  };
+  const degreePattern = /\b(?:associate(?: of (?:arts|science|applied science))?|bachelor(?: of (?:arts|science|engineering|fine arts|business administration))?|master(?: of (?:arts|science|business administration|engineering|fine arts))?|doctor(?: of (?:philosophy|medicine|education|law))?|ph\.?\s?d\.?|m\.?\s?b\.?\s?a\.?|b\.?\s?s\.?|b\.?\s?a\.?|m\.?\s?s\.?|diploma|ged)\b/i;
+  const institutionPattern = /\b(?:university|college|institute|school|academy)\b/i;
+  const datePattern = /\b(?:19|20)\d{2}\b/g;
+  for (const line of profile.education.replace(/\r\n?/g, '\n').split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 80)) {
+    const segments = line.split(/\s*[,;|]\s*|\s+[—–]\s+/).map((item) => item.trim()).filter(Boolean);
+    const hasDegree = segments.some((item) => degreePattern.test(item) || /^(?:degree|qualification|credential)\s*:/i.test(item));
+    const hasInstitution = segments.some((item) => institutionPattern.test(item) || /^(?:school|institution|university|college)\s*:/i.test(item));
+    if ((hasDegree && current.degree) || (hasInstitution && current.institution)) flush();
+
+    for (const segment of segments) {
+      const explicitInstitution = /^(?:school|institution|university|college)\s*:\s*(.+)$/i.exec(segment);
+      const explicitDegree = /^(?:degree|qualification|credential)\s*:\s*(.+)$/i.exec(segment);
+      const explicitField = /^(?:major|field of study|area of study|concentration|specialization|specialisation)\s*:\s*(.+)$/i.exec(segment);
+      const explicitGpa = /^(?:gpa|grade point average)\s*:\s*([0-4](?:\.\d{1,2})?)/i.exec(segment);
+      const explicitGraduation = /^(?:graduation|graduated|completion|completed)\s*(?:date|year)?\s*:\s*(.+)$/i.exec(segment);
+      if (explicitInstitution?.[1]) current.institution = explicitInstitution[1].trim();
+      else if (explicitDegree?.[1]) current.degree = explicitDegree[1].trim();
+      else if (explicitField?.[1]) current.field = explicitField[1].trim();
+      else if (explicitGpa?.[1]) current.gpa = explicitGpa[1].trim();
+      else if (explicitGraduation?.[1]) current.graduationDate = explicitGraduation[1].trim();
+      else if (institutionPattern.test(segment)) current.institution ||= segment;
+      else if (degreePattern.test(segment)) {
+        current.degree ||= segment;
+        const major = /\b(?:in|major(?:ing)? in)\s+([^,;|—–]+)/i.exec(segment);
+        if (major?.[1]) current.field ||= major[1].trim();
+      } else if (!current.field && /\b(?:major|field of study|concentration|speciali[sz]ation)\b/i.test(segment)) {
+        current.field = segment.replace(/^[^:]+:\s*/i, '').trim();
+      }
+      const gpa = /\b(?:gpa|grade point average)\s*[:=]?\s*([0-4](?:\.\d{1,2})?)/i.exec(segment);
+      if (gpa?.[1]) current.gpa ||= gpa[1];
+      const range = /((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?\s+)?(?:19|20)\d{2})\s*(?:-|–|—|to)\s*((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?\s+)?(?:19|20)\d{2})/i.exec(segment);
+      if (range) {
+        current.startDate ||= range[1]!.trim();
+        current.endDate ||= range[2]!.trim();
+      } else {
+        const years = [...segment.matchAll(datePattern)].map((match) => match[0]);
+        if (years.length && !current.graduationDate) current.graduationDate = years.at(-1)!;
+      }
+      if (!current.graduationDate) {
+        const graduation = /\b(?:graduated|graduation|completed)\b[^,;|]*(?:(?:19|20)\d{2})/i.exec(segment);
+        if (graduation) current.graduationDate = (graduation[0].match(/(?:19|20)\d{2}/) ?? [''])[0]!;
+      }
+    }
+  }
+  flush();
+  return records;
+}
+
+function profileExperienceEntries(profile: ExtractedResumeProfile) {
+  return buildStructuredResumeEntries(profile)
+    .filter((entry) => entry.section === 'experience' && entry.entryType === 'experience')
+    .sort((left, right) => left.sortOrder - right.sortOrder);
+}
+
+function profileRecordIndex(
   field: ConfirmedProfileField,
-  profile: ExtractedResumeProfile
+  control: BrowserFormField | null,
+  controls: readonly BrowserFormField[],
+  recordCount: number
+): number | null {
+  if (recordCount < 1) return null;
+  if (!control || recordCount === 1) return 0;
+  const signal = fieldSignal(control);
+  const identifiers = [control.name, control.id, control.dataAutomationId, control.dataTestId, control.dataTest, control.dataQa]
+    .filter(Boolean).join(' ');
+  const zeroBased = /(?:experience|employment|work|job|position|role|education|academic|school)[a-z_-]{0,24}[_\[](\d{1,2})[\]_-]/i.exec(identifiers);
+  if (zeroBased) {
+    const index = Number(zeroBased[1]);
+    return index < recordCount ? index : null;
+  }
+  const ordinal = /\b(?:experience|employment|work|job|position|role|education|academic|school)\s*(?:entry|record|#|no\.?|number)?\s*(\d{1,2})\b/i.exec(signal);
+  if (ordinal) {
+    const index = Number(ordinal[1]) - 1;
+    return index >= 0 && index < recordCount ? index : null;
+  }
+  if (/\b(?:current|latest|most recent|present|first|1st)\b/i.test(signal)) return 0;
+  if (/\b(?:second|2nd|previous|prior|former)\b/i.test(signal)) return recordCount > 1 ? 1 : null;
+  if (/\b(?:third|3rd)\b/i.test(signal)) return recordCount > 2 ? 2 : null;
+
+  const peers = controls.filter((candidate) => classifyConfirmedProfileField(candidate) === field);
+  if (peers.length > 1 && peers.length <= recordCount) {
+    const index = peers.indexOf(control);
+    if (index >= 0) return index;
+  }
+  return 0;
+}
+
+function profileTextValue(value: string | undefined, control: BrowserFormField | null): string {
+  const normalized = (value ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!normalized) return '';
+  return control?.tagName.toLowerCase() === 'textarea' ? normalized : normalized.replace(/\n+/g, ', ');
+}
+
+function profileCollectionValues(field: ConfirmedProfileField, profile: ExtractedResumeProfile): string[] {
+  const value = field === 'skillsSummary' ? profile.skills : field === 'certificationsSummary' ? profile.certifications : '';
+  return [...new Set(value.replace(/\r\n?/g, '\n').split(/\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 100);
+}
+
+export function confirmedProfileFieldValueForControl(
+  field: ConfirmedProfileField,
+  control: BrowserFormField | null,
+  profile: ExtractedResumeProfile,
+  controls: readonly BrowserFormField[] = []
 ): string {
   const names = confirmedProfileNameParts(profile);
   const location = profileLocationParts(profile);
+  const experiences = profileExperienceEntries(profile);
+  const education = parseEducationProfileRecords(profile);
   switch (field) {
     case 'fullName': return profile.fullName.trim();
     case 'firstName': return names.firstName;
@@ -322,13 +511,52 @@ export function confirmedProfileFieldValue(
     case 'state': return location.state;
     case 'postalCode': return location.postalCode;
     case 'country': return profile.country?.trim() ?? '';
-    case 'employer': return buildStructuredResumeEntries(profile).find((entry) =>
-      entry.section === 'experience' && entry.entryType === 'experience' && entry.organization?.trim() && entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
-    )?.organization?.trim() ?? '';
-    case 'jobTitle': return buildStructuredResumeEntries(profile).find((entry) =>
-      entry.section === 'experience' && entry.entryType === 'experience' &&
-      entry.title?.trim() && entry.title.trim().toLowerCase() !== 'experience'
-    )?.title?.trim() ?? '';
+    case 'employer':
+    case 'jobTitle':
+    case 'experienceStartDate':
+    case 'experienceEndDate':
+    case 'experienceDescription': {
+      const index = profileRecordIndex(field, control, controls, experiences.length);
+      if (index === null) return '';
+      const entry = experiences[index];
+      if (!entry) return '';
+      if (field === 'employer') return entry.organization?.trim() ?? '';
+      if (field === 'jobTitle') return entry.title?.trim() ?? '';
+      if (field === 'experienceStartDate') return entry.startDate?.trim() ?? '';
+      if (field === 'experienceEndDate') return entry.endDate?.trim() ?? '';
+      return buildStructuredResumeEntries(profile)
+        .filter((item) => item.section === 'experience' && item.entryType === 'experience_bullet' && item.groupId === entry.groupId)
+        .map((item) => item.value.replace(/^\s*[•●▪◦*-]\s*/, '').trim())
+        .filter(Boolean).join('\n');
+    }
+    case 'educationInstitution':
+    case 'educationDegree':
+    case 'educationField':
+    case 'educationStartDate':
+    case 'educationEndDate':
+    case 'educationGraduationDate':
+    case 'educationGpa': {
+      const index = profileRecordIndex(field, control, controls, education.length);
+      if (index === null) return '';
+      const entry = education[index];
+      if (!entry) return '';
+      if (field === 'educationInstitution') return entry.institution;
+      if (field === 'educationDegree') return entry.degree;
+      if (field === 'educationField') return entry.field;
+      if (field === 'educationStartDate') return entry.startDate;
+      if (field === 'educationEndDate') return entry.endDate;
+      if (field === 'educationGraduationDate') return entry.graduationDate || entry.endDate;
+      return entry.gpa;
+    }
+    case 'profileSummary': return profileTextValue(profile.summary, control);
+    case 'skillsSummary': return profileTextValue(profile.skills, control);
+    case 'experienceSummary': return profileTextValue(profile.experience, control);
+    case 'educationSummary': return profileTextValue(profile.education, control);
+    case 'certificationsSummary': return profileTextValue(profile.certifications, control);
+    case 'projectsSummary': return profileTextValue(profile.projects, control);
+    case 'volunteerSummary': return profileTextValue(profile.volunteerExperience, control);
+    case 'awardsSummary': return profileTextValue(profile.awards, control);
+    case 'languagesSummary': return profileTextValue(profile.languages, control);
     case 'linkedinUrl': return profile.linkedinUrl?.trim() ?? '';
     case 'githubUrl': return profile.githubUrl?.trim() ?? '';
     case 'portfolioUrl': return profile.portfolioUrl?.trim() ?? '';
@@ -336,6 +564,12 @@ export function confirmedProfileFieldValue(
   }
 }
 
+export function confirmedProfileFieldValue(
+  field: ConfirmedProfileField,
+  profile: ExtractedResumeProfile
+): string {
+  return confirmedProfileFieldValueForControl(field, null, profile);
+}
 export interface ConfirmedProfileControlIdentity extends BrowserFormField {
   dataTestId?: string;
   dataAutomationId?: string;
@@ -4317,6 +4551,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         dataIntlTelInputId: control.getAttribute('data-intl-tel-input-id') ?? '',
         value: control.value,
+        multiple: control instanceof HTMLSelectElement ? control.multiple :
+          role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
         visible: control.getClientRects().length > 0 &&
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
@@ -4414,9 +4650,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
-    const value = confirmedProfileFieldValue(field, profile);
-    if (!value) {
-      if (control.required) skipped.push({ field: fieldLabel, reason: 'No confirmed value for this field exists in your local profile.' });
+    const value = confirmedProfileFieldValueForControl(field, control, profile, controls);
+    if (!value || (control.type.toLowerCase() === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
+      if (control.required) skipped.push({ field: fieldLabel, reason: value
+        ? 'The confirmed profile does not contain a complete date accepted by this employer date control.'
+        : 'No confirmed value for this field exists in your local profile.' });
       continue;
     }
 
@@ -4509,7 +4747,39 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
       let retainedValue = '';
       let readbackMatchesSource = false;
-      if (control.role === 'combobox') {
+      if ((field === 'skillsSummary' || field === 'certificationsSummary') &&
+          control.tagName.toLowerCase() === 'select' && control.multiple) {
+        const optionState = await locator.evaluate((element) => ({
+          selectedCount: (element as HTMLSelectElement).selectedOptions.length,
+          options: Array.from((element as HTMLSelectElement).options)
+            .filter((option) => !option.disabled && option.value)
+            .map((option) => ({ value: option.value, label: option.label || option.textContent || '' }))
+        }));
+        if (optionState.selectedCount > 0) {
+          skipped.push({ field: fieldLabel, reason: 'The employer multi-select already contains choices. Maxer did not change them.' });
+          continue;
+        }
+        const requested = profileCollectionValues(field, profile);
+        const matches = requested.map((item) => optionState.options.filter((option) =>
+          normalizeApplicationAnswerOption(option.label) === normalizeApplicationAnswerOption(item) ||
+          normalizeApplicationAnswerOption(option.value) === normalizeApplicationAnswerOption(item)
+        ));
+        if (!requested.length || matches.some((items) => items.length !== 1)) {
+          skipped.push({ field: fieldLabel, reason: 'Maxer could not match every skill or certification to exactly one employer option. The field was left unchanged.' });
+          continue;
+        }
+        const selectedValues = matches.map((items) => items[0]!.value);
+        attemptedWrite = true;
+        evidenceMappingRule = 'exact_option';
+        await locator.selectOption(selectedValues, { timeout: 2500 });
+        const selected = await locator.evaluate((element) =>
+          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.label || option.textContent || '')
+        );
+        const expected = matches.map((items) => normalizeApplicationAnswerOption(items[0]!.label));
+        readbackMatchesSource = selected.length === expected.length &&
+          expected.every((item) => selected.map(normalizeApplicationAnswerOption).includes(item));
+        retainedValue = selected.join(', ');
+      } else if (control.role === 'combobox') {
         attemptedWrite = true;
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
         retainedValue = selection.selected;

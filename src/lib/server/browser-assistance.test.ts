@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('Greenhouse upload confirmation', () => {
   const successfulResponse = {
@@ -750,6 +750,75 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('linkedinUrl', { ...profile, linkedinUrl: 'https://linkedin.com/in/morgan' })).toBe('https://linkedin.com/in/morgan');
     expect(confirmedProfileFieldValue('githubUrl', { ...profile, githubUrl: 'https://github.com/morgan' })).toBe('https://github.com/morgan');
     expect(confirmedProfileFieldValue('portfolioUrl', { ...profile, portfolioUrl: 'https://morgan.dev' })).toBe('https://morgan.dev');
+  });
+
+  it('matches structured experience and education records and profile-backed free-text fields', () => {
+    const profile = {
+      fullName: 'Morgan Lee',
+      email: 'morgan.lee@example.com',
+      phone: '(612) 555-0133',
+      location: 'Minneapolis, MN',
+      summary: 'Customer-focused professional with experience supporting technical teams.',
+      skills: 'TypeScript\nPython\nLinux',
+      experience: [
+        'Retail Associate — Target — 2022 - 2024',
+        '• Assisted customers and resolved order issues',
+        'Software Engineer — Acme — 2019 - 2021',
+        '• Built internal APIs and automated reports'
+      ].join('\n'),
+      education: [
+        'Bachelor of Science in Computer Science, University of Minnesota, 2020',
+        'Associate of Arts, Normandale Community College, 2018'
+      ].join('\n'),
+      certifications: 'AWS Certified Developer\nCompTIA Security+',
+      projects: 'Built a local inventory application.',
+      volunteerExperience: '',
+      awards: '',
+      languages: ''
+    };
+    const recentEmployer = field({ name: 'employment_0_company', label: 'Employer' });
+    const previousEmployer = field({ name: 'employment_1_company', label: 'Employer' });
+    const recentTitle = field({ name: 'employment_0_job_title', label: 'Job title' });
+    const previousTitle = field({ name: 'employment_1_job_title', label: 'Job title' });
+    const employmentControls = [recentEmployer, previousEmployer, recentTitle, previousTitle];
+
+    expect(classifyConfirmedProfileField(recentEmployer)).toBe('employer');
+    expect(classifyConfirmedProfileField(recentTitle)).toBe('jobTitle');
+    expect(confirmedProfileFieldValueForControl('employer', recentEmployer, profile, employmentControls)).toBe('Target');
+    expect(confirmedProfileFieldValueForControl('employer', previousEmployer, profile, employmentControls)).toBe('Acme');
+    expect(confirmedProfileFieldValueForControl('jobTitle', recentTitle, profile, employmentControls)).toBe('Retail Associate');
+    expect(confirmedProfileFieldValueForControl('jobTitle', previousTitle, profile, employmentControls)).toBe('Software Engineer');
+
+    const firstSchool = field({ name: 'education_0_institution', label: 'School or institution' });
+    const secondSchool = field({ name: 'education_1_institution', label: 'School or institution' });
+    const schoolControls = [firstSchool, secondSchool];
+    expect(classifyConfirmedProfileField(firstSchool)).toBe('educationInstitution');
+    expect(confirmedProfileFieldValueForControl('educationInstitution', firstSchool, profile, schoolControls)).toBe('University of Minnesota');
+    expect(confirmedProfileFieldValueForControl('educationInstitution', secondSchool, profile, schoolControls)).toBe('Normandale Community College');
+    expect(confirmedProfileFieldValueForControl('educationDegree', field({ name: 'education_0_degree', label: 'Degree' }), profile)).toBe('Bachelor of Science in Computer Science');
+    expect(confirmedProfileFieldValueForControl('educationField', field({ label: 'Major or field of study' }), profile)).toBe('Computer Science');
+    expect(confirmedProfileFieldValueForControl('educationGraduationDate', field({ label: 'Graduation year' }), profile)).toBe('2020');
+
+    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'Please describe your relevant work experience' }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'Describe your educational background' }))).toBe('educationSummary');
+    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'List the skills and technologies you use' }))).toBe('skillsSummary');
+    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'List your certifications and licenses' }))).toBe('certificationsSummary');
+    expect(confirmedProfileFieldValue('skillsSummary', profile)).toBe('TypeScript\nPython\nLinux');
+    expect(confirmedProfileFieldValue('certificationsSummary', profile)).toBe('AWS Certified Developer\nCompTIA Security+');
+    expect(confirmedProfileFieldValue('profileSummary', profile)).toContain('Customer-focused professional');
+  });
+
+  it('does not infer motivation, eligibility, or sensitive demographic answers from resume content', () => {
+    for (const label of [
+      'Why do you want to work here?',
+      'Are you authorized to work in this country?',
+      'Will you require visa sponsorship?',
+      'Gender identity',
+      'Veteran status',
+      'Preferred salary'
+    ]) {
+      expect(classifyConfirmedProfileField(field({ label, tagName: 'textarea' }))).toBeNull();
+    }
   });
 });
 
