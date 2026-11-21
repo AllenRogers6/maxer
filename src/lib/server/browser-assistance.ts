@@ -200,8 +200,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const explicitLegalNameField = /\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) && !employmentEmployerField) return null;
-  const phoneCountryCode = autocomplete.includes('tel-country-code') || autocomplete.includes('tel-extension') ||
-    /\b(?:(?:phone|telephone|tel)\s*)?(?:country|dial(?:ing)?)\s*code\b|\b(?:country|dial(?:ing)?)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?extension\b/.test(signal);
+  const phoneCountryCode = autocomplete.some((token) =>
+    ['tel-country-code', 'tel-extension', 'tel-area-code', 'tel-local', 'tel-local-prefix', 'tel-local-suffix'].includes(token)
+  ) || /\b(?:(?:phone|telephone|tel|mobile)\s*)?(?:country|dial(?:ing)?|area|local(?:\s+(?:prefix|suffix))?)\s*code\b|\b(?:country|dial(?:ing)?|area)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?(?:extension|area code)\b/.test(signal);
   const phoneField = !phoneCountryCode && (type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
     autocomplete.some((token) => token === 'tel' || token === 'tel-national') ||
     /\b(phone|telephone|mobile|cell(?:ular)?(?: phone)?|contact number|phone number)\b/.test(signal));
