@@ -3044,10 +3044,15 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         : null;
       const maxCountMatch = /(?:max(?:imum)?(?: of)?|up to|limit of)\s*(\d+)\s*(?:files?|documents?)\b/i.exec(constraintText);
       const controlStyle = getComputedStyle(input);
-      const triggerTargets = [
-        ...Array.from(document.querySelectorAll('label')).filter((label) => label.htmlFor === input.id && Boolean(input.id)),
-        ...Array.from((input.parentElement ?? document.body).querySelectorAll('button, [role="button"], label'))
-      ];
+      const triggerTargets = new Set<Element>();
+      const wrappingLabel = input.closest('label');
+      if (wrappingLabel) triggerTargets.add(wrappingLabel);
+      for (const label of Array.from(document.querySelectorAll('label')).filter((candidate) => candidate.htmlFor === input.id && Boolean(input.id))) {
+        triggerTargets.add(label);
+      }
+      for (let ancestor = input.parentElement, depth = 0; ancestor && depth < 6; ancestor = ancestor.parentElement, depth += 1) {
+        for (const target of Array.from(ancestor.querySelectorAll('button, [role="button"], label'))) triggerTargets.add(target);
+      }
       const triggerVisible = triggerTargets.some((target) => {
         const label = [target.textContent, target.getAttribute('aria-label'), target.getAttribute('title')].filter(Boolean).join(' ');
         const style = getComputedStyle(target);
