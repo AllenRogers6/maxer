@@ -127,6 +127,7 @@ export interface BrowserFormField {
   name?: string;
   id?: string;
   autocomplete?: string;
+  inputMode?: string;
   label?: string;
   ariaLabel?: string;
   placeholder?: string;
@@ -135,7 +136,7 @@ export interface BrowserFormField {
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation)\b/i;
 
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.label, field.ariaLabel, field.placeholder]
+  return [field.name, field.id, field.autocomplete, field.inputMode, field.label, field.ariaLabel, field.placeholder]
     .filter(Boolean)
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -149,11 +150,15 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const tagName = field.tagName.toLowerCase();
   const type = field.type.toLowerCase();
   if (!['input', 'textarea', 'select'].includes(tagName)) return null;
-  if (tagName === 'input' && !['text', 'email', 'tel', 'url'].includes(type)) return null;
+  if (tagName === 'input' && !['text', 'email', 'tel', 'url', 'number'].includes(type)) return null;
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
   if (SENSITIVE_FIELD_SIGNAL.test(signal)) return null;
+  const phoneField = type === 'tel' || field.inputMode?.toLowerCase() === 'tel' ||
+    autocomplete.some((token) => token === 'tel' || token.startsWith('tel-')) ||
+    /\b(phone|telephone|mobile)\b/.test(signal);
+  if (tagName === 'input' && type === 'number' && !phoneField && !/\b(zip|postal code)\b/.test(signal)) return null;
 
   const currentResidenceCountry = autocomplete.includes('country-name') ||
     /^(?:country|country name|current country|country of residence|residence country)$/.test(signal) ||
@@ -166,7 +171,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (countryField) return 'country';
 
   if (autocomplete.includes('email') || type === 'email' || /\b(email|e mail)\b/.test(signal)) return 'email';
-  if (autocomplete.includes('tel') || type === 'tel' || /\b(phone|telephone|mobile)\b/.test(signal)) return 'phone';
+  if (phoneField) return 'phone';
 
   if (autocomplete.includes('given-name') || /\b(first name|given name)\b/.test(signal)) return 'firstName';
   if (autocomplete.includes('family-name') || /\b(last name|family name|surname)\b/.test(signal)) return 'lastName';
@@ -183,6 +188,12 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (referralField) return 'applicationSource';
   if (/^(current )?location$/.test(signal)) return 'location';
   return null;
+}
+
+export function isConfirmedCurrentResidenceCountry(field: BrowserFormField): boolean {
+  const signal = fieldSignal(field);
+  return /\b(current country|country of residence|residence country)\b/.test(signal) ||
+    /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
 }
 
 function profileLocationParts(profile: ExtractedResumeProfile): { city: string; state: string; postalCode: string } {
@@ -1219,7 +1230,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
       const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
       const name = control.getAttribute('name') ?? '';
       const id = control.id;
@@ -1555,7 +1566,7 @@ async function resolveCurrentEmployerFileInput(
         .map((label) => label.textContent ?? '');
       const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '');
-      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"]');
+      const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
       const context = fieldContainer?.textContent ?? [
         input.parentElement?.textContent,
         input.parentElement?.parentElement?.textContent,
@@ -1717,7 +1728,7 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           .map((label) => label.textContent ?? '');
         const labelledBy = (input.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '');
-        const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"]');
+        const fieldContainer = input.closest('label, fieldset, [role="group"], [data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
         const context = fieldContainer?.textContent ?? [
           input.parentElement?.textContent,
           input.parentElement?.parentElement?.textContent,
@@ -2073,7 +2084,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
       const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
       const rawLabel = groupLabel || labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
@@ -2209,7 +2220,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]');
+      const container = control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]');
       const containerLabel = container?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? '';
       return {
         tagName: control.tagName.toLowerCase(),
@@ -2217,8 +2228,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         name: control.getAttribute('name') ?? '',
         id: control.id,
         autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
         label: [
           Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
+          control.closest('fieldset, [role="group"]')?.querySelector('legend')?.textContent ?? '',
           labelledBy,
           containerLabel
         ].filter(Boolean).join(' '),
@@ -2250,6 +2263,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       continue;
     }
+    if (field === 'country' && !isConfirmedCurrentResidenceCountry(control)) {
+      if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
+      continue;
+    }
     const value = confirmedProfileFieldValue(field, profile);
     if (!value) {
       if (control.required) skipped.push({ field: fieldLabel, reason: 'No confirmed value for this field exists in your local profile.' });
@@ -2267,6 +2284,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             name: control.getAttribute('name') ?? '',
             id: control.id,
             autocomplete: control.getAttribute('autocomplete') ?? '',
+            inputMode: control.getAttribute('inputmode') ?? '',
             dataTestId: control.getAttribute('data-testid') ?? '',
             dataAutomationId: control.getAttribute('data-automation-id') ?? '',
             dataTest: control.getAttribute('data-test') ?? '',
@@ -2274,10 +2292,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
               .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
             placeholder: control.getAttribute('placeholder') ?? '',
             label: [
+              control.closest('fieldset, [role="group"]')?.querySelector('legend')?.textContent ?? '',
               Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' '),
               (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
                 .map((id) => document.getElementById(id)?.textContent ?? '').join(' '),
-              control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"]')
+              control.closest('[data-automation-id="formField"], .field, .form-field, [data-testid*="field"], [data-test*="field"], [data-field], [class*="form-field"], [class*="question"]')
                 ?.querySelector('label, legend, [data-automation-id*="label"], [data-testid*="label"]')?.textContent ?? ''
             ].filter(Boolean).join(' ')
           };
@@ -2308,7 +2327,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
         await locator.selectOption(matches[0]!.value, { timeout: 2500 });
       } else {
-        await locator.fill(value, { timeout: 2500 });
+        const fillValue = field === 'phone' && control.type.toLowerCase() === 'number'
+          ? value.replace(/\D/g, '')
+          : value;
+        await locator.fill(fillValue, { timeout: 2500 });
       }
       const valid = await locator.evaluate((element) => (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).checkValidity());
       if (!valid) {
