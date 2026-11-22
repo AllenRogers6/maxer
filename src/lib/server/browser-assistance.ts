@@ -5700,7 +5700,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           label: option.label || option.textContent || ''
         })));
         const matches = options.filter((option) =>
-          applicationAnswerMatchesOption(field, value, option.label, option.value) ||
+          applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value) ||
           confirmedProfileOptionMatches(field, value, option.label, option.value)
         );
         if (matches.length !== 1) {
@@ -5716,7 +5716,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         evidenceMappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(selectedLabel)
           ? 'exact_option'
           : 'closed_alias';
-        readbackMatchesSource = applicationAnswerMatchesOption(field, value, selectedLabel, retainedValue);
+        readbackMatchesSource = applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue);
       } else {
         operationStage = 'fill_text';
         const fillValue = field === 'phone' && phoneCountry

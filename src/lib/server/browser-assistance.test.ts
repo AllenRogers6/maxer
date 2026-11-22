@@ -2370,3 +2370,17 @@ describe('confirmed profile control scan reuse', () => {
     expect(scan).toContain('currentMaxLength = currentControls[controlIndex]!.maxLength');
   });
 });
+
+
+describe('native profile select prompt matching', () => {
+  it('uses the visible employer label rather than the internal profile field key', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const profileFill = source.slice(
+      source.indexOf('export async function autofillConfirmedProfile'),
+      source.indexOf('export async function fillReviewedApplicationAnswers')
+    );
+    expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value)');
+    expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue)');
+    expect(profileFill).not.toContain('applicationAnswerMatchesOption(field, value, option.label, option.value)');
+  });
+});
