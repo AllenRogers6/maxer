@@ -374,6 +374,7 @@ export async function fillReviewedApplicationAnswersForSession(
     }
   }
 
+  if (filledQuestions.length) session.questionCache = null;
   getDatabase().sqlite.prepare(
     'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
