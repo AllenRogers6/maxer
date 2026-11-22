@@ -140,14 +140,14 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
-  const explicitNameSuffix = autocomplete.includes('honorific-suffix') ||
-    /\b(?:name|last name|family name)\s+suffix\b|\bsuffix\s+(?:of|for)\s+(?:your )?name\b/.test(signal);
+  const explicitNameSuffix = autocomplete.includes('honorific-suffix');
   if (explicitNameSuffix && !SENSITIVE_FIELD_SIGNAL.test(signal)) return 'nameSuffix';
   if (autocomplete.includes('honorific-prefix') ||
       /^(?:prefix|salutation|honorific)$/.test(signal) ||
       /\b(?:name|salutation|honorific)\s+prefix\b|\bprefix\s+(?:of|for)\s+(?:your )?name\b/.test(signal)) return null;
   const textControl = tagName === 'textarea' || type === 'textarea';
   const multipleControl = field.multiple === true;
+  const explicitSummaryRequest = /\b(?:list|summari[sz]e)\b/.test(signal);
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
   const employmentJobTitleField = /\bwhat is your current or previous job title\b|\bcurrent or previous job title\b/.test(signal);
   const employmentContext = employmentEmployerField || employmentJobTitleField ||
@@ -216,7 +216,10 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('additional-name') || /\bmiddle\s+name\b/.test(signal)) return 'middleName';
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
-  if (autocomplete.includes('name') || /\b(full name|legal name|applicant name|candidate name|your full name|your legal name|name as it appears)\b/.test(signal)) return 'fullName';
+  const conventionalNameAttribute = field.name?.trim().toLowerCase() === 'name' &&
+    ![field.label, field.ariaLabel, field.placeholder].some((value) => value?.trim());
+  if (autocomplete.includes('name') || conventionalNameAttribute ||
+      /\b(full name|legal name|applicant name|candidate name|your full name|your legal name|name as it appears)\b/.test(signal)) return 'fullName';
   const localizedField = classifyLocalizedCoreProfileField(field);
   if (localizedField) return localizedField;
 
@@ -237,13 +240,14 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (/\b(?:start|from|beginning)\s*(?:date|month|year)|\bstarted\b|\bstart date\b/.test(signal)) return 'experienceStartDate';
     if (/\b(?:end|to)\s*(?:date|month|year)|\bended\b|\bend date\b/.test(signal)) return 'experienceEndDate';
     if (/\b(?:responsibilit|duties|achievements|accomplishments|job description|role description)\b/.test(signal)) return 'experienceDescription';
-    if (textControl && /\b(?:work|employment|professional|career)\b/.test(signal)) return 'experienceSummary';
+    if (textControl && explicitSummaryRequest &&
+        /\b(?:work|employment|career)\b/.test(signal) &&
+        /\b(?:experience|history|roles?|positions?|responsibilities|duties)\b/.test(signal)) return 'experienceSummary';
   }
 
-  const explicitSummaryRequest = /\b(?:list|summari[sz]e)\b/.test(signal);
   const behavioralStrengthPrompt = /\bstrengths?\b.{0,50}\bweakness(?:es)?\b|\bweakness(?:es)?\b.{0,50}\bstrengths?\b/.test(signal);
   const experienceNarrativeContext =
-    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b/.test(signal);
+    /\b(?:work|employment|career|previous|prior|past)\b.{0,80}\b(?:experience|history|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|career|previous|prior|past)\b/.test(signal);
   if (textControl && explicitSummaryRequest && experienceNarrativeContext &&
       !/\b(?:why|motivation|motivated|interest|interested|reason|passion|why should we hire)\b/.test(signal)) {
     return 'experienceSummary';
@@ -270,7 +274,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement|engagement)\b/.test(signal)) return 'volunteerSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages|languages spoken)\b/.test(signal)) return 'languagesSummary';
-  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\bdescribe your professional background\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b|\bbrief introduction of yourself\b/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
       !educationContext && !employmentContext && !multipleControl) return null;
@@ -336,10 +340,14 @@ export function parseConfirmedProfileName(fullName: string): {
   const multiWordParticles = ['de la', 'de las', 'de los', 'van der', 'van den', 'von der', 'von den'];
   const preceding = tokens.slice(0, -1).join(' ').toLowerCase();
   const matchedParticle = multiWordParticles.find((particle) => preceding.endsWith(particle));
+  const hasSingleWordSurnameParticle = tokens.length > 2 &&
+    /^(?:de|del|da|das|dos|do|di|du|van|von|la|le|bin|al|st|ter)$/i.test(tokens.at(-2)!);
+  if (tokens.length > 3 && !matchedParticle && !hasSingleWordSurnameParticle) {
+    return { firstName: '', middleName: '', middleInitial: '', lastName: '', suffix };
+  }
   if (matchedParticle) {
     surnameStart = tokens.length - matchedParticle.split(' ').length - 1;
-  } else if (tokens.length > 2 &&
-      /^(?:de|del|da|das|dos|do|di|du|van|von|la|le|bin|al|st|ter)$/i.test(tokens.at(-2)!)) {
+  } else if (hasSingleWordSurnameParticle) {
     surnameStart = tokens.length - 2;
   }
   surnameStart = Math.max(1, Math.min(tokens.length - 1, surnameStart));
