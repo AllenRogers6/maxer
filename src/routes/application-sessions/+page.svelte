@@ -73,7 +73,7 @@
     requiresApiSubmissionConfirmation: boolean;
     confirmationEmailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
     reviewSnapshot: { version: 1; fingerprint: string; pageUrl: string; fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>; payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null } } | null;
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean; transport: 'native_form' | 'api' | null; actionPath: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; formModel: { scannedAt: string; fields: Array<{ id: string; label: string; classification: string | null; state: string; required: boolean; confidence: number }> } | null; fillPlan: { actions: Array<{ fieldId: string; profileField: string; confidence: number }>; blockers: Array<{ code: string; severity: string; fieldId: string | null; message: string }> } | null; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean; transport: 'native_form' | 'api' | null; actionPath: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
@@ -519,6 +519,27 @@
                             {#if submissionPreviews[item.id]!.review!.submissionPayloadGate.captureAvailable}
                               <p class="fine-print">Optional fallback for React/API forms: use this only when clicking Submit normally sends an API request instead of the captured native form. The first capture attempt is blocked before transmission. If the employer uses a native form submit, capture will fail safely and the page may need to be reloaded.</p>
                               <button class="secondary" type="button" disabled={submissionBusyId === item.id} onclick={() => performCaptureApiPayload(session.id,item.id)}>{submissionBusyId === item.id ? 'Capturing and blocking…' : 'Capture & block API request (does not submit)'}</button>
+                            {/if}
+                            {#if submissionPreviews[item.id]!.review!.formModel && submissionPreviews[item.id]!.review!.fillPlan}
+                              <section class="application-preparation" aria-label="Application autofill dry run">
+                                <h5>Form dry run</h5>
+                                <p class="fine-print">Value-free snapshot from the last profile-fill pass. The live fields and outgoing-payload checks below remain authoritative.</p>
+                                <p class="fine-print">{submissionPreviews[item.id]!.review!.formModel!.fields.length} controls · {submissionPreviews[item.id]!.review!.fillPlan!.actions.length} planned mappings · {submissionPreviews[item.id]!.review!.fillPlan!.blockers.length} plan blockers</p>
+                                {#if submissionPreviews[item.id]!.review!.fillPlan!.actions.length}
+                                  <ul class="preparation-list">
+                                    {#each submissionPreviews[item.id]!.review!.fillPlan!.actions as action}
+                                      <li>{submissionPreviews[item.id]!.review!.formModel!.fields.find((field) => field.id === action.fieldId)?.label ?? action.fieldId} → {action.profileField.replaceAll(/([A-Z])/g, ' $1').toLowerCase()} · {action.confidence}% confidence</li>
+                                    {/each}
+                                  </ul>
+                                {/if}
+                                {#if submissionPreviews[item.id]!.review!.fillPlan!.blockers.length}
+                                  <ul class="preparation-list">
+                                    {#each submissionPreviews[item.id]!.review!.fillPlan!.blockers as blocker}
+                                      <li class="error">{blocker.code.replaceAll('_', ' ')} · {blocker.message}</li>
+                                    {/each}
+                                  </ul>
+                                {/if}
+                              </section>
                             {/if}
                             <h5>Visible fields</h5>
                             <ul class="preparation-list">
