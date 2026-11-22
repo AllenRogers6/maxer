@@ -79,7 +79,7 @@ export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId,
     displayName: 'Employer-hosted application',
     allowedDomains: [],
     capabilities: DEFAULT_CAPABILITIES,
-    fieldSelectors: ['form input, form textarea, form select, input, textarea, select']
+    fieldSelectors: ['form input, form textarea, form select']
   }
 };
 
@@ -151,5 +151,5 @@ export function resolveApplicationAdapterUrlFromCandidates(
 
 export function getApplicationAdapterFieldSelector(platformId: ApplicationAdapterId): string {
   const selectors = APPLICATION_ADAPTER_REGISTRY[platformId].fieldSelectors;
-  return [...selectors, 'input, textarea, select'].join(', ');
+  return selectors.join(', ');
 }
