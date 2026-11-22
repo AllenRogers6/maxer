@@ -582,8 +582,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         return node.getClientRects().length > 0 && style.visibility !== 'hidden' &&
           style.display !== 'none' && node.getAttribute('aria-hidden') !== 'true' &&
           !node.closest('[aria-hidden="true"]');
-      }).map((node) => (node.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean).join(' ');
-      const hasEmployerValidationError = /\\b(?:required|incomplete|invalid|please check|please select|must be|is required|not valid|failed validation)\\b/i.test(visibleValidationErrors);
+      }).map((node) => (node.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+      const hasEmployerValidationError = /\b(?:required|incomplete|invalid|please check|please select|must be|is required|not valid|failed validation)\b/i.test(visibleValidationErrors);
       const invalid = control.getAttribute('aria-invalid') === 'true' ||
         comboboxContainer?.getAttribute('aria-invalid') === 'true' ||
         group?.getAttribute('aria-invalid') === 'true' ||
