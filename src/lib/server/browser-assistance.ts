@@ -3383,7 +3383,6 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(selector) ?? elements;
     return scannedControls.flatMap((element, controlIndex) => {
-    elements.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
       control.setAttribute('data-maxer-question-uid', reviewedUid);

@@ -1715,6 +1715,8 @@ describe('mutation-aware application question scan cache', () => {
     expect(helper).toContain("documentToken + ':' + currentMutationVersion()");
     expect(questions).toContain('session.questionCache');
     expect(questions).toContain('helper?.scanControls(selector)');
+    expect((questions.match(/scannedControls\.flatMap\(/g) ?? [])).toHaveLength(1);
+    expect(questions).not.toContain('elements.flatMap((element, controlIndex) => {');
     expect(questions).toContain('afterMutationVersion === mutationVersion');
     expect(questions).toContain('cachedQuestions.selector === fieldSelector');
     expect(questions).toContain('cachedQuestions.pageUrl === pageUrl');
