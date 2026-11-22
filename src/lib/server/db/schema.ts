@@ -778,7 +778,7 @@ export const browserAssistanceSessions = sqliteTable('browser_assistance_session
   leaseExpiresAt: text('lease_expires_at'),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
-  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters','custom')`),
+  check('browser_assistance_provider_check', sql`${table.provider} in ('greenhouse','lever','ashby','workday','icims','smartrecruiters','oracle-taleo','successfactors','bamboohr','adp','ukg','jobvite','workable','jazzhr','breezyhr','recruitee','teamtailor','pinpoint','rippling','comeet','personio','zoho-recruit','avature','phenom','eightfold','clearcompany','dayforce','paylocity','paycom','careerplug','applicantpro','jobscore','fountain','workstream','hireology','bullhorn','custom')`),
   check('browser_assistance_state_check', sql`${table.state} in ('running','paused','interrupted','stopped')`),
   index('browser_assistance_application_idx').on(table.applicationId, table.accountId, table.updatedAt),
   index('browser_assistance_lease_idx').on(table.state, table.leaseExpiresAt)

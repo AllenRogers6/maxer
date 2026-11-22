@@ -4,7 +4,7 @@ export const APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'attach_doc
 export const DEFAULT_APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
 export type ApplicationAdapterCapability = typeof APPLICATION_ADAPTER_CAPABILITIES[number];
 
-export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters', 'custom'] as const;
+export const APPLICATION_ADAPTER_IDS = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters', 'oracle-taleo', 'successfactors', 'bamboohr', 'adp', 'ukg', 'jobvite', 'workable', 'jazzhr', 'breezyhr', 'recruitee', 'teamtailor', 'pinpoint', 'rippling', 'comeet', 'personio', 'zoho-recruit', 'avature', 'phenom', 'eightfold', 'clearcompany', 'dayforce', 'paylocity', 'paycom', 'careerplug', 'applicantpro', 'jobscore', 'fountain', 'workstream', 'hireology', 'bullhorn', 'custom'] as const;
 export type ApplicationAdapterId = typeof APPLICATION_ADAPTER_IDS[number];
 
 export interface ApplicationAdapterDefinition {
@@ -73,6 +73,216 @@ export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId,
     allowedDomains: ['jobs.smartrecruiters.com', 'careers.smartrecruiters.com'],
     capabilities: DEFAULT_CAPABILITIES,
     fieldSelectors: ['[data-test*="form"] input, [data-test*="form"] textarea, [data-test*="form"] select']
+  },
+  'oracle-taleo': {
+    id: 'oracle-taleo',
+    displayName: 'Oracle Taleo / Recruiting',
+    allowedDomains: ['taleo.net', 'oraclecloud.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  successfactors: {
+    id: 'successfactors',
+    displayName: 'SAP SuccessFactors',
+    allowedDomains: ['successfactors.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  bamboohr: {
+    id: 'bamboohr',
+    displayName: 'BambooHR',
+    allowedDomains: ['bamboohr.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  adp: {
+    id: 'adp',
+    displayName: 'ADP Recruiting',
+    allowedDomains: ['adp.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  ukg: {
+    id: 'ukg',
+    displayName: 'UKG / UltiPro',
+    allowedDomains: ['ultipro.com', 'ukg.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  jobvite: {
+    id: 'jobvite',
+    displayName: 'Jobvite',
+    allowedDomains: ['jobvite.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  workable: {
+    id: 'workable',
+    displayName: 'Workable',
+    allowedDomains: ['workable.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  jazzhr: {
+    id: 'jazzhr',
+    displayName: 'JazzHR',
+    allowedDomains: ['jazz.co', 'applytojob.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  breezyhr: {
+    id: 'breezyhr',
+    displayName: 'Breezy HR',
+    allowedDomains: ['breezy.hr'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  recruitee: {
+    id: 'recruitee',
+    displayName: 'Recruitee',
+    allowedDomains: ['recruitee.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  teamtailor: {
+    id: 'teamtailor',
+    displayName: 'Teamtailor',
+    allowedDomains: ['teamtailor.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  pinpoint: {
+    id: 'pinpoint',
+    displayName: 'Pinpoint',
+    allowedDomains: ['pinpointhq.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  rippling: {
+    id: 'rippling',
+    displayName: 'Rippling Recruiting',
+    allowedDomains: ['rippling.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  comeet: {
+    id: 'comeet',
+    displayName: 'Comeet',
+    allowedDomains: ['comeet.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  personio: {
+    id: 'personio',
+    displayName: 'Personio',
+    allowedDomains: ['personio.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  'zoho-recruit': {
+    id: 'zoho-recruit',
+    displayName: 'Zoho Recruit',
+    allowedDomains: ['zohorecruit.com', 'zoho.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  avature: {
+    id: 'avature',
+    displayName: 'Avature',
+    allowedDomains: ['avature.net'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  phenom: {
+    id: 'phenom',
+    displayName: 'Phenom',
+    allowedDomains: ['phenompeople.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  eightfold: {
+    id: 'eightfold',
+    displayName: 'Eightfold AI',
+    allowedDomains: ['eightfold.ai'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  clearcompany: {
+    id: 'clearcompany',
+    displayName: 'ClearCompany',
+    allowedDomains: ['clearcompany.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  dayforce: {
+    id: 'dayforce',
+    displayName: 'Dayforce',
+    allowedDomains: ['dayforcehcm.com', 'dayforce.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  paylocity: {
+    id: 'paylocity',
+    displayName: 'Paylocity',
+    allowedDomains: ['paylocity.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  paycom: {
+    id: 'paycom',
+    displayName: 'Paycom',
+    allowedDomains: ['paycom.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  careerplug: {
+    id: 'careerplug',
+    displayName: 'CareerPlug',
+    allowedDomains: ['careerplug.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  applicantpro: {
+    id: 'applicantpro',
+    displayName: 'ApplicantPro',
+    allowedDomains: ['applicantpro.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  jobscore: {
+    id: 'jobscore',
+    displayName: 'JobScore',
+    allowedDomains: ['jobscore.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  fountain: {
+    id: 'fountain',
+    displayName: 'Fountain',
+    allowedDomains: ['fountain.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  workstream: {
+    id: 'workstream',
+    displayName: 'Workstream',
+    allowedDomains: ['workstream.us'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  hireology: {
+    id: 'hireology',
+    displayName: 'Hireology',
+    allowedDomains: ['hireology.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
+  },
+  bullhorn: {
+    id: 'bullhorn',
+    displayName: 'Bullhorn',
+    allowedDomains: ['bullhorn.com'],
+    capabilities: DEFAULT_CAPABILITIES,
+    fieldSelectors: ['form input, form textarea, form select']
   },
   custom: {
     id: 'custom',
