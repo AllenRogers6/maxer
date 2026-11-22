@@ -194,7 +194,7 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
         '[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]'
       ) ?? []).map((item) => (item.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean);
       const selectedHiddenValues = Array.from(comboboxContainer?.querySelectorAll(
-        'input[type="hidden"], input[aria-hidden="true"][value]'
+        'input[type="hidden"], input[aria-hidden="true"]'
       ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
       const selectedValue = role === 'combobox'
         ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || ''
