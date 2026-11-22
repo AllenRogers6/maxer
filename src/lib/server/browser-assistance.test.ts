@@ -1655,6 +1655,21 @@ describe('DOM-first ATS control handling', () => {
 
 
 
+describe('blocked API payload capture integration', () => {
+  it('exposes a user-invoked capture action that blocks the first employer submit request', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const capture = source.slice(
+      source.indexOf('export async function captureBrowserApiSubmissionPayload'),
+      source.indexOf('export async function submitReviewedBrowserApplication')
+    );
+    expect(capture).toContain('armSubmissionPayloadCapture');
+    expect(capture).toContain("click({ timeout: 2500 })");
+    expect(capture).toContain('waitForSubmissionPayloadGate(7000)');
+    expect(capture).toContain("result.status !== 'captured'");
+    expect(capture).toContain('getCapturedSubmissionPayloadSnapshot()');
+  });
+});
+
 describe('reviewed application answer scan reuse', () => {
   it('reuses the question scan and stamped identities instead of rescanning per answer', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');

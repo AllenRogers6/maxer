@@ -3531,6 +3531,7 @@ export interface BrowserFinalApplicationReview {
     fieldCount: number;
     fingerprint: string | null;
     reason: string | null;
+    captureAvailable: boolean;
   };
 }
 
@@ -3823,7 +3824,8 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     ? visibleSubmitControls[0]!.index
     : null;
   const gateStatus = session.page.getSubmissionPayloadGateStatus();
-  session.submissionPayloadSnapshot = null;
+  const capturedApiSnapshot = session.page.getCapturedSubmissionPayloadSnapshot();
+  session.submissionPayloadSnapshot = capturedApiSnapshot;
   let submissionPayloadGate: BrowserFinalApplicationReview['submissionPayloadGate'] = {
     supported: gateStatus.supported,
     available: false,
@@ -3831,9 +3833,21 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     encoding: null,
     fieldCount: 0,
     fingerprint: null,
-    reason: gateStatus.reason
+    reason: gateStatus.reason,
+    captureAvailable: false
   };
-  if (gateStatus.supported && gateStatus.available && submitControlIndex !== null) {
+  if (capturedApiSnapshot) {
+    submissionPayloadGate = {
+      supported: true,
+      available: true,
+      method: capturedApiSnapshot.method,
+      encoding: capturedApiSnapshot.enctype,
+      fieldCount: capturedApiSnapshot.entries.length,
+      fingerprint: capturedApiSnapshot.fingerprint,
+      reason: null,
+      captureAvailable: false
+    };
+  } else if (gateStatus.supported && gateStatus.available && submitControlIndex !== null) {
     try {
       const capturedPayload = await session.page.captureSubmissionPayload(
         'form button[type="submit"], form input[type="submit"]',
@@ -3860,16 +3874,19 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             encoding: snapshot.enctype,
             fieldCount: snapshot.entries.length,
             fingerprint: snapshot.fingerprint,
-            reason: null
+            reason: null,
+            captureAvailable: false
           };
         } else {
           submissionPayloadGate.reason = 'The employer form action is not a supported same-origin HTTPS POST. Submit manually.';
         }
       } else {
-        submissionPayloadGate.reason = 'Maxer could not capture a supported native form payload. Submit manually.';
+        submissionPayloadGate.reason = 'The employer form uses a React/API or unsupported native transport. Maxer can capture one same-origin API request, block it before transmission, and then request fresh approval.';
+        submissionPayloadGate.captureAvailable = gateStatus.supported && gateStatus.available && submitControlIndex !== null;
       }
     } catch {
-      submissionPayloadGate.reason = 'Maxer could not safely inspect the employer form payload. Submit manually.';
+      submissionPayloadGate.reason = 'Maxer could not safely inspect the employer form payload. A blocked API capture may be available; otherwise submit manually.';
+      submissionPayloadGate.captureAvailable = gateStatus.supported && gateStatus.available && submitControlIndex !== null;
     }
   } else if (gateStatus.supported && gateStatus.available && submitControlIndex === null) {
     submissionPayloadGate.reason = 'A single enabled employer submit control is required before payload verification.';
@@ -3907,6 +3924,58 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   };
 }
 
+
+export async function captureBrowserApiSubmissionPayload(applicationId: string): Promise<{
+  method: string;
+  encoding: string;
+  fieldCount: number;
+  fingerprint: string;
+}> {
+  const session = activeSession;
+  if (!session || session.details.applicationId !== applicationId ||
+      (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted employer browser before capturing its API payload.', 409);
+  }
+  try { requireApplicationCapability(applicationId, 'submit'); }
+  catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Submission permission is not enabled.', 403);
+  }
+  await requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The active browser is not on the exact permitted employer host.', 403);
+  }
+  const review = await getBrowserFinalApplicationReview(applicationId);
+  if (review.submitControlCount !== 1 || review.submitControlIndex === null) {
+    throw new BrowserAssistanceError('A single enabled employer Submit application control is required before API payload capture.', 409);
+  }
+  if (review.submissionPayloadGate.available && session.submissionPayloadSnapshot) {
+    throw new BrowserAssistanceError('The employer already exposes a supported native form payload. Review it and use the normal approval step.', 409);
+  }
+  if (!review.submissionPayloadGate.captureAvailable) {
+    throw new BrowserAssistanceError(review.submissionPayloadGate.reason ?? 'API payload capture is not available for this employer page.', 409);
+  }
+
+  await session.page.armSubmissionPayloadCapture(session.submissionPayloadKey);
+  try {
+    await session.page.locator('form button[type="submit"], form input[type="submit"]')
+      .nth(review.submitControlIndex)
+      .click({ timeout: 2500 });
+  } catch {
+    throw new BrowserAssistanceError('The employer Submit control could not be activated for blocked API payload capture. No request was approved for transmission.', 409);
+  }
+  const result = await session.page.waitForSubmissionPayloadGate(7000);
+  const snapshot = session.page.getCapturedSubmissionPayloadSnapshot();
+  if (result.status !== 'captured' || !snapshot) {
+    throw new BrowserAssistanceError(result.reason ?? 'Maxer could not capture exactly one supported API request. The request was blocked; finish manually.', 409);
+  }
+  session.submissionPayloadSnapshot = snapshot;
+  return {
+    method: snapshot.method,
+    encoding: snapshot.enctype,
+    fieldCount: snapshot.entries.length,
+    fingerprint: snapshot.fingerprint
+  };
+}
 
 export async function submitReviewedBrowserApplication(
   applicationId: string,
