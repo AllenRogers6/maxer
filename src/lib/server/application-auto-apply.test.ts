@@ -29,10 +29,10 @@ describe('resumable Auto Apply orchestration', () => {
     expect(readiness).toContain('!preparation.selection.resumeId && !preparation.selection.tailoringId');
     expect(readiness).toContain('!item.stale.isStale && item.status === \'confirmed\'');
     expect(readiness).toContain("getApplicationCapabilityStatus(applicationId, 'open')");
-    expect(readiness).toContain('return { ready: blockers.length === 0, blockers, warnings }');
-    expect(run).toContain('const readiness = getApplicationAutoApplyReadiness(applicationId)');
+    expect(readiness).toContain('return { ready: blockers.length === 0, blockers, warnings, duplicate }');
+    expect(run).toContain('getApplicationAutoApplyReadiness(applicationId, input.duplicateOverrideConfirmed === true)');
     const newApplicationRun = run.slice(run.indexOf('selectApplicationResume(applicationId);'));
-    expect(newApplicationRun.indexOf('const readiness = getApplicationAutoApplyReadiness(applicationId)'))
+    expect(newApplicationRun.indexOf('getApplicationAutoApplyReadiness(applicationId, input.duplicateOverrideConfirmed === true)'))
       .toBeLessThan(newApplicationRun.indexOf('startApplicationBrowserAssistance(applicationId'));
   });
 
@@ -334,5 +334,14 @@ describe('resume attachment ordering', () => {
     expect(ba).toContain('waitForEmployerResumeParsing(current)');
     expect(ba).toContain('stableSamples >= 4');
     expect(ba).toContain('The employer has not finished processing the uploaded resume.');
+  });
+});
+
+
+describe('per-application Auto Apply mutex wiring', () => {
+  it('serializes every start, continue, and visible action through the application-level lock', () => {
+    expect(source).toContain('runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input))');
+    expect(source).toContain("import { runWithApplicationMutex } from './application-run-lock.js'");
+    expect(source).toContain('async function executeApplicationAutoApply(input:');
   });
 });

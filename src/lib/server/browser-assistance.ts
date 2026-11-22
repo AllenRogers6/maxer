@@ -3038,10 +3038,6 @@ export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseAppli
   addQuestions(data.compliance, 'compliance');
   addQuestions(data.compliance_questions, 'compliance');
   addQuestions(data.demographic_questions, 'demographics');
-  const compliance = data.compliance && typeof data.compliance === 'object' && !Array.isArray(data.compliance)
-    ? data.compliance as Record<string, unknown>
-    : null;
-  if (compliance && compliance.questions !== undefined) addQuestions(compliance.questions, 'compliance');
   return fields.size || questionCount || locationQuestionCount || complianceQuestionCount || demographicQuestionCount
     ? {
         fields: [...fields.values()],

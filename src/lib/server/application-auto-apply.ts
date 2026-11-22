@@ -40,6 +40,7 @@ import { getConfirmedResumeProfile, getConfirmedResumeSourceDocumentId } from '.
 import { createResumeTailoring, listResumeTailorings } from './resume-tailorings.js';
 import { isVaultUnlocked, requireRecentVaultAuthentication } from './vault.js';
 import { approveAndSubmitApplication, getApplicationSubmissionPreview } from './application-submissions.js';
+import { runWithApplicationMutex } from './application-run-lock.js';
 
 export type AutoApplyAction = 'start' | 'continue' | 'visible';
 
@@ -340,13 +341,16 @@ function scheduleNextQueuedResumePrewarm(sessionId: string, currentItemId: strin
   timer.unref?.();
 }
 
-export async function runApplicationAutoApply(input: {
+export function runApplicationAutoApply(input: {
   applicationId: string;
   accountId?: string | null;
   action: AutoApplyAction;
   duplicateOverrideConfirmed?: boolean;
 }): Promise<AutoApplyResult> {
-  const applicationId = input.applicationId;
+  return runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input));
+}
+
+async function executeApplicationAutoApply(input: {
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply run started', { action: input.action });
   const account = resolveAccount(applicationId, input.accountId);
