@@ -3484,6 +3484,7 @@ export interface BrowserReviewField {
   type: string;
   required: boolean;
   status: BrowserReviewFieldStatus;
+  invalid?: boolean;
   value?: string;
   valueFingerprint?: string;
 }
@@ -3624,6 +3625,7 @@ export function buildBrowserReviewFields(
         : isChoice
           ? selected ? 'manual-review' : control.required ? 'empty' : 'manual-review'
           : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
+      invalid: control.valid === false,
       ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {}),
       ...(valueFingerprints.has(index) ? { valueFingerprint: valueFingerprints.get(index)! } : {})
     };
@@ -3634,6 +3636,7 @@ export function buildBrowserReviewFields(
     if (!existing) fields.set(groupKey, field);
     else {
       existing.required ||= control.required;
+      existing.invalid ||= control.valid === false;
       if (selected) existing.status = standardField ? 'populated' : 'manual-review';
     }
     if (fields.size >= maxFields) break;

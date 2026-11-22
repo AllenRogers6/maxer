@@ -1610,6 +1610,47 @@ describe('reviewed application answer scan reuse', () => {
   });
 });
 
+describe('invalid employer form controls', () => {
+  it('flags invalid optional values so they cannot silently pass final review', () => {
+    const fields = buildBrowserReviewFields([
+      {
+        tagName: 'input',
+        type: 'email',
+        name: 'optional_contact_email',
+        label: 'Optional contact email',
+        value: 'not-an-email',
+        answered: true,
+        required: false,
+        valid: false
+      }
+    ], new Set());
+
+    expect(fields).toMatchObject([{
+      label: 'Optional contact email',
+      required: false,
+      invalid: true,
+      status: 'empty'
+    }]);
+  });
+
+  it('preserves invalid state when radio or checkbox controls are grouped', () => {
+    const fields = buildBrowserReviewFields([
+      {
+        tagName: 'input', type: 'checkbox', name: 'acknowledgement', groupName: 'acknowledgement',
+        groupLabel: 'Acknowledgement', label: 'Acknowledgement', answered: false, required: false, valid: false
+      },
+      {
+        tagName: 'input', type: 'checkbox', name: 'acknowledgement', groupName: 'acknowledgement',
+        groupLabel: 'Acknowledgement', label: 'Acknowledgement', optionLabel: 'I agree',
+        answered: true, required: false, valid: true
+      }
+    ], new Set());
+
+    expect(fields).toHaveLength(1);
+    expect(fields[0]).toMatchObject({ invalid: true });
+  });
+});
+
 describe('value-bound application review fields', () => {
   const secret = Buffer.alloc(32, 17).toString('hex');
 

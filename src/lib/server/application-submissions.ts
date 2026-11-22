@@ -98,6 +98,8 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     if (review.additionalFieldCount > 0) reasons.push('Additional employer fields were omitted from the review. Review and submit manually.');
     const emptyRequired = review.fields.filter((field) => field.required && field.status === 'empty');
     if (emptyRequired.length) reasons.push('Complete required employer fields: ' + emptyRequired.map((field) => field.label).join(', ') + '.');
+    const invalidFields = review.fields.filter((field) => field.invalid);
+    if (invalidFields.length) reasons.push('Correct invalid employer fields before submission: ' + invalidFields.map((field) => field.label).join(', ') + '.');
     const failedEvidence = review.evidence.filter((entry) => entry.verifyResult !== 'passed');
     if (failedEvidence.length) reasons.push('Profile autofill did not pass verification for: ' + failedEvidence.map((entry) => entry.label).join(', ') + '. Correct these fields in the employer form and review the application manually.');
     const missingAttachments = review.attachments.filter((field) => field.required && field.files.length === 0);
