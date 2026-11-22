@@ -1609,19 +1609,24 @@ describe('DOM-first ATS control handling', () => {
 
 
 describe('reviewed application answer scan reuse', () => {
-  it('scans controls once per answer batch and resolves stamped locators instead of stale indexes', () => {
+  it('reuses the question scan and stamped identities instead of rescanning per answer', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const fill = source.slice(
       source.indexOf('export async function fillReviewedApplicationAnswers'),
       source.indexOf('interface BrowserComboboxOption')
     );
-    expect((fill.match(/\.evaluateAll\(\(elements\)/g) ?? [])).toHaveLength(1);
-    expect(fill).toContain("control.setAttribute('data-maxer-reviewed-uid', uid)");
-    expect(fill).toContain('data-maxer-reviewed-uid="');
-    expect(fill).toContain('locator!.count()');
-    expect(fill).not.toContain('session.page.locator(selector).nth(index)');
+    const questions = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    expect((fill.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(0);
+    expect(fill).toContain('question.controlIdentities.flatMap');
+    expect(fill).toContain('locator.count()');
+    expect(questions).toContain("control.setAttribute('data-maxer-question-uid', reviewedUid)");
+    expect((questions.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(1);
   });
 });
+
 
 describe('Greenhouse schema-required final review fields', () => {
   it('returns required schema fields that are missing from live controls', () => {
