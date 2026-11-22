@@ -523,7 +523,7 @@ export async function approveAndSubmitApplication(input: {
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 
-  let result: { clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string };
+  let result: { clicked: true; confirmed: boolean; result: 'possible_success_requires_manual_verification' | 'outcome_uncertain'; pageUrl: string };
   try {
     result = await submitReviewedBrowserApplication(
       preview.applicationId,

@@ -21,6 +21,7 @@ import {
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
 import { getBrowserDriver, type BrowserDriverAttention, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
 import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
+import { assessAdapterSubmissionResponse } from './application-adapter-contracts.js';
 
 import {
   cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField,
@@ -2375,7 +2376,7 @@ export async function submitReviewedBrowserApplication(
   expectedPageUrl: string,
   expectedControlIndex: number,
   expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel' | 'submissionPayloadGate'>
-): Promise<{ clicked: true; confirmed: boolean; result: 'success_signal' | 'outcome_uncertain'; pageUrl: string }> {
+): Promise<{ clicked: true; confirmed: boolean; result: 'possible_success_requires_manual_verification' | 'outcome_uncertain'; pageUrl: string }> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted employer browser before submitting.', 409);
@@ -2444,27 +2445,27 @@ export async function submitReviewedBrowserApplication(
   const confirmationStartedAt = Date.now();
   const confirmationDeadline = confirmationStartedAt + 10_000;
   let confirmationAttempts = 0;
-  let confirmationUiSignals = 0;
   let submissionResponseStatus: number | null = null;
   let lastPageUrl = expectedPageUrl;
-  let successSignal = false;
+  let responseAssessment: ReturnType<typeof assessAdapterSubmissionResponse> | null = null;
   while (Date.now() < confirmationDeadline) {
     confirmationAttempts += 1;
     try {
-      const result = await session.page.inspect();
-      const after = new URL(result.url);
-      lastPageUrl = after.origin + after.pathname;
-      const confirmationCopy = /thank you for applying|application (?:has been )?submitted|successfully submitted|successfully applied|we received your application|application received|your application was received/i;
-      const newConfirmationCopy = confirmationCopy.test(result.text) && !confirmationCopy.test(beforeSubmitInspection.text);
-      const confirmationPath = /(?:confirmation|thank-you|application-received|submission-success)/i.test(after.pathname);
-      const formDisappeared = beforeSubmitInspection.applicationFormVisible === true &&
-        result.applicationFormVisible === false;
-      confirmationUiSignals = Number(newConfirmationCopy) + Number(confirmationPath) + Number(formDisappeared);
-      submissionResponseStatus = result.submissionResponseStatus ?? null;
-      const successfulResponse = submissionResponseStatus !== null &&
-        submissionResponseStatus >= 200 && submissionResponseStatus < 300;
-      successSignal = confirmationUiSignals >= 2 || (confirmationUiSignals >= 1 && successfulResponse);
-      if (successSignal) break;
+      const inspection = await session.page.inspect();
+      const finalUrl = new URL(inspection.url);
+      lastPageUrl = finalUrl.origin + finalUrl.pathname;
+      submissionResponseStatus = inspection.submissionResponseStatus ?? inspection.httpStatus;
+      const receiptReferencePresent =
+        /\\b(?:application|submission|receipt)\\s+(?:reference|number|id)\\s*[:#]\\s*[a-z0-9-]{5,}\\b/i.test(inspection.text);
+      responseAssessment = assessAdapterSubmissionResponse({
+        adapterId: session.details.provider,
+        requestUrl: payloadSnapshot.action,
+        finalUrl: inspection.url,
+        httpStatus: submissionResponseStatus ?? 0,
+        pageText: inspection.text,
+        receiptReferencePresent
+      });
+      if (responseAssessment.state !== 'unknown') break;
     } catch {
       if (await session.page.isClosed().catch(() => true)) break;
     }
@@ -2484,18 +2485,23 @@ export async function submitReviewedBrowserApplication(
       503
     );
   }
-  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer submission confirmation checked', {
-    confirmed: successSignal,
+  recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer submission response assessed', {
+    automaticConfirmationAllowed: false,
+    responseState: responseAssessment?.state ?? 'unknown',
     attempts: confirmationAttempts,
     elapsedMs: Date.now() - confirmationStartedAt,
     pageChanged: lastPageUrl !== expectedPageUrl,
-    uiSignalCount: confirmationUiSignals,
-    submissionResponseStatus
-  }, successSignal ? 'info' : 'warn');
+    submissionResponseStatus,
+    sameOrigin: responseAssessment?.evidence.sameOrigin ?? false,
+    confirmationRoute: responseAssessment?.evidence.confirmationRoute ?? false,
+    receiptReferencePresent: responseAssessment?.evidence.receiptReferencePresent ?? false
+  }, responseAssessment?.state === 'possible-success' ? 'info' : 'warn');
   return {
     clicked: true,
-    confirmed: successSignal,
-    result: successSignal ? 'success_signal' : 'outcome_uncertain',
+    confirmed: false,
+    result: responseAssessment?.state === 'possible-success'
+      ? 'possible_success_requires_manual_verification'
+      : 'outcome_uncertain',
     pageUrl: lastPageUrl
   };
 }
