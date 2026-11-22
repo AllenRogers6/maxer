@@ -1812,8 +1812,8 @@ export async function fillReviewedApplicationAnswers(
   try {
     requireApplicationCapability(applicationId, 'autofill');
     requireRecentVaultAuthentication();
-  } catch (error) {
-    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Unlock and re-authenticate the vault before using saved answers.', 423);
+  } catch {
+    throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423);
   }
   await requireRunningBrowserSession(session);
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
@@ -1882,7 +1882,15 @@ export async function fillReviewedApplicationAnswers(
           labelledBy: control.getAttribute('aria-labelledby') ?? '',
           tagName,
           type,
-          role: control.getAttribute('role') ?? '',
+          role: (() => {
+            const rawRole = control.getAttribute('role') ?? '';
+            const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+              Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+              ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+              Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+            );
+            return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+          })(),
           label,
           optionLabel: type === 'radio' || type === 'checkbox'
             ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\s+/g, ' ').trim()
@@ -1891,6 +1899,14 @@ export async function fillReviewedApplicationAnswers(
         };
       })
     );
+    for (const identity of liveIdentities) {
+      if (identity.tagName === 'input' && identity.type === 'text' && question.options.length) {
+        const expected = question.controlIdentities.find((item) =>
+          (item.id && item.id === identity.id) || (item.name && item.name === identity.name)
+        );
+        if (expected && !identity.role) identity.role = 'combobox';
+      }
+    }
     const resolvedIndexes = resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities);
     recordBrowserDebug(debugEnabled, 'browser', 'saved answer control identity resolved', {
       questionKind: question.kind,
@@ -1912,8 +1928,16 @@ export async function fillReviewedApplicationAnswers(
         return {
           tagName,
           type,
-          role: control.getAttribute('role') ?? '',
-          selectedValue: Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+          role: (() => {
+            const rawRole = control.getAttribute('role') ?? '';
+            const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+              Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+              ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+              Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+            );
+            return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+          })(),
+          selectedValue: Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
           .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', '),
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
@@ -1948,7 +1972,10 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
           continue;
         }
-        if (locators.length === 1 && meta[0]!.role === 'combobox') {
+        if (locators.length === 1 && (
+          meta[0]!.role === 'combobox' ||
+          (meta[0]!.tagName === 'input' && meta[0]!.type === 'text' && question.options.length > 0)
+        )) {
           if (meta[0]!.selectedValue) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
@@ -2058,10 +2085,38 @@ export async function fillReviewedApplicationAnswers(
   getDatabase().sqlite.prepare(
     'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
+  const skipReasonCounts = skipped.reduce<Record<string, number>>((counts, item) => {
+    const reason = item.reason.toLowerCase();
+    const code = reason.includes('already contains') || reason.includes('already selected')
+      ? 'already_populated'
+      : reason.includes('uniquely re-identify') || reason.includes('uniquely match')
+        ? 'control_or_option_mismatch'
+        : reason.includes('unsupported')
+          ? 'unsupported_control'
+          : reason.includes('reviewed')
+            ? 'answer_not_reviewed'
+            : reason.includes('read-only') || reason.includes('disabled')
+              ? 'control_unavailable'
+              : reason.includes('manual entry')
+                ? 'manual_entry_required'
+                : reason.includes('employer control rejected')
+                  ? 'browser_operation_failed'
+                  : 'other';
+    counts[code] = (counts[code] ?? 0) + 1;
+    return counts;
+  }, {});
+  const questionKindCounts = questions.filter((question) => questionKeys.some((key) =>
+    stableApplicationAnswerQuestionKey(question.id) === stableApplicationAnswerQuestionKey(key)
+  )).reduce<Record<string, number>>((counts, question) => {
+    counts[question.kind] = (counts[question.kind] ?? 0) + 1;
+    return counts;
+  }, {});
   recordBrowserDebug(debugEnabled, 'browser', 'saved application answers completed', {
     selectedQuestions: questionKeys.length,
     filledQuestions: filledQuestions.length,
-    skippedQuestions: skipped.length
+    skippedQuestions: skipped.length,
+    questionKinds: Object.entries(questionKindCounts).map(([kind, count]) => kind + ':' + count).join(','),
+    skipReasons: Object.entries(skipReasonCounts).map(([reason, count]) => reason + ':' + count).join(',')
   });
   return { filledCount: filledQuestions.length, filledQuestions, skipped };
 }
@@ -3013,8 +3068,14 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         ? Array.from(control.options).filter((option) => !option.disabled)
           .map((option) => option.label || option.textContent || '')
         : [];
-      const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+      const rawRole = control.getAttribute('role') ?? '';
+      const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+        Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+        ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+      );
+      const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
           .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
         /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
@@ -4832,8 +4893,14 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       const groupLabel = group?.querySelector('legend')?.textContent ??
         group?.getAttribute('aria-label') ??
         (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const role = control.getAttribute('role') ?? '';
-      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
+      const rawRole = control.getAttribute('role') ?? '';
+      const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+        Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+        ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+      );
+      const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
           .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
         const host = location.hostname.toLowerCase();
         const providerContainerSelector = host.endsWith('.lever.co')
@@ -4952,6 +5019,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     controlCount: controls.length,
     visibleControlCount: controls.filter((control) => control.visible).length
   });
+  for (const control of controls) {
+    const schemaMatches = greenhouseSchema?.fields.filter((field) =>
+      field.name === control.name || field.name === control.id
+    ) ?? [];
+    if (schemaMatches.length === 1 && schemaMatches[0]!.options.length &&
+        control.tagName.toLowerCase() === 'input' && control.type.toLowerCase() === 'text') {
+      control.role = 'combobox';
+    }
+  }
   const orderedControls = [...controls].sort((left, right) =>
     Number(right.role === 'combobox') - Number(left.role === 'combobox')
   );
@@ -4988,6 +5064,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       continue;
     }
     let attemptedWrite = false;
+    let operationStage = 'resolve_live_control';
     let evidenceMappingRule: BrowserFieldMappingRule = 'profile_field';
     const recordEvidence = (verifyResult: 'passed' | 'failed', verificationReason: string) => {
       const record = createBrowserFieldEvidenceRecord({
@@ -5053,7 +5130,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             id: control.id,
             autocomplete: control.getAttribute('autocomplete') ?? '',
             inputMode: control.getAttribute('inputmode') ?? '',
-            role: control.getAttribute('role') ?? '',
+            role: (() => {
+              const rawRole = control.getAttribute('role') ?? '';
+              const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+                Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+                ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+                Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+              );
+              return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+            })(),
             visible: control.getClientRects().length > 0 &&
               getComputedStyle(control).visibility !== 'hidden' &&
               getComputedStyle(control).display !== 'none' &&
@@ -5096,6 +5181,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       let phoneCountry: { code: string; dialCode: string } | null = null;
       if (field === 'phone' && control.dataIntlTelInputId) {
+        operationStage = 'initialize_phone_country';
         phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.country ?? '');
         recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
           selected: Boolean(phoneCountry),
@@ -5125,6 +5211,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         widget: control.role === 'combobox' ? 'combobox' : control.dataIntlTelInputId ? 'international-phone' : control.tagName,
         required: control.required
       });
+      operationStage = 'read_current_value';
       const currentValue = (await locator.inputValue()).trim();
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
       if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
@@ -5169,6 +5256,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           expected.every((item) => selected.map(normalizeApplicationAnswerOption).includes(item));
         retainedValue = selected.join(', ');
       } else if (control.role === 'combobox') {
+        operationStage = 'select_combobox_option';
         attemptedWrite = true;
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
         if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
@@ -5191,6 +5279,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           continue;
         }
       } else if (control.tagName.toLowerCase() === 'select') {
+        operationStage = 'select_native_option';
         const options = await locator.evaluate((element) => Array.from((element as HTMLSelectElement).options).map((option) => ({
           value: option.value,
           label: option.label || option.textContent || ''
@@ -5214,6 +5303,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           : 'closed_alias';
         readbackMatchesSource = applicationAnswerMatchesOption(field, value, selectedLabel, retainedValue);
       } else {
+        operationStage = 'fill_text';
         const fillValue = field === 'phone' && phoneCountry
           ? phoneWidgetNationalValue(value, phoneCountry.dialCode)
           : field === 'phone' && control.type.toLowerCase() === 'number'
@@ -5236,6 +5326,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           }
         }
       }
+      operationStage = 'verify_readback';
       if (!retainedValue || !readbackMatchesSource) {
         recordEvidence('failed', retainedValue ? 'dom_value_mismatch' : 'dom_value_not_retained');
         recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty or mismatched', {
@@ -5251,6 +5342,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         controlType: control.type,
         elapsedMs: Date.now() - fillStartedAt
       });
+      operationStage = 'blur_and_validate';
       await locator.evaluate((element) => (element as HTMLElement).blur());
       let validityDeadline = Date.now() + 1800;
       let validity = await locator.evaluate(readBrowserControlValidity);
@@ -5331,7 +5423,18 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if (attemptedWrite) recordEvidence('failed', 'browser_operation_failed');
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill threw', {
         fieldType: field,
-        errorType: error instanceof Error ? error.name : 'unknown'
+        controlType: control.type,
+        controlRole: control.role ?? '',
+        tagName: control.tagName,
+        operationStage,
+        errorType: error instanceof Error ? error.name : 'unknown',
+        errorCode: error instanceof Error && error.message.includes('Refusing to overwrite')
+          ? 'refused_overwrite'
+          : error instanceof Error && /not an? <input|not an input element/i.test(error.message)
+            ? 'not_an_input'
+            : error instanceof Error && error.name === 'TimeoutError'
+              ? 'locator_timeout'
+              : 'unknown'
       }, 'warn');
       const reason = error instanceof Error && error.message.includes('Refusing to overwrite')
         ? 'The employer field changed before Maxer could fill it.'
