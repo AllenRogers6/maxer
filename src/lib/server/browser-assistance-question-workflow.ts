@@ -552,6 +552,22 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         : '';
       const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
         /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
+      const hiddenRequiredInput = comboboxContainer?.querySelector(
+        'input[required][type="hidden"], input[required][aria-hidden="true"]'
+      ) as HTMLInputElement | null;
+      const nativeValidity = 'validity' in control ? control.validity : null;
+      const customValueMissingOnly = role === 'combobox' && Boolean(selectedValue && nativeValidity?.valueMissing &&
+        !nativeValidity.typeMismatch && !nativeValidity.patternMismatch && !nativeValidity.tooShort &&
+        !nativeValidity.tooLong && !nativeValidity.badInput && !nativeValidity.customError);
+      const nativeInvalid = !isChoice && control.matches('input, textarea, select') &&
+        !control.checkValidity() && !customValueMissingOnly;
+      const invalid = control.getAttribute('aria-invalid') === 'true' ||
+        comboboxContainer?.getAttribute('aria-invalid') === 'true' ||
+        group?.getAttribute('aria-invalid') === 'true' ||
+        Boolean(hiddenRequiredInput && (
+          hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
+        )) ||
+        nativeInvalid;
       if (phoneCountry && selectedValue) return [];
 
       return [{
@@ -586,7 +602,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
           container?.getAttribute('aria-required') === 'true' ||
           Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
-          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
+          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
+        invalid
       }];
     });
   }, fieldSelector);
