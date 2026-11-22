@@ -52,14 +52,21 @@ export async function triggerEmployerResumeAutofillForSession(
     elements.filter((element) => {
       const input = element as HTMLInputElement;
       if (!input.files?.length) return false;
+      const field = input.closest(
+        '#application_form .field, #application_form .application-field, ' +
+        '[data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], ' +
+        '[data-qa*="field"], [data-field], [data-field-id], .application-field, .form-field, .field, .form-group'
+      );
+      const fieldLabel = field?.querySelector(
+        'label, legend, [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]'
+      )?.textContent ?? field?.getAttribute('aria-label') ?? '';
       const labels = [
         input.name, input.id, input.getAttribute('aria-label') ?? '',
         input.getAttribute('data-testid') ?? '', input.getAttribute('data-automation-id') ?? '',
-        ...Array.from(document.querySelectorAll('label')).filter((label) => label.htmlFor === input.id && Boolean(input.id))
-          .map((label) => label.textContent ?? ''),
-        input.parentElement?.textContent ?? '',
-        input.parentElement?.parentElement?.textContent ?? ''
-      ].join(' ').replace(/\s+/g, ' ').slice(0, 1200);
+        ...Array.from(input.labels ?? []).map((label) => label.textContent ?? ''),
+        fieldLabel
+      ].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/[._[\\]-]+/g, ' ').replace(/\s+/g, ' ').slice(0, 1200);
       return /\b(?:resume|cv|curriculum vitae)\b/i.test(labels);
     }).length
   );
