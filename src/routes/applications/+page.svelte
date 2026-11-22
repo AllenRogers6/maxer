@@ -705,6 +705,9 @@
   async function reviewBrowserQuestions(id: string) {
     questionNotice = '';
     questionScanBusyId = id;
+    const currentDrafts = questionDrafts[id] ?? {};
+    const currentSavedFlags = savedAnswerFlags[id] ?? {};
+    const currentUseSavedAnswers = useSavedAnswers[id] ?? {};
     try {
       const response = await fetch('/api/applications/' + id + '/browser-assistance/questions');
       const result = await response.json() as { error?: string; questions?: BrowserQuestion[] };
@@ -727,16 +730,25 @@
         ...questionDrafts,
         [id]: Object.fromEntries(result.questions.map((question) => {
           const saved = savedForQuestion(question);
-          return [question.id, { answer: saved?.answer ?? '', reviewed: false }];
+          const current = currentDrafts[question.id];
+          return [question.id, current
+            ? { ...current }
+            : { answer: saved?.answer ?? '', reviewed: false }];
         }))
       };
       savedAnswerFlags = {
         ...savedAnswerFlags,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, Boolean(savedForQuestion(question)?.reviewedAt)]))
+        [id]: Object.fromEntries(result.questions.map((question) => [
+          question.id,
+          currentSavedFlags[question.id] ?? Boolean(savedForQuestion(question)?.reviewedAt)
+        ]))
       };
       useSavedAnswers = {
         ...useSavedAnswers,
-        [id]: Object.fromEntries(result.questions.map((question) => [question.id, false]))
+        [id]: Object.fromEntries(result.questions.map((question) => [
+          question.id,
+          currentUseSavedAnswers[question.id] ?? false
+        ]))
       };
       questionDialogApplicationId = id;
       questionDialogOpen = true;
