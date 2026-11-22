@@ -169,8 +169,18 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
         Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
       );
       const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
-      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
-          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
+      const comboboxContainer = role === 'combobox'
+        ? control.closest('[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]')
+        : null;
+      const selectedLabels = Array.from(comboboxContainer?.querySelectorAll(
+        '[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]'
+      ) ?? []).map((item) => (item.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean);
+      const selectedHiddenValues = Array.from(comboboxContainer?.querySelectorAll(
+        'input[type="hidden"], input[aria-hidden="true"][value]'
+      ) ?? []).map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
+      const selectedValue = role === 'combobox'
+        ? selectedLabels.join(', ') || selectedHiddenValues.join(', ') || control.getAttribute('aria-valuetext')?.trim() || ''
+        : '';
         const host = location.hostname.toLowerCase();
         const providerContainerSelector = host.endsWith('.lever.co')
           ? '.application-field, .application-question, .application-field__container'
