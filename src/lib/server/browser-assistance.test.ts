@@ -39,6 +39,13 @@ describe('phone extension field classification', () => {
 });
 
 describe('structured profile name parsing', () => {
+  it('preserves explicit suffixes in a separate field and abstains on ambiguous suffix labels', () => {
+    expect(parseConfirmedProfileName('Dr. Morgan Taylor Lee Jr.')).toMatchObject({
+      firstName: 'Morgan', middleName: 'Taylor', lastName: 'Lee', suffix: 'Jr.'
+    });
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'honorific-suffix' })).toBe('nameSuffix');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Suffix' })).toBeNull();
+  });
   it('keeps compound family-name particles together and preserves suffix handling', () => {
     expect(parseConfirmedProfileName('Juan de la Cruz')).toMatchObject({
       firstName: 'Juan', middleName: '', lastName: 'de la Cruz'
@@ -47,13 +54,13 @@ describe('structured profile name parsing', () => {
       firstName: 'Jean', middleName: 'Claude', lastName: 'Van Damme'
     });
     expect(parseConfirmedProfileName('Mary Jane Smith, Jr.')).toMatchObject({
-      firstName: 'Mary', middleName: 'Jane', lastName: 'Smith'
+      firstName: 'Mary', middleName: 'Jane', lastName: 'Smith', suffix: 'Jr.'
     });
   });
 
   it('abstains on excessively ambiguous long names', () => {
     expect(parseConfirmedProfileName('One Two Three Four Five Six')).toEqual({
-      firstName: '', middleName: '', middleInitial: '', lastName: ''
+      firstName: '', middleName: '', middleInitial: '', lastName: '', suffix: ''
     });
   });
 });

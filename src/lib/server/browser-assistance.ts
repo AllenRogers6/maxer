@@ -155,6 +155,7 @@ export type ConfirmedProfileField =
   | 'middleName'
   | 'middleInitial'
   | 'lastName'
+  | 'nameSuffix'
   | 'email'
   | 'phone'
   | 'phoneExtension'
@@ -275,9 +276,12 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
-  if (autocomplete.some((token) => token === 'honorific-prefix' || token === 'honorific-suffix') ||
-      /^(?:prefix|suffix|salutation|honorific)$/.test(signal) ||
-      /\b(?:name|salutation|honorific)\s+(?:prefix|suffix)\b|\b(?:prefix|suffix)\s+(?:of|for)\s+(?:your )?name\b/.test(signal)) return null;
+  const explicitNameSuffix = autocomplete.includes('honorific-suffix') ||
+    /\b(?:name|last name|family name)\s+suffix\b|\bsuffix\s+(?:of|for)\s+(?:your )?name\b/.test(signal);
+  if (explicitNameSuffix) return 'nameSuffix';
+  if (autocomplete.includes('honorific-prefix') ||
+      /^(?:prefix|salutation|honorific)$/.test(signal) ||
+      /\b(?:name|salutation|honorific)\s+prefix\b|\bprefix\s+(?:of|for)\s+(?:your )?name\b/.test(signal)) return null;
   const textControl = tagName === 'textarea' || type === 'textarea';
   const multipleControl = field.multiple === true;
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
@@ -451,13 +455,18 @@ export function parseConfirmedProfileName(fullName: string): {
   middleName: string;
   middleInitial: string;
   lastName: string;
+  suffix: string;
 } {
   const tokens = fullName.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (/^(?:mr|mrs|ms|miss|dr|prof|rev)\.?$/i.test(tokens[0] ?? '')) tokens.shift();
-  const suffix = (tokens.at(-1) ?? '').replace(/\./g, '').toLowerCase();
-  if (['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'phd', 'md', 'esq'].includes(suffix)) tokens.pop();
-  if (tokens.length > 5) return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
-  if (!tokens.length) return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
+  const suffixToken = tokens.at(-1) ?? '';
+  const normalizedSuffix = suffixToken.replace(/\./g, '').toLowerCase();
+  const suffix = ['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'phd', 'md', 'esq'].includes(normalizedSuffix)
+    ? suffixToken
+    : '';
+  if (suffix) tokens.pop();
+  if (tokens.length > 5) return { firstName: '', middleName: '', middleInitial: '', lastName: '', suffix };
+  if (!tokens.length) return { firstName: '', middleName: '', middleInitial: '', lastName: '', suffix };
 
   let surnameStart = tokens.length > 1 ? tokens.length - 1 : 1;
   const multiWordParticles = ['de la', 'de las', 'de los', 'van der', 'van den', 'von der', 'von den'];
@@ -476,10 +485,10 @@ export function parseConfirmedProfileName(fullName: string): {
     firstName: tokens[0] ?? '',
     middleName,
     middleInitial: middleToken.replace(/[^a-z]/gi, '').slice(0, 1),
-    lastName: tokens.slice(surnameStart).join(' ')
+    lastName: tokens.slice(surnameStart).join(' '),
+    suffix
   };
 }
-
 function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<typeof parseConfirmedProfileName> {
   return parseConfirmedProfileName(profile.fullName);
 }
@@ -779,6 +788,7 @@ export function confirmedProfileFieldValueForControl(
     case 'middleName': return names.middleName;
     case 'middleInitial': return names.middleInitial;
     case 'lastName': return names.lastName;
+    case 'nameSuffix': return names.suffix;
     case 'email': return profile.email.trim();
     case 'phone': return profile.phone.trim();
     case 'phoneExtension': {
