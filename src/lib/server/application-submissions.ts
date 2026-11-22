@@ -10,6 +10,58 @@ function snapshotHash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+type SubmissionSqliteClient = ReturnType<typeof getDatabase>['sqlite'];
+
+export function findExactDuplicateApplicationSubmission(
+  client: SubmissionSqliteClient,
+  applicationId: string
+): { status: string; duplicateApplicationId: string } | undefined {
+  return client.prepare(`
+    WITH candidates AS (
+      SELECT status, application_id AS duplicate_application_id, created_at
+      FROM application_submission_runs
+      WHERE application_id = ?
+        AND status IN ('approved', 'submitting', 'submitted', 'uncertain')
+      UNION ALL
+      SELECT duplicateRun.status, duplicateApplication.id, duplicateRun.created_at
+      FROM applications AS currentApplication
+      JOIN job_source_records AS currentSource
+        ON currentSource.job_posting_id = currentApplication.job_posting_id
+      JOIN job_source_records AS duplicateSource
+        ON duplicateSource.job_posting_id <> currentSource.job_posting_id
+        AND (
+          (
+            duplicateSource.source_configuration_id = currentSource.source_configuration_id
+            AND duplicateSource.source_job_id = currentSource.source_job_id
+          )
+          OR (
+            currentSource.apply_url IS NOT NULL
+            AND trim(currentSource.apply_url) <> ''
+            AND duplicateSource.apply_url = currentSource.apply_url
+          )
+        )
+      JOIN applications AS duplicateApplication
+        ON duplicateApplication.job_posting_id = duplicateSource.job_posting_id
+        AND duplicateApplication.id <> currentApplication.id
+      JOIN application_submission_runs AS duplicateRun
+        ON duplicateRun.application_id = duplicateApplication.id
+        AND duplicateRun.status IN ('approved', 'submitting', 'submitted', 'uncertain')
+      WHERE currentApplication.id = ?
+    )
+    SELECT status, duplicate_application_id AS duplicateApplicationId
+    FROM candidates
+    ORDER BY
+      CASE status
+        WHEN 'uncertain' THEN 0
+        WHEN 'submitting' THEN 1
+        WHEN 'approved' THEN 2
+        ELSE 3
+      END,
+      created_at DESC
+    LIMIT 1
+  `).get(applicationId, applicationId) as { status: string; duplicateApplicationId: string } | undefined;
+}
+
 type ApplicationSubmissionResult =
   | { status: 'submitted'; confirmed: true; result: string }
   | { status: 'blocked'; confirmed: false; error: string }
@@ -67,10 +119,12 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
   }
   const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(sessionId) as { count: number };
   if (sessionDaily.count >= session.daily_quota) reasons.push('The application session daily quota has been reached.');
-  const duplicate = client.prepare("SELECT status FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') ORDER BY created_at DESC LIMIT 1").get(item.applicationId) as { status: string } | undefined;
+  const duplicate = findExactDuplicateApplicationSubmission(client, item.applicationId);
   if (duplicate) reasons.push(duplicate.status === 'uncertain'
-    ? 'A previous submission outcome is uncertain. Verify it directly with the employer before doing anything else.'
-    : 'A submission is already approved, in progress, or recorded for this application.');
+    ? 'A previous submission for this application or an exact duplicate employer source/apply URL has an uncertain outcome. Verify it directly with the employer before retrying.'
+    : duplicate.duplicateApplicationId === item.applicationId
+      ? 'A submission is already approved, in progress, or recorded for this application.'
+      : 'Another application with the same exact employer source job ID or apply URL already has a submission. Verify the employer-side result before retrying.');
 
   const hashPayload = {
     applicationId: item.applicationId,
@@ -171,8 +225,10 @@ export async function approveAndSubmitApplication(input: {
     if (currentPermission.id !== approvedAdapter.id || currentPermission.host !== permission.host) {
       throw new Error('The employer permission changed after approval.');
     }
-    const duplicate = client.prepare("SELECT 1 FROM application_submission_runs WHERE application_id = ? AND status IN ('approved','submitting','submitted','uncertain') LIMIT 1").get(preview.applicationId);
-    if (duplicate) throw new Error('A submission already exists for this application. Verify its employer-side result first.');
+    const duplicate = findExactDuplicateApplicationSubmission(client, preview.applicationId);
+    if (duplicate) throw new Error(duplicate.duplicateApplicationId === preview.applicationId
+      ? 'A submission already exists for this application. Verify its employer-side result first.'
+      : 'An exact duplicate employer source job ID or apply URL already has a submission. Verify the employer-side result before retrying.');
     const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(approvedAdapter.platformId) as { count: number };
     const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(approvedAdapter.platformId) as { count: number };
     const sessionInfo = client.prepare('SELECT max_concurrency, daily_quota FROM application_sessions WHERE id = ?').get(input.sessionId) as { max_concurrency: number; daily_quota: number } | undefined;

@@ -1,0 +1,85 @@
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { findExactDuplicateApplicationSubmission } from './application-submissions.js';
+
+let database: Database.Database;
+
+beforeEach(() => {
+  database = new Database(':memory:');
+  database.exec(`
+    CREATE TABLE applications (id TEXT PRIMARY KEY, job_posting_id TEXT NOT NULL);
+    CREATE TABLE job_source_records (
+      id TEXT PRIMARY KEY,
+      job_posting_id TEXT NOT NULL,
+      source_configuration_id TEXT NOT NULL,
+      source_job_id TEXT NOT NULL,
+      apply_url TEXT
+    );
+    CREATE TABLE application_submission_runs (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+});
+
+afterEach(() => database.close());
+
+function addApplication(
+  id: string,
+  jobPostingId: string,
+  sourceConfigurationId: string,
+  sourceJobId: string,
+  applyUrl: string | null,
+  status?: string
+): void {
+  database.prepare('INSERT INTO applications (id, job_posting_id) VALUES (?, ?)').run(id, jobPostingId);
+  database.prepare(
+    'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, apply_url) VALUES (?, ?, ?, ?, ?)'
+  ).run('source-' + id, jobPostingId, sourceConfigurationId, sourceJobId, applyUrl);
+  if (status) {
+    database.prepare(
+      'INSERT INTO application_submission_runs (id, application_id, status, created_at) VALUES (?, ?, ?, ?)'
+    ).run('run-' + id, id, status, '2026-01-01T00:00:00.000Z');
+  }
+}
+
+describe('exact duplicate application submission guard', () => {
+  it('blocks the same source job ID across separately ingested job records', () => {
+    addApplication('current', 'job-current', 'greenhouse-main', 'job-123', 'https://jobs.example.test/apply/current');
+    addApplication('previous', 'job-previous', 'greenhouse-main', 'job-123', 'https://jobs.example.test/apply/old', 'submitted');
+
+    expect(findExactDuplicateApplicationSubmission(database, 'current')).toEqual({
+      status: 'submitted',
+      duplicateApplicationId: 'previous'
+    });
+  });
+
+  it('blocks an exact apply URL even when the source IDs differ', () => {
+    addApplication('current', 'job-current', 'source-a', 'job-123', 'https://jobs.example.test/apply/123');
+    addApplication('previous', 'job-previous', 'source-b', 'job-987', 'https://jobs.example.test/apply/123', 'uncertain');
+
+    expect(findExactDuplicateApplicationSubmission(database, 'current')).toEqual({
+      status: 'uncertain',
+      duplicateApplicationId: 'previous'
+    });
+  });
+
+  it('does not block unrelated postings or merely similar case-sensitive paths', () => {
+    addApplication('current', 'job-current', 'source-a', 'job-123', 'https://jobs.example.test/apply/123');
+    addApplication('unrelated', 'job-other', 'source-b', 'job-987', 'https://jobs.example.test/apply/987', 'submitted');
+    addApplication('different-path', 'job-path', 'source-c', 'job-555', 'https://jobs.example.test/Apply/123', 'submitted');
+
+    expect(findExactDuplicateApplicationSubmission(database, 'current')).toBeUndefined();
+  });
+
+  it('preserves the existing same-application duplicate block', () => {
+    addApplication('current', 'job-current', 'source-a', 'job-123', 'https://jobs.example.test/apply/123', 'approved');
+
+    expect(findExactDuplicateApplicationSubmission(database, 'current')).toEqual({
+      status: 'approved',
+      duplicateApplicationId: 'current'
+    });
+  });
+});
