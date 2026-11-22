@@ -486,8 +486,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain('phone country combobox selection completed');
     expect(source).toContain('city free-text fallback completed');
     expect(source).toContain('[aria-selected="true"]');
-    expect(source).toContain('button, li, div, span, p, a\');');
-    expect(source).toContain('button, li, div, span, p, a\')');
+    expect(source).toContain(String.raw`button, li, div, span, p, a';`);
+    expect(source).toContain(String.raw`button, li, div, span, p, a')`);
     expect(source).toContain('button, li, div');
     expect(source).toContain("element instanceof HTMLInputElement ? element.value.trim() : ''");
     expect(source).toContain("confirmedProfileReadbackMatches('city', location.city, retained)");
