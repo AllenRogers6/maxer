@@ -122,7 +122,7 @@ export function createApplicationSubmissionReviewSnapshot(
       invalid: field.invalid === true,
       valueFingerprint: field.valueFingerprint ?? null
     })),
-    evidence: review.evidence.map((_entry, index) => ({
+    evidence: review.evidence.map((entry, index) => ({
       fieldId: 'field_' + (index + 1),
       mappingRule: entry.mappingRule,
       verifyResult: entry.verifyResult
