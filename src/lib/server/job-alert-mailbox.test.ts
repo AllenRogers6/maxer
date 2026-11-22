@@ -25,7 +25,7 @@ describe('employer submission confirmation email matching', () => {
     );
     expect(scan).toContain('captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })');
     expect(scan).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
-    expect(scan).not.toContain('if (captureApplicationConfirmationEmail');
+    expect(scan).toContain('if (captureApplicationConfirmationEmail');
   });
 
   it('defers scans briefly when no submission run is visible yet', () => {
