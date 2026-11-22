@@ -2,7 +2,54 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+
+describe('structured international phone values', () => {
+  it('normalizes E.164 values against the selected dialing country without guessing', () => {
+    expect(parseInternationalPhoneValue('+1 (612) 555-0123', '1')).toEqual({
+      e164: '+16125550123',
+      nationalNumber: '6125550123'
+    });
+    expect(parseInternationalPhoneValue('612-555-0123', '+1')).toEqual({
+      e164: '+16125550123',
+      nationalNumber: '6125550123'
+    });
+    expect(parseInternationalPhoneValue('+44 20 7946 0958', '1')).toBeNull();
+    expect(parseInternationalPhoneValue('+1 23', '1')).toBeNull();
+    expect(parseInternationalPhoneValue('+1 612 555 0123 ext 9', '1')).toBeNull();
+  });
+});
+
+describe('structured profile name parsing', () => {
+  it('keeps compound family-name particles together and preserves suffix handling', () => {
+    expect(parseConfirmedProfileName('Juan de la Cruz')).toMatchObject({
+      firstName: 'Juan', middleName: '', lastName: 'de la Cruz'
+    });
+    expect(parseConfirmedProfileName('Jean Claude Van Damme')).toMatchObject({
+      firstName: 'Jean', middleName: 'Claude', lastName: 'Van Damme'
+    });
+    expect(parseConfirmedProfileName('Mary Jane Smith, Jr.')).toMatchObject({
+      firstName: 'Mary', middleName: 'Jane', lastName: 'Smith'
+    });
+  });
+
+  it('abstains on excessively ambiguous long names', () => {
+    expect(parseConfirmedProfileName('One Two Three Four Five Six')).toEqual({
+      firstName: '', middleName: '', middleInitial: '', lastName: ''
+    });
+  });
+});
+
+describe('explicit text date format conversion', () => {
+  it('converts valid ISO dates only when the employer supplies an unambiguous format', () => {
+    expect(formatProfileDateForControl('experienceStartDate', '2024-03-09', 'text', 'Start date (MM/DD/YYYY)', '')).toBe('03/09/2024');
+    expect(formatProfileDateForControl('experienceStartDate', '2024-03-09', 'text', 'Date DD-MM-YYYY', '')).toBe('09-03-2024');
+    expect(formatProfileDateForControl('experienceStartDate', '2024-03-09', 'text', 'Date YYYY/MM/DD', '')).toBe('2024/03/09');
+    expect(formatProfileDateForControl('experienceStartDate', '2024-02-31', 'date', 'Start date', '')).toBeNull();
+    expect(formatProfileDateForControl('experienceStartDate', '2024-02-31', 'text', 'Date MM/DD/YYYY', '')).toBeNull();
+    expect(formatProfileDateForControl('experienceStartDate', '03/09/2024', 'text', 'Start date', '')).toBe('03/09/2024');
+  });
+});
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {

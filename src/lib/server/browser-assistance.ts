@@ -430,31 +430,44 @@ function profileLocationParts(profile: ExtractedResumeProfile): { city: string; 
   };
 }
 
-function confirmedProfileNameParts(profile: ExtractedResumeProfile): {
+export function parseConfirmedProfileName(fullName: string): {
   firstName: string;
   middleName: string;
   middleInitial: string;
   lastName: string;
 } {
-  const tokens = profile.fullName.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const tokens = fullName.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (/^(?:mr|mrs|ms|miss|dr|prof|rev)\.?$/i.test(tokens[0] ?? '')) tokens.shift();
   const suffix = (tokens.at(-1) ?? '').replace(/\./g, '').toLowerCase();
   if (['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'phd', 'md', 'esq'].includes(suffix)) tokens.pop();
-  if (tokens.length > 3) {
-    return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
+  if (tokens.length > 5) return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
+  if (!tokens.length) return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
+
+  let surnameStart = tokens.length > 1 ? tokens.length - 1 : 1;
+  const multiWordParticles = ['de la', 'de las', 'de los', 'van der', 'van den', 'von der', 'von den'];
+  const preceding = tokens.slice(0, -1).join(' ').toLowerCase();
+  const matchedParticle = multiWordParticles.find((particle) => preceding.endsWith(particle));
+  if (matchedParticle) {
+    surnameStart = tokens.length - matchedParticle.split(' ').length - 1;
+  } else if (tokens.length > 2 &&
+      /^(?:de|del|da|das|dos|do|di|du|van|von|la|le|bin|al|st|ter)$/i.test(tokens.at(-2)!)) {
+    surnameStart = tokens.length - 2;
   }
-  const firstName = tokens[0] ?? '';
-  const unambiguousNameParts = tokens.length === 2 || tokens.length === 3;
-  const lastName = unambiguousNameParts && tokens.length > 1 ? tokens.at(-1) ?? '' : '';
-  const middleName = tokens.length === 3 ? tokens[1] ?? '' : '';
+  surnameStart = Math.max(1, Math.min(tokens.length - 1, surnameStart));
+  const middleName = tokens.slice(1, surnameStart).join(' ');
   const middleToken = middleName.split(/\s+/).filter(Boolean)[0] ?? '';
   return {
-    firstName,
+    firstName: tokens[0] ?? '',
     middleName,
     middleInitial: middleToken.replace(/[^a-z]/gi, '').slice(0, 1),
-    lastName
+    lastName: tokens.slice(surnameStart).join(' ')
   };
 }
+
+function confirmedProfileNameParts(profile: ExtractedResumeProfile): ReturnType<typeof parseConfirmedProfileName> {
+  return parseConfirmedProfileName(profile.fullName);
+}
+
 
 type EducationProfileRecord = {
   institution: string;
@@ -573,8 +586,26 @@ export function formatProfileDateForControl(
   if ((field === 'experienceEndDate' || field === 'educationEndDate') &&
       /^(?:present|current|ongoing|now)$/i.test(source)) return null;
   const type = controlType.toLowerCase();
-  if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(source) ? source : null;
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(source);
+  const validIsoDate = (match: RegExpExecArray): string | null => {
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+      ? match[0]
+      : null;
+  };
+  if (type === 'date') return isoDate ? validIsoDate(isoDate) : null;
   const formatSignal = [label, placeholder].join(' ');
+  const calendarFormat = /\b(mm\s*[/-]\s*dd\s*[/-]\s*yyyy|dd\s*[/-]\s*mm\s*[/-]\s*yyyy|yyyy\s*[/-]\s*mm\s*[/-]\s*dd)\b/i.exec(formatSignal)?.[1];
+  if (calendarFormat && isoDate) {
+    if (!validIsoDate(isoDate)) return null;
+    const format = calendarFormat.toLowerCase().replace(/\s+/g, '');
+    const separator = format.match(/[/-]/)?.[0] ?? '/';
+    const [, year, month, day] = isoDate;
+    if (format.startsWith('dd')) return [day, month, year].join(separator);
+    if (format.startsWith('yyyy')) return [year, month, day].join(separator);
+    return [month, day, year].join(separator);
+  }
   if (type === 'month' || /\b(?:mm\s*[/-]\s*yyyy|month\s*[/-]\s*year)\b/i.test(formatSignal)) {
     const monthYear = parseProfileMonthYear(source);
     if (!monthYear) return null;
@@ -3042,11 +3073,24 @@ async function ensureInternationalPhoneCountry(
       .evaluate((element) => element.getAttribute('data-dial-code') ?? '').catch(() => '');
   return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
 }
-function phoneWidgetNationalValue(value: string, dialCode: string): string {
-  const digits = value.replace(/\D/g, '');
-  return value.trim().startsWith('+') && dialCode && digits.startsWith(dialCode)
-    ? digits.slice(dialCode.length)
-    : digits;
+export function parseInternationalPhoneValue(value: string, selectedDialCode: string): {
+  e164: string;
+  nationalNumber: string;
+} | null {
+  const source = value.trim();
+  const dialCode = selectedDialCode.replace(/\D/g, '');
+  if (!source || !/^\d{1,4}$/.test(dialCode) || /(?:ext\.?|extension|x)\s*\d+$/i.test(source)) return null;
+  const digits = source.replace(/\D/g, '');
+  if (!/^\d+$/.test(digits)) return null;
+  if (source.startsWith('+') && !digits.startsWith(dialCode)) return null;
+  const nationalNumber = source.startsWith('+') ? digits.slice(dialCode.length) : digits;
+  const e164 = dialCode + nationalNumber;
+  if (nationalNumber.length < 3 || e164.length < 7 || e164.length > 15) return null;
+  return { e164: '+' + e164, nationalNumber };
+}
+
+function phoneWidgetNationalValue(value: string, dialCode: string): string | null {
+  return parseInternationalPhoneValue(value, dialCode)?.nationalNumber ?? null;
 }
 
 function confirmedProfileReadbackMatches(field: ConfirmedProfileField, expected: string, actual: string): boolean {
@@ -5953,8 +5997,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           confirmedProfileOptionMatches(field, value, selectedLabel, retainedValue, control);
       } else {
         operationStage = 'fill_text';
-        const fillValue = field === 'phone' && phoneCountry
+        const phoneNationalValue = field === 'phone' && phoneCountry
           ? phoneWidgetNationalValue(value, phoneCountry.dialCode)
+          : null;
+        if (field === 'phone' && phoneCountry && !phoneNationalValue) {
+          skipped.push({ field: fieldLabel, reason: 'The international profile number does not match the selected country code or falls outside the supported E.164 length. Maxer left the phone field unchanged.' });
+          continue;
+        }
+        const fillValue = field === 'phone' && phoneCountry
+          ? phoneNationalValue!
           : field === 'phone' && control.type.toLowerCase() === 'number'
             ? value.replace(/\D/g, '')
             : control.type.toLowerCase() === 'tel'
