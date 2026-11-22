@@ -35,7 +35,7 @@ import {
   confirmedProfileReadbackMatches
 } from './browser-assistance-widgets.js';
 import type { BrowserControlValidity } from './browser-assistance-widgets.js';
-export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
+export { shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, shouldUseConfirmedProfileComboboxFreeTextFallback, shouldSelectConfirmedPhoneCountry, waitForBrowserControlValidity, parseInternationalPhoneValue, validateInternationalPhoneValue } from './browser-assistance-widgets.js';
 import { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
 import type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js';
 import { captureBrowserApiSubmissionPayloadForSession, submitReviewedBrowserApplicationForSession } from './browser-assistance-submission.js';
