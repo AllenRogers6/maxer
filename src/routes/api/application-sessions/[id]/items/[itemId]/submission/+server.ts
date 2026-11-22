@@ -41,7 +41,13 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
   const parsed = approvalSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Explicit approval and manual screening/legal review confirmation are required.' }, { status: 400 });
   try {
-    const result = await approveAndSubmitApplication({ sessionId: params.id, itemId: params.itemId, ...parsed.data });
+    const { apiSubmissionConfirmed, ...approval } = parsed.data;
+    const result = await approveAndSubmitApplication({
+      sessionId: params.id,
+      itemId: params.itemId,
+      ...approval,
+      ...(apiSubmissionConfirmed === true ? { apiSubmissionConfirmed: true } : {})
+    });
     return json({ ok: true, result });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : 'Application submission was rejected.' }, { status: 409 });
