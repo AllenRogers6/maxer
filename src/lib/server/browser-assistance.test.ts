@@ -259,9 +259,10 @@ describe('supported browser-assistance URLs', () => {
 
   it('routes saved Stripe listing sessions through the official application landing page', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const advance = source.slice(
-      source.indexOf('export async function advanceToApplicationForm'),
-      source.indexOf('export async function advanceApplicationFormStep')
+    const progress = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const advance = progress.slice(
+      progress.indexOf('export async function advanceToApplicationFormForSession'),
+      progress.indexOf('export async function advanceApplicationFormStepForSession')
     );
     const handoff = source.slice(
       source.indexOf('export async function reopenApplicationBrowserAssistanceVisible'),
@@ -273,8 +274,9 @@ describe('supported browser-assistance URLs', () => {
   });
 
   it('follows same-host Apply links and adopts links to supported external ATS platforms', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const advance = source.slice(source.indexOf('export async function advanceToApplicationForm'), source.indexOf('export async function advanceApplicationFormStep'));
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const page = readFileSync(new URL('./browser-assistance-page.ts', import.meta.url), 'utf8');
+    const advance = source.slice(source.indexOf('export async function advanceToApplicationFormForSession'), source.indexOf('export async function advanceApplicationFormStepForSession'));
     expect(advance).toContain('resolveSupportedApplicationUrl(candidate.href)');
     expect(advance).toContain("resolved.provider !== 'custom'");
     expect(advance).toContain('await session.page.navigate(selectedDestination.url)');
@@ -289,8 +291,8 @@ describe('supported browser-assistance URLs', () => {
     expect(advance).toContain('Open the employer’s Apply control in the visible browser');
     expect(advance).not.toContain('job application|career');
     expect(advance).toContain("if (pageKind === 'application_form')");
-    expect(source).toContain('function hasBrowserApplicationForm');
-    expect(source).toContain('controls.filter((control)');
+    expect(page).toContain('function hasBrowserApplicationForm');
+    expect(page).toContain('controls.filter((control)');
   });
 
   it('only permits the active employer host and recognized ATS hosts during browser navigation', () => {
@@ -309,7 +311,7 @@ describe('supported browser-assistance URLs', () => {
   });
 
   it('uses an unambiguous generic single-file input for the selected resume', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     expect(source).toContain('const genericSingle = fileInputs.length === 1 ? fileInputs[0] : undefined;');
     expect(source).toContain('application document');
     expect(source).toContain('supporting documents?');
@@ -369,7 +371,7 @@ describe('manual verification handoff detection', () => {
   it('resumes the visible driver before inspecting after a JavaScript dialog handoff', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const start = source.indexOf('export async function resumeApplicationBrowserAssistance');
-    const end = source.indexOf('export type BrowserApplicationQuestionKind', start);
+    const end = source.indexOf('const browserReviewWorkflowRuntime', start);
     const resume = source.slice(start, end);
     expect(resume.indexOf("current.details.attention?.kind === 'javascript_dialog'")).toBeLessThan(resume.indexOf('await current.driverSession.resume()'));
     expect(resume.indexOf('await current.driverSession.resume()')).toBeLessThan(resume.indexOf('current.page.inspect()'));
@@ -498,7 +500,7 @@ describe('manual verification handoff detection', () => {
   });
 
   it('uses the same classifier before navigation and form-step advancement', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
     expect(source).toContain('classifyBrowserPageKind(pageInspection, applicationControls)');
     expect(source).toContain('classifyBrowserPageKind(pageInspection, pageControls)');
   });
@@ -548,7 +550,8 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('keeps classifier, listbox, phone, and verification patterns correctly escaped', () => {
-    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const assistance = readFileSync(new URL('./browser-assistance-page.ts', import.meta.url), 'utf8') +
+      readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     expect(assistance).toContain(String.raw`/\b(application|candidate|job application)\b/i`);
     expect(assistance).toContain(String.raw`split(/\s+/)`);
@@ -559,7 +562,7 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('uses trusted text, keyboard, and pointer actions for custom menu widgets', () => {
-    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const assistance = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(assistance).toContain("locator.click({ timeout: 1500 }).catch(() => undefined)");
@@ -575,15 +578,17 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('supports Greenhouse option rows and datalist-backed profile controls', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const combobox = source.slice(
-      source.indexOf('async function readBrowserComboboxOptions'),
-      source.indexOf('interface BrowserControlValidity')
+    const widgets = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
+    const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const combobox = widgets.slice(
+      widgets.indexOf('async function readBrowserComboboxOptions'),
+      widgets.indexOf('export interface BrowserControlValidity')
     );
-    const datalist = source.slice(
-      source.indexOf('async function readBrowserDatalistOptions'),
-      source.indexOf('function applicationComboboxSearchValue')
+    const datalist = widgets.slice(
+      widgets.indexOf('async function readBrowserDatalistOptions'),
+      widgets.indexOf('function applicationComboboxSearchValue')
     );
+    const source = widgets + autofill;
     expect(combobox).toContain('[class*=\"select__option\"]');
     expect(combobox).toContain('[data-option-index]');
     expect(combobox).toContain('[data-value]');
@@ -610,10 +615,10 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('async function ensureInternationalPhoneCountry'));
+    const combobox = source.slice(source.indexOf('export async function selectBrowserComboboxOption'), source.indexOf('export async function ensureInternationalPhoneCountry'));
     expect(combobox).toContain('inspection?.geocodingNetworkIssues?.slice(-5)');
     expect(combobox).toContain('Greenhouse location service diagnostics:');
     expect(combobox).toContain("diagnostics.join(', ')");
@@ -776,7 +781,8 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('uses accessible descriptions and ATS metadata to identify profile controls', () => {
-    const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const assistance = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8') +
+      readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     expect(assistance).toContain("control.getAttribute('aria-describedby')");
     expect(assistance).toContain("control.getAttribute('title')");
     expect(assistance).toContain("control.getAttribute('data-test')");
@@ -791,11 +797,8 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('only reports profile autofill when the live employer field retains a valid value', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const autofill = source.slice(
-      source.indexOf('export async function autofillConfirmedProfile'),
-      source.indexOf('export async function handoffExternalCredentialToActiveBrowser')
-    );
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const autofill = source;
     expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
     expect(autofill).toContain("let retainedValue = ''");
     expect(autofill).toContain('if (!retainedValue || !readbackMatchesSource)');
