@@ -2600,3 +2600,41 @@ describe('date field type classification', () => {
     )).toBe('01-2020');
   });
 });
+
+
+describe('split month and year select matching', () => {
+  it('matches month options by numeric value or English month alias only for month controls', () => {
+    const monthControl = {
+      tagName: 'select',
+      type: 'select',
+      name: 'employment_0_start_month',
+      label: 'Employment start month'
+    };
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', 'January', '1', monthControl)).toBe(true);
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '01', '01', monthControl)).toBe(true);
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', 'February', '2', monthControl)).toBe(false);
+  });
+
+  it('matches four-digit years only for explicitly identified year controls', () => {
+    const yearControl = {
+      tagName: 'select',
+      type: 'select',
+      name: 'employment_0_start_year',
+      label: 'Employment start year'
+    };
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '2020', '2020', yearControl)).toBe(true);
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '2021', '2021', yearControl)).toBe(false);
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '2020', '2020')).toBe(false);
+  });
+
+  it('does not infer month or year matches from an ambiguous date selector', () => {
+    const dateControl = {
+      tagName: 'select',
+      type: 'select',
+      name: 'employment_0_start_date',
+      label: 'Employment start date'
+    };
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', 'January', '1', dateControl)).toBe(false);
+    expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '2020', '2020', dateControl)).toBe(false);
+  });
+});

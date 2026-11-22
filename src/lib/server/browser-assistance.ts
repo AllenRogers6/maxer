@@ -641,12 +641,42 @@ function profileCollectionValues(field: ConfirmedProfileField, profile: Extracte
   return [...new Set(value.replace(/\r\n?/g, '\n').split(/\n|[,;|]/).map((item) => item.trim()).filter(Boolean))].slice(0, 100);
 }
 
+function profileDateOptionMatches(
+  field: ConfirmedProfileField,
+  answer: string,
+  optionLabel: string,
+  optionValue: string,
+  control: BrowserFormField
+): boolean {
+  if (!['experienceStartDate', 'experienceEndDate', 'educationStartDate', 'educationEndDate', 'educationGraduationDate'].includes(field)) return false;
+  const monthYear = parseProfileMonthYear(answer);
+  if (!monthYear) return false;
+  const signal = fieldSignal(control);
+  const options = [optionLabel, optionValue].map(normalizeApplicationAnswerOption).filter(Boolean);
+  const year = monthYear.slice(0, 4);
+  const month = Number(monthYear.slice(5, 7));
+  if (/\bmonth\b/.test(signal)) {
+    const names = [
+      ['january', 'jan'], ['february', 'feb'], ['march', 'mar'], ['april', 'apr'],
+      ['may'], ['june', 'jun'], ['july', 'jul'], ['august', 'aug'],
+      ['september', 'sep', 'sept'], ['october', 'oct'], ['november', 'nov'], ['december', 'dec']
+    ][month - 1] ?? [];
+    const aliases = [String(month), String(month).padStart(2, '0'), ...names]
+      .map(normalizeApplicationAnswerOption);
+    return options.some((option) => aliases.includes(option));
+  }
+  if (/\b(?:year|yyyy)\b/.test(signal)) return options.includes(year);
+  return false;
+}
+
 export function confirmedProfileOptionMatches(
   field: ConfirmedProfileField,
   answer: string,
   optionLabel: string,
-  optionValue: string
+  optionValue: string,
+  control?: BrowserFormField
 ): boolean {
+  if (control && profileDateOptionMatches(field, answer, optionLabel, optionValue, control)) return true;
   const target = normalizeApplicationAnswerOption(answer);
   const options = [optionLabel, optionValue].map(normalizeApplicationAnswerOption).filter(Boolean);
   if (!target) return false;
@@ -2674,7 +2704,8 @@ async function selectBrowserComboboxOption(
   prompt: string,
   answer: string,
   profileField?: ConfirmedProfileField,
-  profile?: ExtractedResumeProfile
+  profile?: ExtractedResumeProfile,
+  profileControl?: BrowserFormField
 ): Promise<BrowserComboboxSelection> {
   const location = profile ? profileLocationParts(profile) : null;
   const existing = await locator.evaluate((element) => {
@@ -2694,7 +2725,7 @@ async function selectBrowserComboboxOption(
       ? applicationCityOptionMatches(location.city, location.state, existing) ||
         confirmedProfileReadbackMatches('city', location.city, existing)
       : applicationAnswerMatchesOption(prompt, answer, existing, existing) ||
-        (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing) : false);
+        (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing, profileControl) : false);
     return matchesConfirmedValue
       ? { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 }
       : {
@@ -2712,7 +2743,7 @@ async function selectBrowserComboboxOption(
       profileField === 'city' && location?.city
         ? applicationCityOptionMatches(location.city, location.state, option.label)
         : applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
-          (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value) : false)
+          (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value, profileControl) : false)
     );
     if (datalistMatches.length === 1) {
       await locator.fill(datalistMatches[0]!.value, { timeout: 2500 });
@@ -2720,7 +2751,7 @@ async function selectBrowserComboboxOption(
       const retained = profileField === 'city' && location?.city
         ? applicationCityOptionMatches(location.city, location.state, selected)
         : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
-          (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
+          (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
       recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox datalist selection completed', {
         fieldType: profileField ?? 'screening',
         optionCount: datalistOptions.length,
@@ -2816,7 +2847,7 @@ async function selectBrowserComboboxOption(
           ? applicationCityOptionMatches(location.city, location.state, selected) ||
             confirmedProfileReadbackMatches('city', location.city, selected)
           : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
-            (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
+            (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
         await locator.evaluate((element) => (element as HTMLElement).blur());
         const validity = await locator.evaluate(readBrowserControlValidity);
         const accepted = matches && validity.valid;
@@ -2870,7 +2901,7 @@ async function selectBrowserComboboxOption(
 
   let matches = menu.options.filter((option) =>
     applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
-    (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value) : false)
+    (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value, profileControl) : false)
   );
   if (profileField === 'city' && location?.city) {
     matches = menu.options.filter((option) =>
@@ -2941,7 +2972,7 @@ async function selectBrowserComboboxOption(
       ? applicationCityOptionMatches(location.city, location.state, selected) ||
         confirmedProfileReadbackMatches('city', location.city, selected)
       : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
-        (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
+        (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected, profileControl) : false);
     if (selected && selectedMatches) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -5779,7 +5810,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       } else if (control.role === 'combobox') {
         operationStage = 'select_combobox_option';
         attemptedWrite = true;
-        const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
+        const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile, control);
         if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
           recordBrowserDebug(debugEnabled, 'browser', 'phone country combobox selection completed', {
             stage: selection.stage,
@@ -5807,7 +5838,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         })));
         const matches = options.filter((option) =>
           applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value) ||
-          confirmedProfileOptionMatches(field, value, option.label, option.value)
+          confirmedProfileOptionMatches(field, value, option.label, option.value, control)
         );
         if (matches.length !== 1) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
@@ -5822,7 +5853,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         evidenceMappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(selectedLabel)
           ? 'exact_option'
           : 'closed_alias';
-        readbackMatchesSource = applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue);
+        readbackMatchesSource = applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue) ||
+          confirmedProfileOptionMatches(field, value, selectedLabel, retainedValue, control);
       } else {
         operationStage = 'fill_text';
         const fillValue = field === 'phone' && phoneCountry
