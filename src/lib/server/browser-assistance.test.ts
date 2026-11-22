@@ -716,7 +716,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(residenceCountryCombo)).toBe('country');
     expect(isConfirmedCurrentResidenceCountry(residenceCountryCombo)).toBe(true);
     const phoneCountryCombo = field({ role: 'combobox', groupLabel: 'Phone', label: 'Country' });
-    expect(classifyConfirmedProfileField(phoneCountryCombo)).toBe('country');
+    expect(classifyConfirmedProfileField(phoneCountryCombo)).toBe('phoneCountry');
     expect(isConfirmedPhoneCountryControl(phoneCountryCombo)).toBe(true);
     expect(isConfirmedCurrentResidenceCountry(phoneCountryCombo)).toBe(false);
     expect(classifyConfirmedProfileField(field({ label: 'If located in the US, in what city and state do you reside?' }))).toBe('cityState');
@@ -962,6 +962,10 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
     expect(confirmedProfileFieldValue('country', profile)).toBe('United States');
+    expect(confirmedProfileFieldValue('phoneCountry', profile)).toBe('');
+    const profileWithPhoneCountry = { ...profile, phoneCountry: 'United Kingdom' };
+    expect(confirmedProfileFieldValue('country', profileWithPhoneCountry)).toBe('United States');
+    expect(confirmedProfileFieldValue('phoneCountry', profileWithPhoneCountry)).toBe('United Kingdom');
     const profileWithWorkHistory = {
       ...profile,
       experience: 'Retail Associate — Target — 2022 - 2024\n• Assisted customers and processed purchases'
@@ -1386,7 +1390,7 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'job_title', id: 'current-job-title', label: 'What is your current or previous job title?', labels: ['What is your current or previous job title?'], required: true, answered: false }
     ];
     expect(controls.map((control) => classifyConfirmedProfileField(control))).toEqual([
-      'firstName', 'lastName', 'email', 'country', 'phone', 'city', 'country', 'employer', 'jobTitle'
+      'firstName', 'lastName', 'email', 'phoneCountry', 'phone', 'city', 'country', 'employer', 'jobTitle'
     ]);
     expect(buildBrowserApplicationQuestions(controls)).toEqual([]);
     const unanswered = buildBrowserApplicationQuestions([
@@ -1395,7 +1399,7 @@ describe('user-controlled application question review', () => {
       { tagName: 'select', type: 'select', name: 'country', id: 'residence-country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false }
     ]);
     expect(unanswered).toMatchObject([
-      { prompt: 'Phone country', profileField: 'country', required: true, answered: false },
+      { prompt: 'Phone country', profileField: 'phoneCountry', required: true, answered: false },
       { prompt: 'Location (City)', profileField: 'city', required: true, answered: false },
       { prompt: 'Please select the country where you currently reside.', profileField: 'country', required: true, answered: false }
     ]);
