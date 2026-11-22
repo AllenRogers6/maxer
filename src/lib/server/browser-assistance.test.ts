@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -2161,5 +2161,19 @@ describe('employer upload filename preservation', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     expect(source).not.toContain("String(index).padStart(2, '0')");
     expect(source).toContain('safeEmployerFilename(item.filename)');
+  });
+});
+
+
+describe('reviewed application answer readback', () => {
+  it('accepts exact values with harmless whitespace normalization', () => {
+    expect(reviewedApplicationValueReadbackMatches(' Morgan   Lee ', 'Morgan Lee')).toBe(true);
+    expect(reviewedApplicationValueReadbackMatches('Line one\nLine two', 'Line one  Line two')).toBe(true);
+  });
+
+  it('rejects empty, truncated, transformed, or different values', () => {
+    expect(reviewedApplicationValueReadbackMatches('Morgan Lee', '')).toBe(false);
+    expect(reviewedApplicationValueReadbackMatches('Morgan Lee', 'Morgan')).toBe(false);
+    expect(reviewedApplicationValueReadbackMatches('Yes', 'No')).toBe(false);
   });
 });

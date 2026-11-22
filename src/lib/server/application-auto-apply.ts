@@ -639,6 +639,21 @@ export async function runApplicationAutoApply(input: {
       ...review.fields.filter((field) => field.required && field.status === 'empty' && !isConfirmedProfileQuestion(field.label, field.type))
         .map((field) => field.label)
     ])];
+    const normalizeSkipLabel = (value: string) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+    const unresolvedProfileLabels = new Set(missingProfileFieldLabels.map(normalizeSkipLabel));
+    const unresolvedScreeningLabels = new Set(missingScreeningFieldLabels.map(normalizeSkipLabel));
+    profileAutofillSkips = [...new Map(
+      profileAutofillSkips
+        .filter((item) => unresolvedProfileLabels.has(normalizeSkipLabel(item.field)))
+        .map((item) => [normalizeSkipLabel(item.field), item])
+    ).values()];
+    reviewedAnswerSkips = [...new Map(
+      reviewedAnswerSkips
+        .filter((item) => item.prompt === 'Saved screening answers'
+          ? unresolvedScreeningLabels.size > 0
+          : unresolvedScreeningLabels.has(normalizeSkipLabel(item.prompt)))
+        .map((item) => [normalizeSkipLabel(item.prompt), item])
+    ).values()];
     recordBrowserDebug(debugEnabled, 'auto-apply', 'required application questions classified', {
       profileFieldCount: missingProfileFieldLabels.length,
       screeningQuestionCount: missingScreeningFieldLabels.length,

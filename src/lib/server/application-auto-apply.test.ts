@@ -256,3 +256,28 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain("['saved', 'preparing', 'ready'].includes(application.status)");
   });
 });
+
+
+describe('final Auto Apply skip filtering', () => {
+  it('filters accumulated skips to fields still unresolved after the final review', () => {
+    const normalize = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+    const missingProfile = new Set(['phone number']);
+    const missingScreening = new Set(['are you authorized to work?']);
+    const profileSkips = [
+      { field: 'City', reason: 'Earlier page had no city input.' },
+      { field: 'Phone Number', reason: 'Phone widget rejected value.' }
+    ].filter((item) => missingProfile.has(normalize(item.field)));
+    const answerSkips = [
+      { prompt: 'Saved screening answers', reason: 'Vault authentication required.' },
+      { prompt: 'Are you authorized to work?', reason: 'Option mismatch.' },
+      { prompt: 'Do you need sponsorship?', reason: 'Option mismatch.' }
+    ].filter((item) => item.prompt === 'Saved screening answers'
+      ? missingScreening.size > 0
+      : missingScreening.has(normalize(item.prompt)));
+    expect(profileSkips.map((item) => item.field)).toEqual(['Phone Number']);
+    expect(answerSkips.map((item) => item.prompt)).toEqual([
+      'Saved screening answers',
+      'Are you authorized to work?'
+    ]);
+  });
+});

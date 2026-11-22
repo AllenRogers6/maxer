@@ -1712,6 +1712,10 @@ function normalizeApplicationCountryOption(value: string): string {
   return aliases[normalized] ?? normalized;
 }
 
+export function reviewedApplicationValueReadbackMatches(expected: string, actual: string): boolean {
+  return expected.replace(/\s+/g, ' ').trim() === actual.replace(/\s+/g, ' ').trim();
+}
+
 export function splitApplicationMultiSelectAnswer(value: string): string[] {
   return [...new Set(value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean))];
 }
@@ -1974,7 +1978,18 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
           continue;
         }
-        await locators[0]!.fill(saved.answer.trim(), { timeout: 2500 });
+        const expectedValue = saved.answer.trim();
+        await locators[0]!.fill(expectedValue, { timeout: 2500 });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+        const [retainedValue, validity] = await Promise.all([
+          locators[0]!.inputValue({ timeout: 1500 }),
+          locators[0]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!reviewedApplicationValueReadbackMatches(expectedValue, retainedValue) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field did not retain the reviewed answer or failed validation after blur.' });
+          continue;
+        }
         filledQuestions.push(question.prompt);
         continue;
       }
@@ -2003,6 +2018,11 @@ export async function fillReviewedApplicationAnswers(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
+          const validity = await locators[0]!.evaluate(readBrowserControlValidity);
+          if (!validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: 'The selected employer choice failed validation after selection.' });
+            continue;
+          }
           filledQuestions.push(question.prompt);
           continue;
         }
@@ -2019,6 +2039,17 @@ export async function fillReviewedApplicationAnswers(
             continue;
           }
           await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
+          const [retainedValue, selectedLabel, validity] = await Promise.all([
+            locators[0]!.inputValue({ timeout: 1500 }),
+            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? ''),
+            locators[0]!.evaluate(readBrowserControlValidity)
+          ]);
+          if (retainedValue !== matches[0]!.value ||
+              !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
+              !validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: 'The selected employer option did not retain the reviewed answer or failed validation.' });
+            continue;
+          }
           filledQuestions.push(question.prompt);
           continue;
         }
@@ -2042,6 +2073,14 @@ export async function fillReviewedApplicationAnswers(
           continue;
         }
         await locators[optionIndex]!.click({ timeout: 1500 });
+        const [checked, validity] = await Promise.all([
+          locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).checked),
+          locators[optionIndex]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!checked || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer did not retain the reviewed radio selection or the control failed validation.' });
+          continue;
+        }
         filledQuestions.push(question.prompt);
         continue;
       }
@@ -2060,7 +2099,18 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
           continue;
         }
-        await locators[0]!.selectOption(matches.map((options) => options[0]!.value), { timeout: 2500 });
+        const expectedValues = matches.map((options) => options[0]!.value).sort();
+        await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
+        const [selectedValues, validity] = await Promise.all([
+          locators[0]!.evaluate((element) =>
+            Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
+          ),
+          locators[0]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer multi-select did not retain every reviewed choice or failed validation.' });
+          continue;
+        }
         filledQuestions.push(question.prompt);
         continue;
       }
@@ -2077,13 +2127,26 @@ export async function fillReviewedApplicationAnswers(
           skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
           continue;
         }
-        for (const item of targets) {
-          const control = await locators[item.index]!.evaluate((element) => ({
+        const targetControls = await Promise.all(targets.map((item) =>
+          locators[item.index]!.evaluate((element) => ({
             tagName: element.tagName.toLowerCase(),
             type: (element as HTMLInputElement).type.toLowerCase()
-          }));
-          if (control.tagName !== 'input' || control.type !== 'checkbox') continue;
-          await locators[item.index]!.click({ timeout: 1500 });
+          }))
+        ));
+        if (targetControls.some((control) => control.tagName !== 'input' || control.type !== 'checkbox')) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group contains unsupported controls.' });
+          continue;
+        }
+        for (const item of targets) await locators[item.index]!.click({ timeout: 1500 });
+        const [checked, validity] = await Promise.all([
+          Promise.all(targets.map((item) =>
+            locators[item.index]!.evaluate((element) => (element as HTMLInputElement).checked)
+          )),
+          locators[targets[0]!.index]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (checked.some((value) => !value) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
+          continue;
         }
         filledQuestions.push(question.prompt);
         continue;
