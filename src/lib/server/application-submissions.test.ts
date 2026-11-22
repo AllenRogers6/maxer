@@ -45,6 +45,32 @@ function addApplication(
   }
 }
 
+describe('explicit duplicate application override policy', () => {
+  it('allows only a confirmed, already-submitted duplicate from another application record', () => {
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status: 'submitted', duplicateApplicationId: 'prior' }, 'current', true
+    )).toBe(true);
+  });
+
+  it.each(['approved', 'submitting', 'uncertain'])('does not override %s duplicate outcomes', (status) => {
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status, duplicateApplicationId: 'prior' }, 'current', true
+    )).toBe(false);
+  });
+
+  it('never overrides a submission already associated with the same application', () => {
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status: 'submitted', duplicateApplicationId: 'current' }, 'current', true
+    )).toBe(false);
+  });
+
+  it('requires explicit confirmation for a previous successful submission', () => {
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status: 'submitted', duplicateApplicationId: 'prior' }, 'current', false
+    )).toBe(false);
+  });
+});
+
 describe('exact duplicate application submission guard', () => {
   it('blocks the same source job ID across separately ingested job records', () => {
     addApplication('current', 'job-current', 'greenhouse-main', 'job-123', 'https://jobs.example.test/apply/current');

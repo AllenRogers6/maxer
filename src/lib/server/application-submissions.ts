@@ -67,7 +67,24 @@ type ApplicationSubmissionResult =
   | { status: 'blocked'; confirmed: false; error: string }
   | { status: 'uncertain'; confirmed: false; error: string };
 
-export async function getApplicationSubmissionPreview(sessionId: string, itemId: string, issueApprovalToken = true) {
+export function mayOverrideDuplicateApplicationSubmission(
+  duplicate: { status: string; duplicateApplicationId: string } | undefined,
+  applicationId: string,
+  overrideConfirmed: boolean
+): boolean {
+  return !duplicate || (
+    duplicate.duplicateApplicationId !== applicationId &&
+    duplicate.status === 'submitted' &&
+    overrideConfirmed
+  );
+}
+
+export async function getApplicationSubmissionPreview(
+  sessionId: string,
+  itemId: string,
+  issueApprovalToken = true,
+  duplicateOverrideConfirmed = false
+) {
   recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
   if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
@@ -122,16 +139,23 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
   const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(sessionId) as { count: number };
   if (sessionDaily.count >= session.daily_quota) reasons.push('The application session daily quota has been reached.');
   const duplicate = findExactDuplicateApplicationSubmission(client, item.applicationId);
-  if (duplicate) reasons.push(duplicate.status === 'uncertain'
-    ? 'A previous submission for this application or an exact duplicate employer source/apply URL has an uncertain outcome. Verify it directly with the employer before retrying.'
-    : duplicate.duplicateApplicationId === item.applicationId
-      ? 'A submission is already approved, in progress, or recorded for this application.'
-      : 'Another application with the same exact employer source job ID or apply URL already has a submission. Verify the employer-side result before retrying.');
+  if (!mayOverrideDuplicateApplicationSubmission(duplicate, item.applicationId, duplicateOverrideConfirmed)) {
+    reasons.push(duplicate?.duplicateApplicationId === item.applicationId
+      ? duplicate.status === 'uncertain'
+        ? 'A previous submission outcome is uncertain. Verify it directly with the employer before doing anything else.'
+        : 'A submission is already approved, in progress, or recorded for this application.'
+      : duplicate?.status === 'uncertain'
+        ? 'A matching application has an uncertain employer outcome. Verify it directly with the employer before retrying.'
+        : duplicate?.status === 'submitted'
+          ? 'An exact duplicate employer source job ID or apply URL already has a submission. Confirm an intentional reapplication before continuing.'
+          : 'An exact duplicate employer source job ID or apply URL is already approved or in progress. Wait for its outcome before continuing.');
+  }
 
   const hashPayload = {
     applicationId: item.applicationId,
     sessionId,
     itemId,
+    duplicateOverrideConfirmed,
     employerName: application.employerName,
     title: application.title,
     adapterId: adapter?.id ?? null,
@@ -158,7 +182,7 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
     ? issueApplicationSubmissionApproval({ applicationId: item.applicationId, sessionId, itemId, reviewHash })
     : null;
   return {
-    applicationId: item.applicationId, sessionId, itemId, employerName: application.employerName,
+    applicationId: item.applicationId, sessionId, itemId, duplicateOverrideConfirmed, employerName: application.employerName,
     title: application.title, host: review ? new URL(review.pageUrl).hostname : adapter?.host ?? null,
     permission: adapter ? {
       status: adapter.permissionStatus, host: adapter.host, platformId: adapter.platformId,
@@ -191,12 +215,17 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
 
 export async function approveAndSubmitApplication(input: {
   sessionId: string; itemId: string; reviewHash: string; approvalToken: string;
-  confirmed: boolean; manualReviewConfirmed: boolean;
+  confirmed: boolean; manualReviewConfirmed: boolean; duplicateOverrideConfirmed?: boolean;
 }): Promise<ApplicationSubmissionResult> {
   if (input.confirmed !== true || input.manualReviewConfirmed !== true) {
     throw new Error('Explicit approval and confirmation of manual screening/legal review are required.');
   }
-  const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId, false);
+  const preview = await getApplicationSubmissionPreview(
+    input.sessionId,
+    input.itemId,
+    false,
+    input.duplicateOverrideConfirmed === true
+  );
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
   if (!preview.canSubmit || !preview.permission || !preview.review) {
     throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
@@ -228,9 +257,15 @@ export async function approveAndSubmitApplication(input: {
       throw new Error('The employer permission changed after approval.');
     }
     const duplicate = findExactDuplicateApplicationSubmission(client, preview.applicationId);
-    if (duplicate) throw new Error(duplicate.duplicateApplicationId === preview.applicationId
-      ? 'A submission already exists for this application. Verify its employer-side result first.'
-      : 'An exact duplicate employer source job ID or apply URL already has a submission. Verify the employer-side result before retrying.');
+    if (!mayOverrideDuplicateApplicationSubmission(duplicate, preview.applicationId, input.duplicateOverrideConfirmed === true)) {
+      throw new Error(duplicate?.duplicateApplicationId === preview.applicationId
+        ? 'A submission already exists for this application. Verify its employer-side result first.'
+        : duplicate?.status === 'uncertain'
+          ? 'An exact duplicate application has an uncertain employer-side outcome. Verify it directly before retrying.'
+          : duplicate?.status === 'submitted'
+            ? 'An exact duplicate employer source job ID or apply URL already has a submission. Confirm an intentional reapplication first.'
+            : 'An exact duplicate employer source job ID or apply URL is already approved or in progress.');
+    }
     const platformDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND julianday(r.created_at) >= julianday('now','-1 day') AND r.status NOT IN ('cancelled','manual_required')").get(approvedAdapter.platformId) as { count: number };
     const platformActive = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs r JOIN application_adapters a ON a.id = r.adapter_id WHERE a.platform_id = ? AND r.status IN ('approved','submitting')").get(approvedAdapter.platformId) as { count: number };
     const sessionInfo = client.prepare('SELECT max_concurrency, daily_quota FROM application_sessions WHERE id = ?').get(input.sessionId) as { max_concurrency: number; daily_quota: number } | undefined;

@@ -781,7 +781,12 @@ async function executeApplicationAutoApply(input: {
     scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId);
     const submitPermission = getApplicationCapabilityStatus(applicationId, 'submit');
     if (submitPermission.allowed) {
-      const submissionPreview = await getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId);
+      const submissionPreview = await getApplicationSubmissionPreview(
+        activeQueue.sessionId,
+        activeQueue.itemId,
+        true,
+        input.duplicateOverrideConfirmed === true
+      );
       if (submissionPreview.canSubmit && !submissionPreview.requiresManualReview) {
         const submission = await approveAndSubmitApplication({
           sessionId: activeQueue.sessionId,
@@ -789,7 +794,8 @@ async function executeApplicationAutoApply(input: {
           reviewHash: submissionPreview.reviewHash,
           approvalToken: submissionPreview.approvalToken!,
           confirmed: true,
-          manualReviewConfirmed: true
+          manualReviewConfirmed: true,
+          duplicateOverrideConfirmed: input.duplicateOverrideConfirmed === true
         });
         if (submission.status === 'submitted') {
           return {
