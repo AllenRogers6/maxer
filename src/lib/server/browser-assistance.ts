@@ -409,6 +409,9 @@ function confirmedProfileNameParts(profile: ExtractedResumeProfile): {
   if (/^(?:mr|mrs|ms|miss|dr|prof|rev)\.?$/i.test(tokens[0] ?? '')) tokens.shift();
   const suffix = (tokens.at(-1) ?? '').replace(/\./g, '').toLowerCase();
   if (['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'phd', 'md', 'esq'].includes(suffix)) tokens.pop();
+  if (tokens.length > 3) {
+    return { firstName: '', middleName: '', middleInitial: '', lastName: '' };
+  }
   const firstName = tokens[0] ?? '';
   const unambiguousNameParts = tokens.length === 2 || tokens.length === 3;
   const lastName = unambiguousNameParts && tokens.length > 1 ? tokens.at(-1) ?? '' : '';

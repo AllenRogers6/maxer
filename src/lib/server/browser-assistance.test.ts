@@ -826,8 +826,13 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('middleName', profileWithHonorific)).toBe('Taylor');
     expect(confirmedProfileFieldValue('lastName', profileWithHonorific)).toBe('Lee');
     const ambiguousCompoundName = { ...profile, fullName: 'Mary Ann Marie Smith' };
+    expect(confirmedProfileFieldValue('firstName', ambiguousCompoundName)).toBe('');
     expect(confirmedProfileFieldValue('middleName', ambiguousCompoundName)).toBe('');
+    expect(confirmedProfileFieldValue('middleInitial', ambiguousCompoundName)).toBe('');
     expect(confirmedProfileFieldValue('lastName', ambiguousCompoundName)).toBe('');
+    const ambiguousNameWithTitles = { ...profile, fullName: 'Dr. Mary Ann Marie Smith, PhD' };
+    expect(confirmedProfileFieldValue('firstName', ambiguousNameWithTitles)).toBe('');
+    expect(confirmedProfileFieldValue('lastName', ambiguousNameWithTitles)).toBe('');
     expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
     expect(confirmedProfileFieldValue('cityState', profile)).toBe('St. Paul, MN');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
