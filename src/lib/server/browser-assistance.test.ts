@@ -819,11 +819,8 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('only reads a fallback label from a single-control field wrapper', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const autofill = source.slice(
-      source.indexOf('export async function autofillConfirmedProfile'),
-      source.indexOf('export async function handoffExternalCredentialToActiveBrowser')
-    );
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const autofill = source.slice(source.indexOf('export async function autofillConfirmedProfileForSession'));
     expect(autofill).toContain('containerControls.length === 1');
     expect(autofill).not.toContain('[class*="question"]');
     expect(autofill).not.toContain('control.closest(\'fieldset, [role="group"]\')?.querySelector(\'legend\')');
@@ -845,7 +842,7 @@ describe('confirmed-profile autofill field selection', () => {
   });
 
   it('refreshes profile field labels from live aria-label and placeholder attributes', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const resolver = source.slice(
       source.indexOf('const currentControls = await session.page.locator(selector).evaluateAll'),
       source.indexOf('const controlIndex = resolveConfirmedProfileControlIndex')
@@ -1189,7 +1186,7 @@ describe('Greenhouse application schema shadow source', () => {
   });
 
   it('fetches only the exact public Greenhouse Job Board API with validated board and job identifiers', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-greenhouse.ts', import.meta.url), 'utf8');
     expect(source).toContain('https://boards-api.greenhouse.io/v1/boards/');
     expect(source).toContain("['job-boards.greenhouse.io', 'boards.greenhouse.io']");
     expect(source).toContain("redirect: 'error'");
@@ -1268,11 +1265,8 @@ describe('user-controlled application question review', () => {
     }]);
     expect(questions[0]?.prompt).toBe('Describe your relevant experience');
 
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const scan = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(scan).toContain("control.getAttribute('aria-describedby')");
     expect(scan).toContain("control.getAttribute('title')");
     expect(scan).toContain("control.getAttribute('data-test')");
@@ -1382,35 +1376,27 @@ describe('user-controlled application question review', () => {
   });
 
   it('scans custom combobox options lazily instead of opening every required menu', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const scan = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(scan).not.toContain('readBrowserComboboxOptions');
     expect(source).toContain('resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities)');
   });
 
   it('uses the enclosing field label for unlabeled radio and checkbox options', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const scan = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(scan).toContain("groupLabel: groupLabel || containerLabel");
     expect(scan).toContain("optionLabel: isChoice ? labels.join(' ')");
   });
 
   it('does not apply a fieldset section heading to ordinary text or select controls', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const scan = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(scan).toContain("groupLabel: groupLabel || containerLabel");
-    const builder = source.slice(
-      source.indexOf('export function buildBrowserApplicationQuestions'),
-      source.indexOf('function normalizeApplicationAnswerOption')
+    const builderSource = readFileSync(new URL('./browser-assistance-questions.ts', import.meta.url), 'utf8');
+    const builder = builderSource.slice(
+      builderSource.indexOf('export function buildBrowserApplicationQuestions'),
+      builderSource.indexOf('function normalizeApplicationCityOption')
     );
     expect(builder).toContain("isChoice\n        ? control.groupLabel");
   });
@@ -1641,19 +1627,12 @@ describe('DOM-first ATS control handling', () => {
   });
 
   it('excludes aria-hidden React Select backing inputs from visible field scans', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const questionScan = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
-    const finalReview = source.slice(
-      source.indexOf('export async function getBrowserFinalApplicationReview'),
-      source.indexOf('export async function submitReviewedBrowserApplication')
-    );
-    const advance = source.slice(
-      source.indexOf('export async function advanceApplicationFormStep'),
-      source.indexOf('export async function autofillConfirmedProfile')
-    );
+    const questionSource = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const reviewSource = readFileSync(new URL('./browser-assistance-review-workflow.ts', import.meta.url), 'utf8');
+    const progressSource = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const questionScan = questionSource.slice(questionSource.indexOf('export async function getApplicationBrowserQuestionsForSession'));
+    const finalReview = reviewSource.slice(reviewSource.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
+    const advance = progressSource.slice(progressSource.indexOf('export async function advanceApplicationFormStepForSession'));
 
     expect(questionScan).toContain("control.getAttribute('aria-hidden') === 'true'");
     expect(questionScan).toContain("item.getAttribute('aria-hidden') !== 'true'");
@@ -1666,11 +1645,8 @@ describe('DOM-first ATS control handling', () => {
   });
 
   it('checks selected custom-combobox values instead of the empty search input', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const validation = source.slice(
-      source.indexOf('async function collectBrowserValidationErrors'),
-      source.indexOf('export async function getApplicationFormCheckpointHash')
-    );
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const validation = source.slice(source.indexOf('async function collectBrowserValidationErrors'));
     expect(validation).toContain("element.getAttribute('role') ?? ''");
     expect(validation).toContain("querySelectorAll('[class*=\"single-value\"]");
     expect(validation).toContain('hiddenRequiredInput?.value?.trim()');
@@ -1679,21 +1655,20 @@ describe('DOM-first ATS control handling', () => {
   });
 
   it('uses actual custom-combobox selection and hidden required-input validity', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const answerFill = source.slice(
-      source.indexOf('export async function fillReviewedApplicationAnswers'),
-      source.indexOf('async function readBrowserComboboxOptions')
+      source.indexOf('export async function fillReviewedApplicationAnswersForSession'),
+      source.indexOf('export async function getApplicationBrowserQuestionsForSession')
     );
-    const finalReview = source.slice(
-      source.indexOf('export async function getBrowserFinalApplicationReview'),
-      source.indexOf('export async function submitReviewedBrowserApplication')
-    );
+    const finalReviewSource = readFileSync(new URL('./browser-assistance-review-workflow.ts', import.meta.url), 'utf8');
+    const finalReview = finalReviewSource.slice(finalReviewSource.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
     expect(answerFill).toContain("meta[0]!.role === 'combobox'");
     expect(answerFill).toContain('selectBrowserComboboxOption');
     expect(finalReview).toContain("querySelectorAll('[class*=\"single-value\"], [class*=\"multi-value__label\"]')");
     expect(finalReview).not.toContain('selectedBrowserComboboxValue(control)');
     expect(finalReview).toContain('hiddenRequiredInput.checkValidity()');
-    const combobox = source.slice(source.indexOf('async function selectBrowserComboboxOption'), source.indexOf('export async function getApplicationBrowserQuestions'));
+    const widgetSource = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
+    const combobox = widgetSource.slice(widgetSource.indexOf('export async function selectBrowserComboboxOption'), widgetSource.indexOf('export async function ensureInternationalPhoneCountry'));
     expect(combobox).toContain('readBrowserComboboxOptions(locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
     expect(source).toContain('.slice(0, 300)');
@@ -1720,27 +1695,19 @@ describe('API payload capture endpoint and review UI', () => {
 
 describe('blocked API payload capture integration', () => {
   it('keeps API capture available as an explicit fallback when a native form snapshot exists', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const review = source.slice(
-      source.indexOf('export async function getBrowserFinalApplicationReview'),
-      source.indexOf('export async function captureBrowserApiSubmissionPayload')
-    );
+    const source = readFileSync(new URL('./browser-assistance-review-workflow.ts', import.meta.url), 'utf8');
+    const review = source.slice(source.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
     expect(review).toContain("transport: 'native_form'");
     expect(review).toContain("actionPath: action.origin + action.pathname");
     expect(review).toContain('captureAvailable: true');
-    const capture = source.slice(
-      source.indexOf('export async function captureBrowserApiSubmissionPayload'),
-      source.indexOf('export async function submitReviewedBrowserApplication')
-    );
+    const captureSource = readFileSync(new URL('./browser-assistance-submission.ts', import.meta.url), 'utf8');
+    const capture = captureSource.slice(captureSource.indexOf('export async function captureBrowserApiSubmissionPayloadForSession'));
     expect(capture).not.toContain('already exposes a supported native form payload');
   });
 
   it('exposes a user-invoked capture action that blocks the first employer submit request', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const capture = source.slice(
-      source.indexOf('export async function captureBrowserApiSubmissionPayload'),
-      source.indexOf('export async function submitReviewedBrowserApplication')
-    );
+    const source = readFileSync(new URL('./browser-assistance-submission.ts', import.meta.url), 'utf8');
+    const capture = source.slice(source.indexOf('export async function captureBrowserApiSubmissionPayloadForSession'));
     expect(capture).toContain('armSubmissionPayloadCapture');
     expect(capture).toContain("click({ timeout: 2500 })");
     expect(capture).toContain('waitForSubmissionPayloadGate(7000)');
@@ -1751,12 +1718,9 @@ describe('blocked API payload capture integration', () => {
 
 describe('mutation-aware application question scan cache', () => {
   it('reuses scan results only while the document, selector, and mutation version match', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const helper = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
-    const questions = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const questions = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(helper).toContain("document.addEventListener(eventName, markInteractiveMutation, true)");
     expect(helper).toContain("documentToken + ':' + currentMutationVersion()");
     expect(questions).toContain('session.questionCache');
@@ -1771,15 +1735,12 @@ describe('mutation-aware application question scan cache', () => {
 
 describe('reviewed application answer scan reuse', () => {
   it('reuses the question scan and stamped identities instead of rescanning per answer', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const fill = source.slice(
-      source.indexOf('export async function fillReviewedApplicationAnswers'),
-      source.indexOf('interface BrowserComboboxOption')
+      source.indexOf('export async function fillReviewedApplicationAnswersForSession'),
+      source.indexOf('export async function getApplicationBrowserQuestionsForSession')
     );
-    const questions = source.slice(
-      source.indexOf('export async function getApplicationBrowserQuestions'),
-      source.indexOf('export type BrowserReviewFieldStatus')
-    );
+    const questions = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect((fill.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(0);
     expect(fill).toContain('question.controlIdentities.flatMap');
     expect(fill).toContain('locator.count()');
@@ -2044,15 +2005,12 @@ describe('Auto Apply browser and form progression', () => {
   });
 
   it('re-resolves employer upload controls and verifies files after ATS rerenders', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     const resolver = source.slice(
       source.indexOf('async function resolveCurrentEmployerFileInput'),
       source.indexOf('function safeEmployerFilename')
     );
-    const attachment = source.slice(
-      source.indexOf('export async function attachSelectedApplicationDocuments'),
-      source.indexOf('export async function advanceToApplicationForm')
-    );
+    const attachment = source.slice(source.indexOf('export async function attachSelectedApplicationDocumentsForSession'));
     expect(source).toContain('async function inspectEmployerFileInputs(page: BrowserPage)');
     expect(source).toContain('function findEmployerFileInput(');
     expect(resolver).toContain('findEmployerFileInput(liveInputs, expected)');
@@ -2114,11 +2072,8 @@ describe('Auto Apply browser and form progression', () => {
   });
 
   it('checks upload limits only for documents matched to employer file fields', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const attachment = source.slice(
-      source.indexOf('export async function attachSelectedApplicationDocuments'),
-      source.indexOf('export async function advanceToApplicationForm')
-    );
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
+    const attachment = source.slice(source.indexOf('export async function attachSelectedApplicationDocumentsForSession'));
     const validation = attachment.slice(
       attachment.indexOf('const uploadDocuments = [...assigned]'),
       attachment.indexOf('tempDirectory = mkdtempSync')
@@ -2177,11 +2132,8 @@ describe('Auto Apply browser and form progression', () => {
   });
 
   it('requires an application form context before advancing any continuation button', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const advance = source.slice(
-      source.indexOf('export async function advanceApplicationFormStep'),
-      source.indexOf('export async function autofillConfirmedProfile')
-    );
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const advance = source.slice(source.indexOf('export async function advanceApplicationFormStepForSession'));
     expect(advance).toContain('no application form detected; refusing to advance');
     expect(advance).toContain("if (pageKind !== 'application_form')");
     expect(advance).toContain('classifyBrowserPageKind(pageInspection, pageControls)');
@@ -2189,11 +2141,8 @@ describe('Auto Apply browser and form progression', () => {
   });
 
   it('checks required form validity and never advances by clicking a submit control', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const advance = source.slice(
-      source.indexOf('export async function advanceApplicationFormStep'),
-      source.indexOf('export async function autofillConfirmedProfile')
-    );
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const advance = source.slice(source.indexOf('export async function advanceApplicationFormStepForSession'));
     expect(advance).toContain('control.checkValidity()');
     expect(advance).toContain('next step|continue');
     expect(advance).toContain('beforeInspection');
@@ -2204,10 +2153,10 @@ describe('Auto Apply browser and form progression', () => {
   });
 
   it('follows a supported ATS application link instead of using unrelated employer forms', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
     const navigation = source.slice(
-      source.indexOf('export async function advanceToApplicationForm'),
-      source.indexOf('export async function advanceApplicationFormStep')
+      source.indexOf('export async function advanceToApplicationFormForSession'),
+      source.indexOf('async function inspectBrowserFormProgress')
     );
     expect(navigation).toContain("session.page.locator('a[href]')");
     expect(navigation).toContain('resolveSupportedApplicationUrl(link.href)');
@@ -2366,8 +2315,8 @@ describe('grouped final review field limit', () => {
   });
 
   it('computes overflow using grouped review fields rather than raw control count', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const review = source.slice(source.indexOf('export async function getBrowserFinalApplicationReview'), source.indexOf('export async function submitReviewedBrowserApplication'));
+    const source = readFileSync(new URL('./browser-assistance-review-workflow.ts', import.meta.url), 'utf8');
+    const review = source.slice(source.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
     expect(review).toContain('additionalFieldCount: Math.max(0, allReviewFields.length - 60)');
   });
 });
@@ -2406,13 +2355,13 @@ describe('application form structural progress detection', () => {
 
 describe('page-context combobox value readers', () => {
   it('does not call a Node-side helper from Playwright evaluate callbacks', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('selectedBrowserComboboxValue' + '(element)');
   });
 });
 
 describe('stable browser form checkpoint identity', () => {
-  it('hashes control identity without depending on entered values or answered state', () => {
+  it('hashes control identity and answered state without storing entered values', () => {
     const controls = [{
       index: 0,
       tagName: 'input',
@@ -2421,25 +2370,29 @@ describe('stable browser form checkpoint identity', () => {
       id: 'first-name',
       autocomplete: 'given-name',
       label: 'First name',
-      required: true
+      required: true,
+      answered: false
     }];
     expect(createBrowserFormCheckpointHash('/apply', controls))
       .toBe(createBrowserFormCheckpointHash('/apply', controls));
     expect(createBrowserFormCheckpointHash('/apply', controls))
       .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...controls[0]!, id: 'last-name' }]));
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(createBrowserFormCheckpointHash('/apply', controls))
+      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...controls[0]!, answered: true }]));
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
     const checkpoint = source.slice(
-      source.indexOf('export async function getApplicationFormCheckpointHash'),
-      source.indexOf('export async function advanceApplicationFormStep')
+      source.indexOf('export async function getApplicationFormCheckpointHashForSession'),
+      source.indexOf('export async function advanceApplicationFormStepForSession')
     );
-    expect(checkpoint).not.toContain('answered');
+    expect(checkpoint).toContain('answered');
+    expect(checkpoint).not.toContain('value: control.value');
   });
 });
 
 describe('browser form checkpoint whitespace normalization', () => {
   it('uses a whitespace regex rather than matching literal backslashes', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const checkpoint = source.slice(source.indexOf('export async function getApplicationFormCheckpointHash'), source.indexOf('export async function advanceApplicationFormStep'));
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const checkpoint = source.slice(source.indexOf('async function inspectBrowserFormProgress'), source.indexOf('async function collectBrowserValidationErrors'));
     expect(checkpoint).toContain('replace(/\\s+/g,');
     expect(checkpoint).not.toContain('replace(/\\\\s+/g,');
   });
@@ -2486,9 +2439,9 @@ describe('confirmed profile field classifier golden cases', () => {
 
 describe('adapter-driven document upload preflight', () => {
   it('applies upload specifications and rejects unsupported files before writing temporary files', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const start = source.indexOf('export async function attachSelectedApplicationDocuments');
-    const attachment = source.slice(start, source.indexOf('\nexport async function ', start + 1));
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('export async function attachSelectedApplicationDocumentsForSession');
+    const attachment = source.slice(start);
     expect(attachment).toContain('getApplicationAdapterUploadSpec(current.details.provider)');
     expect(attachment).toContain('isApplicationAdapterUploadFileAllowed');
     expect(attachment).toContain('isApplicationAdapterUploadContentAllowed');
@@ -2503,7 +2456,7 @@ describe('adapter-driven document upload preflight', () => {
 
 describe('employer-advertised upload limit preflight', () => {
   it('enforces the employer file-size and file-count limits before writing temporary files', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     const start = source.indexOf('const uploadDocuments = [...assigned]');
     const end = source.indexOf('tempDirectory = mkdtempSync', start);
     const preflight = source.slice(start, end);
@@ -2560,7 +2513,7 @@ describe('employer attachment final review after input reset', () => {
 
 describe('employer upload filename preservation', () => {
   it('does not prefix employer-visible filenames with document ordering numbers', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
     expect(source).not.toContain("String(index).padStart(2, '0')");
     expect(source).toContain('safeEmployerFilename(item.filename)');
   });
@@ -2694,17 +2647,21 @@ describe('employer field maximum length protection', () => {
 
 describe('shared employer field metadata extraction', () => {
   it('uses one injected extractor for questions, final review, and step advance', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const sources = [
+      'browser-assistance-page.ts', 'browser-assistance-question-workflow.ts',
+      'browser-assistance-review-workflow.ts', 'browser-assistance-progress.ts',
+      'browser-assistance-autofill.ts'
+    ].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\n');
     const helperSource = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
     expect(helperSource).toContain('extractFieldMetadata');
-    expect(source.match(/extractFieldMetadata\(control\)/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(sources.match(/extractFieldMetadata\(control\)/g)?.length).toBeGreaterThanOrEqual(4);
   });
 });
 
 
 describe('application form selector fallback', () => {
   it('checks the ATS container first and falls back to generic controls only when empty', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-questions.ts', import.meta.url), 'utf8');
     expect(source).toContain('return await page.locator(scopedSelector).count() > 0');
     expect(source).toContain(": 'input, textarea, select';");
   });
@@ -2713,7 +2670,9 @@ describe('application form selector fallback', () => {
 
 describe('form-less ATS application controls', () => {
   it('classifies and scans adapter-scoped fields without requiring a form element', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const pageSource = readFileSync(new URL('./browser-assistance-page.ts', import.meta.url), 'utf8');
+    const progressSource = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const source = pageSource + progressSource;
     expect(source).toContain('getBrowserPageControlSignals(session.page, session.details.provider)');
     expect(source).toContain('const applicationRoot = form ?? control.closest(');
     expect(source).toContain("session.page.locator('button, input[type=\"submit\"], [role=\"button\"]')");
@@ -2859,7 +2818,7 @@ describe('localized confirmed profile field labels', () => {
 
 describe('application form validation signal identity', () => {
   it('distinguishes otherwise identical anonymous invalid controls and alert nodes', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
     const progress = source.slice(
       source.indexOf('async function inspectBrowserFormProgress'),
       source.indexOf('async function collectBrowserValidationErrors')
