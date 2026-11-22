@@ -128,11 +128,13 @@ describe('resumable application queue attempts', () => {
 
     expect(getApplicationCapabilityStatus('stripe-host-application', 'open')).toMatchObject({
       host: 'job-boards.greenhouse.io',
-      platformId: 'greenhouse'
+      platformId: 'greenhouse',
+      permissionStatus: 'declared'
     });
+    expect(listApplicationAdapters()).toHaveLength(0);
+    const session = createApplicationSession({ applicationIds: ['stripe-host-application'], mode: 'prepare' });
     const adapter = listApplicationAdapters().find((item) => item.employerName === 'Stripe');
     expect(adapter).toMatchObject({ platformId: 'greenhouse', host: 'job-boards.greenhouse.io' });
-    const session = createApplicationSession({ applicationIds: ['stripe-host-application'], mode: 'prepare' });
     const item = claimNextApplicationSessionItem(session.id);
     expect(item).toMatchObject({ host: 'job-boards.greenhouse.io', adapterId: adapter?.id });
   });
@@ -306,10 +308,14 @@ describe('employer application permission registry', () => {
     expect(getApplicationCapabilityStatus('global-grant-application', 'open')).toMatchObject({
       allowed: true,
       permissionStatus: 'declared',
+      allowedCapabilities: ['open', 'autofill', 'screening'],
       host: 'boards.greenhouse.io'
     });
+    expect(listApplicationAdapters()).toHaveLength(0);
+    const session = createApplicationSession({ applicationIds: ['global-grant-application'], mode: 'prepare' });
+    expect(session.items).toHaveLength(1);
     const autoCreated = listApplicationAdapters()[0];
-    if (!autoCreated) throw new Error('Expected the employer board to be created.');
+    if (!autoCreated) throw new Error('Expected session creation to initialize the employer board.');
     expect(autoCreated).toMatchObject({
       platformId: 'greenhouse', employerName: 'Global Grant Employer', host: 'boards.greenhouse.io',
       permissionStatus: 'declared', inheritsPermissionDefaults: true,

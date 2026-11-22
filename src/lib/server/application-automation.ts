@@ -117,22 +117,30 @@ export function saveApplicationPermissionDefaults(capabilities: ApplicationCapab
   return getApplicationPermissionDefaults();
 }
 
+function mapApplicationAdapterRow(row: Record<string, unknown>, defaults: readonly ApplicationCapability[]): ApplicationAdapter {
+  const inheritsPermissionDefaults = Number(row.inherits_permission_defaults) === 1;
+  return {
+    id: String(row.id),
+    platformId: String(row.platform_id),
+    employerName: String(row.employer_name),
+    host: String(row.host),
+    permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
+    evidenceUrl: row.evidence_url === null ? null : String(row.evidence_url),
+    permissionNotes: row.permission_notes === null ? null : String(row.permission_notes),
+    allowedCapabilities: inheritsPermissionDefaults
+      ? [...defaults]
+      : JSON.parse(String(row.allowed_capabilities_json)) as ApplicationCapability[],
+    inheritsPermissionDefaults,
+    maxDailySubmissions: Number(row.max_daily_submissions),
+    maxConcurrency: Number(row.max_concurrency),
+    reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
+  };
+}
+
 export function listApplicationAdapters(): ApplicationAdapter[] {
   const rows = getDatabase().sqlite.prepare('SELECT * FROM application_adapters ORDER BY employer_name COLLATE NOCASE, host').all() as Array<Record<string, unknown>>;
   const defaults = getApplicationPermissionDefaults();
-  return rows.map((row) => {
-    const inheritsPermissionDefaults = Number(row.inherits_permission_defaults) === 1;
-    return {
-      id: String(row.id), platformId: String(row.platform_id), employerName: String(row.employer_name),
-      host: String(row.host), permissionStatus: row.permission_status as ApplicationAdapter['permissionStatus'],
-      evidenceUrl: row.evidence_url === null ? null : String(row.evidence_url),
-      permissionNotes: row.permission_notes === null ? null : String(row.permission_notes),
-      allowedCapabilities: inheritsPermissionDefaults ? [...defaults] : JSON.parse(String(row.allowed_capabilities_json)) as ApplicationCapability[],
-      inheritsPermissionDefaults,
-      maxDailySubmissions: Number(row.max_daily_submissions), maxConcurrency: Number(row.max_concurrency),
-      reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
-    };
-  });
+  return rows.map((row) => mapApplicationAdapterRow(row, defaults));
 }
 
 export function saveApplicationAdapter(input: {
@@ -188,18 +196,48 @@ export function saveApplicationAdapter(input: {
   return result;
 }
 
-function resolveApplication(applicationId: string): { host: string | null; platformId: string | null; employerName: string; title: string } {
+interface ResolvedApplicationTarget {
+  host: string | null;
+  platformId: string | null;
+  employerName: string;
+  title: string;
+}
+
+interface ResolvedApplicationCacheEntry {
+  signature: string;
+  target: ResolvedApplicationTarget;
+}
+
+const resolvedApplicationCache = new Map<string, ResolvedApplicationCacheEntry>();
+const MAX_RESOLVED_APPLICATION_CACHE = 500;
+
+function resolveApplication(applicationId: string): ResolvedApplicationTarget {
   const client = getDatabase().sqlite;
   const row = client.prepare(
-    'SELECT a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, j.employer_name AS employerName, j.title, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
+    'SELECT a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, j.employer_name AS employerName, j.title, j.manual_url AS manualUrl, a.updated_at AS applicationUpdatedAt, j.updated_at AS jobUpdatedAt, (SELECT MAX(retrieved_at) FROM job_source_records WHERE job_posting_id = a.job_posting_id) AS sourceRecordsUpdatedAt, (SELECT MAX(retrieved_at) FROM custom_feed_job_records WHERE job_posting_id = a.job_posting_id) AS customRecordsUpdatedAt, (SELECT MAX(last_synced_at) FROM federated_job_records WHERE job_posting_id = a.job_posting_id) AS federatedRecordsUpdatedAt FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
   ).get(applicationId) as {
     jobId: string;
     browserApplicationUrl: string | null;
     employerName: string;
     title: string;
     manualUrl: string | null;
+    applicationUpdatedAt: string;
+    jobUpdatedAt: string;
+    sourceRecordsUpdatedAt: string | null;
+    customRecordsUpdatedAt: string | null;
+    federatedRecordsUpdatedAt: string | null;
   } | undefined;
   if (!row) throw new Error('An application in the session no longer exists.');
+
+  const signature = [
+    row.applicationUpdatedAt,
+    row.jobUpdatedAt,
+    row.sourceRecordsUpdatedAt ?? '',
+    row.customRecordsUpdatedAt ?? '',
+    row.federatedRecordsUpdatedAt ?? ''
+  ].join('\u0000');
+  const cached = resolvedApplicationCache.get(applicationId);
+  if (cached?.signature === signature) return cached.target;
 
   const sourceRecords = client.prepare(
     'SELECT apply_url AS applyUrl, source_url AS sourceUrl FROM job_source_records WHERE job_posting_id = ? ORDER BY retrieved_at DESC, id DESC'
@@ -228,30 +266,43 @@ function resolveApplication(applicationId: string): { host: string | null; platf
     .map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
   const resolved = resolveApplicationAdapterUrlFromCandidates(normalizedCandidates, false) ??
     resolveApplicationAdapterUrlFromCandidates(normalizedCustomCandidates);
-  return {
+  const target: ResolvedApplicationTarget = {
     host: resolved?.host ?? null,
     platformId: resolved?.adapter.id ?? null,
     employerName: row.employerName,
     title: row.title
   };
+  resolvedApplicationCache.delete(applicationId);
+  resolvedApplicationCache.set(applicationId, { signature, target });
+  while (resolvedApplicationCache.size > MAX_RESOLVED_APPLICATION_CACHE) {
+    const oldest = resolvedApplicationCache.keys().next().value;
+    if (oldest === undefined) break;
+    resolvedApplicationCache.delete(oldest);
+  }
+  return target;
 }
-function adapterForApplication(applicationId: string): ApplicationAdapter | null {
-  const target = resolveApplication(applicationId);
+
+function adapterForApplication(
+  applicationId: string,
+  target = resolveApplication(applicationId)
+): ApplicationAdapter | null {
   if (!target.host || !target.platformId) return null;
-  const adapter = getDatabase().sqlite.prepare(
+  const row = getDatabase().sqlite.prepare(
     'SELECT * FROM application_adapters WHERE platform_id = ? AND host = ? AND lower(employer_name) = lower(?)'
   ).get(target.platformId, target.host, target.employerName) as Record<string, unknown> | undefined;
-  if (!adapter) {
-    return saveApplicationAdapter({
-      platformId: target.platformId,
-      employerName: target.employerName,
-      host: target.host,
-      capabilities: getApplicationPermissionDefaults(),
-      inheritPermissionDefaults: true,
-      permissionConfirmed: false
-    });
-  }
-  return listApplicationAdapters().find((item) => item.id === String(adapter.id)) ?? null;
+  return row ? mapApplicationAdapterRow(row, getApplicationPermissionDefaults()) : null;
+}
+
+function ensureApplicationAdapter(target: ResolvedApplicationTarget): ApplicationAdapter | null {
+  if (!target.host || !target.platformId) return null;
+  return adapterForApplication('', target) ?? saveApplicationAdapter({
+    platformId: target.platformId,
+    employerName: target.employerName,
+    host: target.host,
+    capabilities: getApplicationPermissionDefaults(),
+    inheritPermissionDefaults: true,
+    permissionConfirmed: false
+  });
 }
 
 export function createApplicationSession(input: {
@@ -264,15 +315,15 @@ export function createApplicationSession(input: {
   const client = getDatabase().sqlite;
   const targets = ids.map((applicationId) => {
     const target = resolveApplication(applicationId);
-    const adapter = adapterForApplication(applicationId);
     const accountId = input.accountByApplication?.[applicationId] ?? null;
-    
+
     if (accountId) {
       const account = client.prepare('SELECT platform_id FROM connected_accounts WHERE id = ?').get(accountId) as { platform_id: string } | undefined;
       if (!account || (target.platformId && account.platform_id !== target.platformId)) throw new Error('Choose a connected account matching the application platform.');
     }
     const active = client.prepare("SELECT 1 FROM application_session_items WHERE application_id = ? AND status IN ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused') LIMIT 1").get(applicationId);
     if (active) throw new Error('This application is already present in an active or paused queue.');
+    const adapter = ensureApplicationAdapter(target);
     return { applicationId, target, adapter, accountId };
   });
   const id = randomUUID();
@@ -633,41 +684,50 @@ export interface ApplicationCapabilityStatus {
   reason: string | null;
 }
 
-export function getApplicationCapabilityStatus(applicationId: string, capability: ApplicationCapability): ApplicationCapabilityStatus {
+function getApplicationCapabilityStatusAndAdapter(
+  applicationId: string,
+  capability: ApplicationCapability
+): { status: ApplicationCapabilityStatus; adapter: ApplicationAdapter | null } {
   const target = resolveApplication(applicationId);
-  const adapter = adapterForApplication(applicationId);
+  const adapter = adapterForApplication(applicationId, target);
+  const defaultCapabilities = getApplicationPermissionDefaults();
+  const allowedCapabilities = adapter?.allowedCapabilities ?? defaultCapabilities;
   let reason: string | null = null;
 
   if (!target.host || !target.platformId) {
     reason = 'The saved URL is not a direct employer application page. Use an employer-hosted application URL; job-board listings are not automated.';
-  } else if (!adapter) {
-    reason = 'No permission record matches the exact employer name "' + target.employerName + '" and host "' + target.host + '". Add a matching record under Application Sessions → Employer adapter permissions. A generic Greenhouse domain or another employer’s record does not count.';
-  } else if (adapter.permissionStatus === 'blocked') {
+  } else if (adapter?.permissionStatus === 'blocked') {
     reason = 'Application automation is blocked for this employer record. Unblock it by editing the employer record before continuing.';
-  } else if (!adapter.allowedCapabilities.includes(capability)) {
-    reason = adapter.inheritsPermissionDefaults
-      ? 'The workspace Employer board permission defaults do not include "' + capability + '". Enable it under Settings → Preferences or override permissions for this board.'
-      : 'The permissions override for this employer board does not include "' + capability + '". Edit this board under Application Sessions → Employer adapter permissions.';
+  } else if (!allowedCapabilities.includes(capability)) {
+    reason = adapter && !adapter.inheritsPermissionDefaults
+      ? 'The permissions override for this employer board does not include "' + capability + '". Edit this board under Application Sessions → Employer adapter permissions.'
+      : 'The workspace Employer board permission defaults do not include "' + capability + '". Enable it under Settings → Preferences or override permissions for this board.';
   }
 
   return {
-    allowed: reason === null,
-    capability,
-    employerName: target.employerName,
-    title: target.title,
-    host: target.host,
-    platformId: target.platformId,
-    permissionStatus: adapter?.permissionStatus ?? null,
-    allowedCapabilities: adapter?.allowedCapabilities ?? [],
-    reason
+    status: {
+      allowed: reason === null,
+      capability,
+      employerName: target.employerName,
+      title: target.title,
+      host: target.host,
+      platformId: target.platformId,
+      permissionStatus: adapter?.permissionStatus ?? 'declared',
+      allowedCapabilities: [...allowedCapabilities],
+      reason
+    },
+    adapter
   };
 }
 
+export function getApplicationCapabilityStatus(applicationId: string, capability: ApplicationCapability): ApplicationCapabilityStatus {
+  return getApplicationCapabilityStatusAndAdapter(applicationId, capability).status;
+}
+
 export function requireApplicationCapability(applicationId: string, capability: ApplicationCapability): ApplicationAdapter {
-  const status = getApplicationCapabilityStatus(applicationId, capability);
+  const { status, adapter } = getApplicationCapabilityStatusAndAdapter(applicationId, capability);
   if (!status.allowed) throw new Error(status.reason ?? 'The employer permission does not allow this application action.');
-  const adapter = adapterForApplication(applicationId);
-  if (!adapter) throw new Error(status.reason ?? 'The employer permission record could not be found.');
+  if (!adapter) throw new Error('Create an application session to initialize the employer permission record before this action.');
   return adapter;
 }
 
