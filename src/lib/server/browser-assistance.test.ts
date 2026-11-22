@@ -2738,3 +2738,19 @@ describe('confirmed profile classifier deny-list golden cases', () => {
     }
   });
 });
+
+
+describe('confirmed profile classifier URL deny-list', () => {
+  it('does not reuse the applicant portfolio URL for another person or an alternate website', () => {
+    for (const label of [
+      'Previous website',
+      'Former website',
+      'Reference website',
+      'Reference URL',
+      'Other URL',
+      'Previous URL'
+    ]) {
+      expect(classifyConfirmedProfileField({ tagName: 'input', type: 'url', label }), label).toBeNull();
+    }
+  });
+});
