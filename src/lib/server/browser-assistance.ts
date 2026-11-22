@@ -2136,8 +2136,8 @@ async function readBrowserComboboxOptions(
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
-      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div';
-      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div';
+      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a';
+      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div, span, p, a';
       const controlledIds = [...new Set([
         ...(combobox.getAttribute('aria-controls') ?? '').split(/\s+/),
         ...(combobox.getAttribute('aria-owns') ?? '').split(/\s+/)
