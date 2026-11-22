@@ -278,7 +278,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
   const explicitNameSuffix = autocomplete.includes('honorific-suffix') ||
     /\b(?:name|last name|family name)\s+suffix\b|\bsuffix\s+(?:of|for)\s+(?:your )?name\b/.test(signal);
-  if (explicitNameSuffix) return 'nameSuffix';
+  if (explicitNameSuffix && !SENSITIVE_FIELD_SIGNAL.test(signal)) return 'nameSuffix';
   if (autocomplete.includes('honorific-prefix') ||
       /^(?:prefix|salutation|honorific)$/.test(signal) ||
       /\b(?:name|salutation|honorific)\s+prefix\b|\bprefix\s+(?:of|for)\s+(?:your )?name\b/.test(signal)) return null;

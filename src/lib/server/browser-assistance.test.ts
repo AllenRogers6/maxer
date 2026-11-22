@@ -45,6 +45,7 @@ describe('structured profile name parsing', () => {
     });
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'honorific-suffix' })).toBe('nameSuffix');
     expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Suffix' })).toBeNull();
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Reference name suffix', autocomplete: 'honorific-suffix' })).toBeNull();
   });
   it('keeps compound family-name particles together and preserves suffix handling', () => {
     expect(parseConfirmedProfileName('Juan de la Cruz')).toMatchObject({
