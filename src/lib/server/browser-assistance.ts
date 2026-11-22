@@ -781,7 +781,10 @@ export function confirmedProfileFieldValueForControl(
     case 'lastName': return names.lastName;
     case 'email': return profile.email.trim();
     case 'phone': return profile.phone.trim();
-    case 'phoneExtension': return parsePhoneExtension(profile.phone);
+    case 'phoneExtension': {
+      const extension = parsePhoneExtension(profile.phone);
+      return extension.length <= 10 ? extension : '';
+    }
     case 'location': return profile.location.trim();
     case 'city': return location.city;
     case 'cityState': return location.city && location.state ? location.city + ', ' + location.state : '';
@@ -3137,11 +3140,11 @@ async function ensureInternationalPhoneCountry(
   return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
 }
 function parsePhoneExtension(value: string): string {
-  return /(?:\s|(?<=\d))(?:ext\.?|extension|x|#)\s*(\d{1,10})$/i.exec(value.trim())?.[1] ?? '';
+  return /(?:\s|(?<=\d))(?:ext\.?|extension|x|#)\s*(\d{1,32})$/i.exec(value.trim())?.[1] ?? '';
 }
 
 function phoneNumberWithoutExtension(value: string): string {
-  return value.trim().replace(/\s*(?:ext\.?|extension|x|#)\s*\d{1,10}$/i, '').trim();
+  return value.trim().replace(/\s*(?:ext\.?|extension|x|#)\s*\d{1,32}$/i, '').trim();
 }
 
 export function parseInternationalPhoneValue(value: string, selectedDialCode: string): {
@@ -3151,6 +3154,7 @@ export function parseInternationalPhoneValue(value: string, selectedDialCode: st
 } | null {
   const source = value.trim();
   const extension = parsePhoneExtension(source);
+  if (extension.length > 10) return null;
   const numberSource = phoneNumberWithoutExtension(source);
   const dialCode = selectedDialCode.replace(/\D/g, '');
   if (!numberSource || !/^\d{1,4}$/.test(dialCode) ||
@@ -5969,12 +5973,18 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
     const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
     const value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
-    if (field === 'phone' && parsePhoneExtension(rawValue) &&
-        !controls.some((candidate) => candidate.visible && classifyConfirmedProfileField(candidate) === 'phoneExtension') &&
+    const phoneExtension = field === 'phone' ? parsePhoneExtension(rawValue) : '';
+    const hasVisiblePhoneExtensionField = controls.some((candidate) =>
+      candidate.visible && classifyConfirmedProfileField(candidate) === 'phoneExtension'
+    );
+    if (field === 'phone' && phoneExtension &&
+        (phoneExtension.length > 10 || !hasVisiblePhoneExtensionField) &&
         (control.type.toLowerCase() === 'tel' || Boolean(control.dataIntlTelInputId))) {
       if (control.required) skipped.push({
         field: fieldLabel,
-        reason: 'The confirmed phone number includes an extension, but this form has no separate visible extension field. Enter the full number manually.'
+        reason: phoneExtension.length > 10
+          ? 'The confirmed phone extension exceeds the supported length. Enter the phone number and extension manually.'
+          : 'The confirmed phone number includes an extension, but this form has no separate visible extension field. Enter the full number manually.'
       });
       continue;
     }
