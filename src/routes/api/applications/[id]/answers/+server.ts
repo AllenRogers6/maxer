@@ -34,17 +34,19 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
           : field === 'postalCode' ? profile.postalCode ?? ''
             : field === 'country' ? profile.country ?? ''
               : profile.applicationSource ?? '';
-  if (existing.trim()) {
-    const matches = field === 'country' || field === 'phoneCountry'
+  const matchesExisting = !existing.trim()
+    ? false
+    : field === 'country' || field === 'phoneCountry'
       ? normalizeApplicationCountryOption(existing) === normalizeApplicationCountryOption(value)
       : field === 'phone'
         ? existing.replace(/[^+\d]/g, '') === value.replace(/[^+\d]/g, '')
         : normalizeApplicationAnswerOption(existing) === normalizeApplicationAnswerOption(value);
-    if (!matches) {
-      throw new Error('Your confirmed resume profile already has a different value for this field. Review it in Resumes → Local profile before filling the employer form.');
-    }
-    return false;
-  }
+  if (matchesExisting) return false;
+
+  const previousStructuredLocation = [profile.city, profile.state, profile.postalCode]
+    .filter(Boolean).join(', ');
+  const locationTracksStructuredFields = !profile.location.trim() ||
+    normalizeApplicationAnswerOption(profile.location) === normalizeApplicationAnswerOption(previousStructuredLocation);
 
   switch (field) {
     case 'phone': profile.phone = value; break;
@@ -52,10 +54,16 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
     case 'location': profile.location = value; break;
     case 'city':
       profile.city = value;
-      if (!profile.location.trim()) profile.location = value;
+      if (locationTracksStructuredFields) profile.location = [value, profile.state, profile.postalCode].filter(Boolean).join(', ');
       break;
-    case 'state': profile.state = value; break;
-    case 'postalCode': profile.postalCode = value; break;
+    case 'state':
+      profile.state = value;
+      if (locationTracksStructuredFields) profile.location = [profile.city, value, profile.postalCode].filter(Boolean).join(', ');
+      break;
+    case 'postalCode':
+      profile.postalCode = value;
+      if (locationTracksStructuredFields) profile.location = [profile.city, profile.state, value].filter(Boolean).join(', ');
+      break;
     case 'country': profile.country = value; break;
     case 'applicationSource': profile.applicationSource = value; break;
   }
