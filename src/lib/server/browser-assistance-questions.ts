@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import type { BrowserPage, BrowserProvider } from './browser-driver.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
+import { cleanBrowserLabel, isConfirmedPhoneCountryControl, classifyConfirmedProfileField, fieldSignal } from './browser-assistance-profile.js';
+import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
+export { normalizeApplicationAnswerOption } from './application-value-normalization.js';
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
 
 export type BrowserApplicationQuestionKind =
@@ -217,9 +220,6 @@ export function buildBrowserApplicationQuestions(
   });
 }
 
-export function normalizeApplicationAnswerOption(value: string): string {
-  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-}
 
 function normalizeApplicationCityOption(value: string): string {
   return normalizeApplicationAnswerOption(value.replace(/\bst\.?\s/gi, 'saint '));
