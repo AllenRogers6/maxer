@@ -838,7 +838,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
         }, confirmedUpload || pageLevelUploadConfirmed ? 'info' : 'warn');
         if (!confirmedUpload && !pageLevelUploadConfirmed) {
           const clearUnconfirmedSelection = shouldClearUnconfirmedEmployerFileSelection({
-            hadExistingSelection: expectedInput.existingSelection,
+            hadExistingSelection: expectedInput.hasFiles,
             fileInputRetained: Boolean(lastObservedInput?.hasFiles),
             uploadPending: Boolean(lastObservedInput?.uploadPending),
             pageLevelPending,
