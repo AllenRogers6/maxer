@@ -1521,7 +1521,8 @@ export function buildBrowserApplicationQuestions(
     const type = control.type.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) continue;
     if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
-    const isCustomSelect = tagName === 'input' && control.role?.toLowerCase() === 'combobox';
+    const isCustomSelect = tagName === 'input' &&
+      (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)));
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
     if (phoneCountry && !control.choices?.length) continue;
     const profileField = classifyConfirmedProfileField(control);
@@ -1811,6 +1812,10 @@ export async function fillReviewedApplicationAnswers(
   }
   try {
     requireApplicationCapability(applicationId, 'autofill');
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 423);
+  }
+  try {
     requireRecentVaultAuthentication();
   } catch {
     throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423);
@@ -5169,6 +5174,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           };
         })
       );
+      for (const candidate of currentControls) {
+        const candidateSchema = greenhouseSchema?.fields.filter((field) =>
+          field.name === candidate.name || field.name === candidate.id
+        ) ?? [];
+        if (candidateSchema.length === 1 && candidateSchema[0]!.options.length &&
+            candidate.tagName === 'input' && candidate.type === 'text') {
+          candidate.role = 'combobox';
+        }
+      }
       const controlIndex = resolveConfirmedProfileControlIndex(control, currentControls);
       if (controlIndex === null) {
         if (control.required) skipped.push({ field: fieldLabel, reason: 'Maxer could not uniquely match this employer field after the form updated.' });
