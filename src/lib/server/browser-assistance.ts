@@ -81,9 +81,9 @@ export {
   isConfirmedGreenhouseUploadAttachment
 } from './browser-assistance-attachments.js';
 
-import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel } from './browser-assistance-autofill.js';
+import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments } from './browser-assistance-autofill.js';
 import type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
-export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel } from './browser-assistance-autofill.js';
+export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments } from './browser-assistance-autofill.js';
 export type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
 
 import {
