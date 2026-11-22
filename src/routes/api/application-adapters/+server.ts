@@ -30,12 +30,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try { body = await request.json(); } catch { return json({ error: 'Invalid permission record.' }, { status: 400 }); }
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Review the adapter fields and permitted capabilities.' }, { status: 400 });
+  const { mappingConfig, ...adapterInput } = parsed.data;
   try {
     const adapter = saveApplicationAdapter({
-      ...parsed.data,
+      ...adapterInput,
       evidenceUrl: parsed.data.evidenceUrl ?? null,
       permissionNotes: parsed.data.permissionNotes ?? null,
-      ...(parsed.data.mappingConfig ? { mappingConfig: parsed.data.mappingConfig } : {}),
+      ...(mappingConfig ? { mappingConfig } : {}),
       maxDailySubmissions: parsed.data.maxDailySubmissions ?? 3,
       maxConcurrency: parsed.data.maxConcurrency ?? 1
     });
