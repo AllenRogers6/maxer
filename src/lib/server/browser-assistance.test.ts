@@ -2177,3 +2177,27 @@ describe('reviewed application answer readback', () => {
     expect(reviewedApplicationValueReadbackMatches('Yes', 'No')).toBe(false);
   });
 });
+
+
+describe('confirmed profile identity and location abstention', () => {
+  it.each([
+    ['full-name autocomplete', { tagName: 'input', type: 'text', autocomplete: 'name', label: 'Name' }, 'fullName'],
+    ['explicit full name', { tagName: 'input', type: 'text', label: 'Full name' }, 'fullName'],
+    ['generic name', { tagName: 'input', type: 'text', label: 'Name' }, null],
+    ['maiden name', { tagName: 'input', type: 'text', label: 'Maiden name' }, null],
+    ['former name', { tagName: 'input', type: 'text', label: 'Former name' }, null],
+    ['previous name', { tagName: 'input', type: 'text', label: 'Previous name' }, null],
+    ['other name', { tagName: 'input', type: 'text', label: 'Other name' }, null],
+    ['referrer email', { tagName: 'input', type: 'email', label: "Referrer's email" }, null],
+    ['spouse phone', { tagName: 'input', type: 'tel', label: 'Spouse phone number' }, null],
+    ['guardian email', { tagName: 'input', type: 'email', label: 'Guardian email' }, null],
+    ['current city', { tagName: 'input', type: 'text', label: 'Current city' }, 'city'],
+    ['current residence city', { tagName: 'input', type: 'text', label: 'City where you currently live' }, 'city'],
+    ['target work city', { tagName: 'input', type: 'text', label: 'Which city do you intend to work in?' }, null],
+    ['target work state', { tagName: 'input', type: 'text', label: 'Which state will you work in?' }, null],
+    ['target postal code', { tagName: 'input', type: 'text', label: 'Postal code for this role' }, null],
+    ['work location', { tagName: 'input', type: 'text', label: 'Work location' }, null]
+  ])('handles %s conservatively', (_name, field, expected) => {
+    expect(classifyConfirmedProfileField(field)).toBe(expected);
+  });
+});

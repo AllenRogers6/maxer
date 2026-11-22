@@ -204,7 +204,7 @@ export interface BrowserFormField {
   multiple?: boolean;
 }
 
-const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name)\b/i;
+const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|referrer|maiden(?: first| given| middle| last| family| full)? name|former(?: first| given| middle| last| family| full)? name|previous(?: first| given| middle| last| family| full)? name|other(?: first| given| middle| last| family| full)? name|alias|nickname|spouse|parent|guardian|relative|friend|colleague|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name|other email|previous email|former email|reference email|other phone|previous phone|former phone|reference phone|other url|previous url|former url)\b/i;
 function fieldSignal(field: BrowserFormField): string {
   return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.description, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
     .filter(Boolean)
@@ -270,6 +270,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\bcountry\b.*\b(currently reside|current residence|residence)\b/.test(signal);
   const futureWorkCountry = /\b(anticipate|expect|plan|intend|working|work|role|locations?)\b/.test(signal) &&
     /\bcountr(?:y|ies)\b/.test(signal);
+  const currentResidenceLocation = /\b(?:current|home|residential|residence)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\bwhere (?:do|are) you (?:currently )?(?:live|reside|based)\b|\bcurrently (?:live|reside|based)\b/.test(signal);
+  const targetWorkLocation = /\b(?:work|working|employment|job|role|position|office|target|preferred|intended|anticipated|prospective)\s+(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b|\b(?:city|town|state|province|zip(?: code)?|postal code|location|address)\b.{0,80}\b(?:intend|plan|anticipate|expect|work|working|employment|role|job|position|office|commute|for this job|for this role)\b|\b(?:intend|plan|anticipate|expect)\b.{0,80}\b(?:work|working|employment|role|job|position|office)\b.{0,80}\b(?:city|town|state|province|zip|postal|location|address)\b/.test(signal);
+  if (targetWorkLocation && !currentResidenceLocation) return null;
   const countryField = (currentResidenceCountry || phoneCountry) && !futureWorkCountry;
   const referralField = /(where|how) did you hear (about|of)|application referral source|source of application/.test(signal);
   const selectLabelSignal = [field.groupLabel, field.label, field.ariaLabel, field.placeholder]
@@ -287,8 +290,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (autocomplete.includes('additional-name') || /\bmiddle\s+name\b/.test(signal)) return 'middleName';
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
-  if (autocomplete.includes('name') || /\b(full name|applicant name|candidate name|your name|name as it appears)\b/.test(signal)) return 'fullName';
-  if (/\bname\b/.test(signal) && !educationContext && !employmentContext) return 'fullName';
+  if (autocomplete.includes('name') || /\b(full name|legal name|applicant name|candidate name|your full name|your legal name|name as it appears)\b/.test(signal)) return 'fullName';
 
   if (educationContext) {
     if (/\b(?:gpa|grade point average)\b/.test(signal)) return 'educationGpa';
