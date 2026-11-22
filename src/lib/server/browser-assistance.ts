@@ -217,7 +217,7 @@ export function cleanBrowserLabel(value: string | undefined): string {
   return normalized.slice(0, 400);
 }
 
-function fieldSignal(field: BrowserFormField): string {
+export function fieldSignal(field: BrowserFormField): string {
   return [...new Set([field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.description, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
     .map((value) => cleanBrowserLabel(value))
     .filter(Boolean))]
