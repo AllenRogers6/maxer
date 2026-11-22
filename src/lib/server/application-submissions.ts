@@ -122,13 +122,13 @@ export function createApplicationSubmissionReviewSnapshot(
       invalid: field.invalid === true,
       valueFingerprint: field.valueFingerprint ?? null
     })),
-    evidence: review.evidence.map((entry) => ({
-      fieldId: entry.fieldId,
+    evidence: review.evidence.map((_entry, index) => ({
+      fieldId: 'field_' + (index + 1),
       mappingRule: entry.mappingRule,
       verifyResult: entry.verifyResult
     })),
-    attachments: review.attachments.map((attachment) => ({
-      label: attachment.label.slice(0, 200),
+    attachments: review.attachments.map((attachment, index) => ({
+      label: 'Attachment ' + (index + 1),
       required: attachment.required,
       files: attachment.files.map((file) => ({
         sizeBytes: file.sizeBytes,
@@ -137,14 +137,14 @@ export function createApplicationSubmissionReviewSnapshot(
     })),
     formModel: review.formModel ? {
       scannedAt: review.formModel.scannedAt,
-      fields: review.formModel.fields.map((field) => ({
-        id: field.id, label: field.label, classification: field.classification,
+      fields: review.formModel.fields.map((field, index) => ({
+        id: 'field_' + (index + 1), label: 'Field ' + (index + 1), classification: field.classification,
         state: field.state, required: field.required, confidence: field.confidence
       }))
     } : null,
     fillPlan: review.fillPlan ? {
-      actions: review.fillPlan.actions.map((action) => ({ fieldId: action.fieldId, profileField: action.profileField, confidence: action.confidence })),
-      blockers: review.fillPlan.blockers.map((blocker) => ({ code: blocker.code, severity: blocker.severity, fieldId: blocker.fieldId, message: blocker.message }))
+      actions: review.fillPlan.actions.map((action, index) => ({ fieldId: 'field_' + (index + 1), profileField: action.profileField, confidence: action.confidence })),
+      blockers: review.fillPlan.blockers.map((blocker) => ({ code: blocker.code, severity: blocker.severity, fieldId: blocker.fieldId ? 'field_reference' : null, message: 'Review required.' }))
     } : null,
     payload: {
       method: review.submissionPayloadGate.method,
