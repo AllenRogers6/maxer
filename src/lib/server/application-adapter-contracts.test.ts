@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { APPLICATION_ADAPTER_IDS, getApplicationAdapterMaturity, isApplicationAdapterHost } from '../application-adapters.js';
 import {
@@ -49,6 +50,7 @@ describe('ATS submission contracts', () => {
 
   it.each(providers)('%s fingerprints its exact same-origin captured POST without rewriting it', (provider) => {
     const request = requestFor(provider);
+    const originalBodyHash = createHash('sha256').update(request.body).digest('hex');
     expect(isApplicationAdapterHost(hosts[provider]!, provider)).toBe(true);
     const result = serializeCapturedAdapterSubmission({
       adapterId: provider,
@@ -61,6 +63,7 @@ describe('ATS submission contracts', () => {
       expect(result.snapshot.rawBodyFingerprint).toMatch(/^[a-f0-9]{64}$/);
       expect(result.snapshot.action).toBe(request.url);
       expect(result.directApiEnabled).toBe(false);
+      expect(createHash('sha256').update(request.body).digest('hex')).toBe(originalBodyHash);
     }
   });
 

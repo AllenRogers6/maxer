@@ -147,7 +147,7 @@ export async function submitReviewedBrowserApplicationForSession(
       lastPageUrl = finalUrl.origin + finalUrl.pathname;
       submissionResponseStatus = inspection.submissionResponseStatus ?? inspection.httpStatus;
       const receiptReferencePresent =
-        /\\b(?:application|submission|receipt)\\s+(?:reference|number|id)\\s*[:#]\\s*[a-z0-9-]{5,}\\b/i.test(inspection.text);
+        /\b(?:application|submission|receipt)\s+(?:reference|number|id)\s*[:#]\s*[a-z0-9-]{5,}\b/i.test(inspection.text);
       responseAssessment = assessAdapterSubmissionResponse({
         adapterId: session.details.provider,
         requestUrl: payloadSnapshot.action,
