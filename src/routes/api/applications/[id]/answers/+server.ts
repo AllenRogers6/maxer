@@ -9,7 +9,7 @@ import { getConfirmedResumeProfile, updateConfirmedResumeProfile } from '#lib/se
 import type { RequestHandler } from './$types.js';
 
 const profileQuestionFieldSchema = z.enum([
-  'phone', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
+  'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
 ]);
 
 const inputSchema = z.object({
@@ -27,14 +27,15 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
   if (!profile) throw new Error('Confirm a resume profile before saving contact or location details.');
 
   const existing = field === 'phone' ? profile.phone
-    : field === 'location' ? profile.location
+    : field === 'phoneCountry' ? profile.phoneCountry ?? ''
+      : field === 'location' ? profile.location
       : field === 'city' ? profile.city ?? ''
         : field === 'state' ? profile.state ?? ''
           : field === 'postalCode' ? profile.postalCode ?? ''
             : field === 'country' ? profile.country ?? ''
               : profile.applicationSource ?? '';
   if (existing.trim()) {
-    const matches = field === 'country'
+    const matches = field === 'country' || field === 'phoneCountry'
       ? normalizeApplicationCountryOption(existing) === normalizeApplicationCountryOption(value)
       : field === 'phone'
         ? existing.replace(/[^+\d]/g, '') === value.replace(/[^+\d]/g, '')
@@ -47,6 +48,7 @@ function saveMissingProfileField(field: z.infer<typeof profileQuestionFieldSchem
 
   switch (field) {
     case 'phone': profile.phone = value; break;
+    case 'phoneCountry': profile.phoneCountry = value; break;
     case 'location': profile.location = value; break;
     case 'city':
       profile.city = value;
@@ -101,7 +103,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
       const profileField = prompt
         ? classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: prompt })
         : null;
-      if (profileField && ['phone', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
+      if (profileField && ['phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'].includes(profileField)) {
         saveMissingProfileField(profileField as z.infer<typeof profileQuestionFieldSchema>, parsed.data.answer);
       }
     }
