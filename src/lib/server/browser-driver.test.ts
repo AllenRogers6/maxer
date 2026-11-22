@@ -518,7 +518,8 @@ describe('blocked WebSocket telemetry', () => {
     expect(handler).toContain('new URL(socket.url()).hostname.toLowerCase()');
     expect(handler).toContain("event: 'browser.network.websocket_blocked'");
     expect(handler).toContain('details: { provider, host: blocked.host, count: blocked.count }');
-    expect(handler).not.toContain('socket.url()');
+    expect(handler).not.toContain('details: { provider, url:');
+    expect(handler).not.toContain('details: { provider, request:');
     expect(handler).not.toContain('socket.onMessage');
     expect(handler).not.toContain('socket.send');
   });
