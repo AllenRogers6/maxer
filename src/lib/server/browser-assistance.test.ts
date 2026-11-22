@@ -122,7 +122,7 @@ describe('Greenhouse upload confirmation', () => {
 });
 
 describe('supported browser-assistance URLs', () => {
-  it('resolves six ATS platforms and rejects host lookalikes', () => {
+  it('resolves the six provider-specialized ATS platforms and rejects host lookalikes', () => {
     const urls = [
       ['https://boards.greenhouse.io/acme/jobs/123', 'greenhouse'],
       ['https://jobs.lever.co/acme/123', 'lever'],

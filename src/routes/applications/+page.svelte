@@ -977,7 +977,7 @@
   {#if browserAssistanceNotice}<p class="notice" role="status">{browserAssistanceNotice}</p>{/if}
   {#if browserUrlNotice}<p class="error" role="alert">{browserUrlNotice}</p>{/if}
   {#if questionNotice}<p class="notice" role="status">{questionNotice}</p>{/if}
-  <p class="fine-print">Auto Apply supports the six recognized ATSs and public employer-hosted application pages using an exact-host browser. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
+  <p class="fine-print">Auto Apply recognizes 37 ATS adapter providers and public employer-hosted application pages using an exact-host browser. Six major ATSs have provider-specific form selectors; other registered providers use conservative generic form detection. Native forms and single-request API forms can submit automatically only when the exact payload is captured and approved. Unknown, multi-request, upload, background, and unsupported transports remain manual-only. Saved login profiles and the preparation checklist are optional. Known job-board pages remain manual-only; use an employer Apply link when the saved job URL belongs to a job board.</p>
   {#if filteredApplications.length}
     <div class="job-list application-list">
       {#each filteredApplications as application (application.id)}
