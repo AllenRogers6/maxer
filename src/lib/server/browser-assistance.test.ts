@@ -2331,7 +2331,7 @@ describe('shared employer field metadata extraction', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const helperSource = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
     expect(helperSource).toContain('extractFieldMetadata');
-    expect(source.match(/extractFieldMetadata\(control\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(source.match(/extractFieldMetadata\(control\)/g)?.length).toBeGreaterThanOrEqual(4);
   });
 });
 

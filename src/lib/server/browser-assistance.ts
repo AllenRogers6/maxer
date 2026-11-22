@@ -5336,6 +5336,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
+      const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const fieldLabel = [
         ...Array.from(control.labels ?? []).map((label) => label.textContent ?? ''),
         associatedLabel,
@@ -5358,10 +5359,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
         role,
-        groupLabel,
+        groupLabel: fieldMetadata?.groupLabel || groupLabel,
         groupName: control.getAttribute('name') ?? control.id,
         selectedValue,
-        label: [...new Set([
+        label: fieldMetadata?.label || [...new Set([
           fieldLabel.replace(/\s+/g, ' ').trim(),
           groupLabel.replace(/\s+/g, ' ').trim()
         ].filter(Boolean))].join(' '),
@@ -5383,7 +5384,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           getComputedStyle(control).visibility !== 'hidden' &&
           getComputedStyle(control).display !== 'none' &&
           control.getAttribute('aria-hidden') !== 'true' && !control.closest('[aria-hidden="true"]'),
-        required: control.required || control.getAttribute('aria-required') === 'true' ||
+        required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true' ||
           container?.getAttribute('aria-required') === 'true' ||
           Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         valid: control.checkValidity(),
