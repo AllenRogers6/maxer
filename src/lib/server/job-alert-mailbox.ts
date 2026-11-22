@@ -5,7 +5,6 @@ import tls, { type TLSSocket } from 'node:tls';
 import { getDatabase } from './db/index.js';
 import { importJobAlertPayload, JobAlertSenderDeniedError } from './job-alert-ingestion.js';
 import { normalizeEmailSender, parseRawEmailMessage } from './job-alert-import.js';
-import { matchApplicationConfirmationEmail } from './application-confirmation-email.js';
 
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
