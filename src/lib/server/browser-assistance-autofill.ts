@@ -366,12 +366,17 @@ export async function autofillConfirmedProfileForSession(
     ) ?? [];
     const exactSchemaName = schemaMatches.length === 1 ? schemaMatches[0]!.name : undefined;
     const signals = buildBrowserFieldIdentitySignals(control, exactSchemaName);
+    const profileField = profileFieldForControl(control);
+    const explicitlyApprovedRepair = Boolean(profileField && (
+      repairFields.includes(profileField) ||
+      (profileField === 'phone' && repairFields.includes('phoneCountry'))
+    ));
     const controlValue = control.type === 'checkbox' || control.type === 'radio'
       ? control.checked ? 'checked' : ''
       : control.role === 'combobox' ? control.selectedValue ?? '' : control.value ?? '';
     const state = control.disabled ? 'disabled' as const
       : control.readOnly ? 'readonly' as const
-      : controlValue.trim() ? (control.valid ? 'populated' as const : 'invalid' as const)
+      : controlValue.trim() ? (control.valid ? 'populated' as const : explicitlyApprovedRepair ? 'blank' as const : 'invalid' as const)
       : 'blank' as const;
     return {
       id: control.uid,
@@ -380,7 +385,7 @@ export async function autofillConfirmedProfileForSession(
       type: control.type,
       role: control.role ?? '',
       widget: classifyApplicationFormWidget(control),
-      classification: profileFieldForControl(control),
+      classification: profileField,
       required: control.required,
       state,
       confidence: scoreBrowserFieldIdentitySignals(signals),
