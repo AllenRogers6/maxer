@@ -729,8 +729,8 @@ export async function runApplicationAutoApply(input: {
           message: withReadinessNotes(submission.error ?? 'The employer submission outcome is uncertain. Verify it directly before retrying.'),
           headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings,
-            profileAutofill: getProfileAutofillSummary(),
-            review
+          profileAutofill: getProfileAutofillSummary(),
+          review
         };
       }
       const manualReviewMessage = submissionPreview.requiresManualReview
@@ -742,8 +742,8 @@ export async function runApplicationAutoApply(input: {
         message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage),
         headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings,
-            profileAutofill: getProfileAutofillSummary(),
-            review
+        profileAutofill: getProfileAutofillSummary(),
+        review
       };
     }
     return {
@@ -751,8 +751,8 @@ export async function runApplicationAutoApply(input: {
       message: withReadinessNotes('The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.'),
       headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings,
-            profileAutofill: getProfileAutofillSummary(),
-            review
+      profileAutofill: getProfileAutofillSummary(),
+      review
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Auto Apply stopped before the application could be prepared.';
