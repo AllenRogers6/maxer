@@ -36,6 +36,7 @@ function createInterceptedRequest(body: Buffer, options: {
   method?: string;
   navigation?: boolean;
   childFrame?: boolean;
+  frameUrl?: string;
   continuePromise?: Promise<void>;
   resourceType?: string;
   url?: string;
@@ -49,7 +50,7 @@ function createInterceptedRequest(body: Buffer, options: {
     postDataBuffer: () => body,
     isNavigationRequest: () => options.navigation ?? true,
     resourceType: () => options.resourceType ?? ((options.navigation ?? true) ? 'document' : 'image'),
-    frame: () => ({ parentFrame: () => options.childFrame ? {} : null })
+    frame: () => ({ parentFrame: () => options.childFrame ? {} : null, url: () => options.frameUrl ?? 'https://jobs.example.test/apply-form' })
   };
   const route = {
     request: () => request,
@@ -191,16 +192,15 @@ describe('Playwright submission payload gate', () => {
     const gate = new PlaywrightSubmissionPayloadGate();
     gate.armCapture(fixture.secretHex, fixture.pageUrl);
     const json = JSON.stringify({ candidate: { email: 'private@example.test' }, answers: [{ id: 'q1', value: 'Yes' }] });
-    const route = createRouteFixture({
+    const route = createInterceptedRequest(Buffer.from(json), {
       url: 'https://jobs.example.test/api/application/submit',
       method: 'POST',
       contentType: 'application/json',
-      body: Buffer.from(json),
+      navigation: false,
       resourceType: 'fetch',
-      frameUrl: fixture.pageUrl,
-      parentFrame: null
+      frameUrl: fixture.pageUrl
     });
-    expect(await gate.inspect(route.route)).toBe('abort');
+    expect(await gate.inspect(route.route as never)).toBe('abort');
     expect(route.state.aborted).toBe(true);
     expect(route.state.continued).toBe(false);
     expect((await gate.wait(1000)).status).toBe('captured');
@@ -212,27 +212,25 @@ describe('Playwright submission payload gate', () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();
     gate.armCapture(fixture.secretHex, fixture.pageUrl);
-    const first = createRouteFixture({
+    const first = createInterceptedRequest(Buffer.from(JSON.stringify({ application: { answer: 'Yes' } })), {
       url: 'https://jobs.example.test/api/application/submit',
       method: 'POST',
       contentType: 'application/json',
-      body: Buffer.from(JSON.stringify({ application: { answer: 'Yes' } })),
+      navigation: false,
       resourceType: 'fetch',
-      frameUrl: fixture.pageUrl,
-      parentFrame: null
+      frameUrl: fixture.pageUrl
     });
-    expect(await gate.inspect(first.route)).toBe('abort');
+    expect(await gate.inspect(first.route as never)).toBe('abort');
     expect(gate.capturedSnapshot()).not.toBeNull();
-    const second = createRouteFixture({
-      url: 'https://jobs.example.test/api/application/upload',
+    const second = createInterceptedRequest(Buffer.from(JSON.stringify({ tracking: true })), {
+      url: 'https://jobs.example.test/api/application/track',
       method: 'POST',
       contentType: 'application/json',
-      body: Buffer.from(JSON.stringify({ upload: true })),
+      navigation: false,
       resourceType: 'fetch',
-      frameUrl: fixture.pageUrl,
-      parentFrame: null
+      frameUrl: fixture.pageUrl
     });
-    expect(await gate.inspect(second.route)).toBe('abort');
+    expect(await gate.inspect(second.route as never)).toBe('abort');
     expect(gate.capturedSnapshot()).toBeNull();
     expect((await gate.wait(1000)).status).toBe('rejected');
   });

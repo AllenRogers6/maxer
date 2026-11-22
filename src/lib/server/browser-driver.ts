@@ -412,7 +412,7 @@ export class PlaywrightSubmissionPayloadGate {
         contentType: request.headers()['content-type'] ?? '',
         body
       }, gate.secretHex);
-      if (!snapshot || snapshot.action === gate.resetUrl) {
+      if (!snapshot || /\/(?:uploads?|attachments?|files?|documents?|resumes?|storage)(?:\/|$)/i.test(new URL(snapshot.action).pathname)) {
         return abortCapture('The employer API request uses an unsupported or malformed payload. No request was sent; submit manually.');
       }
       let aborted = true;
