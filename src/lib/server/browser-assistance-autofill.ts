@@ -15,6 +15,7 @@ import { buildStructuredResumeEntries } from './structured-resume.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import type { BrowserAutofillRuntime } from './browser-assistance-runtime.js';
+import type { BrowserLocator } from './browser-driver.js';
 
 export interface EmployerResumeAutofillResult {
   triggered: boolean;
