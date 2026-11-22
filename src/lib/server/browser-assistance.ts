@@ -911,8 +911,11 @@ export async function attachSelectedApplicationDocuments(applicationId: string) 
   });
 }
 
-export async function autofillConfirmedProfile(applicationId: string): Promise<BrowserAutofillResult> {
-  return autofillConfirmedProfileForSession(applicationId, browserAutofillRuntime);
+export async function autofillConfirmedProfile(
+  applicationId: string,
+  repairFields: readonly ConfirmedProfileField[] = []
+): Promise<BrowserAutofillResult> {
+  return autofillConfirmedProfileForSession(applicationId, browserAutofillRuntime, repairFields);
 }
 
 export async function triggerEmployerResumeAutofill(applicationId: string): Promise<EmployerResumeAutofillResult> {
