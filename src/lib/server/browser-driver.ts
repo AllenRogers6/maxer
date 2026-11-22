@@ -13,6 +13,7 @@ import { isApplicationAdapterHost, type ApplicationAdapterId } from '../applicat
 import { isPublicHostname } from './public-address.js';
 import {
   compareSubmissionPayloadRequest,
+  createSubmissionPayloadSnapshotFromRequest,
   type CapturedSubmissionPayload,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
@@ -71,7 +72,7 @@ export interface BrowserSubmissionPayloadGateStatus {
 }
 
 export interface BrowserSubmissionPayloadGateResult {
-  status: 'matched' | 'rejected' | 'uncertain';
+  status: 'matched' | 'captured' | 'rejected' | 'uncertain';
   reason: string | null;
 }
 
@@ -103,7 +104,9 @@ export interface BrowserPage {
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
   captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null>;
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
+  armSubmissionPayloadCapture(secretHex: string): Promise<void>;
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult>;
+  getCapturedSubmissionPayloadSnapshot(): SubmissionPayloadSnapshot | null;
   navigate(url: string): Promise<void>;
   waitForSubmissionUiChange(beforeUrl: string, beforeText: string, timeoutMs: number): Promise<void>;
   scrollTo(x: number, y: number): Promise<void>;
@@ -259,9 +262,11 @@ class PlaywrightLocator implements BrowserLocator {
 }
 
 type ActiveSubmissionPayloadGate = {
-  snapshot: SubmissionPayloadSnapshot;
+  snapshot: SubmissionPayloadSnapshot | null;
   secretHex: string;
-  status: 'pending' | 'allowing' | 'rejecting' | 'matched' | 'rejected' | 'uncertain';
+  captureOnly: boolean;
+  capturedSnapshot: SubmissionPayloadSnapshot | null;
+  status: 'pending' | 'allowing' | 'rejecting' | 'matched' | 'captured' | 'rejected' | 'uncertain';
   promise: Promise<BrowserSubmissionPayloadGateResult>;
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
   result: BrowserSubmissionPayloadGateResult | null;
@@ -279,8 +284,12 @@ export class PlaywrightSubmissionPayloadGate {
       supported: true,
       available: false,
       reason: this.active.status === 'pending'
-        ? 'An automatic submission payload check is already active.'
-        : 'A previous automatic submission attempt locked this page. Reload the employer form before another submission.'
+        ? this.active.captureOnly
+          ? 'Maxer is intercepting one employer API request for review and will block it before transmission.'
+          : 'An automatic submission payload check is already active.'
+        : this.active.status === 'captured' && this.active.captureOnly && this.active.capturedSnapshot
+          ? 'A single employer API payload was captured and blocked. It is awaiting a fresh review and explicit approval.'
+          : 'A previous automatic submission attempt locked this page. Reload the employer form before another submission.'
     };
   }
 
@@ -296,17 +305,42 @@ export class PlaywrightSubmissionPayloadGate {
   }
 
   arm(snapshot: SubmissionPayloadSnapshot, secretHex: string, resetUrl: string): void {
-    if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
+    if (this.active && !(this.active.captureOnly && this.active.status === 'captured' && this.active.capturedSnapshot)) {
+      throw new Error('The submission payload gate is already locked for this employer page.');
+    }
     let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
     const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
-      snapshot, secretHex, status: 'pending', promise, resolve, result: null,
+      snapshot, secretHex, captureOnly: false, capturedSnapshot: null,
+      status: 'pending', promise, resolve, result: null,
       resetUrl: normalizedResetUrl.href,
       matchedRequest: null,
       responseStatus: null
     };
+  }
+
+  armCapture(secretHex: string, resetUrl: string): void {
+    if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
+    if (!/^[a-f0-9]{64}$/i.test(secretHex)) throw new Error('The submission payload verification key is invalid.');
+    let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
+    const promise = new Promise<BrowserSubmissionPayloadGateResult>((finish) => { resolve = finish; });
+    const normalizedResetUrl = new URL(resetUrl);
+    normalizedResetUrl.hash = '';
+    this.active = {
+      snapshot: null, secretHex, captureOnly: true, capturedSnapshot: null,
+      status: 'pending', promise, resolve, result: null,
+      resetUrl: normalizedResetUrl.href,
+      matchedRequest: null,
+      responseStatus: null
+    };
+  }
+
+  capturedSnapshot(): SubmissionPayloadSnapshot | null {
+    return this.active?.captureOnly && this.active.status === 'captured'
+      ? this.active.capturedSnapshot
+      : null;
   }
 
   async inspect(route: import('playwright').Route): Promise<'pass' | 'abort' | 'continued'> {
@@ -322,30 +356,93 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
     const host = requestUrl.hostname.toLowerCase();
+    if (safeMethods.has(method)) return 'pass';
 
-    if (gate.status === 'rejected' && method === 'GET') {
-      let isSameFormReload = false;
-      try {
-        const mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
-        const reloadUrl = new URL(request.url());
-        reloadUrl.hash = '';
-        isSameFormReload = mainFrameNavigation && reloadUrl.href === gate.resetUrl;
-      } catch { /* Reject malformed reload destinations. */ }
-      if (isSameFormReload) {
-        this.active = null;
-        return 'pass';
-      }
+    const targetUrl = gate.snapshot?.action ?? gate.resetUrl;
+    let employerUrl: URL;
+    try { employerUrl = new URL(targetUrl); }
+    catch {
+      await this.reject(route, 'The reviewed employer submission destination is invalid.');
+      return 'abort';
     }
-    if (safeMethods.has(method) || (method === 'POST' && AUXILIARY_POST_HOSTS.has(host))) return 'pass';
-    let employerHost = '';
-    try { employerHost = new URL(gate.snapshot.action).hostname.toLowerCase(); }
-    catch { /* The captured action was validated when the gate was armed. */ }
+    const employerHost = employerUrl.hostname.toLowerCase();
+    if (gate.captureOnly) {
+      const abortCapture = async (reason: string): Promise<'abort'> => {
+        let aborted = true;
+        try { await route.abort('blockedbyclient'); } catch { aborted = false; }
+        gate.capturedSnapshot = null;
+        gate.status = aborted ? 'rejected' : 'uncertain';
+        gate.result = {
+          status: gate.status,
+          reason: aborted
+            ? reason
+            : 'Maxer could not confirm that the exploratory employer request was blocked. Verify directly with the employer before continuing.'
+        };
+        gate.resolve(gate.result);
+        return 'abort';
+      };
+      if (gate.status !== 'pending') {
+        return abortCapture('More than one employer write occurred during API payload capture. Maxer blocked the additional request and discarded the captured payload. Reload the form and use manual submission.');
+      }
+      if (host !== employerHost || requestUrl.origin !== employerUrl.origin) {
+        return abortCapture('The employer form attempted a write to a different origin. Maxer blocked it and did not capture an API submission payload.');
+      }
+      if (method !== 'POST') {
+        return abortCapture('The employer API form uses an unsupported mutation method. Maxer blocked the request; submit manually.');
+      }
+      let permittedContext = false;
+      try {
+        const frame = request.frame();
+        permittedContext = frame.parentFrame() === null ||
+          isSameOriginSubmissionFrame(frame.url(), gate.resetUrl);
+      } catch { /* Requests without an inspected employer frame are not captured. */ }
+      if (!permittedContext || !['fetch', 'xhr'].includes(request.resourceType())) {
+        return abortCapture('The employer API request did not originate from a permitted page or same-origin application frame. Submit manually.');
+      }
+      const contentLength = Number(request.headers()['content-length'] ?? 0);
+      if (Number.isFinite(contentLength) && contentLength > 120_000_000) {
+        return abortCapture('The employer API request exceeds the verification limit. Submit manually.');
+      }
+      let body: Buffer;
+      try { body = request.postDataBuffer() ?? Buffer.alloc(0); }
+      catch { return abortCapture('The employer API request body could not be inspected. Submit manually.'); }
+      const snapshot = createSubmissionPayloadSnapshotFromRequest({
+        url: request.url(),
+        method,
+        contentType: request.headers()['content-type'] ?? '',
+        body
+      }, gate.secretHex);
+      if (!snapshot || snapshot.action === gate.resetUrl) {
+        return abortCapture('The employer API request uses an unsupported or malformed payload. No request was sent; submit manually.');
+      }
+      let aborted = true;
+      try { await route.abort('blockedbyclient'); } catch { aborted = false; }
+      if (!aborted) {
+        gate.status = 'uncertain';
+        gate.result = {
+          status: 'uncertain',
+          reason: 'Maxer could not confirm that the exploratory employer API request was blocked. Verify directly with the employer before continuing.'
+        };
+        gate.resolve(gate.result);
+        return 'abort';
+      }
+      gate.capturedSnapshot = snapshot;
+      gate.status = 'captured';
+      gate.result = {
+        status: 'captured',
+        reason: 'The exact employer API payload was captured and blocked before transmission. Review the current employer form and approve a fresh submission to send the same payload.'
+      };
+      gate.resolve(gate.result);
+      return 'abort';
+    }
+
+    if (method === 'POST' && AUXILIARY_POST_HOSTS.has(host)) return 'pass';
     if (host !== employerHost) {
       try { await route.abort('blockedbyclient'); }
       catch { /* The unrelated request is already settled. */ }
       return 'abort';
     }
-    if (gate.status !== 'pending') {
+    if (gate.status !== 'pending' || !gate.snapshot) {
       const reason = 'An additional employer write was blocked after the reviewed application request. The outcome is uncertain; verify directly with the employer before retrying.';
       await this.reject(route, reason);
       if (gate.status === 'matched' || gate.status === 'allowing') {
@@ -780,8 +877,15 @@ class PlaywrightPage implements BrowserPage {
     this.assertActive();
     await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
   }
+  async armSubmissionPayloadCapture(secretHex: string): Promise<void> {
+    this.assertActive();
+    this.submissionPayloadGate.armCapture(secretHex, this.page.url());
+  }
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
     return this.submissionPayloadGate.wait(timeoutMs);
+  }
+  getCapturedSubmissionPayloadSnapshot(): SubmissionPayloadSnapshot | null {
+    return this.submissionPayloadGate.capturedSnapshot();
   }
   async waitForSubmissionUiChange(beforeUrl: string, beforeText: string, timeoutMs: number): Promise<void> {
     const timeout = Math.max(1, Math.min(2500, timeoutMs));
@@ -1646,6 +1750,10 @@ class NodriverPage implements BrowserPage {
   async armSubmissionPayloadGate(): Promise<void> {
     throw new Error('Automatic submission is disabled because Nodriver cannot inspect outgoing request bodies.');
   }
+  async armSubmissionPayloadCapture(): Promise<void> {
+    throw new Error('API payload capture is disabled because Nodriver cannot inspect outgoing request bodies.');
+  }
+  getCapturedSubmissionPayloadSnapshot(): SubmissionPayloadSnapshot | null { return null; }
   async waitForSubmissionPayloadGate(): Promise<BrowserSubmissionPayloadGateResult> {
     return { status: 'rejected', reason: 'Nodriver does not support the submission payload gate.' };
   }

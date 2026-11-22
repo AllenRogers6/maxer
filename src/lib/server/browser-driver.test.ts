@@ -186,6 +186,57 @@ describe('serialized browser page helper compatibility', () => {
 });
 
 describe('Playwright submission payload gate', () => {
+  it('captures and blocks a single same-origin React/API JSON request before transmission', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.armCapture(fixture.secretHex, fixture.pageUrl);
+    const json = JSON.stringify({ candidate: { email: 'private@example.test' }, answers: [{ id: 'q1', value: 'Yes' }] });
+    const route = createRouteFixture({
+      url: 'https://jobs.example.test/api/application/submit',
+      method: 'POST',
+      contentType: 'application/json',
+      body: Buffer.from(json),
+      resourceType: 'fetch',
+      frameUrl: fixture.pageUrl,
+      parentFrame: null
+    });
+    expect(await gate.inspect(route.route)).toBe('abort');
+    expect(route.state.aborted).toBe(true);
+    expect(route.state.continued).toBe(false);
+    expect((await gate.wait(1000)).status).toBe('captured');
+    expect(gate.capturedSnapshot()?.enctype).toBe('application/json');
+    expect(JSON.stringify(gate.capturedSnapshot())).not.toContain('private@example.test');
+  });
+
+  it('invalidates a captured API payload when a second employer write occurs', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.armCapture(fixture.secretHex, fixture.pageUrl);
+    const first = createRouteFixture({
+      url: 'https://jobs.example.test/api/application/submit',
+      method: 'POST',
+      contentType: 'application/json',
+      body: Buffer.from(JSON.stringify({ application: { answer: 'Yes' } })),
+      resourceType: 'fetch',
+      frameUrl: fixture.pageUrl,
+      parentFrame: null
+    });
+    expect(await gate.inspect(first.route)).toBe('abort');
+    expect(gate.capturedSnapshot()).not.toBeNull();
+    const second = createRouteFixture({
+      url: 'https://jobs.example.test/api/application/upload',
+      method: 'POST',
+      contentType: 'application/json',
+      body: Buffer.from(JSON.stringify({ upload: true })),
+      resourceType: 'fetch',
+      frameUrl: fixture.pageUrl,
+      parentFrame: null
+    });
+    expect(await gate.inspect(second.route)).toBe('abort');
+    expect(gate.capturedSnapshot()).toBeNull();
+    expect((await gate.wait(1000)).status).toBe('rejected');
+  });
+
   it('releases only the exact reviewed request and blocks a second mutation', async () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();
