@@ -45,7 +45,7 @@ function installPageHelpers(): void {
     cachedControlScan = null;
   };
   const observer = new MutationObserver((records) => advanceMutationVersion(records));
-  observer.observe(document, { subtree: true, childList: true, attributes: true });
+  observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   const markInteractiveMutation = (): void => {
     mutationVersion += 1;
     cachedControlScan = null;

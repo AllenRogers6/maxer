@@ -550,10 +550,25 @@ describe('active popup browser connectivity', () => {
   });
 });
 
+describe('Nodriver evaluation argument transport', () => {
+  it('bounds and JSON-serializes evaluateAll callback arguments in the private worker protocol', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
+    expect(driver).toContain("JSON.stringify(argument ?? null)");
+    expect(driver).toContain("Buffer.byteLength(serializedArgument, 'utf8') > 8192");
+    expect(driver).toContain("argument: JSON.parse(serializedArgument) as unknown");
+    expect(worker).toContain('argument_json = json.dumps(request.get("argument")');
+    expect(worker).toContain('MAX_FIELD_BYTES');
+    expect(worker).toContain(')(selected, " + argument_json + ")');
+    expect(worker).toContain(')(element, " + argument_json + ")');
+  });
+});
+
 describe('browser mutation version contract', () => {
   it('tracks user interaction and returns a page-specific mutation token', () => {
     const helper = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
     expect(helper).toContain("['input', 'change', 'click']");
+    expect(helper).toContain('characterData: true');
     expect(helper).toContain('documentToken');
     expect(helper).toContain('documentToken +');
     expect(helper).toContain('cachedControlScan = null');

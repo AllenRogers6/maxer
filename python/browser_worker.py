@@ -474,6 +474,12 @@ class BrowserWorker:
                 raise ValueError("Invalid browser element index.")
             selector_json, visible_only = selector_source(selector)
             callback = expression.strip()
+            try:
+                argument_json = json.dumps(request.get("argument"), ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+            except (TypeError, ValueError):
+                raise ValueError("Invalid browser evaluation argument.")
+            if len(argument_json.encode("utf-8")) > MAX_FIELD_BYTES:
+                raise ValueError("Browser evaluation argument exceeds the size limit.")
             filter_expression = (
                 "all.filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none')"
                 if visible_only else "all"
@@ -481,13 +487,13 @@ class BrowserWorker:
             if mode == "all":
                 script = (
                     "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
-                    "const selected = " + filter_expression + "; return (" + callback + ")(selected); })()"
+                    "const selected = " + filter_expression + "; return (" + callback + ")(selected, " + argument_json + "); })()"
                 )
             else:
                 script = (
                     "(() => { const all = Array.from(document.querySelectorAll(" + selector_json + ")); "
                     "const selected = " + filter_expression + "; const element = selected[" + str(index) + "]; "
-                    "if (!element) return null; return (" + callback + ")(element); })()"
+                    "if (!element) return null; return (" + callback + ")(element, " + argument_json + "); })()"
                 )
             result = await tab.evaluate(script, return_by_value=True)
             return {"value": unpack_evaluation_result(result)}

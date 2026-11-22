@@ -1693,11 +1693,18 @@ class NodriverLocator implements BrowserLocator {
     });
     return result.value;
   }
-  async evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R> {
+  async evaluateAll<R, A = undefined>(callback: (elements: Element[], argument?: A) => R, argument?: A): Promise<R> {
+    let serializedArgument = 'null';
+    try { serializedArgument = JSON.stringify(argument ?? null); }
+    catch { throw new Error('The browser evaluation argument is not serializable.'); }
+    if (Buffer.byteLength(serializedArgument, 'utf8') > 8192) {
+      throw new Error('The browser evaluation argument exceeds the size limit.');
+    }
     const result = await supervisor.request<{ value: R }>('evaluate', {
       sessionId: this.sessionId,
       selector: this.selector,
       expression: callback.toString(),
+      argument: JSON.parse(serializedArgument) as unknown,
       mode: 'all'
     });
     return result.value;
