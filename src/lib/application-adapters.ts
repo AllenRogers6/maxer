@@ -430,8 +430,8 @@ export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAda
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
     const path = decodeURIComponent(url.pathname).toLowerCase();
     if (BLOCKED_API_SUBMISSION_PATH.test(path)) return false;
-    const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? DEFAULT_API_SUBMISSION_PATH_PATTERNS;
-    return patterns.some((pattern) => new RegExp(pattern, 'i').test(path));
+    const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? [];
+    return patterns.length > 0 && patterns.some((pattern) => new RegExp(pattern, 'i').test(path));
   } catch {
     return false;
   }
