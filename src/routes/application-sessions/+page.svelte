@@ -70,13 +70,15 @@
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
+    requiresApiSubmissionConfirmation: boolean;
     confirmationEmailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
     reviewSnapshot: { version: 1; fingerprint: string; pageUrl: string; fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>; payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null } } | null;
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean; transport: 'native_form' | 'api' | null; actionPath: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
   let submissionAttested: Record<string, boolean> = {};
+  let submissionApiAttested: Record<string, boolean> = {};
   let submissionBusyId = '';
   type PendingSubmissionAction = { kind: 'manual_submitted' | 'automatic_submit' | 'not_submitted'; sessionId: string; itemId: string; employer: string; title: string };
   let pendingSubmissionAction: PendingSubmissionAction | null = null;
@@ -237,6 +239,7 @@
       if (!response.ok || !result.preview) throw new Error(result.error ?? 'Submission review could not be loaded.');
       submissionPreviews = { ...submissionPreviews, [itemId]: result.preview };
       submissionAttested = { ...submissionAttested, [itemId]: false };
+      submissionApiAttested = { ...submissionApiAttested, [itemId]: false };
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Submission review could not be loaded.';
     } finally {
@@ -262,12 +265,20 @@
 
   async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
     const preview = submissionPreviews[itemId];
-    if (!preview?.canSubmit || !submissionAttested[itemId]) return;
+    if (!preview?.canSubmit || !submissionAttested[itemId] ||
+        (preview.requiresApiSubmissionConfirmation && !submissionApiAttested[itemId])) return;
     submissionBusyId = itemId; errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'approve_and_submit', reviewHash: preview.reviewHash, approvalToken: preview.approvalToken, confirmed: true, manualReviewConfirmed: true })
+        body: JSON.stringify({
+          action: 'approve_and_submit',
+          reviewHash: preview.reviewHash,
+          approvalToken: preview.approvalToken,
+          confirmed: true,
+          manualReviewConfirmed: true,
+          ...(preview.requiresApiSubmissionConfirmation ? { apiSubmissionConfirmed: submissionApiAttested[itemId] === true } : {})
+        })
       });
       const result = await response.json() as { result?: { status: string; error?: string; result?: string }; error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Application submission was rejected.');
@@ -305,7 +316,8 @@
 
   function approveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
     const preview = submissionPreviews[itemId];
-    if (!preview?.canSubmit || !submissionAttested[itemId]) return;
+    if (!preview?.canSubmit || !submissionAttested[itemId] ||
+        (preview.requiresApiSubmissionConfirmation && !submissionApiAttested[itemId])) return;
     pendingSubmissionAction = { kind: 'automatic_submit', sessionId, itemId, employer, title };
     submissionActionDialogOpen = true;
   }
@@ -531,7 +543,11 @@
                           {:else}
                             <p class="fine-print">This destination permits submission. The next action will click the employer submit control once after your explicit approval.</p>
                             <label class="check-option"><input type="checkbox" bind:checked={submissionAttested[item.id]} /><span>I personally reviewed the live employer page, all screening answers, eligibility responses, legal declarations, and required attachments—including any previously reviewed answers Maxer reused—and confirm they are accurate.</span></label>
-                            <button class="primary" type="button" disabled={!submissionAttested[item.id] || submissionBusyId === item.id} onclick={() => approveAndSubmit(session.id,item.id,item.employerName,item.title)}>{submissionBusyId === item.id ? 'Submitting…' : 'Approve & submit this application'}</button>
+                            {#if submissionPreviews[item.id]!.requiresApiSubmissionConfirmation}
+                              <p class="fine-print">Captured API endpoint: POST {submissionPreviews[item.id]!.review!.submissionPayloadGate.actionPath ?? 'Not available'} · {submissionPreviews[item.id]!.review!.submissionPayloadGate.encoding ?? 'unknown encoding'} · {submissionPreviews[item.id]!.review!.submissionPayloadGate.fieldCount} fields · payload fingerprint {submissionPreviews[item.id]!.review!.submissionPayloadGate.fingerprint ?? 'unavailable'}</p>
+                              <label class="check-option"><input type="checkbox" bind:checked={submissionApiAttested[item.id]} /><span>I separately authorize one POST to this captured same-origin employer application endpoint. I reviewed it as the final application submission—not an upload, draft, analytics, or auxiliary request—and authorize Maxer to send only the exact fingerprinted payload after this approval.</span></label>
+                            {/if}
+                            <button class="primary" type="button" disabled={!submissionAttested[item.id] || (submissionPreviews[item.id]!.requiresApiSubmissionConfirmation && !submissionApiAttested[item.id]) || submissionBusyId === item.id} onclick={() => approveAndSubmit(session.id,item.id,item.employerName,item.title)}>{submissionBusyId === item.id ? 'Submitting…' : 'Approve & submit this application'}</button>
                           {/if}
                         </section>
                       {/if}

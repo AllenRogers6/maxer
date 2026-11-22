@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApplicationSubmissionConfirmationSnapshot, createApplicationSubmissionReviewSnapshot, findExactDuplicateApplicationSubmission, mayApproveApplicationApiSubmission, mayOverrideDuplicateApplicationSubmission } from './application-submissions.js';
@@ -212,6 +213,17 @@ describe('exact duplicate application submission guard', () => {
 });
 
 describe('explicit API submission endpoint confirmation', () => {
+  it('requires the UI to collect, reset, and send endpoint-specific API approval separately', () => {
+    const page = readFileSync(new URL('../../routes/application-sessions/+page.svelte', import.meta.url), 'utf8');
+    expect(page).toContain('submissionApiAttested');
+    expect(page).toContain('requiresApiSubmissionConfirmation && !submissionApiAttested[item.id]');
+    expect(page).toContain('apiSubmissionConfirmed: submissionApiAttested[itemId] === true');
+    expect(page).toContain('submissionApiAttested = { ...submissionApiAttested, [itemId]: false }');
+    expect(page).toContain('Captured API endpoint: POST');
+    expect(page).toContain('I separately authorize one POST');
+  });
+
+  it('requires a separate attestation for captured API endpoints only', () => {
   it('requires a separate attestation for captured API endpoints only', () => {
     expect(mayApproveApplicationApiSubmission('api', false)).toBe(false);
     expect(mayApproveApplicationApiSubmission('api', true)).toBe(true);
