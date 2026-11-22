@@ -624,7 +624,7 @@ export async function selectBrowserComboboxOption(
       const container = element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
           const visibleLabels = Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
             .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-          const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"][value], input[aria-hidden="true"][value]') ?? [])
+          const hiddenValues = Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true]') ?? [])
             .map((item) => (item as HTMLInputElement).value.trim()).filter(Boolean);
           return visibleLabels.length
             ? visibleLabels.join(', ')
