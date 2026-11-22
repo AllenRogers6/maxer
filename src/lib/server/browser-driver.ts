@@ -1337,7 +1337,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       });
       return {
         page: browserPage,
-        isConnected: async () => !closed && browser?.isConnected() === true && !page.isClosed(),
+        isConnected: async () => !closed && browser?.isConnected() === true && !(await browserPage.isClosed()),
         isPaused: async () => paused,
         pause: async () => { if (closed) throw new Error('The browser session is closed.'); paused = true; },
         resume: async () => { if (closed) throw new Error('The browser session is closed.'); paused = false; },

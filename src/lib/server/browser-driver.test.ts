@@ -543,6 +543,13 @@ describe('mutation-aware browser form scan cache', () => {
   });
 });
 
+describe('active popup browser connectivity', () => {
+  it('checks the current PlaywrightPage after a same-host popup is adopted', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    expect(source).toContain("isConnected: async () => !closed && browser?.isConnected() === true && !(await browserPage.isClosed())");
+  });
+});
+
 describe('popup and dialog guardrails', () => {
   it('handles same-host popup adoption and dismisses JavaScript dialogs', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
