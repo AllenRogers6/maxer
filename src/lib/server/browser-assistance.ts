@@ -3921,10 +3921,12 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             reason: null,
             captureAvailable: false,
             transport: 'native_form',
-            actionPath: action.origin + action.pathname
+            actionPath: action.origin + action.pathname,
+            captureAvailable: true
           };
         } else {
-          submissionPayloadGate.reason = 'The employer form action is not a supported same-origin HTTPS POST. Submit manually.';
+          submissionPayloadGate.reason = 'The native form action is not a supported same-origin HTTPS POST. An optional blocked API capture may still verify a same-origin React/API request.';
+          submissionPayloadGate.captureAvailable = gateStatus.supported && gateStatus.available && submitControlIndex !== null;
         }
       } else {
         submissionPayloadGate.reason = 'The employer form uses a React/API or unsupported native transport. Maxer can capture one same-origin API request, block it before transmission, and then request fresh approval.';
@@ -3998,9 +4000,6 @@ export async function captureBrowserApiSubmissionPayload(applicationId: string):
   const review = await getBrowserFinalApplicationReview(applicationId);
   if (review.submitControlCount !== 1 || review.submitControlIndex === null) {
     throw new BrowserAssistanceError('A single enabled employer Submit application control is required before API payload capture.', 409);
-  }
-  if (review.submissionPayloadGate.available && session.submissionPayloadSnapshot) {
-    throw new BrowserAssistanceError('The employer already exposes a supported native form payload. Review it and use the normal approval step.', 409);
   }
   if (!review.submissionPayloadGate.captureAvailable) {
     throw new BrowserAssistanceError(review.submissionPayloadGate.reason ?? 'API payload capture is not available for this employer page.', 409);

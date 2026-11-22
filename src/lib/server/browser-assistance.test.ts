@@ -1668,6 +1668,22 @@ describe('API payload capture endpoint and review UI', () => {
 });
 
 describe('blocked API payload capture integration', () => {
+  it('keeps API capture available as an explicit fallback when a native form snapshot exists', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const review = source.slice(
+      source.indexOf('export async function getBrowserFinalApplicationReview'),
+      source.indexOf('export async function captureBrowserApiSubmissionPayload')
+    );
+    expect(review).toContain("transport: 'native_form'");
+    expect(review).toContain("actionPath: action.origin + action.pathname");
+    expect(review).toContain('captureAvailable: true');
+    const capture = source.slice(
+      source.indexOf('export async function captureBrowserApiSubmissionPayload'),
+      source.indexOf('export async function submitReviewedBrowserApplication')
+    );
+    expect(capture).not.toContain('already exposes a supported native form payload');
+  });
+
   it('exposes a user-invoked capture action that blocks the first employer submit request', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const capture = source.slice(
