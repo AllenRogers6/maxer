@@ -1,0 +1,2 @@
+ALTER TABLE application_submission_runs ADD COLUMN review_snapshot_json TEXT;
+ALTER TABLE application_submission_runs ADD COLUMN confirmation_snapshot_json TEXT;

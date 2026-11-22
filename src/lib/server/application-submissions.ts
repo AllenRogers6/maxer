@@ -88,6 +88,86 @@ export function findExactDuplicateApplicationSubmission(
   } | undefined;
 }
 
+export interface ApplicationSubmissionReviewSnapshot {
+  version: 1;
+  pageUrl: string;
+  fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>;
+  evidence: Array<{ fieldId: string; mappingRule: string; verifyResult: string; signalKinds: string[] }>;
+  attachments: Array<{ label: string; required: boolean; files: Array<{ sizeBytes: number; contentType: string }> }>;
+  payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null };
+  fingerprint: string;
+}
+
+export function createApplicationSubmissionReviewSnapshot(
+  review: Awaited<ReturnType<typeof getBrowserFinalApplicationReview>>
+): ApplicationSubmissionReviewSnapshot {
+  let pageUrl = '';
+  try {
+    const url = new URL(review.pageUrl);
+    pageUrl = url.origin + url.pathname;
+  } catch {
+    throw new Error('The reviewed employer page URL is invalid.');
+  }
+  const snapshot = {
+    version: 1 as const,
+    pageUrl,
+    fields: review.fields.map((field) => ({
+      label: field.label.slice(0, 200),
+      type: field.type.slice(0, 40),
+      required: field.required,
+      status: field.status,
+      invalid: field.invalid === true,
+      valueFingerprint: field.valueFingerprint ?? null
+    })),
+    evidence: review.evidence.map((entry) => ({
+      fieldId: entry.fieldId,
+      mappingRule: entry.mappingRule,
+      verifyResult: entry.verifyResult,
+      signalKinds: [...new Set(entry.signals.map((signal) => signal.kind))].sort()
+    })),
+    attachments: review.attachments.map((attachment) => ({
+      label: attachment.label.slice(0, 200),
+      required: attachment.required,
+      files: attachment.files.map((file) => ({
+        sizeBytes: file.sizeBytes,
+        contentType: file.contentType.slice(0, 120)
+      }))
+    })),
+    payload: {
+      method: review.submissionPayloadGate.method,
+      encoding: review.submissionPayloadGate.encoding,
+      fieldCount: review.submissionPayloadGate.fieldCount,
+      fingerprint: review.submissionPayloadGate.fingerprint
+    }
+  };
+  return {
+    ...snapshot,
+    fingerprint: createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
+  };
+}
+
+export function createApplicationSubmissionConfirmationSnapshot(input: {
+  confirmed: boolean;
+  result: string;
+  pageUrl: string;
+  recordedAt: string;
+}): string {
+  let pageUrl = '';
+  try {
+    const url = new URL(input.pageUrl);
+    pageUrl = url.origin + url.pathname;
+  } catch {
+    pageUrl = '';
+  }
+  return JSON.stringify({
+    version: 1,
+    state: input.confirmed ? 'employer_confirmation_detected' : 'outcome_uncertain',
+    result: input.result.slice(0, 120),
+    pageUrl,
+    recordedAt: input.recordedAt
+  });
+}
+
 type ApplicationSubmissionResult =
   | { status: 'submitted'; confirmed: true; result: string }
   | { status: 'blocked'; confirmed: false; error: string }
@@ -133,6 +213,7 @@ export async function getApplicationSubmissionPreview(
   let review: Awaited<ReturnType<typeof getBrowserFinalApplicationReview>> | null = null;
   try { review = await getBrowserFinalApplicationReview(item.applicationId); }
   catch (error) { reasons.push(error instanceof Error ? error.message : 'Open the assisted employer browser before submitting.'); }
+  const reviewSnapshot = review ? createApplicationSubmissionReviewSnapshot(review) : null;
   if (review) {
     if (adapter) {
       try {
@@ -192,6 +273,7 @@ export async function getApplicationSubmissionPreview(
     selectedDocuments: preparation.selectedDocuments,
     checklist: preparation.checklist,
     profileFields: preparation.profileFields,
+    reviewSnapshotFingerprint: reviewSnapshot?.fingerprint ?? null,
     review: review ? {
       pageUrl: review.pageUrl,
       fields: review.fields,
@@ -217,6 +299,18 @@ export async function getApplicationSubmissionPreview(
       maxConcurrency: adapter.maxConcurrency
     } : null,
     platformLimits: { maxDailySubmissions: MAX_PLATFORM_SUBMISSIONS_PER_DAY, maxConcurrency: MAX_PLATFORM_SUBMISSION_CONCURRENCY },
+    reviewSnapshot,
+    confirmationEmailEvidence: client.prepare(
+      'SELECT e.sender_domain AS senderDomain, e.subject, e.message_date AS messageDate, e.matched_signals_json AS matchedSignalsJson FROM application_submission_email_evidence e WHERE e.application_id = ? ORDER BY e.message_date DESC LIMIT 5'
+    ).all(item.applicationId).map((entry) => {
+      const evidence = entry as { senderDomain: string; subject: string; messageDate: string; matchedSignalsJson: string };
+      let matchedSignals: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(evidence.matchedSignalsJson);
+        if (Array.isArray(parsed)) matchedSignals = parsed.filter((value): value is string => typeof value === 'string').slice(0, 12);
+      } catch { /* Stored evidence remains visible without untrusted signal details. */ }
+      return { senderDomain: evidence.senderDomain, subject: evidence.subject, messageDate: evidence.messageDate, matchedSignals };
+    }),
     review: review ? {
       pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence, attachments: review.attachments,
       additionalFieldCount: review.additionalFieldCount,
@@ -313,8 +407,9 @@ export async function approveAndSubmitApplication(input: {
     const changed = client.prepare("UPDATE application_session_items SET status = 'submitting', last_error = NULL, updated_at = ? WHERE id = ? AND session_id = ? AND status = 'awaiting_approval'")
       .run(timestamp, input.itemId, input.sessionId).changes;
     if (!changed) throw new Error('The queue item is no longer awaiting your approval.');
-    client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp, timestamp, timestamp);
+    client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, started_at, review_snapshot_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, preview.applicationId, input.sessionId, input.itemId, approvedAdapter.id, approvalHash, 'submitting', timestamp, timestamp, timestamp,
+        JSON.stringify({ ...preview.reviewSnapshot, capturedAt: timestamp }), timestamp, timestamp);
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?").run(timestamp, input.sessionId);
   }).immediate();
 
@@ -346,8 +441,8 @@ function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: st
   const timestamp = new Date().toISOString();
   const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
-    client.prepare("UPDATE application_submission_runs SET status = 'manual_required', error = ?, completed_at = ?, updated_at = ? WHERE id = ?")
-      .run(error, timestamp, timestamp, id);
+    client.prepare("UPDATE application_submission_runs SET status = 'manual_required', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
+      .run(error, timestamp, JSON.stringify({ version: 1, state: 'blocked_before_transmission', recordedAt: timestamp }), timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'awaiting_approval', submission_result = 'Outgoing request blocked before transmission.', last_error = ?, updated_at = ? WHERE id = ?")
       .run(error, timestamp, itemId);
     client.prepare("UPDATE application_sessions SET status = 'running', pause_reason = NULL, pause_reason_code = NULL, updated_at = ? WHERE id = ?")
@@ -375,8 +470,9 @@ function recordSubmissionResult(
   const timestamp = new Date().toISOString();
   const summary = JSON.stringify({ method: 'approved_browser_submit', confirmed, result: result.result, pageUrl: result.pageUrl });
   client.transaction(() => {
-    client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, updated_at = ? WHERE id = ?')
-      .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary, timestamp, id);
+    client.prepare('UPDATE application_submission_runs SET status = ?, completed_at = ?, result_json = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?')
+      .run(confirmed ? 'submitted' : 'uncertain', timestamp, summary,
+        createApplicationSubmissionConfirmationSnapshot({ confirmed, result: result.result, pageUrl: result.pageUrl, recordedAt: timestamp }), timestamp, id);
     client.prepare('UPDATE application_session_items SET status = ?, submission_result = ?, submitted_at = ?, last_error = NULL, updated_at = ? WHERE id = ?')
       .run(confirmed ? 'submitted' : 'needs_user', confirmed ? 'Employer confirmation detected.' : 'Submission requires manual verification.', confirmed ? timestamp : null, timestamp, itemId);
     if (confirmed) {
@@ -393,7 +489,8 @@ function markUncertainSubmission(id: string, itemId: string, sessionId: string, 
   const timestamp = new Date().toISOString();
   const error = message.replace(/\s+/g, ' ').slice(0, 500);
   client.transaction(() => {
-    client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, updated_at = ? WHERE id = ?").run(error, timestamp, timestamp, id);
+    client.prepare("UPDATE application_submission_runs SET status = 'uncertain', error = ?, completed_at = ?, confirmation_snapshot_json = ?, updated_at = ? WHERE id = ?")
+      .run(error, timestamp, JSON.stringify({ version: 1, state: 'outcome_uncertain', recordedAt: timestamp }), timestamp, id);
     client.prepare("UPDATE application_session_items SET status = 'needs_user', last_error = ?, updated_at = ? WHERE id = ?").run(error, timestamp, itemId);
     client.prepare("UPDATE application_sessions SET status = 'paused', pause_reason = 'Submission outcome needs manual verification', pause_reason_code = 'uncertain_submission', updated_at = ? WHERE id = ?").run(timestamp, sessionId);
   }).immediate();

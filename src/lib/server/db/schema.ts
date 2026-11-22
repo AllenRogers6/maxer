@@ -862,6 +862,8 @@ export const applicationSubmissionRuns = sqliteTable('application_submission_run
   approvedAt: text('approved_at').notNull(),
   startedAt: text('started_at'),
   completedAt: text('completed_at'),
+  reviewSnapshotJson: text('review_snapshot_json'),
+  confirmationSnapshotJson: text('confirmation_snapshot_json'),
   resultJson: text('result_json'),
   error: text('error'),
   createdAt: text('created_at').notNull(),

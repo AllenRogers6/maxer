@@ -70,6 +70,8 @@
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
+    confirmationEmailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
+    reviewSnapshot: { version: 1; fingerprint: string; pageUrl: string; fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>; payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null } } | null;
     review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
@@ -490,6 +492,15 @@
                             </ul>
                           {/if}
                           <p class="fine-print">Selected documents: Resume {submissionPreviews[item.id]!.selectedDocuments.resume?.filename ?? 'Missing'}{#if submissionPreviews[item.id]!.selectedDocuments.tailoring} (Tailored v{submissionPreviews[item.id]!.selectedDocuments.tailoring!.version}){:else} (Original){/if} · Cover letter {submissionPreviews[item.id]!.selectedDocuments.coverLetter ? 'v' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.version + ' (' + submissionPreviews[item.id]!.selectedDocuments.coverLetter!.status + ')' : 'None'} · Attachments {submissionPreviews[item.id]!.selectedDocuments.attachments.length}</p>
+                          {#if submissionPreviews[item.id]!.confirmationEmailEvidence.length}
+                            <section class="application-preparation" aria-label="Previously matched employer confirmation emails">
+                              <h5>Employer confirmation email evidence</h5>
+                              {#each submissionPreviews[item.id]!.confirmationEmailEvidence as evidence}
+                                <p class="fine-print">From {evidence.senderDomain} · {new Date(evidence.messageDate).toLocaleString()} · {evidence.subject || 'No subject'} · {evidence.matchedSignals.map((signal) => signal.replaceAll('_', ' ')).join(', ')}</p>
+                              {/each}
+                              <p class="fine-print">Email evidence is supporting evidence only. Maxer does not mark an application submitted from email alone; verify the employer account before resolving an uncertain result.</p>
+                            </section>
+                          {/if}
                           {#if submissionPreviews[item.id]!.requiresManualReview}
                             <p class="fine-print">Review these required employer fields on the live page. Maxer may reuse a previously reviewed answer only when you enabled that preference and the current question exactly matches. Confirm that every screening, eligibility, and legal response is accurate:</p>
                             <ul class="preparation-list">{#each submissionPreviews[item.id]!.manualReviewFields as field}<li>{field}</li>{/each}</ul>

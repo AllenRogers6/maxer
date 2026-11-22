@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findExactDuplicateApplicationSubmission, mayOverrideDuplicateApplicationSubmission } from './application-submissions.js';
+import { createApplicationSubmissionConfirmationSnapshot, createApplicationSubmissionReviewSnapshot, findExactDuplicateApplicationSubmission, mayOverrideDuplicateApplicationSubmission } from './application-submissions.js';
 
 let database: Database.Database;
 
@@ -52,6 +52,59 @@ function addApplication(
     ).run('run-' + id, id, status, '2026-01-01T00:00:00.000Z');
   }
 }
+
+describe('application submission snapshots', () => {
+  it('stores only review fingerprints and non-sensitive metadata', () => {
+    const review = {
+      pageUrl: 'https://jobs.example.test/apply?session=private',
+      fields: [{
+        label: 'Work authorization',
+        type: 'radio',
+        required: true,
+        status: 'manual-review',
+        invalid: false,
+        valueFingerprint: 'a'.repeat(64)
+      }],
+      evidence: [{
+        fieldId: 'email',
+        label: 'Email',
+        valueSource: 'confirmed_profile',
+        mappingRule: 'exact',
+        verifyResult: 'passed',
+        signals: [{ kind: 'autocomplete', value: 'email' }]
+      }],
+      attachments: [{
+        label: 'Resume',
+        required: true,
+        files: [{ name: 'private-resume.pdf', sizeBytes: 1024, contentType: 'application/pdf' }]
+      }],
+      submissionPayloadGate: {
+        method: 'POST',
+        encoding: 'multipart/form-data',
+        fieldCount: 2,
+        fingerprint: 'b'.repeat(64)
+      }
+    };
+    const snapshot = createApplicationSubmissionReviewSnapshot(review as never);
+    expect(snapshot.pageUrl).toBe('https://jobs.example.test/apply');
+    expect(snapshot.fields[0]!.valueFingerprint).toBe('a'.repeat(64));
+    expect(snapshot.payload.fingerprint).toBe('b'.repeat(64));
+    expect(JSON.stringify(snapshot)).not.toContain('private-resume.pdf');
+    expect(JSON.stringify(snapshot)).not.toContain('autocomplete');
+    expect(JSON.stringify(snapshot)).not.toContain('Work authorization'); 
+  });
+
+  it('creates a sanitized confirmation snapshot without query parameters', () => {
+    const snapshot = JSON.parse(createApplicationSubmissionConfirmationSnapshot({
+      confirmed: true,
+      result: 'success_signal',
+      pageUrl: 'https://jobs.example.test/confirmation?candidate=private',
+      recordedAt: '2026-11-21T12:00:00.000Z'
+    }));
+    expect(snapshot).toMatchObject({ version: 1, state: 'employer_confirmation_detected', pageUrl: 'https://jobs.example.test/confirmation' });
+    expect(JSON.stringify(snapshot)).not.toContain('candidate=private');
+  });
+});
 
 describe('durable duplicate application override consent', () => {
   it('survives a later review request through the session item', () => {
