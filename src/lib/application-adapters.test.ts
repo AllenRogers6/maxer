@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'parse5';
 import {
   APPLICATION_ADAPTER_IDS,
   APPLICATION_ADAPTER_REGISTRY,
@@ -12,6 +13,13 @@ import {
 } from './application-adapters.js';
 
 const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string; path: string }> = [
+  { id: 'greenhouse', host: 'job-boards.greenhouse.io', path: '/acme/jobs/123/apply' },
+  { id: 'lever', host: 'jobs.lever.co', path: '/acme/123' },
+  { id: 'ashby', host: 'jobs.ashbyhq.com', path: '/acme/123' },
+  { id: 'workday', host: 'tenant.myworkdayjobs.com', path: '/en-US/acme/job/123' },
+  { id: 'icims', host: 'careers-company.icims.com', path: '/jobs/123' },
+  { id: 'smartrecruiters', host: 'jobs.smartrecruiters.com', path: '/acme/123' },
+  { id: 'custom', host: 'careers.sampleco.invalid', path: '/careers/apply/123' },
   { id: 'oracle-taleo', host: 'careers.example.taleo.net', path: '/careersection/jobs/jobdetail.ftl' },
   { id: 'successfactors', host: 'jobs.example.successfactors.com', path: '/job/123' },
   { id: 'bamboohr', host: 'jobs.example.bamboohr.com', path: '/careers/123' },
@@ -43,6 +51,95 @@ const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string
   { id: 'hireology', host: 'jobs.hireology.com', path: '/apply/123' },
   { id: 'bullhorn', host: 'careers.bullhorn.com', path: '/jobs/123' }
 ];
+
+interface HtmlFixtureNode {
+  nodeName: string;
+  tagName?: string;
+  attrs?: Array<{ name: string; value: string }>;
+  childNodes?: HtmlFixtureNode[];
+  parentNode?: HtmlFixtureNode;
+}
+
+function parseHtmlFixture(markup: string): HtmlFixtureNode[] {
+  const root = parse(markup) as unknown as HtmlFixtureNode;
+  const elements: HtmlFixtureNode[] = [];
+  const visit = (node: HtmlFixtureNode, parent?: HtmlFixtureNode) => {
+    if (parent) node.parentNode = parent;
+    if (node.tagName) elements.push(node);
+    for (const child of node.childNodes ?? []) visit(child, node);
+  };
+  visit(root);
+  return elements;
+}
+
+function matchesCompoundSelector(node: HtmlFixtureNode, selector: string): boolean {
+  let remaining = selector.trim();
+  const tag = /^([a-z][a-z0-9-]*|\*)/i.exec(remaining);
+  if (tag) {
+    if (tag[1] !== '*' && node.tagName !== tag[1]!.toLowerCase()) return false;
+    remaining = remaining.slice(tag[0].length);
+  }
+  const attributes = new Map((node.attrs ?? []).map((attribute) => [attribute.name.toLowerCase(), attribute.value]));
+  while (remaining) {
+    if (remaining.startsWith('#') || remaining.startsWith('.')) {
+      const kind = remaining[0];
+      const match = /^([#.])([a-z0-9_-]+)/i.exec(remaining);
+      if (!match) return false;
+      const value = match[2]!;
+      if (kind === '#' && attributes.get('id') !== value) return false;
+      if (kind === '.' && !(attributes.get('class') ?? '').split(/\s+/).includes(value)) return false;
+      remaining = remaining.slice(match[0].length);
+      continue;
+    }
+    if (remaining.startsWith('[')) {
+      const match = /^\[([a-z0-9_:-]+)(\*=|=)?(?:"([^"]*)"|'([^']*)'|([^\]]+))?\]/i.exec(remaining);
+      if (!match) return false;
+      const actual = attributes.get(match[1]!.toLowerCase());
+      if (actual === undefined) return false;
+      const expected = (match[3] ?? match[4] ?? match[5] ?? '').trim();
+      if (match[2] === '=' && actual !== expected) return false;
+      if (match[2] === '*=' && !actual.includes(expected)) return false;
+      remaining = remaining.slice(match[0].length);
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function matchesDescendantSelector(node: HtmlFixtureNode, selector: string): boolean {
+  const parts = selector.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length || !matchesCompoundSelector(node, parts.at(-1)!)) return false;
+  let current = node.parentNode;
+  for (let index = parts.length - 2; index >= 0; index -= 1) {
+    while (current && !matchesCompoundSelector(current, parts[index]!)) current = current.parentNode;
+    if (!current) return false;
+    current = current.parentNode;
+  }
+  return true;
+}
+
+function fixtureMarkup(platformId: typeof APPLICATION_ADAPTER_IDS[number]): string {
+  const control = '<label>Given name<input name="firstName" type="text"></label><label>Contact email<input name="email" type="email"></label><label>Work history<textarea name="experience"></textarea></label>';
+  const wrappers: Partial<Record<typeof APPLICATION_ADAPTER_IDS[number], string>> = {
+    greenhouse: '<div id="application_form">' + control + '</div>',
+    lever: '<div class="application-form">' + control + '</div>',
+    ashby: '<div data-testid="application-form">' + control + '</div>',
+    workday: '<div data-automation-id="formField">' + control + '</div>',
+    icims: '<div id="jobapp">' + control + '</div>',
+    smartrecruiters: '<div data-test="application-form">' + control + '</div>'
+  };
+  return wrappers[platformId] ?? '<form aria-label="Application">' + control + '</form>';
+}
+
+function matchingFixtureControls(platformId: typeof APPLICATION_ADAPTER_IDS[number]): HtmlFixtureNode[] {
+  const nodes = parseHtmlFixture(fixtureMarkup(platformId));
+  const selectors = getApplicationAdapterFieldSelector(platformId).split(',').map((selector) => selector.trim()).filter(Boolean);
+  return nodes.filter((node) =>
+    ['input', 'textarea', 'select'].includes(node.tagName ?? '') &&
+    selectors.some((selector) => matchesDescendantSelector(node, selector))
+  );
+}
 
 describe('adapter-specific upload and submission transport specs', () => {
   it('uses stricter limits and rendered storage evidence for Greenhouse uploads', () => {
@@ -106,6 +203,14 @@ describe('adapter-specific upload and submission transport specs', () => {
 });
 
 describe('expanded ATS adapter registry fixtures', () => {
+  it('matches every registered adapter selector against a hermetic employer-form HTML fixture', () => {
+    for (const id of APPLICATION_ADAPTER_IDS) {
+      const matched = matchingFixtureControls(id);
+      expect(matched.length, id + ' must match at least one application control').toBeGreaterThan(0);
+      expect(matched.every((node) => ['input', 'textarea', 'select'].includes(node.tagName ?? ''))).toBe(true);
+    }
+  });
+
   it('registers every ATS in the supported application platform catalogue', () => {
     for (const fixture of fixtures) {
       expect(APPLICATION_ADAPTER_IDS).toContain(fixture.id);
