@@ -1026,6 +1026,9 @@ export type BrowserPageKind =
   | 'verification'
   | 'confirmation'
   | 'closed_posting'
+  | 'session_expired'
+  | 'already_applied'
+  | 'email_verification'
   | 'error'
   | 'unknown';
 
@@ -1080,9 +1083,12 @@ export function classifyBrowserPageKind(
   inspection: BrowserPageInspection,
   controls: readonly BrowserPageControlSignal[]
 ): BrowserPageKind {
-  if (detectBrowserVerification(inspection)) return 'verification';
   const pageUrl = inspection.url.toLowerCase();
   const content = (inspection.title + ' ' + inspection.text).slice(0, 10_000);
+  if (/verify (?:your )?email|email verification|confirm (?:your )?email address|check your email to (?:verify|continue)|enter the (?:verification )?code (?:we )?sent to your email|check your inbox to verify/i.test(content)) return 'email_verification';
+  if (/you (?:have already|already) applied|application already submitted|already submitted an application|you previously applied|application on file|already applied for this (?:job|role|position)/i.test(content)) return 'already_applied';
+  if (/session (?:has )?expired|your session has expired|please sign in again|sign in to continue|log in to continue|authentication required/i.test(content) || /(?:session-expired|session_timeout|reauthenticate)/i.test(pageUrl)) return 'session_expired';
+  if (detectBrowserVerification(inspection)) return 'verification';
   const hasFileInput = controls.some((control) => control.type === 'file');
   const passwordFields = controls.filter((control) => control.type === 'password').length;
   const hasProfileControls = controls.filter((control) =>
@@ -1092,7 +1098,7 @@ export function classifyBrowserPageKind(
   if (!hasFileInput && passwordFields === 1 && hasProfileControls < 2) return 'login';
   const hasApplicationForm = hasBrowserApplicationForm(controls);
   if ([404, 410].includes(inspection.httpStatus ?? 0) ||
-      (!hasApplicationForm && /no longer accepting applications|position has been filled|job posting (?:is )?closed|applications are no longer being accepted/i.test(content))) {
+      (!hasApplicationForm && /no longer accepting applications|position has been filled|job posting (?:is )?closed|applications are no longer being accepted|position (?:is )?no longer available|job (?:is )?no longer available|this role has been filled|applications for (?:this|the) (?:position|role) have closed|vacancy is no longer open|no longer taking applications/i.test(content))) {
     return 'closed_posting';
   }
   if ((inspection.httpStatus ?? 0) >= 500) return 'error';
@@ -4914,6 +4920,9 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   if (pageKind === 'verification') {
     throw new BrowserAssistanceError('The employer requires verification or has denied access. Complete the employer’s verification manually before continuing.', 423);
   }
+  if (pageKind === 'email_verification') throw new BrowserAssistanceError('The employer requires email verification. Complete it in the visible browser, then continue Auto Apply.', 423);
+  if (pageKind === 'session_expired') throw new BrowserAssistanceError('The employer session expired. Sign in again in the visible browser, then continue Auto Apply.', 423);
+  if (pageKind === 'already_applied') throw new BrowserAssistanceError('The employer indicates that an application already exists. Maxer will not submit again; verify the application status directly.', 409);
   if (pageKind === 'login' || pageKind === 'account_creation') {
     throw new BrowserAssistanceError('The employer requires sign-in or account creation. Complete that step in the visible browser, then continue Auto Apply.', 423);
   }
@@ -5303,6 +5312,9 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   });
   if (pageKind !== 'application_form') {
     if (pageKind === 'verification') throw new BrowserAssistanceError('Complete the employer verification manually before continuing.', 423);
+    if (pageKind === 'email_verification') throw new BrowserAssistanceError('Complete the employer email verification in the visible browser, then continue Auto Apply.', 423);
+    if (pageKind === 'session_expired') throw new BrowserAssistanceError('The employer session expired. Sign in again in the visible browser, then continue Auto Apply.', 423);
+    if (pageKind === 'already_applied') throw new BrowserAssistanceError('The employer indicates that an application already exists. Maxer will not submit again.', 409);
     if (pageKind === 'login' || pageKind === 'account_creation') throw new BrowserAssistanceError('Complete the employer sign-in or account creation in the visible browser, then continue Auto Apply.', 423);
     if (pageKind === 'closed_posting') throw new BrowserAssistanceError('This employer posting is closed or no longer accepting applications.', 410);
     if (pageKind === 'confirmation') throw new BrowserAssistanceError('The employer page shows an application confirmation. Maxer will not submit again.', 409);

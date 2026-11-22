@@ -360,6 +360,19 @@ describe('manual verification handoff detection', () => {
     ])).toBe('account_creation');
   });
 
+  it('distinguishes expired sessions, prior applications, and email verification', () => {
+    const inspection = (text: string) => ({ url: 'https://boards.greenhouse.io/acme/jobs/1', title: 'Careers', text, httpStatus: null, verificationSignals: { captchaChallengeVisible: false, otpInputVisible: false } });
+    expect(classifyBrowserPageKind(inspection('Your session has expired. Please sign in again.'), [])).toBe('session_expired');
+    expect(classifyBrowserPageKind(inspection('You have already applied for this position.'), [])).toBe('already_applied');
+    expect(classifyBrowserPageKind(inspection('Check your email to verify your email address.'), [])).toBe('email_verification');
+  });
+
+  it('recognizes common closed-posting wording without a form', () => {
+    const inspection = (text: string) => ({ url: 'https://boards.greenhouse.io/acme/jobs/1', title: 'Careers', text, httpStatus: null, verificationSignals: { captchaChallengeVisible: false, otpInputVisible: false } });
+    expect(classifyBrowserPageKind(inspection('This position is no longer available.'), [])).toBe('closed_posting');
+    expect(classifyBrowserPageKind(inspection('Applications for this role have closed.'), [])).toBe('closed_posting');
+  });
+
   it('stops on closed postings, server errors, verification, and existing confirmations', () => {
     const inspection = (overrides: Partial<{
       url: string;
