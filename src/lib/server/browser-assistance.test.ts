@@ -1655,6 +1655,18 @@ describe('DOM-first ATS control handling', () => {
 
 
 
+describe('API payload capture endpoint and review UI', () => {
+  it('exposes an explicit capture action and clearly states that capture blocks transmission', () => {
+    const route = readFileSync(new URL('../../routes/api/application-sessions/[id]/items/[itemId]/submission/+server.ts', import.meta.url), 'utf8');
+    const page = readFileSync(new URL('../../routes/application-sessions/+page.svelte', import.meta.url), 'utf8');
+    expect(route).toContain("action: z.literal('capture_api_payload')");
+    expect(route).toContain('captureBrowserApiSubmissionPayload');
+    expect(page).toContain("action: 'capture_api_payload'");
+    expect(page).toContain('Capture & block API request (does not submit)');
+    expect(page).toContain('intercepts the request, and blocks it before transmission');
+  });
+});
+
 describe('blocked API payload capture integration', () => {
   it('exposes a user-invoked capture action that blocks the first employer submit request', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');

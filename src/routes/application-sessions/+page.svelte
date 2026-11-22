@@ -72,7 +72,7 @@
     requiresManualReview: boolean; manualReviewFields: string[];
     confirmationEmailEvidence: Array<{ senderDomain: string; subject: string; messageDate: string; matchedSignals: string[] }>;
     reviewSnapshot: { version: 1; fingerprint: string; pageUrl: string; fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>; payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null } } | null;
-    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
+    review: { pageUrl: string; additionalFieldCount: number; submitControlLabel: string | null; submissionPayloadGate: { supported: boolean; available: boolean; method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null; reason: string | null; captureAvailable: boolean }; fields: Array<{ label: string; type: string; required: boolean; status: string; value?: string }>; evidence: Array<{ fieldId: string; label: string; valueSource: string; mappingRule: string; verifyResult: string; signals: Array<{ kind: string; value: string }> }>; attachments: Array<{ label: string; required: boolean; files: Array<{ name: string; sizeBytes: number; contentType: string }> }> } | null;
     selectedDocuments: { resume: { filename: string } | null; tailoring: { status: string; version: number } | null; coverLetter: { status: string; version: number } | null; attachments: Array<{ filename: string }> };
   }
   let submissionPreviews: Record<string, SubmissionPreview> = {};
@@ -242,6 +242,22 @@
     } finally {
       submissionBusyId = '';
     }
+  }
+
+  async function performCaptureApiPayload(sessionId: string, itemId: string) {
+    submissionBusyId = itemId; errorMessage = ''; notice = '';
+    try {
+      const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'capture_api_payload' })
+      });
+      const result = await response.json() as { capture?: { method: string; encoding: string; fieldCount: number; fingerprint: string }; error?: string };
+      if (!response.ok || !result.capture) throw new Error(result.error ?? 'The employer API payload could not be captured.');
+      notice = 'The employer API request was intercepted and blocked before transmission. Review the refreshed form and payload fingerprint before approving a fresh submission.';
+      await loadSubmissionPreview(sessionId, itemId);
+    } catch (error) {
+      errorMessage = error instanceof Error ? error.message : 'The employer API payload could not be captured.';
+    } finally { submissionBusyId = ''; }
   }
 
   async function performApproveAndSubmit(sessionId: string, itemId: string, employer: string, title: string) {
@@ -470,6 +486,10 @@
                           {#if submissionPreviews[item.id]!.review}
                             <p class="fine-print">Live employer form: {submissionPreviews[item.id]!.review!.pageUrl} · Submit control: {submissionPreviews[item.id]!.review!.submitControlLabel ?? 'Not detected'}</p>
                             <p class="fine-print">Outgoing payload verification: {submissionPreviews[item.id]!.review!.submissionPayloadGate.available ? 'Ready · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.method + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.encoding + ' · ' + submissionPreviews[item.id]!.review!.submissionPayloadGate.fieldCount + ' fields' : submissionPreviews[item.id]!.review!.submissionPayloadGate.reason ?? 'Unavailable'}</p>
+                            {#if submissionPreviews[item.id]!.review!.submissionPayloadGate.captureAvailable}
+                              <p class="fine-print">This employer form appears to submit through a React/API request rather than a verifiable native form. The first capture action clicks Submit once, intercepts the request, and blocks it before transmission. Maxer will then show a fresh review; no application is sent during capture.</p>
+                              <button class="secondary" type="button" disabled={submissionBusyId === item.id} onclick={() => performCaptureApiPayload(session.id,item.id)}>{submissionBusyId === item.id ? 'Capturing and blocking…' : 'Capture & block API request (does not submit)'}</button>
+                            {/if}
                             <h5>Visible fields</h5>
                             <ul class="preparation-list">
                               {#each submissionPreviews[item.id]!.review!.fields as field}
