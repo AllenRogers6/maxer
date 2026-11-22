@@ -566,11 +566,12 @@ export class PlaywrightSubmissionPayloadGate {
   async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
     const request = route.request();
     const method = request.method().toUpperCase();
-    if (this.active && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const active = this.active;
+    if (active && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       let targetsEmployerHost = false;
       try {
         const destination = new URL(request.url());
-        const submission = new URL(this.active.snapshot.action);
+        const submission = new URL(active.snapshot.action);
         targetsEmployerHost = destination.hostname.toLowerCase() === submission.hostname.toLowerCase();
       } catch { /* Invalid destinations are blocked without changing the reviewed gate state. */ }
       if (targetsEmployerHost) {
