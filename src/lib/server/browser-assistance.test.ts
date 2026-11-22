@@ -905,7 +905,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValueForControl('educationField', field({ label: 'Major or field of study' }), profile)).toBe('Computer Science');
     expect(confirmedProfileFieldValueForControl('educationGraduationDate', field({ label: 'Graduation year' }), profile)).toBe('2020');
 
-    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'Please describe your relevant work experience' }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'Please describe your relevant work experience' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'Describe your educational background' }))).toBe('educationSummary');
     expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'List the skills and technologies you use' }))).toBe('skillsSummary');
     expect(classifyConfirmedProfileField(field({ tagName: 'textarea', label: 'List your certifications and licenses' }))).toBe('certificationsSummary');
@@ -929,18 +929,18 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[0]!, profile, certificationRows)).toBe('AWS Certified Developer');
     expect(confirmedProfileFieldValueForControl('certificationsSummary', certificationRows[1]!, profile, certificationRows)).toBe('CompTIA Security+');
     expect(classifyConfirmedProfileField(field({ label: 'What is your highest education level?' }))).toBe('educationDegree');
-    expect(classifyConfirmedProfileField(field({ label: 'What strengths do you bring?', tagName: 'textarea' }))).toBe('skillsSummary');
-    expect(classifyConfirmedProfileField(field({ label: 'What technical capabilities do you have?', tagName: 'textarea' }))).toBe('skillsSummary');
-    expect(classifyConfirmedProfileField(field({ label: 'What capabilities have you developed?', tagName: 'textarea' }))).toBe('skillsSummary');
-    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your previous roles and responsibilities', tagName: 'textarea' }))).toBe('experienceSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'What strengths do you bring?', tagName: 'textarea' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'What technical capabilities do you have?', tagName: 'textarea' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'What capabilities have you developed?', tagName: 'textarea' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your previous roles and responsibilities', tagName: 'textarea' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'Describe your community service experience', tagName: 'textarea' }))).toBe('volunteerSummary');
     expect(classifyConfirmedProfileField(field({ label: 'List your honors and recognition', tagName: 'textarea' }))).toBe('awardsSummary');
     expect(classifyConfirmedProfileField(field({ label: 'Which school did you attend for your work authorization?', tagName: 'input' }))).toBeNull();
     expect(confirmedProfileFieldValue('profileSummary', profile)).toContain('Customer-focused professional');
     expect(classifyConfirmedProfileField(field({ label: 'Degree name' }))).toBe('educationDegree');
-    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBe('experienceSummary');
-    expect(classifyConfirmedProfileField(field({ label: 'Tell us about yourself', tagName: 'textarea' }))).toBe('profileSummary');
-    expect(classifyConfirmedProfileField(field({ label: 'Give a brief introduction of yourself', tagName: 'textarea' }))).toBe('profileSummary');
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about your experience', tagName: 'textarea' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Tell us about yourself', tagName: 'textarea' }))).toBeNull();
+    expect(classifyConfirmedProfileField(field({ label: 'Give a brief introduction of yourself', tagName: 'textarea' }))).toBeNull();
     expect(classifyConfirmedProfileField(field({ label: 'List any professional license you hold', tagName: 'textarea' }))).toBe('certificationsSummary');
     expect(classifyConfirmedProfileField(field({ label: 'Which school did you attend?' }))).toBe('educationInstitution');
     expect(classifyConfirmedProfileField(field({ label: 'Have you attended college?' }))).toBeNull();
