@@ -326,6 +326,7 @@ export async function getApplicationSubmissionPreview(
   const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(sessionId) as { count: number };
   if (sessionDaily.count >= session.daily_quota) reasons.push('The application session daily quota has been reached.');
   const duplicate = findExactDuplicateApplicationSubmission(client, item.applicationId);
+  const ownLatestSubmission = client.prepare('SELECT status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1').get(item.applicationId) as { status: string } | undefined;
   if (!mayOverrideDuplicateApplicationSubmission(duplicate, item.applicationId, effectiveDuplicateOverrideConfirmed)) {
     reasons.push(duplicate?.duplicateApplicationId === item.applicationId
       ? duplicate.status === 'uncertain'
@@ -367,11 +368,13 @@ export async function getApplicationSubmissionPreview(
     } : null
   };
   const blockers = createSubmissionBlockers([...new Set(reasons)]);
-  const uncertainOutcome = item.status === 'needs_user' || duplicate?.status === 'uncertain';
+  const uncertainOutcome = ownLatestSubmission?.status === 'uncertain' || duplicate?.status === 'uncertain';
+  const submissionInProgressOrComplete = ['approved', 'submitting', 'submitted'].includes(ownLatestSubmission?.status ?? '') ||
+    ['approved', 'submitting', 'submitted'].includes(duplicate?.status ?? '');
   const recovery = {
     state: uncertainOutcome ? 'uncertain' as const : blockers.length ? 'blocked' as const : 'ready' as const,
     nextAction: uncertainOutcome ? 'verify_with_employer' as const : blockers.length ? 'resolve_blockers' as const : 'review_and_approve' as const,
-    retryAllowed: !uncertainOutcome && !(['approved','submitting','submitted'].includes(duplicate?.status ?? '')),
+    retryAllowed: !uncertainOutcome && !submissionInProgressOrComplete,
     mustVerifyBeforeRetry: uncertainOutcome
   };
   const canSubmit = reasons.length === 0;
