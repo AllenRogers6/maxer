@@ -5059,6 +5059,15 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   if (nextKind === 'verification') {
     throw new BrowserAssistanceError('The employer requires verification or has denied access. Complete the employer’s verification manually before continuing.', 423);
   }
+  if (nextKind === 'email_verification') {
+    throw new BrowserAssistanceError('The employer requires email verification. Complete it in the visible browser, then continue Auto Apply.', 423);
+  }
+  if (nextKind === 'session_expired') {
+    throw new BrowserAssistanceError('The employer session expired during Apply navigation. Sign in again in the visible browser, then continue Auto Apply.', 423);
+  }
+  if (nextKind === 'already_applied') {
+    throw new BrowserAssistanceError('The employer indicates that an application already exists. Maxer will not submit again; verify the application status directly.', 409);
+  }
   if (nextKind === 'login' || nextKind === 'account_creation') {
     throw new BrowserAssistanceError('The employer requires sign-in or account creation. Complete that step in the visible browser, then continue Auto Apply.', 423);
   }
