@@ -85,6 +85,13 @@
   let savingPreparationId = '';
   let browserAssistanceNotice = '';
   let applicationErrors: Record<string, string> = {};
+  interface BrowserAutofillSummary {
+    filledCount: number;
+    fields: string[];
+    skipped: Array<{ field: string; reason: string }>;
+    verifiedAt: string;
+  }
+  let browserAutofillResults: Record<string, BrowserAutofillSummary> = {};
   let browserAssistanceBusyId = '';
   let browserUrlBusyId = '';
   let browserUrlNotice = '';
@@ -245,11 +252,22 @@
         sessionId?: string;
         itemId?: string;
         message?: string;
+        profileAutofill?: {
+          filledCount: number;
+          fields: string[];
+          skipped: Array<{ field: string; reason: string }>;
+        };
       };
       if (!response.ok || !result.status || !result.sessionId || !result.itemId) {
         throw new Error(result.error ?? 'Auto Apply could not continue.');
       }
       applicationErrors = { ...applicationErrors, [id]: '' };
+      if (result.profileAutofill) {
+        browserAutofillResults = {
+          ...browserAutofillResults,
+          [id]: { ...result.profileAutofill, verifiedAt: new Date().toISOString() }
+        };
+      }
       if (result.status === 'submitted') {
         browserAssistanceNotice = result.message ?? 'The employer confirmed receipt of the application.';
         await invalidateAll();
@@ -523,18 +541,27 @@
     browserAssistanceBusyId = id;
     try {
       const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', { method: 'POST' });
-      const result = await response.json() as { error?: string; filledCount?: number; fields?: string[]; skipped?: Array<{ field: string; reason: string }> };
+      const result = await response.json() as {
+        error?: string;
+        filledCount?: number;
+        fields?: string[];
+        verifiedFields?: string[];
+        skipped?: Array<{ field: string; reason: string }>;
+      };
       if (!response.ok) throw new Error(result.error ?? 'Unable to autofill confirmed profile details.');
-      const fields = result.fields?.join(', ') || 'no matching fields';
+      const fields = result.verifiedFields ?? result.fields ?? [];
       const skipped = result.skipped ?? [];
-      const skippedNotice = skipped.length
-        ? ' Not filled: ' + skipped.map((item) => item.field + ' — ' + item.reason).join(' · ')
-        : '';
-      browserAssistanceNotice = result.filledCount
-        ? 'Filled ' + result.filledCount + ' blank field(s) from your confirmed profile: ' + fields + '. Review every value.' + skippedNotice + ' Screening questions, legal or eligibility answers, demographic responses, salary choices, and attachments were not changed.'
+      const filledCount = result.filledCount ?? fields.length;
+      browserAutofillResults = {
+        ...browserAutofillResults,
+        [id]: { filledCount, fields, skipped, verifiedAt: new Date().toISOString() }
+      };
+      browserAssistanceNotice = filledCount
+        ? 'Browser-verified ' + filledCount + ' profile field(s): ' + fields.join(', ') +
+          '. See the field-by-field results on this application. Employer-side validation is checked separately.'
         : skipped.length
-          ? 'No profile fields were filled.' + skippedNotice
-          : 'No blank supported contact fields were found. Existing values were left unchanged.';
+          ? 'No profile fields passed browser verification. See the field-by-field results on this application.'
+          : 'No blank supported profile fields were found. Existing values were left unchanged.';
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unable to autofill confirmed profile details.';
@@ -1231,6 +1258,37 @@
                   </label>
                 {/if}
                 <button class="secondary" type="button" disabled={Boolean(activeBrowserAssistanceId) || Boolean(browserAssistanceBusyId)} onclick={() => startBrowserAssistance(application.id)}>{browserAssistanceBusyId === application.id ? 'Opening…' : 'Open / restore assisted browser'}</button>
+              {/if}
+              {#if browserAutofillResults[application.id]}
+                {@const autofillResult = browserAutofillResults[application.id]!}
+                <section class="application-preparation" aria-label="Profile autofill results" role="status">
+                  <div class="preparation-heading">
+                    <h4>Profile autofill results</h4>
+                    <span>{autofillResult.filledCount} browser-verified</span>
+                  </div>
+                  <p class="fine-print">
+                    Verified means the employer control retained the confirmed profile value and passed available browser validity checks.
+                    It does not guarantee employer-side acceptance or application submission.
+                  </p>
+                  {#if autofillResult.fields.length}
+                    <ul class="preparation-list">
+                      {#each autofillResult.fields as field}
+                        <li><strong>{field}</strong><span class="fine-print">Verified in the employer form</span></li>
+                      {/each}
+                    </ul>
+                  {:else}
+                    <p class="fine-print">No profile fields were verified.</p>
+                  {/if}
+                  {#if autofillResult.skipped.length}
+                    <h5>Needs attention</h5>
+                    <ul class="preparation-list">
+                      {#each autofillResult.skipped as item, index}
+                        <li><strong>{item.field}</strong><span class="fine-print">{item.reason}</span></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <p class="fine-print">Checked {new Date(autofillResult.verifiedAt).toLocaleString()}.</p>
+                </section>
               {/if}
               {#if activeBrowserAssistanceId === application.id && browserAssistanceSessions[application.id]?.status === 'paused'}
                 <section class="application-preparation" aria-label="Browser session manual attention" role="alert">
