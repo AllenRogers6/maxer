@@ -275,7 +275,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if ((textControl || (tagName === 'input' && type === 'text')) && /\bvolunteer(?:ing)? experience\b|\bcommunity (?:service|involvement|engagement)\b/.test(signal)) return 'volunteerSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:awards?|honors?|honours|achievements|recognition)\b/.test(signal)) return 'awardsSummary';
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:languages?|language proficiency|spoken languages|languages spoken)\b/.test(signal)) return 'languagesSummary';
-  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b/.test(signal)) return 'profileSummary';
+  if (textControl && /\b(?:professional|career|profile)\s+(?:summary|profile|bio|overview)\b|\bprofessional overview\b|\bcareer overview\b|\b(?:brief|short) (?:professional )?(?:bio|introduction)\b(?!\s+of\s+yourself)/.test(signal)) return 'profileSummary';
 
   if (tagName === 'select' && !countryField && !referralField && !selectHasLocationMetadata &&
       !educationContext && !employmentContext && !multipleControl) return null;
