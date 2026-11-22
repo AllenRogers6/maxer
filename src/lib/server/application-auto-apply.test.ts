@@ -355,3 +355,17 @@ describe('Auto Apply mutex entry point', () => {
     expect(source).toContain('const applicationId = input.applicationId;');
   });
 });
+
+
+describe('duplicate match priority', () => {
+  it('continues scanning similar-title matches until it finds an exact source or apply URL match', () => {
+    const duplicate = source.slice(
+      source.indexOf('function findRecentApplicationDuplicate'),
+      source.indexOf('export interface ApplicationAutoApplyReadiness')
+    );
+    expect(duplicate).toContain('let possibleDuplicate: ApplicationDuplicateMatch | null = null');
+    expect(duplicate).toContain('if (exact) return match');
+    expect(duplicate).toContain('possibleDuplicate ??= match');
+    expect(duplicate).toContain('return possibleDuplicate');
+  });
+});

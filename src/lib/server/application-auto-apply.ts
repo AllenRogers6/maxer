@@ -154,6 +154,7 @@ function findRecentApplicationDuplicate(applicationId: string): ApplicationDupli
     id: string; status: string; createdAt: string; appliedAt: string | null; jobId: string;
     employerName: string; title: string; locationText: string | null; manualUrl: string | null
   }>;
+  let possibleDuplicate: ApplicationDuplicateMatch | null = null;
   for (const candidate of candidates) {
     if (normalizeDuplicateFingerprint(candidate.employerName) !== employerKey) continue;
     const candidateSignals = applicationPostingSignals(candidate.jobId, candidate.manualUrl);
@@ -170,9 +171,11 @@ function findRecentApplicationDuplicate(applicationId: string): ApplicationDupli
         current.employerName.slice(0, 120) + ' (' + date + '). Confirm an intentional reapplication before continuing.'
       : 'Possible duplicate: a similar role titled “' + candidate.title.slice(0, 160) + '” at ' +
         current.employerName.slice(0, 120) + ' was tracked on ' + date + '. Verify this is the correct posting.';
-    return { kind, exact, message };
+    const match = { kind, exact, message };
+    if (exact) return match;
+    possibleDuplicate ??= match;
   }
-  return null;
+  return possibleDuplicate;
 }
 
 export interface ApplicationAutoApplyReadiness {
