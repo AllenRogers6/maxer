@@ -45,6 +45,7 @@ export interface BrowserApplicationQuestion {
   controlOptionLabels: string[];
   answered: boolean;
   profileKey?: string;
+  profileField?: ConfirmedProfileField;
   employerScoped?: boolean;
 }
 
@@ -80,6 +81,7 @@ export function buildBrowserApplicationQuestions(
     controlOptionLabels: string[];
     answered: boolean;
     identity: string;
+    profileField?: ConfirmedProfileField;
   }>();
 
   for (const [index, control] of controls.entries()) {
@@ -91,10 +93,12 @@ export function buildBrowserApplicationQuestions(
     const isCustomSelect = tagName === 'input' &&
       (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)));
     const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
-    if (phoneCountry && !control.choices?.length) continue;
     const profileField = classifyConfirmedProfileField(control);
-    if (profileField && !phoneCountry) continue;
     const questionSignal = fieldSignal(control);
+    if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
+    const missingRequiredProfileField = Boolean(profileField && control.required && control.answered === false);
+    if (profileField && !phoneCountry && !missingRequiredProfileField) continue;
+    if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
 
     const isRadio = tagName === 'input' && type === 'radio';
@@ -174,7 +178,8 @@ export function buildBrowserApplicationQuestions(
         controlIdentities: [controlIdentity],
         controlOptionLabels: [optionLabel],
         answered: control.answered === true,
-        identity: cleanQuestionText(control.groupName || control.name || control.id || '')
+        identity: cleanQuestionText(control.groupName || control.name || control.id || ''),
+        ...(missingRequiredProfileField && profileField ? { profileField } : {})
       });
     }
     if (grouped.size >= 40) break;
@@ -215,6 +220,7 @@ export function buildBrowserApplicationQuestions(
       controlOptionLabels: question.controlOptionLabels,
       answered: question.answered,
       ...(profileKey ? { profileKey } : {}),
+      ...(question.profileField ? { profileField: question.profileField } : {}),
       ...(employerScoped ? { employerScoped: true } : {})
     };
   });
