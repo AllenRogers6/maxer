@@ -1774,7 +1774,8 @@ function educationDegreeLevel(value: string): string | null {
   if (/\b(?:bachelor|bachelors|bsc|beng|bfa|bba)\b/i.test(value) || /^(?:bs|ba|bsc|beng|bfa|bba)$/.test(normalized)) return 'bachelor';
   if (/\b(?:master|masters|msc|mba|mfa|meng)\b/i.test(value) || /^(?:ms|ma|msc|mba|mfa|meng)$/.test(normalized)) return 'master';
   if (/\b(?:doctor|doctorate|doctoral|phd|md|edd|jd)\b/i.test(value) || /^(?:phd|md|edd|jd)$/.test(normalized)) return 'doctorate';
-  if (/\b(?:ged|high school diploma|diploma)\b/i.test(value)) return 'secondary';
+  if (/\b(?:professional|postsecondary|trade|vocational) certificate\b|\bcertificate\b/i.test(value)) return 'certificate';
+  if (/\b(?:ged|high school diploma|high school equivalency|secondary school diploma|secondary education certificate)\b/i.test(value)) return 'secondary';
   return null;
 }
 

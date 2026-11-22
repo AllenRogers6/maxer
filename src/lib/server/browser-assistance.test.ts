@@ -2438,3 +2438,22 @@ describe('confirmed profile classifier abstention boundaries', () => {
     expect(classifyConfirmedProfileField({ tagName:'input',type:'text',label:'Current state' })).toBe('state');
   });
 });
+
+
+describe('education degree equivalency matching', () => {
+  it('matches certificate and trade qualifications without treating them as degrees', () => {
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Professional Certificate', 'Certificate', 'certificate')).toBe(true);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Vocational Certificate', 'Trade Certificate', 'trade-certificate')).toBe(true);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Associate of Arts', 'Certificate', 'certificate')).toBe(false);
+  });
+
+  it('matches high-school equivalency labels without conflating them with diplomas at other levels', () => {
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'GED', 'High School Equivalency', 'secondary')).toBe(true);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'High School Diploma', 'Secondary School Diploma', 'secondary')).toBe(true);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'High School Diploma', 'Bachelor\\'s Degree', 'bachelor')).toBe(false);
+  });
+
+  it('retains Juris Doctor as a doctoral-level credential', () => {
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Juris Doctor', 'Doctorate', 'doctorate')).toBe(true);
+  });
+});
