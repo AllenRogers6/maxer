@@ -508,8 +508,8 @@ describe('manual verification handoff detection', () => {
   it('only records main-frame navigation status and never treats subresource failures as verification', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(driver).toContain('request.isNavigationRequest() && request.frame() === page.mainFrame()');
-    expect(driver).toContain('verificationSignals: data.verificationSignals');
+    expect(driver).toContain('request.isNavigationRequest() && request.frame().parentFrame() === null');
+    expect(driver).toContain('verificationSignals: { captchaChallengeVisible, otpInputVisible }');
     expect(worker).toContain('cdp.page.FrameNavigated');
     expect(worker).toContain('cdp.network.RequestWillBeSent');
     expect(worker).toContain('async def on_request_will_be_sent');
@@ -563,11 +563,12 @@ describe('confirmed-profile autofill field selection', () => {
 
   it('uses trusted text, keyboard, and pointer actions for custom menu widgets', () => {
     const assistance = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
+    const autofill = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
     expect(assistance).toContain("locator.click({ timeout: 1500 }).catch(() => undefined)");
     expect(assistance).toContain('locator.fill(search, { timeout: 4000 })');
-    expect(assistance).toContain('international phone control re-resolved after country selection');
+    expect(autofill).toContain('international phone control re-resolved after country selection');
     expect(assistance).toContain('input[type="tel"][data-intl-tel-input-id="');
     expect(driver).toContain('this.locator.pressSequentially(value, options)');
     expect(driver).toContain("supervisor.request<{ typed: boolean }>('type_text'");
@@ -599,7 +600,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain('phone country combobox selection completed');
     expect(source).toContain('city free-text fallback completed');
     expect(source).toContain("control.role = 'combobox'");
-    expect(source).toContain("if (schemaField.options.length && control.tagName === 'input' && control.type === 'text')");
+    expect(autofill).toContain('candidateSchema.length === 1 && candidateSchema[0]!.options.length');
     expect(source).toContain('question.options.length > 0');
     expect(source).toContain('[aria-selected="true"]');
     expect(source).toContain(String.raw`button, li, div, span, p, a';`);
@@ -798,12 +799,13 @@ describe('confirmed-profile autofill field selection', () => {
 
   it('only reports profile autofill when the live employer field retains a valid value', () => {
     const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const widgets = readFileSync(new URL('./browser-assistance-widgets.ts', import.meta.url), 'utf8');
     const autofill = source;
     expect(autofill).toContain("field === 'country' && !isConfirmedCurrentResidenceCountry(control)");
     expect(autofill).toContain("let retainedValue = ''");
     expect(autofill).toContain('if (!retainedValue || !readbackMatchesSource)');
     expect(autofill).toContain('if (!validity.valid)');
-    expect(source).toContain("input.getAttribute('aria-invalid') === 'true'");
+    expect(widgets).toContain("input.getAttribute('aria-invalid') === 'true'");
   });
 
   it('ignores hidden duplicate controls when resolving profile fields', () => {
@@ -1379,7 +1381,7 @@ describe('user-controlled application question review', () => {
     const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
     expect(scan).not.toContain('readBrowserComboboxOptions');
-    expect(source).toContain('resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities)');
+    expect(source).toContain('question.controlIdentities.flatMap((identity) =>');
   });
 
   it('uses the enclosing field label for unlabeled radio and checkbox options', () => {
@@ -1600,7 +1602,8 @@ describe('DOM-first ATS control handling', () => {
       label: 'Countries where you anticipate working',
       type: 'checkbox',
       required: true,
-      status: 'manual-review'
+      status: 'manual-review',
+      invalid: false
     }]);
   });
 
@@ -1622,7 +1625,8 @@ describe('DOM-first ATS control handling', () => {
       label: 'Countries where you anticipate working',
       type: 'checkbox',
       required: true,
-      status: 'empty'
+      status: 'empty',
+      invalid: false
     }]);
   });
 
@@ -1672,7 +1676,7 @@ describe('DOM-first ATS control handling', () => {
     const combobox = widgetSource.slice(widgetSource.indexOf('export async function selectBrowserComboboxOption'), widgetSource.indexOf('export async function ensureInternationalPhoneCountry'));
     expect(combobox).toContain('readBrowserComboboxOptions(locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
-    expect(source + autofillSource).toContain('.slice(0, 300)');
+    expect(widgetSource).toContain('.slice(0, 300)');
     expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, option.label)');
     expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.country ??');
     expect(autofillSource).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
@@ -1690,7 +1694,7 @@ describe('API payload capture endpoint and review UI', () => {
     expect(route).toContain('captureBrowserApiSubmissionPayload');
     expect(page).toContain("action: 'capture_api_payload'");
     expect(page).toContain('Capture & block API request (does not submit)');
-    expect(page).toContain('intercepts the request, and blocks it before transmission');
+    expect(page).toContain('The first capture attempt is blocked before transmission.');
   });
 });
 
@@ -1725,7 +1729,7 @@ describe('mutation-aware application question scan cache', () => {
     expect(helper).toContain("document.addEventListener(eventName, markInteractiveMutation, true)");
     expect(helper).toContain("documentToken + ':' + currentMutationVersion()");
     expect(questions).toContain('session.questionCache');
-    expect(questions).toContain('helper?.scanControls(selector)');
+    expect(questions).toContain("helper?.scanControls(selector ?? 'input, textarea, select')");
     expect((questions.match(/scannedControls\.flatMap\(/g) ?? [])).toHaveLength(1);
     expect(questions).not.toContain('elements.flatMap((element, controlIndex) => {');
     expect(questions).toContain('afterMutationVersion === mutationVersion');
@@ -1860,9 +1864,9 @@ describe('final application review field summary', () => {
     ], new Set([0, 1]));
 
     expect(fields).toEqual([
-      { label: 'First name', type: 'text', required: true, status: 'populated' },
-      { label: 'Email', type: 'email', required: true, status: 'populated' },
-      { label: 'Phone', type: 'tel', required: false, status: 'empty' }
+      { label: 'First name', type: 'text', required: true, status: 'populated', invalid: false },
+      { label: 'Email', type: 'email', required: true, status: 'populated', invalid: false },
+      { label: 'Phone', type: 'tel', required: false, status: 'empty', invalid: false }
     ]);
     expect(JSON.stringify(fields)).not.toMatch(/Morgan|morgan\\.lee|555-0133/i);
   });
@@ -2083,7 +2087,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(validation).toContain('const maxFileBytes = uploadSpec.maxFileBytes');
     expect(validation).toContain('const maxTotalBytes = uploadSpec.maxTotalBytes');
     expect(validation).toContain('uploadSpec.maxFileCount');
-    expect(validation).toContain("uploadSpec.confirmation === 'rendered-item-and-storage-evidence'");
+    expect(validation).toContain('uploadConfirmationMode: uploadSpec.confirmation');
     expect(validation).toContain('document.bytes.length > maxFileBytes');
     expect(validation).toContain('total > maxTotalBytes');
     expect(validation).toContain('Files over the \' + formatSize(maxFileBytes) + \' per-file limit:');
@@ -2125,7 +2129,7 @@ describe('Auto Apply browser and form progression', () => {
   it('propagates the user-selected headless setting to both browser drivers', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     const worker = readFileSync(new URL('../../../python/browser_worker.py', import.meta.url), 'utf8');
-    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string)');
+    expect(driver).toContain('start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void)');
     expect(driver).toContain('chromium.launch({ headless })');
     expect(driver).toContain("supervisor.request('start', { sessionId, url: url.toString(), provider, expectedHost: expectedHost ?? null, headless }");
     expect(worker).toContain('headless = request.get("headless", False)');
@@ -2264,7 +2268,7 @@ describe('user-controlled final application action', () => {
     expect(submit).toContain('const payloadGate = await payloadGatePromise');
     expect(submit).toContain("if (payloadGate.status === 'rejected')");
     expect(submit).toContain("if (payloadGate.status !== 'matched')");
-    expect(submit).toContain('const finalPayloadGate = await session.page.waitForSubmissionPayloadGate(1000)');
+    expect(submit).toContain('const finalPayloadGate: BrowserSubmissionPayloadGateResult = await session.page.waitForSubmissionPayloadGate(1000)');
     expect(submit).toContain("if (finalPayloadGate.status !== 'matched')");
     expect(submit).toContain('confirmationUiSignals >= 2 || (confirmationUiSignals >= 1 && successfulResponse)');
     expect(submit).toContain('await session.page.waitForSubmissionUiChange(');
@@ -2696,7 +2700,8 @@ describe('native profile select prompt matching', () => {
   it('uses the visible employer label rather than the internal profile field key', () => {
     const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const profileFill = source.slice(source.indexOf('export async function autofillConfirmedProfileForSession'));
-    expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value)');
+    expect(profileFill).toContain('const optionMatchValue = value');
+    expect(profileFill).toContain("applicationAnswerMatchesOption(fieldLabel, optionMatchValue, option.label ?? '', option.value ?? '')");
     expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue)');
     expect(profileFill).not.toContain('applicationAnswerMatchesOption(field, value, option.label, option.value)');
   });
