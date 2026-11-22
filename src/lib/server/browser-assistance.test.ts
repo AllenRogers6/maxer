@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel } from './browser-assistance.js';
 
 describe('employer native resume autofill action matching', () => {
   it('matches explicit resume-autofill controls without matching submit or unrelated actions', () => {
@@ -1406,6 +1406,25 @@ describe('user-controlled application question review', () => {
       { tagName: 'input', type: 'text', name: 'longitude', id: 'longitude', label: 'Longitude', labels: [], required: true, answered: false },
       { tagName: 'input', type: 'text', name: 'latitude', id: 'latitude', label: 'Latitude', labels: [], required: true, answered: false }
     ])).toEqual([]);
+  });
+
+  it('shows only missing profile repairs when screening permission is disabled', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', name: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
+      { tagName: 'select', type: 'select', name: 'country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false },
+      { tagName: 'textarea', type: 'textarea', name: 'authorization', label: 'Are you authorized to work?', labels: ['Are you authorized to work?'], required: true, answered: false }
+    ]);
+    expect(filterBrowserApplicationQuestionsForPermissions(questions, false).map((question) => question.profileField))
+      .toEqual(['city', 'country']);
+    expect(filterBrowserApplicationQuestionsForPermissions(questions, true)).toHaveLength(3);
+  });
+
+  it('does not expose unsupported confirmed-profile fields as editable profile repairs', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', name: 'employer', label: 'Who is your current employer?', labels: [], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'job_title', label: 'What is your current job title?', labels: [], required: true, answered: false }
+    ]);
+    expect(questions).toEqual([]);
   });
 
   it('scans custom combobox options lazily instead of opening every required menu', () => {
