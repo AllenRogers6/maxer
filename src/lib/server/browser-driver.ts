@@ -382,13 +382,22 @@ export class PlaywrightSubmissionPayloadGate {
   }
 
   async rejectUnpermittedRequest(route: import('playwright').Route): Promise<void> {
-    const method = route.request().method().toUpperCase();
+    const request = route.request();
+    const method = request.method().toUpperCase();
     if (this.active && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      await this.reject(route, 'A mutating request to an unpermitted destination was blocked while submission was armed.');
-      return;
+      let targetsEmployerHost = false;
+      try {
+        const destination = new URL(request.url());
+        const submission = new URL(this.active.snapshot.action);
+        targetsEmployerHost = destination.hostname.toLowerCase() === submission.hostname.toLowerCase();
+      } catch { /* Invalid destinations are blocked without changing the reviewed gate state. */ }
+      if (targetsEmployerHost) {
+        await this.reject(route, 'A mutating request to an unpermitted employer destination was blocked while submission was armed.');
+        return;
+      }
     }
     try { await route.abort('blockedbyclient'); }
-    catch { /* No active submission gate is waiting on this request. */ }
+    catch { /* No submission gate is waiting on this blocked request. */ }
   }
 
   private async reject(route: import('playwright').Route, reason: string): Promise<void> {

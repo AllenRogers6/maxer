@@ -424,3 +424,23 @@ describe('provider-scoped browser request hosts', () => {
     expect(isPermittedDriverHost('jobs.lever.co', 'lever', 'jobs.lever.co')).toBe(true);
   });
 });
+
+
+describe('unpermitted requests while the submission gate is armed', () => {
+  it('blocks unrelated-host mutations without rejecting the reviewed employer submission', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    const unrelated = createInterceptedRequest(fixture.body, {
+      method: 'POST',
+      url: 'https://analytics.example.test/events'
+    });
+    await gate.rejectUnpermittedRequest(unrelated.route as never);
+    expect(unrelated.state.aborted).toBe(true);
+
+    const reviewed = createInterceptedRequest(fixture.body);
+    expect(await gate.inspect(reviewed.route as never)).toBe('continued');
+    expect(reviewed.state.continued).toBe(true);
+  });
+});

@@ -4594,7 +4594,7 @@ async function inspectBrowserFormProgress(page: BrowserPage): Promise<BrowserFor
     };
     const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 180);
     const identity = (element: Element) => {
-      const attributes = ['id', 'name', 'role', 'autocomplete', 'aria-label', 'aria-labelledby',
+      const attributes = ['id', 'name', 'role', 'autocomplete', 'aria-label', 'aria-labelledby', 'aria-current', 'aria-selected',
         'data-testid', 'data-automation-id', 'data-field-id'];
       return [element.tagName.toLowerCase(), ...attributes.map((name) => element.getAttribute(name) ?? '')].join('|');
     };
