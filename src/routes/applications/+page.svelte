@@ -612,10 +612,12 @@
       const attached = result.attachedFiles?.join(', ') || 'no files';
       const skipped = result.notAttached?.length ? ' Not attached (use the visible employer form): ' + result.notAttached.join(', ') + '.' : '';
       browserAssistanceNotice = 'Attached ' + (result.attachedCount ?? 0) + ' selected document(s): ' + attached + '. Check the employer form to confirm each file appears before continuing.' + skipped;
+      showToast(browserAssistanceNotice, { tone: result.notAttached?.length ? 'warning' : 'success' });
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Selected documents could not be attached.';
       applicationErrors = { ...applicationErrors, [id]: 'Document attachment did not complete: ' + reason + ' Next step: verify the employer file field and upload the selected documents manually in the visible browser.' };
       browserAssistanceNotice = '';
+      showToast(reason, { tone: 'error' });
     } finally {
       browserAssistanceBusyId = '';
     }
@@ -850,6 +852,15 @@
           { tone: skipped.length || !autofilled ? 'warning' : 'success' }
         );
         await loadFinalApplicationReview(applicationId);
+        await reviewBrowserQuestions(applicationId);
+        if (browserQuestionErrors[applicationId]) {
+          questionNotice = 'The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.';
+        } else {
+          const remainingQuestions = browserQuestions[applicationId]?.length ?? 0;
+          questionNotice += remainingQuestions
+            ? ' ' + remainingQuestions + ' unanswered employer question(s) remain.'
+            : ' The refreshed form scan found no remaining unanswered required questions.';
+        }
         return true;
       }
 
