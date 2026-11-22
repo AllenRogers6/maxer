@@ -2117,15 +2117,17 @@ export async function fillReviewedApplicationAnswers(
       matchedControls: resolvedIndexes?.length ?? 0,
       resolved: resolvedIndexes !== null
     }, resolvedIndexes ? 'info' : 'warn');
-    const locators = (resolvedIndexes ?? []).map((index) => {
+    const locators: BrowserLocator[] = [];
+    for (const index of resolvedIndexes ?? []) {
       const identity = liveIdentities[index];
-      return identity ? session.page.locator('[data-maxer-reviewed-uid="' + identity.uid + '"]') : null;
-    });
-    if (!locators.length || locators.some((locator) => locator === null)) {
+      if (!identity) continue;
+      locators.push(session.page.locator('[data-maxer-reviewed-uid="' + identity.uid + '"]'));
+    }
+    if (!resolvedIndexes || !locators.length || locators.length !== resolvedIndexes.length) {
       skipped.push({ prompt: question.prompt, reason: 'Maxer could not uniquely re-identify the current employer controls. The answer was left unchanged.' });
       continue;
     }
-    const controlCounts = await Promise.all(locators.map((locator) => locator!.count()));
+    const controlCounts = await Promise.all(locators.map((locator) => locator.count()));
     if (controlCounts.some((count) => count !== 1)) {
       skipped.push({ prompt: question.prompt, reason: 'The employer rerendered a control during this answer batch. Rescan the current form before retrying this answer.' });
       continue;
