@@ -204,7 +204,7 @@ export interface BrowserFormField {
   multiple?: boolean;
 }
 
-const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|referrer|maiden(?: first| given| middle| last| family| full)? name|former(?: first| given| middle| last| family| full)? name|previous(?: first| given| middle| last| family| full)? name|other(?: first| given| middle| last| family| full)? name|alias|nickname|spouse|parent|guardian|relative|friend|colleague|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name|other email|previous email|former email|reference email|other phone|previous phone|former phone|reference phone|other url|previous url|former url)\b/i;
+const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|alternate url|secondary url|other website|alternate website|secondary website|referrer|maiden(?: first| given| middle| last| family| full)? name|former(?: first| given| middle| last| family| full)? name|previous(?: first| given| middle| last| family| full)? name|other(?: first| given| middle| last| family| full)? name|alias|nickname|spouse|parent|guardian|relative|friend|colleague|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name|other email|previous email|former email|reference email|other phone|previous phone|former phone|reference phone|other url|previous url|former url)\b/i;
 export function cleanBrowserLabel(value: string | undefined): string {
   const normalized = (value ?? '').replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const words = normalized.split(' ').filter(Boolean);
@@ -237,6 +237,9 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
 
   const signal = fieldSignal(field);
   const autocomplete = (field.autocomplete ?? '').toLowerCase().split(/\s+/);
+  if (autocomplete.some((token) => token === 'honorific-prefix' || token === 'honorific-suffix') ||
+      /^(?:prefix|suffix|salutation|honorific)$/.test(signal) ||
+      /\b(?:name|salutation|honorific)\s+(?:prefix|suffix)\b|\b(?:prefix|suffix)\s+(?:of|for)\s+(?:your )?name\b/.test(signal)) return null;
   const textControl = tagName === 'textarea' || type === 'textarea';
   const multipleControl = field.multiple === true;
   const employmentEmployerField = /\bwho is your current or previous employer\b|\bcurrent or previous employer\b/.test(signal);
