@@ -1376,6 +1376,23 @@ describe('user-controlled application question review', () => {
       'firstName', 'lastName', 'email', 'country', 'phone', 'city', 'country', 'employer', 'jobTitle'
     ]);
     expect(buildBrowserApplicationQuestions(controls)).toEqual([]);
+    const unanswered = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', role: 'combobox', name: 'country', id: 'phone-country', groupLabel: 'Phone', label: 'Country', labels: [], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'location', id: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: false },
+      { tagName: 'select', type: 'select', name: 'country', id: 'residence-country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false }
+    ]);
+    expect(unanswered).toMatchObject([
+      { prompt: 'Phone country', profileField: 'country', required: true, answered: false },
+      { prompt: 'Location (City)', profileField: 'city', required: true, answered: false },
+      { prompt: 'Please select the country where you currently reside.', profileField: 'country', required: true, answered: false }
+    ]);
+  });
+
+  it('excludes employer-generated coordinate metadata from user questions', () => {
+    expect(buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', name: 'longitude', id: 'longitude', label: 'Longitude', labels: [], required: true, answered: false },
+      { tagName: 'input', type: 'text', name: 'latitude', id: 'latitude', label: 'Latitude', labels: [], required: true, answered: false }
+    ])).toEqual([]);
   });
 
   it('scans custom combobox options lazily instead of opening every required menu', () => {
