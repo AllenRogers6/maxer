@@ -346,9 +346,11 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   return null;
 }
 export function isConfirmedPhoneCountryControl(field: BrowserFormField): boolean {
+  const groupLabel = field.groupLabel?.trim().toLowerCase() ?? '';
   return field.role?.toLowerCase() === 'combobox' &&
-    field.groupLabel?.trim().toLowerCase() === 'phone' &&
-    /\bcountry\b/.test(fieldSignal(field));
+    /\bcountry\b/.test(fieldSignal(field)) &&
+    !isConfirmedCurrentResidenceCountry(field) &&
+    (groupLabel === 'phone' || /\bphone country\b/.test(fieldSignal(field)) || /\bphone\b/.test(groupLabel));
 }
 
 export function isConfirmedCurrentResidenceCountry(field: BrowserFormField): boolean {
@@ -2078,6 +2080,7 @@ interface BrowserComboboxRead {
   visibleListboxCount: number;
   keyboardOpenFailed: boolean;
   pointerOpenRetried: boolean;
+  keyboardOpenRetried: boolean;
   scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty';
 }
 
@@ -2089,6 +2092,16 @@ export function shouldRetryBrowserComboboxPointerOpen(
   alreadyRetried: boolean
 ): boolean {
   return !alreadyRetried && !expanded && visibleOptionCount === 0 &&
+    visibleListboxCount <= 1 && scopeMode !== 'ambiguous';
+}
+
+export function shouldRetryBrowserComboboxKeyboardOpen(
+  visibleOptionCount: number,
+  visibleListboxCount: number,
+  scopeMode: BrowserComboboxRead['scopeMode'],
+  alreadyRetried: boolean
+): boolean {
+  return !alreadyRetried && visibleOptionCount === 0 &&
     visibleListboxCount <= 1 && scopeMode !== 'ambiguous';
 }
 
@@ -2113,6 +2126,7 @@ async function readBrowserComboboxOptions(
   let previousSnapshot = '';
   let stableSince = Date.now();
   let triedPointerOpen = false;
+  let triedKeyboardOpen = false;
 
   do {
     const snapshot = await locator.evaluate((combobox) => {
@@ -2122,58 +2136,80 @@ async function readBrowserComboboxOptions(
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
+      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li';
+      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li';
       const controlledIds = [...new Set([
         ...(combobox.getAttribute('aria-controls') ?? '').split(/\s+/),
         ...(combobox.getAttribute('aria-owns') ?? '').split(/\s+/)
       ].filter(Boolean))].slice(0, 8);
       const controlledRoots = controlledIds.map((id) => document.getElementById(id)).filter((root): root is HTMLElement => Boolean(root));
       const listboxes = Array.from(document.querySelectorAll('[role="listbox"]')).filter(visible);
-      const allOptions = Array.from(document.querySelectorAll('[role="option"]'));
-      const visibleOptions = allOptions.filter(visible);
+      const allOptions = Array.from(document.querySelectorAll(optionSelector));
+      const visibleRoleOptions = allOptions.filter((option) => option.getAttribute('role') === 'option' && visible(option));
       const expandedComboboxes = Array.from(document.querySelectorAll('[role="combobox"][aria-expanded="true"]')).filter(visible);
       let scopedOptions: Element[] = [];
+      let fallbackRoot: Element | null = null;
       let scopeMode: 'controlled-listbox' | 'single-listbox' | 'single-expanded-combobox' | 'ambiguous' | 'empty' = 'empty';
+      const active = expandedComboboxes.includes(combobox) || document.activeElement === combobox;
 
       if (controlledRoots.length) {
-        scopedOptions = visibleOptions.filter((option) => controlledRoots.some((root) =>
+        scopedOptions = visibleRoleOptions.filter((option) => controlledRoots.some((root) =>
           root === option || root.contains(option) || root === option.closest('[role="listbox"]')
         ));
         if (scopedOptions.length) {
           scopeMode = 'controlled-listbox';
-        } else if (listboxes.length === 1 && (expandedComboboxes.includes(combobox) || document.activeElement === combobox)) {
-          scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
-          scopeMode = 'single-listbox';
         } else {
-          scopeMode = 'empty';
+          const controlledListboxes = listboxes.filter((listbox) => controlledRoots.some((root) =>
+            root === listbox || root.contains(listbox) || listbox.contains(root)
+          ));
+          if (active && controlledListboxes.length === 1) {
+            fallbackRoot = controlledListboxes[0]!;
+            scopeMode = 'controlled-listbox';
+          } else if (active && controlledRoots.length === 1) {
+            fallbackRoot = controlledRoots[0]!;
+            scopeMode = 'controlled-listbox';
+          } else if (listboxes.length === 1 && active) {
+            fallbackRoot = listboxes[0]!;
+            scopeMode = 'single-listbox';
+          }
         }
-      } else if (controlledIds.length && listboxes.length > 1) {
-        scopeMode = 'ambiguous';
-      } else if (listboxes.length === 1 && (expandedComboboxes.includes(combobox) || document.activeElement === combobox)) {
-        scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
+      } else if (listboxes.length === 1 && active) {
+        scopedOptions = visibleRoleOptions.filter((option) => option.closest('[role="listbox"]') === listboxes[0]);
+        fallbackRoot = listboxes[0]!;
         scopeMode = 'single-listbox';
       } else if (listboxes.length > 1) {
         const activeId = combobox.getAttribute('aria-activedescendant') ?? '';
         const activeOption = activeId ? document.getElementById(activeId) : null;
         const activeListbox = activeOption?.closest('[role="listbox"]');
         if (activeListbox && listboxes.includes(activeListbox)) {
-          scopedOptions = visibleOptions.filter((option) => option.closest('[role="listbox"]') === activeListbox);
+          scopedOptions = visibleRoleOptions.filter((option) => option.closest('[role="listbox"]') === activeListbox);
+          fallbackRoot = activeListbox;
           scopeMode = 'single-listbox';
         } else {
           scopeMode = 'ambiguous';
         }
       } else if (expandedComboboxes.length === 1 && expandedComboboxes[0] === combobox) {
         const container = combobox.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
-        const localOptions = container ? visibleOptions.filter((option) => container.contains(option)) : [];
+        const localOptions = container ? visibleRoleOptions.filter((option) => container.contains(option)) : [];
         if (localOptions.length) {
           scopedOptions = localOptions;
           scopeMode = 'single-expanded-combobox';
+        } else if (container) {
+          fallbackRoot = container;
+          scopeMode = 'single-expanded-combobox';
         }
-      } else if (visibleOptions.length) {
+      } else if (visibleRoleOptions.length) {
         scopeMode = 'ambiguous';
       }
 
+      if (!scopedOptions.length && fallbackRoot) {
+        scopedOptions = Array.from(fallbackRoot.querySelectorAll(fallbackOptionSelector))
+          .filter(visible)
+          .filter((option) => !Array.from(option.querySelectorAll(fallbackOptionSelector)).some(visible));
+      }
+
       return {
-        visibleOptionCount: visibleOptions.length,
+        visibleOptionCount: scopedOptions.length,
         visibleListboxCount: listboxes.length,
         scopeMode,
         options: scopedOptions.map((option) => {
@@ -2181,7 +2217,7 @@ async function readBrowserComboboxOptions(
           return {
             id: item.id,
             label: (item.innerText || item.textContent || '').replace(/\s+/g, ' ').trim(),
-            value: item.getAttribute('data-value') ?? item.getAttribute('value') ?? item.id,
+            value: item.getAttribute('data-value') ?? item.getAttribute('data-option-value') ?? item.getAttribute('value') ?? item.id,
             index: allOptions.indexOf(item),
             listboxId: item.closest('[role="listbox"]')?.id ?? ''
           };
@@ -2207,6 +2243,19 @@ async function readBrowserComboboxOptions(
       await new Promise((resolve) => setTimeout(resolve, 120));
       continue;
     }
+    if (shouldRetryBrowserComboboxKeyboardOpen(
+      snapshot.options.length,
+      snapshot.visibleListboxCount,
+      snapshot.scopeMode,
+      triedKeyboardOpen
+    )) {
+      triedKeyboardOpen = true;
+      await locator.press('ArrowDown', { timeout: 1200 }).catch(() => undefined);
+      previousSnapshot = '';
+      stableSince = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      continue;
+    }
     const key = snapshot.options.map((option) => [option.id, option.value, option.label].join(':')).join('\u001f');
     if (key !== previousSnapshot) {
       previousSnapshot = key;
@@ -2223,9 +2272,16 @@ async function readBrowserComboboxOptions(
   } while (Date.now() <= deadline);
 
   if (!state.expanded) await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
-  return { options, visibleOptionCount, visibleListboxCount, keyboardOpenFailed, pointerOpenRetried: triedPointerOpen, scopeMode };
+  return {
+    options,
+    visibleOptionCount,
+    visibleListboxCount,
+    keyboardOpenFailed,
+    pointerOpenRetried: triedPointerOpen,
+    keyboardOpenRetried: triedKeyboardOpen,
+    scopeMode
+  };
 }
-
 interface BrowserControlValidity {
   valid: boolean;
   message: string;
@@ -2304,6 +2360,17 @@ function selectedBrowserComboboxValue(element: Element): string {
   return hiddenValues.length === 1 ? hiddenValues[0]! : '';
 }
 
+async function readBrowserDatalistOptions(locator: BrowserLocator): Promise<BrowserComboboxOption[]> {
+  return locator.evaluate((element) => {
+    if (!(element instanceof HTMLInputElement) || !element.list) return [];
+    return Array.from(element.list.options).slice(0, 300).flatMap((option, index) => {
+      const value = option.value.trim();
+      const label = (option.label || value).replace(/\s+/g, ' ').trim();
+      return value && label ? [{ id: option.id, label, value, index }] : [];
+    });
+  });
+}
+
 function applicationComboboxSearchValue(value: string, prompt: string): string {
   if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return value;
   const aliases: Record<string, string> = {
@@ -2345,6 +2412,40 @@ async function selectBrowserComboboxOption(
     ? [location.city, location.state].filter(Boolean).join(', ')
     : answer;
   const search = applicationComboboxSearchValue(citySearch, prompt);
+  const datalistOptions = await readBrowserDatalistOptions(locator);
+  if (datalistOptions.length) {
+    const datalistMatches = datalistOptions.filter((option) =>
+      profileField === 'city' && location?.city
+        ? applicationCityOptionMatches(location.city, location.state, option.label)
+        : applicationAnswerMatchesOption(prompt, answer, option.label, option.value) ||
+          (profileField ? confirmedProfileOptionMatches(profileField, answer, option.label, option.value) : false)
+    );
+    if (datalistMatches.length === 1) {
+      await locator.fill(datalistMatches[0]!.value, { timeout: 2500 });
+      const selected = (await locator.inputValue()).trim();
+      const retained = profileField === 'city' && location?.city
+        ? applicationCityOptionMatches(location.city, location.state, selected)
+        : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
+          (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
+      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'combobox datalist selection completed', {
+        fieldType: profileField ?? 'screening',
+        optionCount: datalistOptions.length,
+        matchCount: datalistMatches.length,
+        retained
+      }, retained ? 'info' : 'warn');
+      if (retained) return { stage: 'ok', selected, optionCount: datalistOptions.length, matchCount: 1 };
+      return {
+        stage: 'not_retained', selected: '', optionCount: datalistOptions.length, matchCount: 1,
+        reason: 'The employer datalist did not retain the confirmed profile option. Maxer left the field unchanged.'
+      };
+    }
+    if (datalistMatches.length > 1) {
+      return {
+        stage: 'ambiguous', selected: '', optionCount: datalistOptions.length, matchCount: datalistMatches.length,
+        reason: 'Multiple employer datalist options matched the confirmed profile value. Maxer left the field unchanged.'
+      };
+    }
+  }
   try {
     await locator.click({ timeout: 1500 }).catch(() => undefined);
     await locator.fill(search, { timeout: 4000 });
@@ -2375,6 +2476,7 @@ async function selectBrowserComboboxOption(
       scopeMode: menu.scopeMode,
       keyboardOpenFailed: menu.keyboardOpenFailed,
       pointerOpenRetried: menu.pointerOpenRetried,
+      keyboardOpenRetried: menu.keyboardOpenRetried,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
@@ -2435,7 +2537,8 @@ async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  await page.locator('[role="option"]').nth(currentTargets[0]!.index).click({ timeout: 1500 });
+  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li')
+    .nth(currentTargets[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
   let selectedMatches = false;
@@ -4289,16 +4392,31 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
           if (message && errors.size < 12) errors.add(message);
           continue;
         }
+        const role = element.getAttribute('role') ?? '';
+        const container = role === 'combobox'
+          ? element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')
+          : null;
+        const selectedValue = role === 'combobox'
+          ? Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+              .map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')
+          : '';
+        const hiddenRequiredInput = role === 'combobox'
+          ? container?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
+          : null;
+        const effectiveValue = role === 'combobox'
+          ? selectedValue || hiddenRequiredInput?.value?.trim() || ''
+          : String(control.value ?? '').trim();
         const required = control.required || control.getAttribute('aria-required') === 'true' ||
-          control.getAttribute('data-required') === 'true';
-        const invalid = control.getAttribute('aria-invalid') === 'true' ||
-          (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement
-            ? !control.checkValidity()
-            : false);
-        if (!invalid && !(required && !String(control.value ?? '').trim())) continue;
+          control.getAttribute('data-required') === 'true' || Boolean(hiddenRequiredInput?.required);
+        const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && (
+          hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
+        ));
+        const nativeInvalid = element.matches('input, textarea, select') ? !control.checkValidity() : false;
+        const invalid = control.getAttribute('aria-invalid') === 'true' || hiddenRequiredInvalid || nativeInvalid;
+        if (!invalid && !(required && !effectiveValue)) continue;
 
         const group = element.closest('fieldset, [role="group"]');
-        const container = element.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
+        const fieldContainer = element.closest('[data-automation-id="formField"], .field, .form-field, [data-testid="field"], [data-test="field"], [data-field]');
         const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
         const label = clean([
@@ -4306,7 +4424,7 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
           labelledBy,
           element.getAttribute('aria-label') ?? '',
           group?.querySelector('legend')?.textContent ?? group?.getAttribute('aria-label') ?? '',
-          container?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? '',
+          fieldContainer?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? '',
           element.getAttribute('placeholder') ?? ''
         ].filter(Boolean).join(' ')) || 'Required field';
         const describedBy = (element.getAttribute('aria-errormessage') ?? '') + ' ' +
@@ -4314,7 +4432,7 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
         const describedErrors = describedBy.trim().split(/\s+/)
           .map((id) => document.getElementById(id)?.textContent ?? '')
           .filter(Boolean);
-        const nearbyErrors = Array.from(container?.querySelectorAll('[role="alert"], [aria-live], .error, .error-message, [data-field-error]') ?? [])
+        const nearbyErrors = Array.from(fieldContainer?.querySelectorAll('[role="alert"], [aria-live], .error, .error-message, [data-field-error]') ?? [])
           .filter(visible).map((item) => item.textContent ?? '');
         const nativeMessage = 'validationMessage' in control ? control.validationMessage : '';
         const message = clean([...describedErrors, ...nearbyErrors, nativeMessage].filter(Boolean).join(' ')) ||
@@ -4324,7 +4442,6 @@ async function collectBrowserValidationErrors(page: BrowserPage): Promise<string
       return [...errors].slice(0, 12);
     });
 }
-
 export async function getApplicationFormCheckpointHash(applicationId: string): Promise<string> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) ||
@@ -4732,6 +4849,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     if (!control.visible || control.disabled || control.readOnly) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
+    if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
+      recordBrowserDebug(debugEnabled, 'browser', 'phone country selection delegated to international phone control');
+      continue;
+    }
     const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
       schemaField.name === control.name || schemaField.name === control.id

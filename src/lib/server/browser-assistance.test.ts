@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -13,11 +13,19 @@ describe('browser combobox opening retries', () => {
     expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 0, 'empty', false)).toBe(true);
   });
 
-  it('does not retry expanded, ambiguous, populated, or already retried menus', () => {
+  it('does not retry expanded, ambiguous, populated, or already retried pointer menus', () => {
     expect(shouldRetryBrowserComboboxPointerOpen(true, 0, 1, 'empty', false)).toBe(false);
     expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 2, 'ambiguous', false)).toBe(false);
     expect(shouldRetryBrowserComboboxPointerOpen(false, 1, 1, 'single-listbox', false)).toBe(false);
     expect(shouldRetryBrowserComboboxPointerOpen(false, 0, 1, 'empty', true)).toBe(false);
+  });
+
+  it('retries an empty expanded combobox with keyboard input without toggling it closed', () => {
+    expect(shouldRetryBrowserComboboxKeyboardOpen(0, 1, 'empty', false)).toBe(true);
+    expect(shouldRetryBrowserComboboxKeyboardOpen(0, 1, 'single-listbox', false)).toBe(true);
+    expect(shouldRetryBrowserComboboxKeyboardOpen(0, 2, 'ambiguous', false)).toBe(false);
+    expect(shouldRetryBrowserComboboxKeyboardOpen(1, 1, 'single-listbox', false)).toBe(false);
+    expect(shouldRetryBrowserComboboxKeyboardOpen(0, 1, 'empty', true)).toBe(false);
   });
 });
 
@@ -414,6 +422,23 @@ describe('confirmed-profile autofill field selection', () => {
     expect(classifyConfirmedProfileField(field({ label: 'What is your current or previous employer?' }))).toBe('employer');
   });
 
+  it('separates phone dial-country controls from confirmed residence-country fields', () => {
+    const phoneCountry = field({
+      role: 'combobox',
+      groupLabel: 'Country* Country* Country* Phone',
+      label: 'Country* Country* Country* Phone'
+    });
+    const residenceCountry = field({
+      role: 'combobox',
+      groupLabel: 'Phone',
+      label: 'Please select the country where you currently reside.'
+    });
+    expect(isConfirmedPhoneCountryControl(phoneCountry)).toBe(true);
+    expect(isConfirmedCurrentResidenceCountry(residenceCountry)).toBe(true);
+    expect(isConfirmedPhoneCountryControl(residenceCountry)).toBe(false);
+    expect(classifyConfirmedProfileField(residenceCountry)).toBe('country');
+  });
+
   it('keeps classifier, listbox, phone, and verification patterns correctly escaped', () => {
     const assistance = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
@@ -439,6 +464,24 @@ describe('confirmed-profile autofill field selection', () => {
     expect(worker).toContain('cdp.input_.dispatch_mouse_event');
     expect(worker).toContain('cdp.input_.dispatch_key_event');
     expect(worker).toContain('"type_text"} and self.paused');
+  });
+
+  it('supports Greenhouse option rows and datalist-backed profile controls', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const combobox = source.slice(
+      source.indexOf('async function readBrowserComboboxOptions'),
+      source.indexOf('interface BrowserControlValidity')
+    );
+    const datalist = source.slice(
+      source.indexOf('async function readBrowserDatalistOptions'),
+      source.indexOf('function applicationComboboxSearchValue')
+    );
+    expect(combobox).toContain('[class*=\"select__option\"]');
+    expect(combobox).toContain('[data-option-index]');
+    expect(combobox).toContain('keyboardOpenRetried');
+    expect(datalist).toContain('element.list.options');
+    expect(datalist).toContain('slice(0, 300)');
+    expect(source).toContain('phone country selection delegated to international phone control');
   });
 
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
@@ -1423,6 +1466,19 @@ describe('DOM-first ATS control handling', () => {
     expect(finalReview).toContain("control.getAttribute('aria-hidden') !== 'true'");
     expect(finalReview).toContain("item.getAttribute('aria-hidden') !== 'true'");
     expect(advance).toContain("control.getAttribute('aria-hidden') === 'true'");
+  });
+
+  it('checks selected custom-combobox values instead of the empty search input', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const validation = source.slice(
+      source.indexOf('async function collectBrowserValidationErrors'),
+      source.indexOf('export async function getApplicationFormCheckpointHash')
+    );
+    expect(validation).toContain("element.getAttribute('role') ?? ''");
+    expect(validation).toContain("querySelectorAll('[class*=\"single-value\"]");
+    expect(validation).toContain('hiddenRequiredInput?.value?.trim()');
+    expect(validation).toContain('hiddenRequiredInput.checkValidity()');
+    expect(validation).toContain('if (!invalid && !(required && !effectiveValue)) continue');
   });
 
   it('uses actual custom-combobox selection and hidden required-input validity', () => {
