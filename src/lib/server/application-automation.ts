@@ -3,6 +3,7 @@ import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
+import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
 import { decryptVaultArtifact, encryptVaultArtifact, isVaultUnlocked } from './vault.js';
 
 export const APPLICATION_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
@@ -761,11 +762,33 @@ export function recordManualApplicationSubmission(itemId: string, confirmed: boo
     const prior = client.prepare('SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1').get(row.applicationId) as { id: string; status: string } | undefined;
     if (prior?.status === 'submitted') throw new Error('A submission is already recorded for this application.');
     if (prior?.status === 'uncertain') {
-      client.prepare("UPDATE application_submission_runs SET status = 'submitted', error = NULL, result_json = ?, completed_at = ?, updated_at = ? WHERE id = ?")
-        .run(JSON.stringify({ method: 'manual_verification', result: 'User verified the employer submission.' }), timestamp, timestamp, prior.id);
+      client.prepare("UPDATE application_submission_runs SET status = 'submitted', error = NULL, result_json = ?, confirmation_snapshot_json = ?, completed_at = ?, updated_at = ? WHERE id = ?")
+        .run(
+          JSON.stringify({ method: 'manual_verification', result: 'User verified the employer submission.' }),
+          createApplicationSubmissionConfirmationSnapshot({
+            state: 'manual_submission_verified',
+            result: 'User verified the employer submission in the employer account.',
+            recordedAt: timestamp
+          }),
+          timestamp,
+          timestamp,
+          prior.id
+        );
     } else {
-      client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(randomUUID(), row.applicationId, row.sessionId, itemId, row.adapterId, createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'), 'submitted', timestamp, timestamp, timestamp, JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }), timestamp, timestamp);
+      client.prepare('INSERT INTO application_submission_runs (id, application_id, session_id, session_item_id, adapter_id, approval_hash, status, manual_review_confirmed_at, approved_at, completed_at, result_json, confirmation_snapshot_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          randomUUID(), row.applicationId, row.sessionId, itemId, row.adapterId,
+          createHash('sha256').update('manual:' + itemId + ':' + timestamp).digest('hex'),
+          'submitted', timestamp, timestamp, timestamp,
+          JSON.stringify({ method: 'manual', result: 'User confirmed submission on employer site.' }),
+          createApplicationSubmissionConfirmationSnapshot({
+            state: 'manual_submission_verified',
+            result: 'User confirmed the employer submission on the employer site.',
+            recordedAt: timestamp
+          }),
+          timestamp,
+          timestamp
+        );
     }
     client.prepare("UPDATE applications SET status = 'applied', applied_at = COALESCE(applied_at, ?), updated_at = ? WHERE id = ?")
       .run(timestamp, timestamp, row.applicationId);
@@ -791,8 +814,17 @@ export function recordManualNonSubmission(itemId: string, confirmed: boolean): v
     const prior = client.prepare("SELECT id, status FROM application_submission_runs WHERE application_id = ? ORDER BY created_at DESC LIMIT 1")
       .get(row.applicationId) as { id: string; status: string } | undefined;
     if (!prior || prior.status !== 'uncertain') throw new Error('There is no uncertain submission to resolve.');
-    const changed = client.prepare("UPDATE application_submission_runs SET status = 'failed', error = 'User verified that the employer did not receive this application.', completed_at = ?, updated_at = ? WHERE id = ? AND status = 'uncertain'")
-      .run(timestamp, timestamp, prior.id).changes;
+    const changed = client.prepare("UPDATE application_submission_runs SET status = 'failed', error = 'User verified that the employer did not receive this application.', confirmation_snapshot_json = ?, completed_at = ?, updated_at = ? WHERE id = ? AND status = 'uncertain'")
+      .run(
+        createApplicationSubmissionConfirmationSnapshot({
+          state: 'manual_not_submitted_verified',
+          result: 'User verified that the employer did not receive the application.',
+          recordedAt: timestamp
+        }),
+        timestamp,
+        timestamp,
+        prior.id
+      ).changes;
     if (!changed) throw new Error('The submission outcome was already resolved.');
     client.prepare("UPDATE application_session_items SET status = 'failed', submission_result = 'User verified not submitted; retry requires a new review and approval.', last_error = 'User verified the previous attempt was not submitted.', updated_at = ? WHERE id = ? AND status = 'needs_user'")
       .run(timestamp, itemId);

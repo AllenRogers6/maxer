@@ -148,24 +148,18 @@ export function createApplicationSubmissionReviewSnapshot(
   };
 }
 
+import { createApplicationSubmissionConfirmationSnapshot as createConfirmationSnapshot } from './application-submission-snapshots.js';
+
 export function createApplicationSubmissionConfirmationSnapshot(input: {
   confirmed: boolean;
   result: string;
   pageUrl: string;
   recordedAt: string;
 }): string {
-  let pageUrl = '';
-  try {
-    const url = new URL(input.pageUrl);
-    pageUrl = url.origin + url.pathname;
-  } catch {
-    pageUrl = '';
-  }
-  return JSON.stringify({
-    version: 1,
+  return createConfirmationSnapshot({
     state: input.confirmed ? 'employer_confirmation_detected' : 'outcome_uncertain',
-    result: input.result.slice(0, 120),
-    pageUrl,
+    result: input.result,
+    pageUrl: input.pageUrl,
     recordedAt: input.recordedAt
   });
 }
