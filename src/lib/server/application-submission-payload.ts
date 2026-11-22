@@ -12,7 +12,7 @@ export interface SubmissionPayloadEntry {
 export interface SubmissionPayloadSnapshot {
   action: string;
   method: 'POST';
-  enctype: 'multipart/form-data' | 'application/x-www-form-urlencoded';
+  enctype: 'multipart/form-data' | 'application/x-www-form-urlencoded' | 'application/json';
   entries: SubmissionPayloadEntry[];
   fingerprint: string;
 }
@@ -194,6 +194,45 @@ function parseMultipart(body: Buffer, contentType: string): ParsedPayloadEntry[]
   return null;
 }
 
+function parseJsonPayload(body: Buffer): ParsedPayloadEntry[] | null {
+  if (!body.length || body.length > 8_000_000) return null;
+  const text = body.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(body)) return null;
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { return null; }
+  if (!value || typeof value !== 'object') return null;
+  const entries: ParsedPayloadEntry[] = [];
+  let totalBytes = 0;
+  const visit = (current: unknown, path: string, depth: number): boolean => {
+    if (depth > 8 || !path || path.length > MAX_FIELD_NAME_LENGTH) return false;
+    if (current === null || ['string', 'number', 'boolean'].includes(typeof current)) {
+      const serialized = JSON.stringify(current);
+      const size = Buffer.byteLength(serialized, 'utf8');
+      totalBytes += size;
+      if (size > MAX_FIELD_VALUE_BYTES || totalBytes > 8_000_000 || entries.length >= MAX_SUBMISSION_ENTRIES) return false;
+      entries.push({ name: path, kind: 'text', value: serialized });
+      return true;
+    }
+    if (Array.isArray(current)) {
+      if (current.length > MAX_SUBMISSION_ENTRIES) return false;
+      return current.every((item, index) => visit(item, path + '[' + index + ']', depth + 1));
+    }
+    if (typeof current === 'object') {
+      const record = current as Record<string, unknown>;
+      const keys = Object.keys(record).sort();
+      if (!keys.length || keys.length > MAX_SUBMISSION_ENTRIES) return false;
+      return keys.every((key) =>
+        key.length > 0 && key.length <= MAX_FIELD_NAME_LENGTH &&
+        !['__proto__', 'prototype', 'constructor'].includes(key) &&
+        visit(record[key], path ? path + '.' + key : key, depth + 1)
+      );
+    }
+    return false;
+  };
+  if (!visit(value, 'payload', 0) || !entries.length) return null;
+  return entries;
+}
+
 function parseUrlEncoded(body: Buffer): ParsedPayloadEntry[] | null {
   if (body.length > MAX_SUBMISSION_BODY_BYTES) return null;
   const text = body.toString('utf8');
@@ -225,6 +264,33 @@ function fingerprintParsedEntries(entries: readonly ParsedPayloadEntry[], secret
       });
 }
 
+export function createSubmissionPayloadSnapshotFromRequest(
+  request: SubmissionPayloadRequest,
+  secretHex: string
+): SubmissionPayloadSnapshot | null {
+  if (!/^[a-f0-9]{64}$/i.test(secretHex) || request.method.toUpperCase() !== 'POST' ||
+      request.body.length > MAX_SUBMISSION_BODY_BYTES) return null;
+  const mediaType = normalizedContentType(request.contentType);
+  const parsed = mediaType === 'application/json'
+    ? parseJsonPayload(request.body)
+    : mediaType === 'application/x-www-form-urlencoded'
+      ? parseUrlEncoded(request.body)
+      : mediaType === 'multipart/form-data'
+        ? parseMultipart(request.body, request.contentType)
+        : null;
+  if (!parsed || !parsed.length || parsed.length > MAX_SUBMISSION_ENTRIES) return null;
+  let action: URL;
+  try { action = new URL(request.url); } catch { return null; }
+  if (action.protocol !== 'https:' || action.username || action.password || action.port) return null;
+  const snapshot = {
+    action: action.href,
+    method: 'POST' as const,
+    enctype: mediaType as SubmissionPayloadSnapshot['enctype'],
+    entries: fingerprintParsedEntries(parsed, Buffer.from(secretHex, 'hex'))
+  };
+  return { ...snapshot, fingerprint: createSubmissionPayloadFingerprint(snapshot) };
+}
+
 export function compareSubmissionPayloadRequest(
   request: SubmissionPayloadRequest,
   expected: SubmissionPayloadSnapshot,
@@ -253,7 +319,9 @@ export function compareSubmissionPayloadRequest(
     ? parseMultipart(request.body, request.contentType)
     : mediaType === 'application/x-www-form-urlencoded'
       ? parseUrlEncoded(request.body)
-      : null;
+      : mediaType === 'application/json'
+        ? parseJsonPayload(request.body)
+        : null;
   if (!parsed) return reject('The outgoing request body uses an unsupported or malformed encoding.');
   if (parsed.length !== expected.entries.length) return reject('The outgoing request contains a different set of form fields.');
   const secret = Buffer.from(secretHex, 'hex');

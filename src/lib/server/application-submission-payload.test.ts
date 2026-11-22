@@ -25,6 +25,56 @@ function snapshot(
   return { ...value, fingerprint: createSubmissionPayloadFingerprint(value) };
 }
 
+describe('React/API JSON payload comparison', () => {
+  const secretHex = Buffer.alloc(32, 31).toString('hex');
+  const body = Buffer.from(JSON.stringify({
+    candidate: { email: 'candidate@example.test', firstName: 'Example' },
+    answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }]
+  }));
+  const request = {
+    url: 'https://jobs.example.test/api/application/submit',
+    method: 'POST',
+    contentType: 'application/json; charset=utf-8',
+    body
+  };
+
+  it('captures bounded JSON fields as HMAC-only fingerprints', () => {
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    expect(snapshot).toMatchObject({ action: request.url, method: 'POST', enctype: 'application/json' });
+    expect(snapshot?.entries.map((entry) => entry.name)).toEqual([
+      'payload.answers[0].questionId',
+      'payload.answers[0].response',
+      'payload.answers[1].questionId',
+      'payload.answers[1].response',
+      'payload.candidate.email',
+      'payload.candidate.firstName'
+    ]);
+    expect(JSON.stringify(snapshot)).not.toContain('candidate@example.test');
+    expect(JSON.stringify(snapshot)).not.toContain('Example');
+  });
+
+  it('accepts only the exact JSON endpoint and body after review', () => {
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    expect(snapshot).not.toBeNull();
+    expect(compareSubmissionPayloadRequest(request, snapshot!, secretHex).matched).toBe(true);
+    const changedBody = Buffer.from(JSON.stringify({
+      candidate: { email: 'candidate@example.test', firstName: 'Changed' },
+      answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }]
+    }));
+    expect(compareSubmissionPayloadRequest({ ...request, body: changedBody }, snapshot!, secretHex).matched).toBe(false);
+    expect(compareSubmissionPayloadRequest({ ...request, url: 'https://jobs.example.test/api/application/different' }, snapshot!, secretHex).matched).toBe(false);
+  });
+
+  it('rejects malformed, deeply nested, empty, and unsupported JSON payloads', () => {
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{') }, secretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{}') }, secretHex)).toBeNull();
+    const deep = { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: 'too deep' } } } } } } } } };
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from(JSON.stringify(deep)) }, secretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, contentType: 'application/cbor' }, secretHex)).toBeNull();
+    expect(createSubmissionPayloadSnapshotFromRequest({ ...request, url: 'http://jobs.example.test/api/submit' }, secretHex)).toBeNull();
+  });
+});
+
 describe('application submission payload gate', () => {
   it('signs browser-captured values locally without retaining plaintext in the snapshot', () => {
     const file = Buffer.from('resume bytes');
