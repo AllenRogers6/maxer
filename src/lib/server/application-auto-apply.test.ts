@@ -12,7 +12,7 @@ const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url)
 const browserAssistanceSource = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
 const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
 const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
-const run = source.slice(source.indexOf('export async function runApplicationAutoApply'));
+const run = source.slice(source.indexOf('export function runApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
   it('does not read readiness state before the active queue continuation path initializes it', () => {
@@ -78,7 +78,7 @@ describe('resumable Auto Apply orchestration', () => {
   it('prewarms only the next queued resume when the existing Auto Tailor preference is enabled', () => {
     const prewarm = source.slice(
       source.indexOf('function scheduleNextQueuedResumePrewarm'),
-      source.indexOf('export async function runApplicationAutoApply')
+      source.indexOf('export function runApplicationAutoApply')
     );
     expect(prewarm).toContain('preferences.autoTailorApplications');
     expect(prewarm).toContain("status = 'queued'");
