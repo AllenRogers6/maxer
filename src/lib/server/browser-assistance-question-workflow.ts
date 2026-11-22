@@ -4,7 +4,7 @@ import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from 
 import { requireRecentVaultAuthentication } from './vault.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
+import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, shouldReplaceInvalidEmployerAnswer, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
@@ -160,9 +160,10 @@ export async function fillReviewedApplicationAnswersForSession(
       ));
       const selectedControlIndex = meta.findIndex((item) => item.checked);
       const repairValidityIndex = selectedControlIndex >= 0 ? selectedControlIndex : 0;
-      const repairInvalid = question.invalid === true &&
-        currentValidity[repairValidityIndex] !== undefined &&
-        !currentValidity[repairValidityIndex]!.valid;
+      const repairInvalid = shouldReplaceInvalidEmployerAnswer(
+        question.invalid === true,
+        currentValidity[repairValidityIndex]?.valid ?? true
+      );
       const identityMismatch = meta.some((item, index) => {
         const expected = question.controlIdentities[index]!;
         return item.reviewedUid !== expected.reviewedUid ||
