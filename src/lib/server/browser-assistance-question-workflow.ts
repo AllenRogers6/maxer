@@ -9,7 +9,7 @@ import { isEmployerScopedApplicationQuestion } from './application-question-inte
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
-import { readBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
+import { waitForBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 
 export interface BrowserQuestionCache {
@@ -219,11 +219,7 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
-          let validity = await locators[0]!.evaluate(readBrowserControlValidity);
-          for (let attempt = 0; !validity.valid && attempt < 8; attempt += 1) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            validity = await locators[0]!.evaluate(readBrowserControlValidity);
-          }
+          const validity = await waitForBrowserControlValidity(locators[0]!);
           if (!validity.valid) {
             recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox validation remained invalid', {
               nativeValueMissing: validity.nativeFlags.valueMissing,
@@ -256,10 +252,11 @@ export async function fillReviewedApplicationAnswersForSession(
             continue;
           }
           await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
-          const [retainedValue, selectedLabel, validity] = await Promise.all([
+          await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+          const validity = await waitForBrowserControlValidity(locators[0]!);
+          const [retainedValue, selectedLabel] = await Promise.all([
             locators[0]!.inputValue({ timeout: 1500 }),
-            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? ''),
-            locators[0]!.evaluate(readBrowserControlValidity)
+            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? '')
           ]);
           if (retainedValue !== matches[0]!.value ||
               !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
@@ -290,10 +287,9 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         await locators[optionIndex]!.click({ timeout: 1500 });
-        const [checked, validity] = await Promise.all([
-          locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).checked),
-          locators[optionIndex]!.evaluate(readBrowserControlValidity)
-        ]);
+        await locators[optionIndex]!.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(locators[optionIndex]!);
+        const checked = await locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).checked);
         if (!checked || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain the reviewed radio selection or the control failed validation.' });
           continue;
@@ -318,12 +314,11 @@ export async function fillReviewedApplicationAnswersForSession(
         }
         const expectedValues = matches.map((options) => options[0]!.value).sort();
         await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
-        const [selectedValues, validity] = await Promise.all([
-          locators[0]!.evaluate((element) =>
-            Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
-          ),
-          locators[0]!.evaluate(readBrowserControlValidity)
-        ]);
+        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(locators[0]!);
+        const selectedValues = await locators[0]!.evaluate((element) =>
+          Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
+        );
         if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer multi-select did not retain every reviewed choice or failed validation.' });
           continue;
@@ -355,12 +350,11 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         for (const item of targets) await locators[item.index]!.click({ timeout: 1500 });
-        const [checked, validity] = await Promise.all([
-          Promise.all(targets.map((item) =>
-            locators[item.index]!.evaluate((element) => (element as HTMLInputElement).checked)
-          )),
-          locators[targets[0]!.index]!.evaluate(readBrowserControlValidity)
-        ]);
+        await locators[targets[0]!.index]!.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await waitForBrowserControlValidity(locators[targets[0]!.index]!);
+        const checked = await Promise.all(targets.map((item) =>
+          locators[item.index]!.evaluate((element) => (element as HTMLInputElement).checked)
+        ));
         if (checked.some((value) => !value) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
