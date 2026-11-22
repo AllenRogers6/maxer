@@ -3179,6 +3179,7 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
+      const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const choices = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
           .map((option) => option.label || option.textContent || '')
@@ -3213,18 +3214,18 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         title: control.getAttribute('title') ?? '',
         optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
-        label: [labels.join(' '), associatedLabel, ariaLabelledBy, ariaDescribedBy, ariaDescription, containerLabel, containerDescription]
+        label: [fieldMetadata?.label, ariaDescribedBy, ariaDescription, containerDescription, labels.join(' '), associatedLabel, ariaLabelledBy, containerLabel].filter(Boolean).join(' ')
           .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
-        groupLabel: groupLabel || containerLabel,
+        groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
         groupName: name || (isChoice ? group?.id : '') || id,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         selectedValue,
         choices,
         multiple: control instanceof HTMLSelectElement ? control.multiple : control.getAttribute('aria-multiselectable') === 'true',
-        required: control.required || control.getAttribute('aria-required') === 'true' ||
+        required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true' ||
           container?.getAttribute('aria-required') === 'true' ||
           Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
@@ -3411,6 +3412,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
         ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
+      const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       return {
         tagName,
         type,
@@ -3419,15 +3421,15 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
         role,
-        groupLabel: groupLabel || containerLabel,
+        groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
         groupName: control.getAttribute('name') || group?.id || control.id,
         optionLabel: labels.join(' '),
         selectedValue,
         multiple: control instanceof HTMLSelectElement ? control.multiple : role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
-        label: [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
+        label: fieldMetadata?.label || [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
-        required: control.required || control.getAttribute('aria-required') === 'true',
+        required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true',
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type) ? control.checked
           : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0,
         valid: control.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
@@ -5030,13 +5032,14 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       const containerLabel = container && (containerControls.length === 1 || choiceGroup)
         ? container.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? ''
         : '';
+      const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const role = control.getAttribute('role') ?? '';
       const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
           .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
       const hiddenRequiredInput = role === 'combobox'
         ? control.closest('[class*="select__container"]')?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null
         : null;
-      const rawLabel = (isChoice ? groupLabel || containerLabel : '') ||
+      const rawLabel = fieldMetadata?.label || (isChoice ? groupLabel || containerLabel : '') ||
         labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
         containerLabel || control.getAttribute('placeholder') || control.getAttribute('name') || control.id;
       const label = (rawLabel || (control.required || control.getAttribute('aria-required') === 'true'
@@ -5048,8 +5051,8 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
         name: control.getAttribute('name') || group?.id || control.id,
         type,
         role,
-        groupLabel,
-        required: control.required || control.getAttribute('aria-required') === 'true',
+        groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
+        required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true',
         valid: control.checkValidity() && (!hiddenRequiredInput || hiddenRequiredInput.checkValidity()) &&
           control.getAttribute('aria-invalid') !== 'true',
         answered: control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
