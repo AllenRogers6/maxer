@@ -2,7 +2,30 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, filterRequiredUnansweredBrowserQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, waitForBrowserControlValidity, shouldUseConfirmedProfileComboboxFreeTextFallback, isConfirmedProfileRepairAllowed } from './browser-assistance.js';
+
+describe('explicit invalid profile repair', () => {
+  it('only authorizes replacing the exact invalid profile field the user reviewed', () => {
+    expect(isConfirmedProfileRepairAllowed('city', ['city'], false)).toBe(true);
+    expect(isConfirmedProfileRepairAllowed('city', ['country'], false)).toBe(false);
+    expect(isConfirmedProfileRepairAllowed('city', ['city'], true)).toBe(false);
+    expect(isConfirmedProfileRepairAllowed('phone', ['phoneCountry'], false)).toBe(true);
+    expect(isConfirmedProfileRepairAllowed('phone', [], false)).toBe(false);
+  });
+
+  it('keeps invalid required profile controls in the question list even when they contain text', () => {
+    const questions = buildBrowserApplicationQuestions([
+      { tagName: 'input', type: 'text', name: 'location', id: 'city', label: 'Location (City)', labels: ['Location (City)'], required: true, answered: true, invalid: true },
+      { tagName: 'input', type: 'text', name: 'city', id: 'city-valid', label: 'City', labels: ['City'], required: true, answered: true, invalid: false },
+      { tagName: 'select', type: 'select', name: 'country', id: 'residence-country', label: 'Please select the country where you currently reside.', labels: [], choices: ['United States', 'Canada'], required: true, answered: false }
+    ]);
+    expect(questions).toMatchObject([
+      { prompt: 'Location (City)', profileField: 'city', answered: true, invalid: true },
+      { prompt: 'Please select the country where you currently reside.', profileField: 'country', answered: false }
+    ]);
+    expect(filterRequiredUnansweredBrowserQuestions(questions)).toHaveLength(2);
+  });
+});
 
 describe('confirmed profile text-combobox fallback', () => {
   const safeTextInput = {
