@@ -4,7 +4,7 @@ import type { BrowserPage, BrowserProvider } from './browser-driver.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import { cleanBrowserLabel, isConfirmedPhoneCountryControl, classifyConfirmedProfileField, fieldSignal } from './browser-assistance-profile.js';
 import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
-export { normalizeApplicationAnswerOption } from './application-value-normalization.js';
+export { normalizeApplicationAnswerOption };
 import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
 
 export type BrowserApplicationQuestionKind =
