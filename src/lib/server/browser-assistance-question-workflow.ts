@@ -9,7 +9,7 @@ import { isEmployerScopedApplicationQuestion } from './application-question-inte
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
-import { waitForBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
+import { readBrowserControlValidity, waitForBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
 import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
 
 export interface BrowserQuestionCache {
@@ -149,6 +149,10 @@ export async function fillReviewedApplicationAnswersForSession(
             : []
         };
       })));
+      const currentValidity = await Promise.all(locators.map((locator) =>
+        locator.evaluate(readBrowserControlValidity)
+      ));
+      const repairInvalid = question.invalid === true && currentValidity.some((validity) => !validity.valid);
       const identityMismatch = meta.some((item, index) => {
         const expected = question.controlIdentities[index]!;
         return item.reviewedUid !== expected.reviewedUid ||
@@ -171,7 +175,7 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
           continue;
         }
-        if (meta[0]!.value.trim()) {
+        if (meta[0]!.value.trim() && !repairInvalid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
           continue;
         }
@@ -204,11 +208,14 @@ export async function fillReviewedApplicationAnswersForSession(
           meta[0]!.role === 'combobox' ||
           (meta[0]!.tagName === 'input' && meta[0]!.type === 'text' && question.options.length > 0)
         )) {
-          if (meta[0]!.selectedValue) {
+          if (meta[0]!.selectedValue && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
-          const selected = await selectBrowserComboboxOption(session.page, locators[0]!, question.prompt, saved.answer);
+          const selected = await selectBrowserComboboxOption(
+            session.page, locators[0]!, question.prompt, saved.answer,
+            undefined, undefined, undefined, repairInvalid
+          );
           if (selected.stage !== 'ok' || !selected.selected) {
             recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox fill failed', {
               questionKind: question.kind,
@@ -240,7 +247,7 @@ export async function fillReviewedApplicationAnswersForSession(
           continue;
         }
         if (locators.length === 1 && meta[0]!.tagName === 'select') {
-          if (meta[0]!.value) {
+          if (meta[0]!.value && !repairInvalid) {
             skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
             continue;
           }
@@ -267,7 +274,7 @@ export async function fillReviewedApplicationAnswersForSession(
           filledQuestions.push(question.prompt);
           continue;
         }
-        if (meta.some((item) => item.checked)) {
+        if (meta.some((item) => item.checked) && !repairInvalid) {
           skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
           continue;
         }
@@ -298,8 +305,9 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'multi-select') {
-        if (locators.length !== 1 || meta[0]!.tagName !== 'select' || meta[0]!.selectedOptionsCount > 0) {
-          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control.' });
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select' ||
+            (meta[0]!.selectedOptionsCount > 0 && !repairInvalid)) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control or does not require a user-approved invalid-value repair.' });
           continue;
         }
         const requested = splitApplicationMultiSelectAnswer(saved.answer);
@@ -327,7 +335,7 @@ export async function fillReviewedApplicationAnswersForSession(
         continue;
       }
       if (question.kind === 'checkbox') {
-        if (meta.some((item) => item.checked)) {
+        if (meta.some((item) => item.checked) && !repairInvalid) {
           skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
           continue;
         }
@@ -349,13 +357,19 @@ export async function fillReviewedApplicationAnswersForSession(
           skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group contains unsupported controls.' });
           continue;
         }
-        for (const item of targets) await locators[item.index]!.click({ timeout: 1500 });
+        const targetIndexes = new Set(targets.map((item) => item.index));
+        for (let index = 0; index < locators.length; index += 1) {
+          const shouldBeChecked = targetIndexes.has(index);
+          if (meta[index]!.checked !== shouldBeChecked) {
+            await locators[index]!.click({ timeout: 1500 });
+          }
+        }
         await locators[targets[0]!.index]!.evaluate((element) => (element as HTMLElement).blur());
         const validity = await waitForBrowserControlValidity(locators[targets[0]!.index]!);
-        const checked = await Promise.all(targets.map((item) =>
-          locators[item.index]!.evaluate((element) => (element as HTMLInputElement).checked)
+        const checked = await Promise.all(locators.map((locator) =>
+          locator.evaluate((element) => (element as HTMLInputElement).checked)
         ));
-        if (checked.some((value) => !value) || !validity.valid) {
+        if (checked.some((value, index) => value !== targetIndexes.has(index)) || !validity.valid) {
           skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
           continue;
         }
