@@ -697,7 +697,8 @@ export async function runApplicationAutoApply(input: {
         missingFields: [...missingFields, ...missingAttachments, ...unattachedDocuments],
         readinessWarnings: readiness.warnings,
         profileAutofill: getProfileAutofillSummary(),
-        review      };
+        review
+      };
     }
 
     updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval');
@@ -718,7 +719,7 @@ export async function runApplicationAutoApply(input: {
             status: 'submitted', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
             message: withReadinessNotes(submission.result ?? 'The employer confirmed receipt of the application.'),
             headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings,
+            readinessWarnings: readiness.warnings,
             profileAutofill: getProfileAutofillSummary(),
             review
           };
