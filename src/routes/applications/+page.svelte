@@ -117,6 +117,7 @@
   }));
   type AutoApplyState = NonNullable<PageData['applications'][number]['autoApplyState']>;
   let autoApplyStateOverrides: Record<string, AutoApplyState> = {};
+  let duplicateOverridePending: Record<string, boolean> = {};
   let autoApplyBusyId = '';
 
   const preparationItems = [
@@ -224,7 +225,7 @@
     if (updated) browserAssistanceNotice = 'Review reopened. Update the selected documents and preparation checklist below.';
   }
 
-  async function runAutoApply(id: string, action: 'start' | 'continue' | 'visible' = 'start') {
+  async function runAutoApply(id: string, action: 'start' | 'continue' | 'visible' = 'start', duplicateOverrideConfirmed = false) {
     const application = data.applications.find((item) => item.id === id);
     if (!application) return;
     if (action === 'start') {
@@ -243,11 +244,13 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           action,
-          ...(browserAccountInputs[id] ? { accountId: browserAccountInputs[id] } : {})
+          ...(browserAccountInputs[id] ? { accountId: browserAccountInputs[id] } : {}),
+          ...(duplicateOverrideConfirmed ? { duplicateOverrideConfirmed: true } : {})
         })
       });
       const result = await response.json() as {
         error?: string;
+        code?: string;
         status?: 'paused' | 'awaiting_approval' | 'needs_user' | 'submitted';
         sessionId?: string;
         itemId?: string;
@@ -258,9 +261,15 @@
           skipped: Array<{ field: string; reason: string }>;
         };
       };
+      if (!response.ok && result.code === 'DUPLICATE_APPLICATION_OVERRIDE_REQUIRED') {
+        duplicateOverridePending = { ...duplicateOverridePending, [id]: true };
+        applicationErrors = { ...applicationErrors, [id]: result.error ?? 'An exact duplicate posting is already tracked.' };
+        return;
+      }
       if (!response.ok || !result.status || !result.sessionId || !result.itemId) {
         throw new Error(result.error ?? 'Auto Apply could not continue.');
       }
+      duplicateOverridePending = { ...duplicateOverridePending, [id]: false };
       applicationErrors = { ...applicationErrors, [id]: '' };
       if (result.profileAutofill) {
         browserAutofillResults = {
@@ -980,6 +989,10 @@
                 <section class="application-preparation" role="alert" aria-label="Auto Apply error">
                   <div class="preparation-heading"><h5>Auto Apply could not continue</h5><button class="quiet-button" type="button" onclick={() => applicationErrors = { ...applicationErrors, [application.id]: '' }}>Dismiss</button></div>
                   <p class="error">{applicationErrors[application.id]}</p>
+                  {#if duplicateOverridePending[application.id]}
+                    <p class="fine-print">Only continue when this is an intentional reapplication to a posting you have already tracked.</p>
+                    <button class="secondary" type="button" disabled={autoApplyBusyId === application.id} onclick={() => runAutoApply(application.id, 'start', true)}>{autoApplyBusyId === application.id ? 'Confirming…' : 'Confirm intentional reapplication and continue'}</button>
+                  {/if}
                 </section>
               {/if}
               {#if autoApplyState}

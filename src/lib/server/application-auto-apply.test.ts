@@ -89,7 +89,7 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).toContain('scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId)');
   });
 
-  it('warns about recent cross-posting duplicates without blocking valid reapplications', () => {
+  it('blocks exact source and apply-URL duplicates until an explicit reapplication override', () => {
     const duplicateDetection = source.slice(
       source.indexOf('function normalizeDuplicateFingerprint'),
       source.indexOf('export interface ApplicationAutoApplyReadiness')
@@ -100,12 +100,15 @@ describe('resumable Auto Apply orchestration', () => {
     expect(duplicateDetection).toContain('sameTitleAndLocation');
     expect(duplicateDetection).toContain(".normalize('NFKD')");
     expect(duplicateDetection).toContain('normalizeDuplicateFingerprint(candidate.employerName) !== employerKey');
-    expect(duplicateDetection).toContain('Legitimate reapplications remain allowed');
+    expect(duplicateDetection).toContain("kind !== 'similar_title_location'");
     const readiness = source.slice(
       source.indexOf('export function getApplicationAutoApplyReadiness'),
       source.indexOf('function resolveAccount')
     );
     expect(readiness).toContain('findRecentApplicationDuplicate(applicationId)');
+    expect(readiness).toContain('duplicate?.exact && !duplicateOverrideConfirmed');
+    expect(readiness).toContain('duplicateOverrideConfirmed && duplicate.exact');
+    expect(run).toContain('new DuplicateApplicationOverrideRequiredError(readiness.duplicate.message)');
   });
 
   it('registers the new database migrations so existing installations receive the lease and pause fields', () => {
@@ -279,5 +282,21 @@ describe('final Auto Apply skip filtering', () => {
       'Saved screening answers',
       'Are you authorized to work?'
     ]);
+  });
+});
+
+
+describe('exact duplicate Auto Apply override', () => {
+  it('requires an explicit override flag and never defaults to allowing an exact match', () => {
+    expect(source).toContain('duplicateOverrideConfirmed = false');
+    expect(source).toContain('input.duplicateOverrideConfirmed === true');
+    expect(source).toContain("readonly code = 'DUPLICATE_APPLICATION_OVERRIDE_REQUIRED'");
+  });
+
+  it('requires the UI to send a separate true override after the server blocks the first attempt', () => {
+    const route = readFileSync(new URL('../../../routes/api/applications/[id]/auto-apply/+server.ts', import.meta.url), 'utf8');
+    expect(route).toContain('duplicateOverrideConfirmed: z.literal(true).optional()');
+    expect(route).toContain('DuplicateApplicationOverrideRequiredError');
+    expect(route).toContain('code: error.code');
   });
 });

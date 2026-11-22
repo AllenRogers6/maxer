@@ -130,7 +130,13 @@ function applicationPostingSignals(jobId: string, manualUrl: string | null): { s
   return { sourceIds, urls };
 }
 
-function findRecentApplicationDuplicate(applicationId: string): string | null {
+interface ApplicationDuplicateMatch {
+  kind: 'exact_source_id' | 'exact_apply_url' | 'similar_title_location';
+  exact: boolean;
+  message: string;
+}
+
+function findRecentApplicationDuplicate(applicationId: string): ApplicationDuplicateMatch | null {
   const client = getDatabase().sqlite;
   const current = client.prepare(
     'SELECT a.job_posting_id AS jobId, j.employer_name AS employerName, j.title, j.location_text AS locationText, j.manual_url AS manualUrl FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
@@ -155,9 +161,15 @@ function findRecentApplicationDuplicate(applicationId: string): string | null {
     const sameTitleAndLocation = normalizeDuplicateFingerprint(candidate.title) === titleKey &&
       normalizeDuplicateFingerprint(candidate.locationText) === locationKey;
     if (!exactSourceId && !exactApplyUrl && !sameTitleAndLocation) continue;
+    const kind = exactSourceId ? 'exact_source_id' : exactApplyUrl ? 'exact_apply_url' : 'similar_title_location';
+    const exact = kind !== 'similar_title_location';
     const date = (candidate.appliedAt ?? candidate.createdAt).slice(0, 10);
-    return 'Possible duplicate: Maxer already tracks “' + candidate.title.slice(0, 160) + '” at ' +
-      current.employerName.slice(0, 120) + ' (' + date + '). Review the earlier application before continuing. Legitimate reapplications remain allowed.';
+    const message = exact
+      ? 'Exact duplicate posting detected: Maxer already tracks “' + candidate.title.slice(0, 160) + '” at ' +
+        current.employerName.slice(0, 120) + ' (' + date + '). Confirm an intentional reapplication before continuing.'
+      : 'Possible duplicate: a similar role titled “' + candidate.title.slice(0, 160) + '” at ' +
+        current.employerName.slice(0, 120) + ' was tracked on ' + date + '. Verify this is the correct posting.';
+    return { kind, exact, message };
   }
   return null;
 }
@@ -166,18 +178,34 @@ export interface ApplicationAutoApplyReadiness {
   ready: boolean;
   blockers: string[];
   warnings: string[];
+  duplicate: ApplicationDuplicateMatch | null;
 }
 
-export function getApplicationAutoApplyReadiness(applicationId: string): ApplicationAutoApplyReadiness {
+export class DuplicateApplicationOverrideRequiredError extends Error {
+  readonly code = 'DUPLICATE_APPLICATION_OVERRIDE_REQUIRED';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'DuplicateApplicationOverrideRequiredError';
+  }
+}
+
+export function getApplicationAutoApplyReadiness(
+  applicationId: string,
+  duplicateOverrideConfirmed = false
+): ApplicationAutoApplyReadiness {
   const client = getDatabase().sqlite;
   const row = client.prepare('SELECT job_posting_id AS jobId FROM applications WHERE id = ?').get(applicationId) as { jobId: string } | undefined;
-  if (!row) return { ready: false, blockers: ['The saved application no longer exists.'], warnings: [] };
+  if (!row) return { ready: false, blockers: ['The saved application no longer exists.'], warnings: [], duplicate: null };
 
   const preparation = getApplicationPreparationReview(applicationId);
   const blockers: string[] = [];
   const warnings: string[] = [];
-  const duplicateWarning = findRecentApplicationDuplicate(applicationId);
-  if (duplicateWarning) warnings.push(duplicateWarning);
+  const duplicate = findRecentApplicationDuplicate(applicationId);
+  if (duplicate?.exact && !duplicateOverrideConfirmed) blockers.push(duplicate.message);
+  else if (duplicate) warnings.push(duplicateOverrideConfirmed && duplicate.exact
+    ? 'Explicit reapplication override confirmed. The earlier matching application remains in history.'
+    : duplicate.message);
   blockers.push(...preparation.missing);
   if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
     blockers.push('Select a confirmed resume or enable Auto Tailor and prepare a tailored resume.');
@@ -207,7 +235,7 @@ export function getApplicationAutoApplyReadiness(applicationId: string): Applica
     warnings.push('Automatic submission is not enabled for this employer; Maxer will prepare the application without submitting it.');
   }
 
-  return { ready: blockers.length === 0, blockers, warnings };
+  return { ready: blockers.length === 0, blockers, warnings, duplicate };
 }
 
 function resolveAccount(applicationId: string, requestedAccountId?: string | null): { accountId: string | null; platformId: string } {
@@ -316,6 +344,7 @@ export async function runApplicationAutoApply(input: {
   applicationId: string;
   accountId?: string | null;
   action: AutoApplyAction;
+  duplicateOverrideConfirmed?: boolean;
 }): Promise<AutoApplyResult> {
   const applicationId = input.applicationId;
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
@@ -404,8 +433,13 @@ export async function runApplicationAutoApply(input: {
   }
 
   selectApplicationResume(applicationId);
-  const readiness = getApplicationAutoApplyReadiness(applicationId);
-  if (!readiness.ready) throw new Error('Auto Apply readiness check failed: ' + readiness.blockers.join(' '));
+  const readiness = getApplicationAutoApplyReadiness(applicationId, input.duplicateOverrideConfirmed === true);
+  if (!readiness.ready) {
+    if (readiness.duplicate?.exact && input.duplicateOverrideConfirmed !== true) {
+      throw new DuplicateApplicationOverrideRequiredError(readiness.duplicate.message);
+    }
+    throw new Error('Auto Apply readiness check failed: ' + readiness.blockers.join(' '));
+  }
   const readinessNotice = readiness.warnings.length ? 'Readiness notes: ' + readiness.warnings.join(' ') : '';
   const withReadinessNotes = (message: string) => readinessNotice ? message + ' ' + readinessNotice : message;
   ensureApplicationReview(applicationId);

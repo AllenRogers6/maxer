@@ -1,11 +1,12 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { getApplicationAutoApplyState, runApplicationAutoApply } from '#lib/server/application-auto-apply.js';
+import { DuplicateApplicationOverrideRequiredError, getApplicationAutoApplyState, runApplicationAutoApply } from '#lib/server/application-auto-apply.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
   action: z.enum(['start', 'continue', 'visible']).default('start'),
-  accountId: z.string().uuid().optional()
+  accountId: z.string().uuid().optional(),
+  duplicateOverrideConfirmed: z.literal(true).optional()
 }).strict();
 
 export const GET: RequestHandler = ({ locals, params }) => {
@@ -23,10 +24,14 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
     const result = await runApplicationAutoApply({
       applicationId: params.id,
       action: parsed.data.action,
-      ...(parsed.data.accountId === undefined ? {} : { accountId: parsed.data.accountId })
+      ...(parsed.data.accountId === undefined ? {} : { accountId: parsed.data.accountId }),
+      duplicateOverrideConfirmed: parsed.data.duplicateOverrideConfirmed === true
     });
     return json({ ok: true, ...result });
   } catch (error) {
+    if (error instanceof DuplicateApplicationOverrideRequiredError) {
+      return json({ error: error.message, code: error.code }, { status: 409 });
+    }
     return json({ error: error instanceof Error ? error.message : 'Auto Apply could not continue.' }, { status: 409 });
   }
 };
