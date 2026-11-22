@@ -117,20 +117,20 @@ export function buildBrowserFieldIdentitySignals(
   return signals;
 }
 
+export function scoreBrowserFieldIdentitySignals(signals: readonly BrowserFieldEvidenceSignal[]): number {
+  if (signals.some((signal) => signal.kind === 'ats_schema' && Boolean(signal.value.trim()))) return 100;
+  const weights: Record<BrowserFieldSignalKind, number> = {
+    ats_schema: 100, control_identifier: 45, autocomplete: 45, accessible_name: 30, specialized_control: 45
+  };
+  const kinds = new Set(signals.filter((signal) => signal.value.trim()).map((signal) => signal.kind));
+  if (kinds.size < 2) return 0;
+  return Math.min(100, [...kinds].reduce((score, kind) => score + weights[kind], 0));
+}
+
 export function hasStrongBrowserFieldIdentity(
   signals: readonly BrowserFieldEvidenceSignal[]
 ): boolean {
-  if (signals.some((signal) => signal.kind === 'ats_schema' && Boolean(signal.value.trim()))) return true;
-  const kinds = new Set(signals.map((signal) => signal.kind));
-  const corroboratingKinds = [
-    'autocomplete',
-    'accessible_name',
-    'specialized_control'
-  ];
-  return (kinds.has('control_identifier') &&
-    corroboratingKinds.some((kind) => kinds.has(kind as BrowserFieldSignalKind))) ||
-    (kinds.has('autocomplete') && kinds.has('accessible_name')) ||
-    (kinds.has('specialized_control') && kinds.has('accessible_name'));
+  return scoreBrowserFieldIdentitySignals(signals) >= 65;
 }
 
 export function mayWriteBrowserField(input: {

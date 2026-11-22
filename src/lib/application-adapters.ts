@@ -16,26 +16,12 @@ export interface ApplicationAdapterUploadSpec {
   confirmation: 'retained-input-or-rendered-item' | 'rendered-item-and-storage-evidence';
 }
 
+export type ApplicationAdapterMaturity = 'recognized-only' | 'generic-manual' | 'provider-specialized';
 export interface ApplicationAdapterSubmissionSpec {
-  nativeForm: {
-    enabled: true;
-    methods: readonly ['POST'];
-    encodings: readonly ['multipart/form-data', 'application/x-www-form-urlencoded'];
-  };
-  api: {
-    enabled: false;
-    reason: string;
-  };
-  apiCapture: {
-    enabled: true;
-    methods: readonly ['POST'];
-    encodings: readonly ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'];
-    maxRequests: 1;
-    sameOriginOnly: true;
-    exactRawBody: true;
-    requiresSeparateUserAttestation: true;
-    pathPatterns: readonly string[];
-  };
+  nativeForm: { enabled: boolean; methods: readonly ['POST']; encodings: readonly ['multipart/form-data', 'application/x-www-form-urlencoded'] };
+  api: { enabled: false; reason: string };
+  apiCapture: { enabled: boolean; methods: readonly ['POST']; encodings: readonly ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded']; maxRequests: number; sameOriginOnly: true; exactRawBody: true; requiresSeparateUserAttestation: true; pathPatterns: readonly string[] };
+  responseConfirmation: { status: 'unverified' | 'manual-only'; selectors: readonly string[]; positiveText: readonly string[]; negativeText: readonly string[]; requiresManualVerificationWhenUncertain: true };
 }
 
 export interface ApplicationAdapterDefinition {
@@ -47,6 +33,19 @@ export interface ApplicationAdapterDefinition {
 }
 
 const DEFAULT_CAPABILITIES = APPLICATION_ADAPTER_CAPABILITIES;
+const RECOGNIZED_ONLY_CAPABILITIES = ['open'] as const;
+const GENERIC_MANUAL_CAPABILITIES = ['open', 'autofill', 'attach_documents', 'screening'] as const;
+const PROVIDER_SPECIALIZED_ADAPTERS = new Set<ApplicationAdapterId>(['greenhouse','lever','ashby','workday','icims','smartrecruiters']);
+export function getApplicationAdapterMaturity(platformId: ApplicationAdapterId): ApplicationAdapterMaturity {
+  if (PROVIDER_SPECIALIZED_ADAPTERS.has(platformId)) return 'provider-specialized';
+  return platformId === 'custom' ? 'generic-manual' : 'recognized-only';
+}
+export function isApplicationAdapterCapabilitySupported(platformId: ApplicationAdapterId, capability: ApplicationAdapterCapability): boolean {
+  const maturity = getApplicationAdapterMaturity(platformId);
+  if (maturity === 'provider-specialized') return true;
+  if (maturity === 'generic-manual') return capability !== 'submit';
+  return capability === 'open';
+}
 const CUSTOM_BLOCKED_HOSTS = ['handshake.com', 'joinhandshake.com'];
 
 export function resolveEmployerApplicationLandingUrl(value: string | null | undefined): string | null {
@@ -62,7 +61,6 @@ export function resolveEmployerApplicationLandingUrl(value: string | null | unde
   return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
 }
 
-export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId, ApplicationAdapterDefinition>> = {
   greenhouse: {
     id: 'greenhouse',
     displayName: 'Greenhouse',
@@ -109,217 +107,217 @@ export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId,
     id: 'oracle-taleo',
     displayName: 'Oracle Taleo / Recruiting',
     allowedDomains: ['taleo.net', 'oraclecloud.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   successfactors: {
     id: 'successfactors',
     displayName: 'SAP SuccessFactors',
     allowedDomains: ['successfactors.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   bamboohr: {
     id: 'bamboohr',
     displayName: 'BambooHR',
     allowedDomains: ['bamboohr.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   adp: {
     id: 'adp',
     displayName: 'ADP Recruiting',
     allowedDomains: ['adp.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   ukg: {
     id: 'ukg',
     displayName: 'UKG / UltiPro',
     allowedDomains: ['ultipro.com', 'ukg.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   jobvite: {
     id: 'jobvite',
     displayName: 'Jobvite',
     allowedDomains: ['jobvite.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   workable: {
     id: 'workable',
     displayName: 'Workable',
     allowedDomains: ['workable.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   jazzhr: {
     id: 'jazzhr',
     displayName: 'JazzHR',
     allowedDomains: ['jazz.co', 'applytojob.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   breezyhr: {
     id: 'breezyhr',
     displayName: 'Breezy HR',
     allowedDomains: ['breezy.hr'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   recruitee: {
     id: 'recruitee',
     displayName: 'Recruitee',
     allowedDomains: ['recruitee.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   teamtailor: {
     id: 'teamtailor',
     displayName: 'Teamtailor',
     allowedDomains: ['teamtailor.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   pinpoint: {
     id: 'pinpoint',
     displayName: 'Pinpoint',
     allowedDomains: ['pinpointhq.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   rippling: {
     id: 'rippling',
     displayName: 'Rippling Recruiting',
     allowedDomains: ['rippling.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   comeet: {
     id: 'comeet',
     displayName: 'Comeet',
     allowedDomains: ['comeet.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   personio: {
     id: 'personio',
     displayName: 'Personio',
     allowedDomains: ['personio.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   'zoho-recruit': {
     id: 'zoho-recruit',
     displayName: 'Zoho Recruit',
     allowedDomains: ['zohorecruit.com', 'zoho.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   avature: {
     id: 'avature',
     displayName: 'Avature',
     allowedDomains: ['avature.net'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   phenom: {
     id: 'phenom',
     displayName: 'Phenom',
     allowedDomains: ['phenompeople.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   eightfold: {
     id: 'eightfold',
     displayName: 'Eightfold AI',
     allowedDomains: ['eightfold.ai'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   clearcompany: {
     id: 'clearcompany',
     displayName: 'ClearCompany',
     allowedDomains: ['clearcompany.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   dayforce: {
     id: 'dayforce',
     displayName: 'Dayforce',
     allowedDomains: ['dayforcehcm.com', 'dayforce.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   paylocity: {
     id: 'paylocity',
     displayName: 'Paylocity',
     allowedDomains: ['paylocity.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   paycom: {
     id: 'paycom',
     displayName: 'Paycom',
     allowedDomains: ['paycom.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   careerplug: {
     id: 'careerplug',
     displayName: 'CareerPlug',
     allowedDomains: ['careerplug.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   applicantpro: {
     id: 'applicantpro',
     displayName: 'ApplicantPro',
     allowedDomains: ['applicantpro.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   jobscore: {
     id: 'jobscore',
     displayName: 'JobScore',
     allowedDomains: ['jobscore.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   fountain: {
     id: 'fountain',
     displayName: 'Fountain',
     allowedDomains: ['fountain.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   workstream: {
     id: 'workstream',
     displayName: 'Workstream',
     allowedDomains: ['workstream.us'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   hireology: {
     id: 'hireology',
     displayName: 'Hireology',
     allowedDomains: ['hireology.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   bullhorn: {
     id: 'bullhorn',
     displayName: 'Bullhorn',
     allowedDomains: ['bullhorn.com'],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: RECOGNIZED_ONLY_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   },
   custom: {
     id: 'custom',
     displayName: 'Employer-hosted application',
     allowedDomains: [],
-    capabilities: DEFAULT_CAPABILITIES,
+    capabilities: GENERIC_MANUAL_CAPABILITIES,
     fieldSelectors: ['form input, form textarea, form select']
   }
 };
@@ -416,10 +414,6 @@ const GREENHOUSE_UPLOAD_SPEC: ApplicationAdapterUploadSpec = {
   confirmation: 'rendered-item-and-storage-evidence'
 };
 
-const DEFAULT_API_SUBMISSION_PATH_PATTERNS = [
-  '(?:^|/)(?:apply|applications?|submission|submit|candidate-application)(?:/|$)'
-] as const;
-
 const API_SUBMISSION_PATH_PATTERNS: Partial<Record<ApplicationAdapterId, readonly string[]>> = {
   greenhouse: ['(?:^|/)(?:jobs/[^/]+/)?(?:apply|applications?|submit)(?:/|$)'],
   lever: ['(?:^|/)(?:apply|applications?|submission|submit)(?:/|$)'],
@@ -428,7 +422,6 @@ const API_SUBMISSION_PATH_PATTERNS: Partial<Record<ApplicationAdapterId, readonl
   icims: ['(?:^|/)(?:apply|applications?|candidate-application|submit)(?:/|$)'],
   smartrecruiters: ['(?:^|/)(?:apply|applications?|candidate|submit)(?:/|$)']
 };
-
 const BLOCKED_API_SUBMISSION_PATH = /(?:^|\/)(?:uploads?|attachments?|files?|documents?|resumes?|storage|autosave|drafts?|profiles?|analytics|telemetry|tracking|events?|tokens?|auth|login|register)(?:\/|$)/i;
 
 export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAdapterId, value: string): boolean {
@@ -444,39 +437,36 @@ export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAda
   }
 }
 
-const NATIVE_FORM_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
-  nativeForm: {
-    enabled: true,
-    methods: ['POST'],
-    encodings: ['multipart/form-data', 'application/x-www-form-urlencoded']
-  },
-  api: {
-    enabled: false,
-    reason: 'This adapter does not yet have a verified direct API serializer. API submission is available only through the generic one-request capture, exact-body gate, and separate user endpoint attestation.'
-  },
-  apiCapture: {
-    enabled: true,
-    methods: ['POST'],
-    encodings: ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'],
-    maxRequests: 1,
-    sameOriginOnly: true,
-    exactRawBody: true,
-    requiresSeparateUserAttestation: true,
-    pathPatterns: DEFAULT_API_SUBMISSION_PATH_PATTERNS
-  }
+const PROVIDER_CONFIRMATION_SPECS: Partial<Record<ApplicationAdapterId, ApplicationAdapterSubmissionSpec['responseConfirmation']>> = {
+  greenhouse: { status: 'unverified', selectors: ['#application_confirmation', '.application--success'], positiveText: ['thank you for applying', 'application received'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
+  lever: { status: 'unverified', selectors: ['.application-submitted', '[data-qa="application-confirmation"]'], positiveText: ['thank you for applying', 'application submitted'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true },
+  ashby: { status: 'unverified', selectors: ['[data-testid*="application-submitted"]', '[data-testid*="confirmation"]'], positiveText: ['application received', 'successfully applied'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
+  workday: { status: 'unverified', selectors: ['[data-automation-id="confirmationMessage"]', '[data-automation-id="applicationConfirmation"]'], positiveText: ['application submitted', 'thank you for applying'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true },
+  icims: { status: 'unverified', selectors: ['.iCIMS_JobAppConfirmation', '#jobapp-confirmation'], positiveText: ['application received', 'thank you for applying'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
+  smartrecruiters: { status: 'unverified', selectors: ['[data-test="application-success"]', '[data-test*="confirmation"]'], positiveText: ['application submitted', 'thank you for applying'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true }
 };
-
+const MANUAL_ONLY_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
+  nativeForm: { enabled: false, methods: ['POST'], encodings: ['multipart/form-data', 'application/x-www-form-urlencoded'] },
+  api: { enabled: false, reason: 'This adapter is recognized for destination detection only. No verified serializer or employer response contract is available; submit manually.' },
+  apiCapture: { enabled: false, methods: ['POST'], encodings: ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'], maxRequests: 0, sameOriginOnly: true, exactRawBody: true, requiresSeparateUserAttestation: true, pathPatterns: [] },
+  responseConfirmation: { status: 'manual-only', selectors: [], positiveText: [], negativeText: [], requiresManualVerificationWhenUncertain: true }
+};
+const PROVIDER_SPECIALIZED_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
+  nativeForm: { enabled: true, methods: ['POST'], encodings: ['multipart/form-data', 'application/x-www-form-urlencoded'] },
+  api: { enabled: false, reason: 'A direct API serializer is not verified. The exploratory capture path is limited to one exact same-origin POST blocked before transmission and requires separate user attestation.' },
+  apiCapture: { enabled: true, methods: ['POST'], encodings: ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'], maxRequests: 1, sameOriginOnly: true, exactRawBody: true, requiresSeparateUserAttestation: true, pathPatterns: [] },
+  responseConfirmation: { status: 'unverified', selectors: [], positiveText: ['thank you for applying', 'application received', 'application submitted'], negativeText: ['submission failed', 'unable to submit application'], requiresManualVerificationWhenUncertain: true }
+};
 export function getApplicationAdapterUploadSpec(platformId: ApplicationAdapterId): ApplicationAdapterUploadSpec {
   return platformId === 'greenhouse' ? GREENHOUSE_UPLOAD_SPEC : DEFAULT_UPLOAD_SPEC;
 }
-
 export function getApplicationAdapterSubmissionSpec(platformId: ApplicationAdapterId): ApplicationAdapterSubmissionSpec {
+  if (getApplicationAdapterMaturity(platformId) !== 'provider-specialized') return MANUAL_ONLY_SUBMISSION_SPEC;
+  const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? [];
   return {
-    ...NATIVE_FORM_SUBMISSION_SPEC,
-    apiCapture: {
-      ...NATIVE_FORM_SUBMISSION_SPEC.apiCapture,
-      pathPatterns: API_SUBMISSION_PATH_PATTERNS[platformId] ?? DEFAULT_API_SUBMISSION_PATH_PATTERNS
-    }
+    ...PROVIDER_SPECIALIZED_SUBMISSION_SPEC,
+    apiCapture: { ...PROVIDER_SPECIALIZED_SUBMISSION_SPEC.apiCapture, enabled: patterns.length > 0, maxRequests: patterns.length ? 1 : 0, pathPatterns: patterns },
+    responseConfirmation: PROVIDER_CONFIRMATION_SPECS[platformId] ?? MANUAL_ONLY_SUBMISSION_SPEC.responseConfirmation
   };
 }
 

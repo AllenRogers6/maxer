@@ -6,6 +6,8 @@ import {
   getApplicationAdapterFieldSelector,
   getApplicationAdapterSubmissionSpec,
   getApplicationAdapterUploadSpec,
+  getApplicationAdapterMaturity,
+  isApplicationAdapterCapabilitySupported,
   isApplicationAdapterHost,
   isApplicationAdapterUploadFileAllowed,
   isApplicationAdapterUploadContentAllowed,
@@ -51,6 +53,8 @@ const fixtures: Array<{ id: typeof APPLICATION_ADAPTER_IDS[number]; host: string
   { id: 'hireology', host: 'jobs.hireology.com', path: '/apply/123' },
   { id: 'bullhorn', host: 'careers.bullhorn.com', path: '/jobs/123' }
 ];
+
+const specialised = ['greenhouse','lever','ashby','workday','icims','smartrecruiters'];
 
 interface HtmlFixtureNode {
   nodeName: string;
@@ -219,25 +223,45 @@ describe('adapter-specific upload and submission transport specs', () => {
     )).toBe(false);
   });
 
-  it('keeps JSON/API submission manual-only until exact serializers are verified', () => {
+  it('enforces adapter maturity before exposing submission transports', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const spec = getApplicationAdapterSubmissionSpec(id);
-      expect(spec.nativeForm.enabled).toBe(true);
-      expect(spec.nativeForm.methods).toEqual(['POST']);
       expect(spec.api.enabled).toBe(false);
-      expect(spec.apiCapture).toMatchObject({
-        enabled: true,
-        methods: ['POST'],
-        maxRequests: 1,
-        sameOriginOnly: true,
-        exactRawBody: true,
-        requiresSeparateUserAttestation: true
-      });
+      if (specialised.includes(id)) {
+        expect(spec.nativeForm.enabled).toBe(true);
+        expect(spec.apiCapture.enabled).toBe(true);
+        expect(spec.apiCapture.maxRequests).toBe(1);
+        expect(spec.responseConfirmation.status).toBe('unverified');
+      } else {
+        expect(spec.nativeForm.enabled).toBe(false);
+        expect(spec.apiCapture.enabled).toBe(false);
+        expect(spec.responseConfirmation.status).toBe('manual-only');
+      }
+      expect(spec.apiCapture.sameOriginOnly).toBe(true);
+      expect(spec.apiCapture.exactRawBody).toBe(true);
+      expect(spec.apiCapture.requiresSeparateUserAttestation).toBe(true);
     }
   });
 });
 
 describe('expanded ATS adapter registry fixtures', () => {
+  it('does not confuse destination recognition with automation maturity', () => {
+    for (const id of APPLICATION_ADAPTER_IDS) {
+      if (specialised.includes(id)) {
+        expect(getApplicationAdapterMaturity(id)).toBe('provider-specialized');
+        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(true);
+      } else if (id === 'custom') {
+        expect(getApplicationAdapterMaturity(id)).toBe('generic-manual');
+        expect(isApplicationAdapterCapabilitySupported(id, 'autofill')).toBe(true);
+        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(false);
+      } else {
+        expect(getApplicationAdapterMaturity(id)).toBe('recognized-only');
+        expect(isApplicationAdapterCapabilitySupported(id, 'open')).toBe(true);
+        expect(isApplicationAdapterCapabilitySupported(id, 'autofill')).toBe(false);
+        expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(false);
+      }
+    }
+  });
   it('matches every registered adapter selector against a hermetic employer-form HTML fixture', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const matched = matchingFixtureControls(id);
