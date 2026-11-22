@@ -1730,6 +1730,10 @@ function normalizeApplicationCountryOption(value: string): string {
   return aliases[normalized] ?? normalized;
 }
 
+export function browserTextValueFitsMaxLength(value: string, maxLength: number): boolean {
+  return !Number.isInteger(maxLength) || maxLength < 0 || value.length <= maxLength;
+}
+
 export function reviewedApplicationValueReadbackMatches(expected: string, actual: string): boolean {
   return expected.replace(/\s+/g, ' ').trim() === actual.replace(/\s+/g, ' ').trim();
 }
@@ -1983,6 +1987,7 @@ export async function fillReviewedApplicationAnswers(
           value: control.value,
           checked: control instanceof HTMLInputElement && control.checked,
           selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
+          maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
           disabled: control.disabled,
           readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
           options: control instanceof HTMLSelectElement
@@ -2004,6 +2009,10 @@ export async function fillReviewedApplicationAnswers(
           continue;
         }
         const expectedValue = saved.answer.trim();
+        if (!browserTextValueFitsMaxLength(expectedValue, meta[0]!.maxLength)) {
+          skipped.push({ prompt: question.prompt, reason: 'The reviewed answer exceeds the employer field character limit. Maxer did not truncate it.' });
+          continue;
+        }
         await locators[0]!.fill(expectedValue, { timeout: 2500 });
         await new Promise((resolve) => setTimeout(resolve, 300));
         await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
@@ -5366,6 +5375,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
             type: control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase(),
             name: control.getAttribute('name') ?? '',
             id: control.id,
+            maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
             autocomplete: control.getAttribute('autocomplete') ?? '',
             inputMode: control.getAttribute('inputmode') ?? '',
             role: (() => {
@@ -5450,6 +5460,11 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         recordBrowserDebug(debugEnabled, 'browser', 'international phone control re-resolved after country selection', {
           controlType: control.type
         });
+      }
+      const maxLength = currentControls[controlIndex]!.maxLength;
+      if (!browserTextValueFitsMaxLength(value, maxLength)) {
+        skipped.push({ field: fieldLabel, reason: 'The confirmed profile value exceeds the employer field character limit. Maxer did not truncate it.' });
+        continue;
       }
       const fillStartedAt = Date.now();
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill started', {
