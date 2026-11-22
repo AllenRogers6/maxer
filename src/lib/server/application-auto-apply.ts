@@ -556,12 +556,24 @@ export async function runApplicationAutoApply(input: {
           return question.required && !question.answered && Boolean(draft?.reviewedAt && draft.answer.trim()) && (reusable || applicationOptIn);
         }).map((question) => question.id);
         if (reviewedKeys.length) {
-          const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
-          reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
-          recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
-            filledCount: fillResult.filledCount,
-            skippedCount: fillResult.skipped.length
-          });
+          try {
+            const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
+            reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
+            recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
+              filledCount: fillResult.filledCount,
+              skippedCount: fillResult.skipped.length
+            });
+          } catch (error) {
+            if (!(error instanceof BrowserAssistanceError) ||
+                !error.message.startsWith('Re-authenticate your vault to use reviewed application answers')) throw error;
+            reviewedAnswerSkips.push({
+              prompt: 'Saved screening answers',
+              reason: 'Re-authenticate your vault to insert reviewed application answers, then continue Auto Apply.'
+            });
+            recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answer autofill requires vault reauthentication', {
+              stage: 'reauthentication_required'
+            }, 'warn');
+          }
         }
       }
       preparation = getApplicationPreparationReview(applicationId);
