@@ -26,6 +26,23 @@ function snapshot(
   return { ...value, fingerprint: createSubmissionPayloadFingerprint(value) };
 }
 
+describe('adapter-scoped API endpoint checks during payload capture and approval', () => {
+  it('uses the adapter-specific endpoint classifier at capture time', () => {
+    expect(isLikelyFinalApplicationApiPath(
+      'https://jobs.lever.co/api/v1/postings/123/apply',
+      'lever'
+    )).toBe(true);
+    expect(isLikelyFinalApplicationApiPath(
+      'https://jobs.lever.co/api/v1/postings/123/attachments',
+      'lever'
+    )).toBe(false);
+    expect(isLikelyFinalApplicationApiPath(
+      'https://tenant.myworkdayjobs.com/wday/cxs/tenant/site/jobApplication',
+      'workday'
+    )).toBe(true);
+  });
+});
+
 describe('React/API JSON payload comparison', () => {
   const secretHex = Buffer.alloc(32, 31).toString('hex');
   const body = Buffer.from(JSON.stringify({

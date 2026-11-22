@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, isLikelyFinalApplicationApiPath, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -566,6 +566,26 @@ describe('popup and dialog guardrails', () => {
     expect(driver).toContain('matches.length > 1');
     expect(driver).toContain('multiple permitted frames');
     expect(driver).toContain('isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)');
+  });
+});
+
+describe('provider-scoped API payload capture', () => {
+  it('does not capture an otherwise same-origin API write on an auxiliary path', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.armCapture(fixture.secretHex, fixture.pageUrl, 'lever');
+    const route = createInterceptedRequest(Buffer.from(JSON.stringify({ file: 'resume.pdf' })), {
+      url: 'https://jobs.example.test/api/v1/postings/123/attachments',
+      method: 'POST',
+      contentType: 'application/json',
+      navigation: false,
+      resourceType: 'fetch',
+      frameUrl: fixture.pageUrl
+    });
+    expect(await gate.inspect(route.route as never)).toBe('abort');
+    expect(route.state.aborted).toBe(true);
+    expect(gate.capturedSnapshot()).toBeNull();
+    expect((await gate.wait(1000)).status).toBe('rejected');
   });
 });
 

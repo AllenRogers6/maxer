@@ -3923,7 +3923,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
             fieldCount: snapshot.entries.length,
             fingerprint: snapshot.fingerprint,
             reason: null,
-            captureAvailable: true,
+            captureAvailable: false,
             transport: 'native_form',
             actionPath: action.origin + action.pathname
           };

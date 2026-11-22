@@ -267,6 +267,7 @@ type ActiveSubmissionPayloadGate = {
   secretHex: string;
   captureOnly: boolean;
   capturedSnapshot: SubmissionPayloadSnapshot | null;
+  provider: BrowserProvider;
   status: 'pending' | 'allowing' | 'rejecting' | 'matched' | 'captured' | 'rejected' | 'uncertain';
   promise: Promise<BrowserSubmissionPayloadGateResult>;
   resolve: (result: BrowserSubmissionPayloadGateResult) => void;
@@ -305,7 +306,7 @@ export class PlaywrightSubmissionPayloadGate {
     gate.resolve(gate.result);
   }
 
-  arm(snapshot: SubmissionPayloadSnapshot, secretHex: string, resetUrl: string): void {
+  arm(snapshot: SubmissionPayloadSnapshot, secretHex: string, resetUrl: string, provider: BrowserProvider = 'custom'): void {
     if (this.active && !(this.active.captureOnly && this.active.status === 'captured' && this.active.capturedSnapshot)) {
       throw new Error('The submission payload gate is already locked for this employer page.');
     }
@@ -314,7 +315,7 @@ export class PlaywrightSubmissionPayloadGate {
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
-      snapshot, secretHex, captureOnly: false, capturedSnapshot: null,
+      snapshot, secretHex, captureOnly: false, capturedSnapshot: null, provider,
       status: 'pending', promise, resolve, result: null,
       resetUrl: normalizedResetUrl.href,
       matchedRequest: null,
@@ -322,7 +323,7 @@ export class PlaywrightSubmissionPayloadGate {
     };
   }
 
-  armCapture(secretHex: string, resetUrl: string): void {
+  armCapture(secretHex: string, resetUrl: string, provider: BrowserProvider = 'custom'): void {
     if (this.active) throw new Error('The submission payload gate is already locked for this employer page.');
     if (!/^[a-f0-9]{64}$/i.test(secretHex)) throw new Error('The submission payload verification key is invalid.');
     let resolve!: (result: BrowserSubmissionPayloadGateResult) => void;
@@ -330,7 +331,7 @@ export class PlaywrightSubmissionPayloadGate {
     const normalizedResetUrl = new URL(resetUrl);
     normalizedResetUrl.hash = '';
     this.active = {
-      snapshot: null, secretHex, captureOnly: true, capturedSnapshot: null,
+      snapshot: null, secretHex, captureOnly: true, capturedSnapshot: null, provider,
       status: 'pending', promise, resolve, result: null,
       resetUrl: normalizedResetUrl.href,
       matchedRequest: null,
@@ -425,8 +426,8 @@ export class PlaywrightSubmissionPayloadGate {
         method,
         contentType: request.headers()['content-type'] ?? '',
         body
-      }, gate.secretHex);
-      if (!snapshot || !isLikelyFinalApplicationApiPath(snapshot.action)) {
+      }, gate.secretHex, gate.provider);
+      if (!snapshot || !isLikelyFinalApplicationApiPath(snapshot.action, gate.provider)) {
         return abortCapture('The employer API request is not a clearly identifiable final application/candidacy endpoint. No request was sent; submit manually.');
       }
       let aborted = true;
@@ -503,7 +504,7 @@ export class PlaywrightSubmissionPayloadGate {
       method,
       contentType: request.headers()['content-type'] ?? '',
       body
-    }, gate.snapshot, gate.secretHex);
+    }, gate.snapshot, gate.secretHex, gate.provider);
     if (!comparison.matched) {
       await this.reject(route, comparison.reason ?? 'The outgoing application payload did not match the reviewed form.');
       return 'abort';
@@ -889,11 +890,11 @@ class PlaywrightPage implements BrowserPage {
   }
   async armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void> {
     this.assertActive();
-    await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url());
+    await this.submissionPayloadGate.arm(snapshot, secretHex, this.page.url(), this.provider);
   }
   async armSubmissionPayloadCapture(secretHex: string): Promise<void> {
     this.assertActive();
-    this.submissionPayloadGate.armCapture(secretHex, this.page.url());
+    this.submissionPayloadGate.armCapture(secretHex, this.page.url(), this.provider);
   }
   waitForSubmissionPayloadGate(timeoutMs: number): Promise<BrowserSubmissionPayloadGateResult> {
     return this.submissionPayloadGate.wait(timeoutMs);

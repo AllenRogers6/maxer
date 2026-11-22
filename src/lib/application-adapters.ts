@@ -34,6 +34,7 @@ export interface ApplicationAdapterSubmissionSpec {
     sameOriginOnly: true;
     exactRawBody: true;
     requiresSeparateUserAttestation: true;
+    pathPatterns: readonly string[];
   };
 }
 
@@ -415,6 +416,34 @@ const GREENHOUSE_UPLOAD_SPEC: ApplicationAdapterUploadSpec = {
   confirmation: 'rendered-item-and-storage-evidence'
 };
 
+const DEFAULT_API_SUBMISSION_PATH_PATTERNS = [
+  '(?:^|/)(?:apply|applications?|submission|submit|candidate-application)(?:/|$)'
+] as const;
+
+const API_SUBMISSION_PATH_PATTERNS: Partial<Record<ApplicationAdapterId, readonly string[]>> = {
+  greenhouse: ['(?:^|/)(?:jobs/[^/]+/)?(?:apply|applications?|submit)(?:/|$)'],
+  lever: ['(?:^|/)(?:apply|applications?|submission|submit)(?:/|$)'],
+  ashby: ['(?:^|/)(?:apply|applications?|candidate-application|submit)(?:/|$)'],
+  workday: ['(?:^|/)(?:jobapplication|applications?|apply|submit)(?:/|$)'],
+  icims: ['(?:^|/)(?:apply|applications?|candidate-application|submit)(?:/|$)'],
+  smartrecruiters: ['(?:^|/)(?:apply|applications?|candidate|submit)(?:/|$)']
+};
+
+const BLOCKED_API_SUBMISSION_PATH = /(?:^|\/)(?:uploads?|attachments?|files?|documents?|resumes?|storage|autosave|drafts?|profiles?|analytics|telemetry|tracking|events?|tokens?|auth|login|register)(?:\/|$)/i;
+
+export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAdapterId, value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+    const path = decodeURIComponent(url.pathname).toLowerCase();
+    if (BLOCKED_API_SUBMISSION_PATH.test(path)) return false;
+    const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? DEFAULT_API_SUBMISSION_PATH_PATTERNS;
+    return patterns.some((pattern) => new RegExp(pattern, 'i').test(path));
+  } catch {
+    return false;
+  }
+}
+
 const NATIVE_FORM_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
   nativeForm: {
     enabled: true,
@@ -432,7 +461,8 @@ const NATIVE_FORM_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
     maxRequests: 1,
     sameOriginOnly: true,
     exactRawBody: true,
-    requiresSeparateUserAttestation: true
+    requiresSeparateUserAttestation: true,
+    pathPatterns: DEFAULT_API_SUBMISSION_PATH_PATTERNS
   }
 };
 
@@ -441,8 +471,13 @@ export function getApplicationAdapterUploadSpec(platformId: ApplicationAdapterId
 }
 
 export function getApplicationAdapterSubmissionSpec(platformId: ApplicationAdapterId): ApplicationAdapterSubmissionSpec {
-  void platformId;
-  return NATIVE_FORM_SUBMISSION_SPEC;
+  return {
+    ...NATIVE_FORM_SUBMISSION_SPEC,
+    apiCapture: {
+      ...NATIVE_FORM_SUBMISSION_SPEC.apiCapture,
+      pathPatterns: API_SUBMISSION_PATH_PATTERNS[platformId] ?? DEFAULT_API_SUBMISSION_PATH_PATTERNS
+    }
+  };
 }
 
 export function isApplicationAdapterUploadFileAllowed(

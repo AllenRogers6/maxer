@@ -141,6 +141,41 @@ function matchingFixtureControls(platformId: typeof APPLICATION_ADAPTER_IDS[numb
   );
 }
 
+describe('adapter-specific React/API submission endpoints', () => {
+  it.each([
+    ['greenhouse', 'https://job-boards.greenhouse.io/api/v1/applications/123/submit'],
+    ['lever', 'https://jobs.lever.co/api/v1/postings/123/apply'],
+    ['ashby', 'https://jobs.ashbyhq.com/api/applications'],
+    ['workday', 'https://tenant.myworkdayjobs.com/wday/cxs/tenant/site/jobApplication'],
+    ['icims', 'https://careers-company.icims.com/api/apply'],
+    ['smartrecruiters', 'https://jobs.smartrecruiters.com/api/applications/123']
+  ] as const)('accepts a recognizable same-origin final application path for %s', (platform, url) => {
+    expect(isApplicationAdapterApiSubmissionPath(platform, url)).toBe(true);
+  });
+
+  it('rejects upload, attachment, token, profile, and analytics paths for every adapter', () => {
+    for (const platform of APPLICATION_ADAPTER_IDS) {
+      for (const path of [
+        '/api/uploads/resume',
+        '/api/attachments',
+        '/api/application/files',
+        '/api/auth/token',
+        '/api/profile',
+        '/api/analytics/events'
+      ]) {
+        expect(isApplicationAdapterApiSubmissionPath(platform, 'https://jobs.example.test' + path)).toBe(false);
+      }
+    }
+  });
+
+  it('requires HTTPS and rejects userinfo, non-default ports, and malformed URLs', () => {
+    expect(isApplicationAdapterApiSubmissionPath('greenhouse', 'http://job-boards.greenhouse.io/apply')).toBe(false);
+    expect(isApplicationAdapterApiSubmissionPath('greenhouse', 'https://user@job-boards.greenhouse.io/apply')).toBe(false);
+    expect(isApplicationAdapterApiSubmissionPath('greenhouse', 'https://job-boards.greenhouse.io:8443/apply')).toBe(false);
+    expect(isApplicationAdapterApiSubmissionPath('greenhouse', 'not-a-url')).toBe(false);
+  });
+});
+
 describe('adapter-specific upload and submission transport specs', () => {
   it('uses stricter limits and rendered storage evidence for Greenhouse uploads', () => {
     expect(getApplicationAdapterUploadSpec('greenhouse')).toMatchObject({

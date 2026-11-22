@@ -1,3 +1,4 @@
+import { isApplicationAdapterApiSubmissionPath, type ApplicationAdapterId } from '../application-adapters.js';
 import { createHash, createHmac } from 'node:crypto';
 
 export interface SubmissionPayloadEntry {
@@ -266,7 +267,8 @@ function fingerprintParsedEntries(entries: readonly ParsedPayloadEntry[], secret
       });
 }
 
-export function isLikelyFinalApplicationApiPath(value: string): boolean {
+export function isLikelyFinalApplicationApiPath(value: string, platformId?: ApplicationAdapterId): boolean {
+  if (platformId) return isApplicationAdapterApiSubmissionPath(platformId, value);
   let path = '';
   try {
     const url = new URL(value);
@@ -281,7 +283,8 @@ export function isLikelyFinalApplicationApiPath(value: string): boolean {
 
 export function createSubmissionPayloadSnapshotFromRequest(
   request: SubmissionPayloadRequest,
-  secretHex: string
+  secretHex: string,
+  platformId?: ApplicationAdapterId
 ): SubmissionPayloadSnapshot | null {
   if (!/^[a-f0-9]{64}$/i.test(secretHex) || request.method.toUpperCase() !== 'POST' ||
       request.body.length > MAX_SUBMISSION_BODY_BYTES) return null;
@@ -297,7 +300,7 @@ export function createSubmissionPayloadSnapshotFromRequest(
   let action: URL;
   try { action = new URL(request.url); } catch { return null; }
   if (action.protocol !== 'https:' || action.username || action.password || action.port ||
-      !isLikelyFinalApplicationApiPath(action.href)) return null;
+      !isLikelyFinalApplicationApiPath(action.href, platformId)) return null;
   const snapshot = {
     action: action.href,
     method: 'POST' as const,
@@ -311,7 +314,8 @@ export function createSubmissionPayloadSnapshotFromRequest(
 export function compareSubmissionPayloadRequest(
   request: SubmissionPayloadRequest,
   expected: SubmissionPayloadSnapshot,
-  secretHex: string
+  secretHex: string,
+  platformId?: ApplicationAdapterId
 ): SubmissionPayloadComparison {
   const reject = (reason: string): SubmissionPayloadComparison => ({ matched: false, reason });
   if (!/^[a-f0-9]{64}$/i.test(secretHex)) return reject('The submission payload verification key is invalid.');
@@ -333,7 +337,8 @@ export function compareSubmissionPayloadRequest(
   const mediaType = normalizedContentType(request.contentType);
   if (mediaType !== expected.enctype) return reject('The outgoing request encoding differs from the reviewed form.');
   if (expected.rawBodyFingerprint &&
-      hmac(Buffer.from(secretHex, 'hex'), request.body) !== expected.rawBodyFingerprint) {
+      (!isLikelyFinalApplicationApiPath(actualUrl.href, platformId) ||
+       hmac(Buffer.from(secretHex, 'hex'), request.body) !== expected.rawBodyFingerprint)) {
     return reject('The outgoing API request body bytes differ from the blocked and reviewed payload.');
   }
   const parsed = mediaType === 'multipart/form-data'
