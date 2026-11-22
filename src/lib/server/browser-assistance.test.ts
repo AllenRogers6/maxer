@@ -998,6 +998,7 @@ describe('confirmed-profile autofill field selection', () => {
     expect(confirmedProfileFieldValue('firstName', ambiguousNameWithTitles)).toBe('');
     expect(confirmedProfileFieldValue('lastName', ambiguousNameWithTitles)).toBe('');
     expect(confirmedProfileFieldValue('city', profile)).toBe('St. Paul');
+    expect(confirmedProfileFieldValue('location', { ...profile, location: '' })).toBe('St. Paul, MN, 55101');
     expect(confirmedProfileFieldValue('cityState', profile)).toBe('St. Paul, MN');
     expect(confirmedProfileFieldValue('state', profile)).toBe('MN');
     expect(confirmedProfileFieldValue('postalCode', profile)).toBe('55101');
