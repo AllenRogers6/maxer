@@ -429,10 +429,10 @@ export async function selectBrowserComboboxOption(
         confirmedProfileReadbackMatches('city', location.city, existing)
       : applicationAnswerMatchesOption(prompt, answer, existing, existing) ||
         (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing, profileControl) : false);
-    if (matchesConfirmedValue) {
+    if (matchesConfirmedValue && !allowReplaceInvalid) {
       return { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 };
     }
-    if (!allowReplaceInvalid) {
+    if (!matchesConfirmedValue && !allowReplaceInvalid) {
       return {
         stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
         reason: 'The employer field already contains a value that does not match the confirmed profile. Maxer left it unchanged.'
