@@ -1502,7 +1502,7 @@
                 <div class="application-question-heading">
                   <strong>{question.prompt}</strong>
                   {#if question.required}<span class="application-question-required">Required</span>{/if}
-                  {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">Saved answer</span>{/if}
+                  {#if savedAnswerFlags[questionDialogApplicationId]?.[question.id]}<span class="application-question-saved">{question.profileField ? 'Saved to profile' : 'Saved answer'}</span>{/if}
                 </div>
                 {#if question.kind === 'single-choice' && question.options.length}
                   <label class="application-question-field" for={'manual-answer-' + questionDialogApplicationId + '-' + question.id}>Choose one answer</label>
@@ -1554,18 +1554,22 @@
                 <div class="application-question-confirmations">
                   <label>
                     <input type="checkbox" bind:checked={questionDrafts[questionDialogApplicationId]![question.id]!.reviewed} />
-                    <span>{question.employerScoped
-                      ? 'I verified this answer for this employer. Remember it only for this employer.'
-                      : 'I verified this answer is accurate. Remember it in my Maxer profile.'}</span>
+                    <span>{question.profileField
+                      ? 'I confirm this is my correct profile information. Save it to my confirmed profile and retry autofill.'
+                      : question.employerScoped
+                        ? 'I verified this answer for this employer. Remember it only for this employer.'
+                        : 'I verified this answer is accurate. Remember it in my encrypted vault.'}</span>
                   </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      bind:checked={useSavedAnswers[questionDialogApplicationId]![question.id]}
-                      disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim() || !data.vaultUnlocked}
-                    />
-                    <span>Allow Maxer to fill this answer for this application</span>
-                  </label>
+                  {#if !question.profileField}
+                    <label>
+                      <input
+                        type="checkbox"
+                        bind:checked={useSavedAnswers[questionDialogApplicationId]![question.id]}
+                        disabled={!questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim() || !data.vaultUnlocked}
+                      />
+                      <span>Allow Maxer to fill this answer for this application</span>
+                    </label>
+                  {/if}
                 </div>
                 <div class="application-question-actions">
                   <button
@@ -1577,24 +1581,30 @@
                   <button
                     class="secondary"
                     type="button"
-                    disabled={!data.vaultUnlocked || !questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
+                    disabled={(!question.profileField && !data.vaultUnlocked) || browserAssistanceBusyId === questionDialogApplicationId || !questionDrafts[questionDialogApplicationId]![question.id]!.reviewed || !questionDrafts[questionDialogApplicationId]![question.id]!.answer.trim()}
                     onclick={() => saveScreeningAnswer(questionDialogApplicationId, question.id)}
-                  >{question.employerScoped ? 'Save for this employer' : 'Save answer'}</button>
+                  >{browserAssistanceBusyId === questionDialogApplicationId
+                    ? 'Saving and autofilling…'
+                    : question.profileField
+                      ? 'Save to profile and fill'
+                      : question.employerScoped ? 'Save for this employer' : 'Save answer'}</button>
                 </div>
               </article>
             {/each}
           </div>
           <div class="application-question-fill">
-            <button
-              class="primary"
-              type="button"
-              disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
-              onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
-            >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill approved answers'}</button>
+            {#if (browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField)}
+              <button
+                class="primary"
+                type="button"
+                disabled={!data.vaultUnlocked || autofillAnswersBusyId === questionDialogApplicationId || !(browserQuestions[questionDialogApplicationId] ?? []).some((question) => !question.profileField && useSavedAnswers[questionDialogApplicationId]?.[question.id] && questionDrafts[questionDialogApplicationId]?.[question.id]?.reviewed)}
+                onclick={() => fillReviewedApplicationAnswers(questionDialogApplicationId)}
+              >{autofillAnswersBusyId === questionDialogApplicationId ? 'Filling approved answers…' : 'Fill approved screening answers'}</button>
+            {/if}
             <p class="fine-print">Existing employer values are never overwritten. Review filled values on the employer form; nothing is submitted here.</p>
           </div>
         {:else}
-          <div class="application-question-empty">No additional required screening questions were detected. Maxer has handled the standard profile fields separately.</div>
+          <div class="application-question-empty">No unanswered required questions were detected in the current form. Rescan after the employer page changes if a required field is still shown as incomplete.</div>
         {/if}
       </div>
     {/if}
