@@ -1,0 +1,589 @@
+import { randomUUID } from 'node:crypto';
+import { getDatabase } from './db/index.js';
+import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from './application-automation.js';
+import { requireRecentVaultAuthentication } from './vault.js';
+import { BrowserAssistanceError } from './browser-assistance-errors.js';
+import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
+import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, isEmployerScopedApplicationQuestion } from './browser-assistance-questions.js';
+import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
+import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
+import { recordBrowserDebug } from './browser-debug.js';
+import { readBrowserControlValidity, selectBrowserComboboxOption } from './browser-assistance-widgets.js';
+import type { BrowserLocator, BrowserPage, BrowserDriverSession, BrowserProvider } from './browser-driver.js';
+
+export interface BrowserQuestionCache {
+  pageUrl: string;
+  selector: string;
+  mutationVersion: string;
+  questions: BrowserApplicationQuestion[];
+}
+
+export interface BrowserQuestionWorkflowSession {
+  details: { applicationId: string; provider: BrowserProvider; host: string; employerName: string };
+  page: BrowserPage;
+  driverSession: Pick<BrowserDriverSession, 'isConnected'>;
+  questionCache: BrowserQuestionCache | null;
+}
+
+export interface BrowserQuestionWorkflowRuntime {
+  getSession(applicationId: string): BrowserQuestionWorkflowSession | null;
+  requireApplicationCapability(applicationId: string, capability: 'autofill' | 'screening'): unknown;
+  requireRunningBrowserSession(session: BrowserQuestionWorkflowSession): Promise<void>;
+  requireRecentVaultAuthentication(): void;
+  isPermittedBrowserRequestUrl(value: string, provider: BrowserProvider, expectedHost: string): boolean;
+  isBrowserDebugEnabled(): boolean;
+}
+
+export async function fillReviewedApplicationAnswersForSession(
+  applicationId: string,
+  questionKeys: string[]
+): Promise<{ filledCount: number; filledQuestions: string[]; skipped: Array<{ prompt: string; reason: string }> }> {
+  if (!Array.isArray(questionKeys) || questionKeys.length < 1 || questionKeys.length > 40 ||
+    questionKeys.some((key) => typeof key !== 'string' || !/^question-[a-f0-9]{20}-\d{1,3}$/.test(key)) ||
+    new Set(questionKeys).size !== questionKeys.length) {
+    throw new BrowserAssistanceError('Select between 1 and 40 distinct reviewed questions.', 400);
+  }
+  const session = runtime.getSession(applicationId);
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before filling saved answers.', 409);
+  }
+  try {
+    runtime.requireApplicationCapability(applicationId, 'autofill');
+  } catch (error) {
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 423);
+  }
+  try {
+    runtime.requireRecentVaultAuthentication();
+  } catch {
+    throw new BrowserAssistanceError('Re-authenticate your vault to use reviewed application answers. No saved answers were inserted.', 423, 'VAULT_REAUTH_REQUIRED');
+  }
+  await runtime.requireRunningBrowserSession(session);
+  if (!runtime.isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on the permitted host. Saved answers were not filled.', 403);
+  }
+
+  const drafts = listApplicationAnswerDrafts(applicationId);
+  const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
+  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const questions = await getApplicationBrowserQuestionsForSession(applicationId, runtime);
+  const debugEnabled = runtime.isBrowserDebugEnabled();
+  const filledQuestions: string[] = [];
+  const skipped: Array<{ prompt: string; reason: string }> = [];
+
+  for (const key of questionKeys) {
+    const question = questions.find((item) => item.id === key) ??
+      (() => {
+        const matches = questions.filter((item) => stableApplicationAnswerQuestionKey(item.id) === stableApplicationAnswerQuestionKey(key));
+        return matches.length === 1 ? matches[0] : undefined;
+      })();
+    const saved = draftsByKey.get(stableApplicationAnswerQuestionKey(key)) ??
+      (question?.profileKey ? draftsByKey.get(question.profileKey) : undefined);
+    if (!question) {
+      skipped.push({ prompt: key, reason: 'The employer form no longer contains this question. Scan the current form again.' });
+      continue;
+    }
+    if (isEmployerScopedApplicationQuestion(question.prompt) && saved?.scope === 'shared' && !question.profileKey) {
+      skipped.push({
+        prompt: question.prompt,
+        reason: 'This prior-employment answer is employer-specific. Review and save it for this application before reuse.'
+      });
+      continue;
+    }
+    if (!saved?.reviewedAt || !saved.answer.trim()) {
+      skipped.push({ prompt: question.prompt, reason: 'Save and mark your answer as reviewed first.' });
+      continue;
+    }
+    const locators: BrowserLocator[] = question.controlIdentities.flatMap((identity) =>
+      identity.reviewedUid
+        ? [session.page.locator('[data-maxer-question-uid="' + identity.reviewedUid + '"]')]
+        : []
+    );
+    recordBrowserDebug(debugEnabled, 'browser', 'saved answer control identity resolved', {
+      questionKind: question.kind,
+      expectedControls: question.controlIdentities.length,
+      stampedControls: locators.length,
+      resolved: locators.length === question.controlIdentities.length
+    }, locators.length === question.controlIdentities.length ? 'info' : 'warn');
+    if (!locators.length || locators.length !== question.controlIdentities.length) {
+      skipped.push({ prompt: question.prompt, reason: 'Maxer could not uniquely re-identify the current employer controls. The answer was left unchanged.' });
+      continue;
+    }
+    const controlCounts = await Promise.all(locators.map((locator) => locator.count()));
+    if (controlCounts.some((count) => count !== 1)) {
+      skipped.push({ prompt: question.prompt, reason: 'The employer rerendered a control during this answer batch. Rescan the current form before retrying this answer.' });
+      continue;
+    }
+    try {
+      const meta = await Promise.all(locators.map((locator) => locator.evaluate((element) => {
+        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const tagName = control.tagName.toLowerCase();
+        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+        return {
+          reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
+          id: control.id,
+          name: control.getAttribute('name') ?? '',
+          tagName,
+          type,
+          role: (() => {
+            const rawRole = control.getAttribute('role') ?? '';
+            const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+              Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+              ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+              Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+            );
+            return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+          })(),
+          selectedValue: Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', '),
+          value: control.value,
+          checked: control instanceof HTMLInputElement && control.checked,
+          selectedOptionsCount: control instanceof HTMLSelectElement ? control.selectedOptions.length : 0,
+          maxLength: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.maxLength : -1,
+          disabled: control.disabled,
+          readOnly: control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement ? control.readOnly : false,
+          options: control instanceof HTMLSelectElement
+            ? Array.from(control.options).filter((option) => !option.disabled).map((option) => ({ value: option.value, label: option.label || option.textContent || '' }))
+            : []
+        };
+      })));
+      const identityMismatch = meta.some((item, index) => {
+        const expected = question.controlIdentities[index]!;
+        return item.reviewedUid !== expected.reviewedUid ||
+          item.id !== expected.id ||
+          item.name !== expected.name ||
+          item.tagName !== expected.tagName ||
+          item.type !== expected.type ||
+          Boolean(expected.role && item.role !== expected.role);
+      });
+      if (identityMismatch) {
+        skipped.push({ prompt: question.prompt, reason: 'The employer replaced or changed a matched control after the question scan. Rescan the current form before retrying this answer.' });
+        continue;
+      }
+      if (meta.some((item) => item.disabled || item.readOnly)) {
+        skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
+        continue;
+      }
+      if (question.kind === 'short-text' || question.kind === 'long-text' || question.kind === 'date' || question.kind === 'number') {
+        if (locators.length !== 1 || meta[0]!.tagName === 'select' || meta[0]!.type === 'radio' || meta[0]!.type === 'checkbox') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer form uses an unsupported control for this saved response.' });
+          continue;
+        }
+        if (meta[0]!.value.trim()) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field already contains a value; it was not overwritten.' });
+          continue;
+        }
+        const expectedValue = saved.answer.trim();
+        if (!browserTextValueFitsMaxLength(expectedValue, meta[0]!.maxLength)) {
+          skipped.push({ prompt: question.prompt, reason: 'The reviewed answer exceeds the employer field character limit. Maxer did not truncate it.' });
+          continue;
+        }
+        await locators[0]!.fill(expectedValue, { timeout: 2500 });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await locators[0]!.evaluate((element) => (element as HTMLElement).blur());
+        const [retainedValue, validity] = await Promise.all([
+          locators[0]!.inputValue({ timeout: 1500 }),
+          locators[0]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!reviewedApplicationValueReadbackMatches(expectedValue, retainedValue) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field did not retain the reviewed answer or failed validation after blur.' });
+          continue;
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'single-choice') {
+        const target = normalizeApplicationAnswerOption(saved.answer);
+        if (!target) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer is empty.' });
+          continue;
+        }
+        if (locators.length === 1 && (
+          meta[0]!.role === 'combobox' ||
+          (meta[0]!.tagName === 'input' && meta[0]!.type === 'text' && question.options.length > 0)
+        )) {
+          if (meta[0]!.selectedValue) {
+            skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+            continue;
+          }
+          const selected = await selectBrowserComboboxOption(session.page, locators[0]!, question.prompt, saved.answer);
+          if (selected.stage !== 'ok' || !selected.selected) {
+            recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox fill failed', {
+              questionKind: question.kind,
+              stage: selected.stage,
+              optionCount: selected.optionCount,
+              matchCount: selected.matchCount
+            }, 'warn');
+            skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
+            continue;
+          }
+          const validity = await locators[0]!.evaluate(readBrowserControlValidity);
+          if (!validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: 'The selected employer choice failed validation after selection.' });
+            continue;
+          }
+          filledQuestions.push(question.prompt);
+          continue;
+        }
+        if (locators.length === 1 && meta[0]!.tagName === 'select') {
+          if (meta[0]!.value) {
+            skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+            continue;
+          }
+          const matches = meta[0]!.options.filter((option) =>
+            applicationAnswerMatchesOption(question.prompt, saved.answer, option.label, option.value)
+          );
+          if (matches.length !== 1) {
+            skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+            continue;
+          }
+          await locators[0]!.selectOption(matches[0]!.value, { timeout: 2500 });
+          const [retainedValue, selectedLabel, validity] = await Promise.all([
+            locators[0]!.inputValue({ timeout: 1500 }),
+            locators[0]!.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.label ?? ''),
+            locators[0]!.evaluate(readBrowserControlValidity)
+          ]);
+          if (retainedValue !== matches[0]!.value ||
+              !applicationAnswerMatchesOption(question.prompt, saved.answer, selectedLabel, retainedValue) ||
+              !validity.valid) {
+            skipped.push({ prompt: question.prompt, reason: 'The selected employer option did not retain the reviewed answer or failed validation.' });
+            continue;
+          }
+          filledQuestions.push(question.prompt);
+          continue;
+        }
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'A choice is already selected; it was not overwritten.' });
+          continue;
+        }
+        const matches = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => normalizeApplicationAnswerOption(item.label) === target);
+        if (matches.length !== 1) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved response does not exactly match one available employer option.' });
+          continue;
+        }
+        const optionIndex = matches[0]!.index;
+        const option = await locators[optionIndex]!.evaluate((element) => ({
+          type: (element as HTMLInputElement).type.toLowerCase(),
+          tagName: element.tagName.toLowerCase()
+        }));
+        if (option.tagName !== 'input' || option.type !== 'radio') {
+          skipped.push({ prompt: question.prompt, reason: 'The employer control is not a supported radio option.' });
+          continue;
+        }
+        await locators[optionIndex]!.click({ timeout: 1500 });
+        const [checked, validity] = await Promise.all([
+          locators[optionIndex]!.evaluate((element) => (element as HTMLInputElement).checked),
+          locators[optionIndex]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!checked || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer did not retain the reviewed radio selection or the control failed validation.' });
+          continue;
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'multi-select') {
+        if (locators.length !== 1 || meta[0]!.tagName !== 'select' || meta[0]!.selectedOptionsCount > 0) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer field is not an empty supported multi-select control.' });
+          continue;
+        }
+        const requested = splitApplicationMultiSelectAnswer(saved.answer);
+        const matches = requested.map((answer) => {
+          return meta[0]!.options.filter((option) =>
+            applicationAnswerMatchesOption(question.prompt, answer, option.label, option.value)
+          );
+        });
+        if (!requested.length || matches.some((options) => options.length !== 1)) {
+          skipped.push({ prompt: question.prompt, reason: 'Every saved response must exactly match one available employer option. Separate choices with new lines or semicolons.' });
+          continue;
+        }
+        const expectedValues = matches.map((options) => options[0]!.value).sort();
+        await locators[0]!.selectOption(expectedValues, { timeout: 2500 });
+        const [selectedValues, validity] = await Promise.all([
+          locators[0]!.evaluate((element) =>
+            Array.from((element as HTMLSelectElement).selectedOptions).map((option) => option.value).sort()
+          ),
+          locators[0]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (!reviewedApplicationValueReadbackMatches(expectedValues.join('|'), selectedValues.join('|')) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer multi-select did not retain every reviewed choice or failed validation.' });
+          continue;
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      if (question.kind === 'checkbox') {
+        if (meta.some((item) => item.checked)) {
+          skipped.push({ prompt: question.prompt, reason: 'At least one checkbox is already selected; existing choices were not changed.' });
+          continue;
+        }
+        const values = saved.answer.split(/[\r\n;,]+/).map((value) => normalizeApplicationAnswerOption(value)).filter(Boolean);
+        const singleExplicitCheck = locators.length === 1 && ['checked', 'yes', 'true', 'agree', 'iagree', 'acknowledge', 'iacknowledge'].includes(normalizeApplicationAnswerOption(saved.answer));
+        const targets = question.controlOptionLabels.map((label, index) => ({ label, index }))
+          .filter((item) => singleExplicitCheck || values.includes(normalizeApplicationAnswerOption(item.label)));
+        if (!targets.length || targets.some((item) => !item.label && !singleExplicitCheck)) {
+          skipped.push({ prompt: question.prompt, reason: 'The saved answer does not exactly identify a checkbox choice.' });
+          continue;
+        }
+        const targetControls = await Promise.all(targets.map((item) =>
+          locators[item.index]!.evaluate((element) => ({
+            tagName: element.tagName.toLowerCase(),
+            type: (element as HTMLInputElement).type.toLowerCase()
+          }))
+        ));
+        if (targetControls.some((control) => control.tagName !== 'input' || control.type !== 'checkbox')) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer checkbox group contains unsupported controls.' });
+          continue;
+        }
+        for (const item of targets) await locators[item.index]!.click({ timeout: 1500 });
+        const [checked, validity] = await Promise.all([
+          Promise.all(targets.map((item) =>
+            locators[item.index]!.evaluate((element) => (element as HTMLInputElement).checked)
+          )),
+          locators[targets[0]!.index]!.evaluate(readBrowserControlValidity)
+        ]);
+        if (checked.some((value) => !value) || !validity.valid) {
+          skipped.push({ prompt: question.prompt, reason: 'The employer did not retain every reviewed checkbox selection or the group failed validation.' });
+          continue;
+        }
+        filledQuestions.push(question.prompt);
+        continue;
+      }
+      skipped.push({ prompt: question.prompt, reason: 'This question type requires manual entry.' });
+    } catch {
+      skipped.push({ prompt: question.prompt, reason: 'The employer control rejected the saved response. Enter it manually.' });
+    }
+  }
+
+  getDatabase().sqlite.prepare(
+    'INSERT INTO audit_events (id, event_type, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(randomUUID(), 'application_reviewed_answers_filled', 'application', applicationId, new Date().toISOString());
+  const skipReasonCounts = skipped.reduce<Record<string, number>>((counts, item) => {
+    const reason = item.reason.toLowerCase();
+    const code = reason.includes('already contains') || reason.includes('already selected')
+      ? 'already_populated'
+      : reason.includes('uniquely re-identify') || reason.includes('uniquely match')
+        ? 'control_or_option_mismatch'
+        : reason.includes('unsupported')
+          ? 'unsupported_control'
+          : reason.includes('reviewed')
+            ? 'answer_not_reviewed'
+            : reason.includes('read-only') || reason.includes('disabled')
+              ? 'control_unavailable'
+              : reason.includes('manual entry')
+                ? 'manual_entry_required'
+                : reason.includes('employer control rejected')
+                  ? 'browser_operation_failed'
+                  : 'other';
+    counts[code] = (counts[code] ?? 0) + 1;
+    return counts;
+  }, {});
+  const questionKindCounts = questions.filter((question) => questionKeys.some((key) =>
+    stableApplicationAnswerQuestionKey(question.id) === stableApplicationAnswerQuestionKey(key)
+  )).reduce<Record<string, number>>((counts, question) => {
+    counts[question.kind] = (counts[question.kind] ?? 0) + 1;
+    return counts;
+  }, {});
+  recordBrowserDebug(debugEnabled, 'browser', 'saved application answers completed', {
+    selectedQuestions: questionKeys.length,
+    filledQuestions: filledQuestions.length,
+    skippedQuestions: skipped.length,
+    questionKinds: Object.entries(questionKindCounts).map(([kind, count]) => kind + ':' + count).join(','),
+    skipReasons: Object.entries(skipReasonCounts).map(([reason, count]) => reason + ':' + count).join(',')
+  });
+  return { filledCount: filledQuestions.length, filledQuestions, skipped };
+}
+
+export async function getApplicationBrowserQuestionsForSession(applicationId: string): Promise<BrowserApplicationQuestion[]> {
+  const session = runtime.getSession(applicationId);
+  if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
+  }
+  try { runtime.requireApplicationCapability(applicationId, 'screening'); }
+  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
+  await runtime.requireRunningBrowserSession(session);
+  if (!runtime.isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
+  }
+
+  const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const pageUrl = (await session.page.url()).split('#', 1)[0]!;
+  const mutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
+  const cachedQuestions = session.questionCache;
+  if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
+      cachedQuestions.selector === fieldSelector && cachedQuestions.mutationVersion === mutationVersion) {
+    return cachedQuestions.questions;
+  }
+  const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
+  const controls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
+    const helper = window.__maxerBrowserPageHelpers;
+    const scannedControls = helper?.scanControls(selector) ?? elements;
+    return scannedControls.flatMap((element, controlIndex) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const reviewedUid = 'maxer-question-' + controlIndex;
+      control.setAttribute('data-maxer-question-uid', reviewedUid);
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      if (control.disabled || ((control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) && control.readOnly) ||
+          control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden' ||
+          getComputedStyle(control).display === 'none' || control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
+      if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) return [];
+
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"]');
+      const groupLabel = group?.querySelector('legend')?.textContent ??
+        group?.getAttribute('aria-label') ??
+        (group?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaLabelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const ariaDescribedBy = (control.getAttribute('aria-describedby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const name = control.getAttribute('name') ?? '';
+      const id = control.id;
+      const associatedLabel = id
+        ? Array.from(document.querySelectorAll('label')).find((label) => label.htmlFor === id)?.textContent ?? ''
+        : '';
+      const host = location.hostname.toLowerCase();
+      const providerContainerSelector = host.endsWith('.lever.co')
+        ? '.application-field, .application-question, .application-field__container'
+        : host === 'jobs.ashbyhq.com' || host.endsWith('.ashbyhq.com')
+          ? '[data-testid*="application-form-field"], [data-testid*="application-field"], [data-testid*="question"]'
+          : host.endsWith('.myworkdayjobs.com') || host.endsWith('.myworkdaysite.com')
+            ? '[data-automation-id="formField"]'
+            : host.endsWith('.icims.com')
+              ? '.iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField, #jobapp .form-group, #icims_form .form-group'
+              : host === 'jobs.smartrecruiters.com' || host.endsWith('.smartrecruiters.com')
+                ? '[data-test*="field"], [data-test*="question"]'
+                : host.endsWith('.greenhouse.io')
+                  ? '#application_form .field, #application_form .application-field'
+                  : '';
+      const containerSelector = [
+        providerContainerSelector,
+        '[data-automation-id="formField"]',
+        '[data-testid*="field"]',
+        '[data-testid*="question"]',
+        '[data-test*="field"]',
+        '[data-test*="question"]',
+        '[data-qa*="field"]',
+        '[data-qa*="question"]',
+        '[data-field]',
+        '[data-field-id]',
+        '.field',
+        '.form-field',
+        '.form-group',
+        '.application-field',
+        '.application-question'
+      ].filter(Boolean).join(', ');
+      const container = control.closest(containerSelector);
+      const isChoice = type === 'radio' || type === 'checkbox';
+      const containerControls = container
+        ? Array.from(container.querySelectorAll('input:not([type="hidden"]), textarea, select')).filter((item) =>
+            item.getClientRects().length > 0 &&
+            getComputedStyle(item).visibility !== 'hidden' &&
+            getComputedStyle(item).display !== 'none' &&
+            item.getAttribute('aria-hidden') !== 'true' && !item.closest('[aria-hidden="true"]'))
+        : [];
+      const choiceGroup = isChoice && containerControls.length > 1 &&
+        containerControls.every((item) => {
+          const candidate = item as HTMLInputElement;
+          return candidate.type === type && candidate.name === name;
+        });
+      const providerLabelSelector = host.endsWith('.lever.co')
+        ? '.application-field__label, .application-question__label'
+        : host.endsWith('.icims.com')
+          ? '.iCIMS_JobAppFormFieldLabel, .iCIMS_JobApplication_FormFieldLabel'
+          : '[data-automation-id="prompt"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"]';
+      const containerLabel = container && (containerControls.length === 1 || choiceGroup)
+        ? container.querySelector(providerLabelSelector + ', label, legend, [data-automation-id="label"]')?.textContent ?? ''
+        : '';
+      const containerDescription = container?.querySelector(
+        '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
+      )?.textContent ?? '';
+      const ariaDescription = control.getAttribute('aria-description') ?? '';
+      const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
+      const choices = control instanceof HTMLSelectElement
+        ? Array.from(control.options).filter((option) => !option.disabled)
+          .map((option) => option.label || option.textContent || '')
+        : [];
+      const rawRole = control.getAttribute('role') ?? '';
+      const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+        Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+        ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+        Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+      );
+      const role = rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+      const selectedValue = role === 'combobox' ? Array.from(control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+          .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join(', ') : '';
+      const phoneCountry = role === 'combobox' && groupLabel?.trim().toLowerCase() === 'phone' &&
+        /\bcountry\b/i.test([labels.join(' '), ariaLabelledBy].join(' '));
+      if (phoneCountry && selectedValue) return [];
+
+      return [{
+        controlIndex,
+        reviewedUid,
+        tagName,
+        type,
+        role,
+        name,
+        id,
+        autocomplete: control.getAttribute('autocomplete') ?? '',
+        inputMode: control.getAttribute('inputmode') ?? '',
+        dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        dataAutomationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        dataFieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
+        title: control.getAttribute('title') ?? '',
+        optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
+        label: [fieldMetadata?.label, ariaDescribedBy, ariaDescription, containerDescription, labels.join(' '), associatedLabel, ariaLabelledBy, containerLabel].filter(Boolean).join(' ')
+          .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
+        labels,
+        ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
+        placeholder: control.getAttribute('placeholder') ?? '',
+        groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
+        groupName: name || (isChoice ? group?.id : '') || id,
+        optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
+        selectedValue,
+        choices,
+        multiple: control instanceof HTMLSelectElement ? control.multiple : control.getAttribute('aria-multiselectable') === 'true',
+        required: fieldMetadata?.required || control.required || control.getAttribute('aria-required') === 'true' ||
+          container?.getAttribute('aria-required') === 'true' ||
+          Boolean(container?.querySelector('[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required')),
+        answered: isChoice ? control instanceof HTMLInputElement && control.checked
+          : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
+      }];
+    });
+  }, fieldSelector);
+
+  if (schema) {
+    let schemaMatches = 0;
+    for (const control of controls) {
+      const names = [control.name, control.id].filter(Boolean);
+      const matches = schema.fields.filter((field) => names.includes(field.name));
+      if (matches.length !== 1) continue;
+      const schemaField = matches[0]!;
+      control.required ||= schemaField.required;
+      if (!control.choices?.length && schemaField.options.length) control.choices = schemaField.options;
+      if (schemaField.options.length && control.tagName === 'input' && control.type === 'text') {
+        control.role = 'combobox';
+      }
+      schemaMatches += 1;
+    }
+    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'Greenhouse schema matched DOM controls', {
+      matchedControls: schemaMatches,
+      scannedControls: controls.length
+    });
+  }
+
+  const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const afterMutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
+  if (mutationVersion && afterMutationVersion === mutationVersion) {
+    session.questionCache = { pageUrl, selector: fieldSelector, mutationVersion, questions };
+  } else {
+    session.questionCache = null;
+  }
+  return questions;
+}
+
+
