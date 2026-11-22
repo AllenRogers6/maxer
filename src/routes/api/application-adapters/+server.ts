@@ -35,7 +35,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...parsed.data,
       evidenceUrl: parsed.data.evidenceUrl ?? null,
       permissionNotes: parsed.data.permissionNotes ?? null,
-      mappingConfig: parsed.data.mappingConfig,
+      ...(parsed.data.mappingConfig ? { mappingConfig: parsed.data.mappingConfig } : {}),
       maxDailySubmissions: parsed.data.maxDailySubmissions ?? 3,
       maxConcurrency: parsed.data.maxConcurrency ?? 1
     });
