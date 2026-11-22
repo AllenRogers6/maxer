@@ -2471,7 +2471,7 @@ async function ensureInternationalPhoneCountry(
 ): Promise<{ code: string; dialCode: string } | null> {
   const widgetSelector = await locator.evaluate((element) => {
     const id = element.getAttribute('data-intl-tel-input-id') ?? '';
-    return /^\d{1,4}$/.test(id)
+    return /^\\d{1,4}$/.test(id)
       ? '.iti:has(input[data-intl-tel-input-id="' + id + '"]) .iti__selected-country'
       : '';
   });
@@ -2486,44 +2486,55 @@ async function ensureInternationalPhoneCountry(
   });
   let selected = await readSelectedCountry();
   if (!selected.hasButton) return null;
-  if (!selected.code) {
-    if (!confirmedCountry.trim()) return null;
-    await countryButton.click({ timeout: 1500 });
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const countries = await page.locator('.iti__country[data-country-code]').evaluateAll((elements) =>
-      elements.flatMap((element, index) => {
+
+  const expectedCountry = normalizeApplicationCountryOption(confirmedCountry);
+  let countries: Array<{ label: string; code: string; dialCode: string }> = [];
+  if (expectedCountry) {
+    const list = page.locator('.iti__country-list:visible');
+    if (!(await list.count())) {
+      await countryButton.click({ timeout: 1500 });
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    countries = await page.locator('.iti__country[data-country-code]').evaluateAll((elements) =>
+      elements.flatMap((element) => {
         const option = element as HTMLElement;
         if (option.getClientRects().length === 0 || getComputedStyle(option).visibility === 'hidden' ||
             getComputedStyle(option).display === 'none' || option.closest('[aria-hidden="true"]')) return [];
         const label = option.querySelector('.iti__country-name')?.textContent?.trim() ?? '';
         const code = option.getAttribute('data-country-code') ?? '';
         const dialCode = option.getAttribute('data-dial-code') ?? '';
-        return label && /^[a-z]{2}$/.test(code) && /^\d{1,4}$/.test(dialCode)
-          ? [{ index, label, code, dialCode }]
+        return label && /^[a-z]{2}$/.test(code) && /^\\d{1,4}$/.test(dialCode)
+          ? [{ label, code, dialCode }]
           : [];
       }).slice(0, 300)
     );
-    const target = normalizeApplicationCountryOption(confirmedCountry);
-    const matches = countries.filter((country) => normalizeApplicationCountryOption(country.label) === target);
-    if (matches.length !== 1 || !/^[a-z]{2}$/.test(matches[0]!.code)) {
+    const matches = countries.filter((country) => normalizeApplicationCountryOption(country.label) === expectedCountry);
+    if (matches.length !== 1) {
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
       return null;
     }
-    const countryOption = page.locator('.iti__country[data-country-code="' + matches[0]!.code + '"]');
-    if (await countryOption.count() !== 1 || !(await countryOption.isVisible())) {
+    const target = matches[0]!;
+    if (selected.code !== target.code) {
+      const countryOption = page.locator('.iti__country[data-country-code="' + target.code + '"]');
+      if (await countryOption.count() !== 1 || !(await countryOption.isVisible())) {
+        await countryButton.click({ timeout: 1500 }).catch(() => undefined);
+        return null;
+      }
+      await countryOption.click({ timeout: 1500 });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      selected = await readSelectedCountry();
+    } else {
       await countryButton.click({ timeout: 1500 }).catch(() => undefined);
-      return null;
     }
-    await countryOption.click({ timeout: 1500 });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    selected = await readSelectedCountry();
+    if (selected.code !== target.code) return null;
   }
-  if (!selected.code) return null;
-  const dialCode = await page.locator(`.iti__country[data-country-code="${selected.code}"]`)
-    .evaluate((element) => element.getAttribute('data-dial-code') ?? '');
-  return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
-}
 
+  if (!selected.code) return null;
+  const dialCode = countries.find((country) => country.code === selected.code)?.dialCode ??
+    await page.locator('.iti__country[data-country-code="' + selected.code + '"]')
+      .evaluate((element) => element.getAttribute('data-dial-code') ?? '').catch(() => '');
+  return /^\\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
+}
 function phoneWidgetNationalValue(value: string, dialCode: string): string {
   const digits = value.replace(/\D/g, '');
   return value.trim().startsWith('+') && dialCode && digits.startsWith(dialCode)
@@ -4785,6 +4796,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       continue;
     }
+    if (field === 'country' && isConfirmedPhoneCountryControl(control)) continue;
     if (field === 'country' && !isConfirmedCurrentResidenceCountry(control) && !isConfirmedPhoneCountryControl(control)) {
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
