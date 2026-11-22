@@ -31,6 +31,7 @@ import type { ApplicationFillPlan } from './application-fill-plan.js';
 import type { BrowserFieldEvidenceRecord } from './application-field-evidence.js';
 
 export interface BrowserAutofillSession extends BrowserSubmissionSession {
+  questionCache?: { pageUrl: string; selector: string; mutationVersion: string; questions: unknown[] } | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
   formModelSnapshot?: ApplicationFormModel | null;
   fillPlanSnapshot?: ApplicationFillPlan | null;
