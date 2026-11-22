@@ -29,6 +29,13 @@ export interface AdapterSubmissionContract {
     sameOrigin: true;
     exactBodyFingerprint: true;
   };
+  evidence: {
+    requestSamples: 'synthetic-only';
+    responseSamples: 'synthetic-only';
+    liveRequestAcceptance: 'not-verified';
+    liveResponseAcceptance: 'not-verified';
+    liveVerifiedAt: null;
+  };
   response: {
     automaticConfirmation: false;
     humanVerificationRequired: true;
@@ -55,7 +62,16 @@ const NEGATIVE_CONFIRMATION_PHRASES = [
   'please correct the errors below'
 ] as const;
 
-const CONTRACTS: Partial<Record<ApplicationAdapterId, AdapterSubmissionContract>> = {
+const SYNTHETIC_ONLY_EVIDENCE: AdapterSubmissionContract['evidence'] = {
+  requestSamples: 'synthetic-only',
+  responseSamples: 'synthetic-only',
+  liveRequestAcceptance: 'not-verified',
+  liveResponseAcceptance: 'not-verified',
+  liveVerifiedAt: null
+};
+
+type AdapterSubmissionContractDefinition = Omit<AdapterSubmissionContract, 'evidence'>;
+const CONTRACTS: Partial<Record<ApplicationAdapterId, AdapterSubmissionContractDefinition>> = {
   greenhouse: {
     adapterId: 'greenhouse', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
     serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
@@ -95,7 +111,8 @@ const CONTRACTS: Partial<Record<ApplicationAdapterId, AdapterSubmissionContract>
 };
 
 export function getAdapterSubmissionContract(adapterId: ApplicationAdapterId): AdapterSubmissionContract | null {
-  return CONTRACTS[adapterId] ?? null;
+  const contract = CONTRACTS[adapterId];
+  return contract ? { ...contract, evidence: SYNTHETIC_ONLY_EVIDENCE } : null;
 }
 
 export interface SerializeAdapterSubmissionInput {
@@ -203,9 +220,11 @@ export function assessAdapterSubmissionResponse(
     requestUrl = null;
     finalUrl = null;
   }
-  const sameOrigin = Boolean(requestUrl && finalUrl &&
-    requestUrl.protocol === 'https:' && finalUrl.protocol === 'https:' &&
-    requestUrl.origin === finalUrl.origin && isApplicationAdapterHost(finalUrl.hostname, observation.adapterId));
+  const safeEmployerUrl = (url: URL | null): url is URL => Boolean(url &&
+    url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+    isApplicationAdapterHost(url.hostname, observation.adapterId));
+  const sameOrigin = safeEmployerUrl(requestUrl) && safeEmployerUrl(finalUrl) &&
+    requestUrl.origin === finalUrl.origin;
   const successfulHttpStatus = Number.isInteger(observation.httpStatus) &&
     observation.httpStatus >= 200 && observation.httpStatus < 300;
   const pageText = typeof observation.pageText === 'string' ? observation.pageText.slice(0, 100_000).toLowerCase() : '';
@@ -253,5 +272,8 @@ export function serializeAdapterSubmissionByProvider(
 }
 
 export function listAdapterSubmissionContracts(): AdapterSubmissionContract[] {
-  return Object.values(CONTRACTS).filter((value): value is AdapterSubmissionContract => Boolean(value));
+  return Object.keys(CONTRACTS).flatMap((id) => {
+    const contract = getAdapterSubmissionContract(id as ApplicationAdapterId);
+    return contract ? [contract] : [];
+  });
 }

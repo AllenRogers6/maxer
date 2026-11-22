@@ -42,6 +42,13 @@ describe('ATS submission contracts', () => {
       expect(contract?.serializer.directApiEnabled).toBe(false);
       expect(contract?.serializer.mutatesPayload).toBe(false);
       expect(contract?.serializer.verification).toBe('not-live-verified');
+      expect(contract?.evidence).toEqual({
+        requestSamples: 'synthetic-only',
+        responseSamples: 'synthetic-only',
+        liveRequestAcceptance: 'not-verified',
+        liveResponseAcceptance: 'not-verified',
+        liveVerifiedAt: null
+      });
       expect(APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS[provider]).toBeTypeOf('function');
       expect(contract?.response.automaticConfirmation).toBe(false);
       expect(contract?.response.humanVerificationRequired).toBe(true);
@@ -68,14 +75,10 @@ describe('ATS submission contracts', () => {
 
   it.each(providers)('%s rejects cross-origin and unsupported endpoints', (provider) => {
     const request = requestFor(provider);
-    expect(serializeCapturedAdapterSubmission({
-      adapterId: provider,
-      documentUrl: 'https://jobs.example.com/apply',
-      request,
-      secretHex: key
+    expect(serializeAdapterSubmissionByProvider(provider, {
+      documentUrl: 'https://jobs.example.com/apply', request, secretHex: key
     }).state).toBe('rejected');
-    expect(serializeCapturedAdapterSubmission({
-      adapterId: provider,
+    expect(serializeAdapterSubmissionByProvider(provider, {
       documentUrl: `https://${hosts[provider]}/careers`,
       request: { ...request, url: `https://${hosts[provider]}/uploads/resume` },
       secretHex: key
@@ -116,6 +119,19 @@ describe('ATS submission contracts', () => {
     expect(assessment.state).toBe('possible-success');
     expect(assessment.automaticConfirmationAllowed).toBe(false);
     expect(assessment.requiresHumanVerification).toBe(true);
+  });
+
+  it('rejects credentialed and nonstandard-port confirmation URLs', () => {
+    const assessment = assessAdapterSubmissionResponse({
+      adapterId: 'lever',
+      requestUrl: 'https://jobs.lever.co/apply',
+      finalUrl: 'https://candidate:secret@jobs.lever.co:444/confirmation',
+      httpStatus: 200,
+      pageText: 'Thank you for applying. Application reference: ABC12345',
+      receiptReferencePresent: true
+    });
+    expect(assessment.state).toBe('unknown');
+    expect(assessment.evidence.sameOrigin).toBe(false);
   });
 
   it('does not treat success wording without a route and receipt as acceptance', () => {
