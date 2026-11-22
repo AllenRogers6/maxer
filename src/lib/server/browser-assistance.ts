@@ -91,7 +91,7 @@ import {
 } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
 import {
-  cleanQuestionText, humanizeQuestionName, buildBrowserApplicationQuestions, normalizeApplicationAnswerOption,
+  cleanQuestionText, humanizeQuestionName, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, normalizeApplicationAnswerOption,
   applicationCityOptionMatches, normalizeApplicationCountryOption, confirmedProfileValueForMaxLength,
   browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer,
   applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices, resolveApplicationFormFieldSelector
@@ -114,7 +114,7 @@ import type {
 
 export { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, parseConfirmedProfileName, parseProfileMonthYear, formatProfileDateForControl, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, confirmedProfileFieldValue, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 export type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
-export { buildBrowserApplicationQuestions, applicationCityOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
+export { buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, applicationCityOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
 export type { BrowserApplicationQuestionKind, BrowserQuestionControlIdentity, BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
 export { parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers } from './browser-assistance-greenhouse.js';
 export type { GreenhouseSchemaField, GreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
