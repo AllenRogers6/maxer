@@ -289,8 +289,6 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (sensitiveDecisionSignal.test(signal)) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
       !explicitlyProfileExperience && !educationInstitutionField) return null;
-  const localizedField = classifyLocalizedCoreProfileField(field);
-  if (localizedField) return localizedField;
   const exampleBasedScreeningPrompt =
     /\b(?:tell us|describe|share|give|provide|walk us through)\b.{0,90}\b(?:a time|an example|a situation|a challenge|a conflict|a mistake|a failure|a problem|an obstacle)\b|\bhow (?:did|do|would|could) you\b.{0,90}\b(?:handle|manage|resolve|approach|respond|deal with)\b|\bwhat would you\b/i.test(signal);
   if (textControl && exampleBasedScreeningPrompt) return null;
@@ -332,6 +330,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (/\bmiddle\s+initial\b/.test(signal)) return 'middleInitial';
   if (autocomplete.includes('family-name') || /\b(last\s+name|family\s+name|surname)\b/.test(signal)) return 'lastName';
   if (autocomplete.includes('name') || /\b(full name|legal name|applicant name|candidate name|your full name|your legal name|name as it appears)\b/.test(signal)) return 'fullName';
+  const localizedField = classifyLocalizedCoreProfileField(field);
+  if (localizedField) return localizedField;
 
   if (educationContext) {
     if (/\b(?:gpa|grade point average)\b/.test(signal)) return 'educationGpa';

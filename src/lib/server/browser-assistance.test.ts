@@ -2519,3 +2519,13 @@ describe('application form validation signal identity', () => {
     expect(progress).toContain("identity(element) + '|' + index + '|' + clean(element.textContent ?? '')");
   });
 });
+
+
+describe('localized classifier signal precedence', () => {
+  it('keeps input type and autocomplete signals stronger than localized labels', () => {
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'email', label: 'Nombre' })).toBe('email');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'tel', label: 'Nombre' })).toBe('phone');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'family-name', label: 'Prénom' })).toBe('lastName');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'given-name', label: 'Apellido' })).toBe('firstName');
+  });
+});
