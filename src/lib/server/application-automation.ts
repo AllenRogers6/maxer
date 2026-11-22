@@ -727,8 +727,13 @@ export function getApplicationCapabilityStatus(applicationId: string, capability
 export function requireApplicationCapability(applicationId: string, capability: ApplicationCapability): ApplicationAdapter {
   const { status, adapter } = getApplicationCapabilityStatusAndAdapter(applicationId, capability);
   if (!status.allowed) throw new Error(status.reason ?? 'The employer permission does not allow this application action.');
-  if (!adapter) throw new Error('Create an application session to initialize the employer permission record before this action.');
-  return adapter;
+  if (adapter) return adapter;
+  return ensureApplicationAdapter({
+    host: status.host,
+    platformId: status.platformId,
+    employerName: status.employerName,
+    title: status.title
+  }) ?? (() => { throw new Error('The employer application destination could not be resolved.'); })();
 }
 
 export function recordManualApplicationSubmission(itemId: string, confirmed: boolean): void {
