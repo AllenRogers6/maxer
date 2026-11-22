@@ -672,6 +672,7 @@
     required: boolean;
     options: string[];
     profileKey?: string;
+    profileField?: string;
     employerScoped?: boolean;
   }
 
@@ -792,7 +793,8 @@
 
   async function saveScreeningAnswer(applicationId: string, questionId: string): Promise<boolean> {
     const draft = questionDrafts[applicationId]?.[questionId];
-    if (!draft?.reviewed || !draft.answer.trim()) return false;
+    const question = browserQuestions[applicationId]?.find((item) => item.id === questionId);
+    if (!draft?.reviewed || !draft.answer.trim() || !question) return false;
     questionNotice = '';
     try {
       const response = await fetch('/api/applications/' + applicationId + '/answers', {
@@ -801,16 +803,48 @@
           questionKey: questionId,
           answer: draft.answer,
           reviewed: true,
-          prompt: browserQuestions[applicationId]?.find((question) => question.id === questionId)?.prompt
+          prompt: question.prompt,
+          ...(question.profileField ? { profileField: question.profileField } : {})
         })
       });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Encrypted answer draft could not be saved.');
+      const result = await response.json() as {
+        error?: string;
+        profileFieldSaved?: boolean;
+        profileFieldChanged?: boolean;
+      };
+      if (!response.ok) throw new Error(result.error ?? (question.profileField
+        ? 'The confirmed profile field could not be saved.'
+        : 'Encrypted answer draft could not be saved.'));
       savedAnswerFlags = { ...savedAnswerFlags, [applicationId]: { ...savedAnswerFlags[applicationId], [questionId]: true } };
-      questionNotice = 'Reviewed answer saved to your encrypted Maxer profile. Select “Use this verified answer for this application now” separately to approve filling it here.';
+
+      if (question.profileField) {
+        questionNotice = result.profileFieldChanged
+          ? 'Saved the reviewed value to your confirmed resume profile. Retrying employer autofill…'
+          : 'The same value is already in your confirmed resume profile. Retrying employer autofill…';
+        const autofilled = await autofillBrowserAssistance(applicationId);
+        const autofillResult = browserAutofillResults[applicationId];
+        const filledCount = autofillResult?.filledCount ?? 0;
+        const skipped = autofillResult?.skipped ?? [];
+        questionNotice = (result.profileFieldChanged ? 'Saved to your confirmed profile. ' : 'Confirmed against your existing profile. ') +
+          (filledCount
+            ? 'Filled ' + filledCount + ' employer field(s).'
+            : 'No employer fields were verified as filled.') +
+          (skipped.length ? ' Still needs attention: ' + skipped.map((item) => item.field + ' — ' + item.reason).join(' · ') : '') +
+          (autofilled ? ' Review the employer form; nothing was submitted.' : ' Maxer could not complete the autofill retry. Use the visible employer form.');
+        showToast(
+          skipped.length || !autofilled ? 'Profile saved, but some employer fields still need attention.' : 'Profile saved and employer autofill verified.',
+          { tone: skipped.length || !autofilled ? 'warning' : 'success' }
+        );
+        await loadFinalApplicationReview(applicationId);
+        return true;
+      }
+
+      questionNotice = 'Reviewed answer saved to your encrypted vault. Select “Allow Maxer to fill this answer for this application” separately to approve filling it here.';
+      showToast('Reviewed screening answer saved to the encrypted vault.', { tone: 'success' });
       return true;
     } catch (error) {
-      questionNotice = error instanceof Error ? error.message : 'Encrypted answer draft could not be saved.';
+      questionNotice = error instanceof Error ? error.message : 'The reviewed answer could not be saved.';
+      showToast(questionNotice, { tone: 'error' });
       return false;
     }
   }
