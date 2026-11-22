@@ -810,7 +810,7 @@
     setQuestionAnswer(applicationId, questionId, next.join('\n'));
   }
 
-  async function saveScreeningAnswer(applicationId: string, questionId: string): Promise<boolean> {
+  async function saveScreeningAnswer(applicationId: string, questionId: string, fillAfterSave = true): Promise<boolean> {
     const draft = questionDrafts[applicationId]?.[questionId];
     const question = browserQuestions[applicationId]?.find((item) => item.id === questionId);
     if (!draft?.reviewed || !draft.answer.trim() || !question) return false;
@@ -871,7 +871,13 @@
         return true;
       }
 
-      questionNotice = 'Reviewed answer saved to your encrypted vault. Select “Allow Maxer to fill this answer for this application” separately to approve filling it here.';
+      if (fillAfterSave && useSavedAnswers[applicationId]?.[questionId]) {
+        questionNotice = 'Reviewed answer saved. Filling the employer field you explicitly approved…';
+        showToast('Reviewed answer saved; filling the approved employer field.', { tone: 'success' });
+        await fillReviewedApplicationAnswers(applicationId, [questionId]);
+        return true;
+      }
+      questionNotice = 'Reviewed answer saved to your encrypted vault. Check “Allow Maxer to fill this answer for this application” to authorize filling it here.';
       showToast('Reviewed screening answer saved to the encrypted vault.', { tone: 'success' });
       return true;
     } catch (error) {
@@ -881,9 +887,11 @@
     }
   }
 
-  async function fillReviewedApplicationAnswers(applicationId: string) {
+  async function fillReviewedApplicationAnswers(applicationId: string, questionIds?: readonly string[]) {
+    const requestedQuestionIds = questionIds ? new Set(questionIds) : null;
     const selected = browserQuestions[applicationId]?.filter((question) =>
       !question.profileField &&
+      (!requestedQuestionIds || requestedQuestionIds.has(question.id)) &&
       useSavedAnswers[applicationId]?.[question.id] &&
       questionDrafts[applicationId]?.[question.id]?.reviewed &&
       Boolean(questionDrafts[applicationId]?.[question.id]?.answer.trim())
@@ -898,7 +906,7 @@
     try {
       for (const question of selected) {
         if (!savedAnswerFlags[applicationId]?.[question.id]) {
-          const saved = await saveScreeningAnswer(applicationId, question.id);
+          const saved = await saveScreeningAnswer(applicationId, question.id, false);
           if (!saved) throw new Error('Save each approved answer to the encrypted vault before filling it.');
         }
       }
@@ -1630,7 +1638,9 @@
                     ? 'Saving and autofilling…'
                     : question.profileField
                       ? 'Save to profile and fill'
-                      : question.employerScoped ? 'Save for this employer' : 'Save answer'}</button>
+                      : useSavedAnswers[questionDialogApplicationId]![question.id]
+                        ? 'Save and fill approved answer'
+                        : question.employerScoped ? 'Save for this employer' : 'Save answer'}</button>
                 </div>
               </article>
             {/each}
