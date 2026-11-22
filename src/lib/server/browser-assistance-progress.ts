@@ -363,6 +363,10 @@ async function collectBrowserValidationErrors(page: BrowserPage, provider: Brows
           if (message && errors.size < 12) errors.add(message);
           continue;
         }
+        const coordinateSignal = [element.getAttribute('name'), (element as HTMLElement).id,
+          element.getAttribute('aria-label'), element.getAttribute('placeholder')]
+          .filter(Boolean).join(' ').toLowerCase().replace(/[^a-z]+/g, '');
+        if (coordinateSignal.endsWith('longitude') || coordinateSignal.endsWith('latitude')) continue;
         const role = element.getAttribute('role') ?? '';
         const container = role === 'combobox'
           ? element.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]')
@@ -400,6 +404,9 @@ async function collectBrowserValidationErrors(page: BrowserPage, provider: Brows
           fieldContainer?.querySelector('label, legend, [data-automation-id="label"], [data-testid="label"]')?.textContent ?? '',
           element.getAttribute('placeholder') ?? ''
         ].filter(Boolean).join(' ')) || 'Required field';
+        const normalizedControlName = [control.getAttribute('name'), control.id, label]
+          .filter(Boolean).join(' ').toLowerCase().replace(/[^a-z]+/g, '');
+        if (normalizedControlName.endsWith('longitude') || normalizedControlName.endsWith('latitude')) continue;
         const describedBy = (element.getAttribute('aria-errormessage') ?? '') + ' ' +
           (element.getAttribute('aria-describedby') ?? '');
         const describedErrors = describedBy.trim().split(/\s+/)
@@ -563,6 +570,9 @@ export async function advanceApplicationFormStepForSession(applicationId: string
         ? 'Unlabeled required field (' + type + ')'
         : 'Unlabeled field (' + type + ')'))
         .replace(/\s+/g, ' ').trim().slice(0, 200);
+      const coordinateSignal = [control.getAttribute('name'), control.id, label]
+        .filter(Boolean).join(' ').toLowerCase().replace(/[^a-z]+/g, '');
+      if (coordinateSignal.endsWith('longitude') || coordinateSignal.endsWith('latitude')) return [];
       return [{
         label,
         name: control.getAttribute('name') || group?.id || control.id,
