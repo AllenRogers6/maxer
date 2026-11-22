@@ -1704,7 +1704,7 @@ describe('blocked API payload capture integration', () => {
     const review = source.slice(source.indexOf('export async function getBrowserFinalApplicationReviewForSession'));
     expect(review).toContain("transport: 'native_form'");
     expect(review).toContain("actionPath: action.origin + action.pathname");
-    expect(review).toContain('captureAvailable: true');
+    expect(review).toContain('captureAvailable: gateStatus.supported && gateStatus.available && submitControlIndex !== null');
     const captureSource = readFileSync(new URL('./browser-assistance-submission.ts', import.meta.url), 'utf8');
     const capture = captureSource.slice(captureSource.indexOf('export async function captureBrowserApiSubmissionPayloadForSession'));
     expect(capture).not.toContain('already exposes a supported native form payload');
