@@ -2136,8 +2136,8 @@ async function readBrowserComboboxOptions(
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
-      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li';
-      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li';
+      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li';
+      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li';
       const controlledIds = [...new Set([
         ...(combobox.getAttribute('aria-controls') ?? '').split(/\s+/),
         ...(combobox.getAttribute('aria-owns') ?? '').split(/\s+/)
@@ -2537,7 +2537,7 @@ async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], li')
+  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li')
     .nth(currentTargets[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';

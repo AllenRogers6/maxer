@@ -478,6 +478,7 @@ describe('confirmed-profile autofill field selection', () => {
     );
     expect(combobox).toContain('[class*=\"select__option\"]');
     expect(combobox).toContain('[data-option-index]');
+    expect(combobox).toContain('[data-value]');
     expect(combobox).toContain('keyboardOpenRetried');
     expect(datalist).toContain('element.list.options');
     expect(datalist).toContain('slice(0, 300)');
