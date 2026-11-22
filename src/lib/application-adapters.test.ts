@@ -92,6 +92,14 @@ describe('adapter-specific upload and submission transport specs', () => {
       expect(spec.nativeForm.enabled).toBe(true);
       expect(spec.nativeForm.methods).toEqual(['POST']);
       expect(spec.api.enabled).toBe(false);
+      expect(spec.apiCapture).toMatchObject({
+        enabled: true,
+        methods: ['POST'],
+        maxRequests: 1,
+        sameOriginOnly: true,
+        exactRawBody: true,
+        requiresSeparateUserAttestation: true
+      });
     }
   });
 });

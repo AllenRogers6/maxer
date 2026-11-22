@@ -3990,6 +3990,11 @@ export async function captureBrowserApiSubmissionPayload(applicationId: string):
   if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The active browser is not on the exact permitted employer host.', 403);
   }
+  const submissionSpec = getApplicationAdapterSubmissionSpec(session.details.provider);
+  if (!submissionSpec.apiCapture.enabled || !submissionSpec.apiCapture.sameOriginOnly ||
+      !submissionSpec.apiCapture.exactRawBody || !submissionSpec.apiCapture.requiresSeparateUserAttestation) {
+    throw new BrowserAssistanceError('The selected adapter does not permit the generic single-request API capture path. Submit manually.', 409);
+  }
   const review = await getBrowserFinalApplicationReview(applicationId);
   if (review.submitControlCount !== 1 || review.submitControlIndex === null) {
     throw new BrowserAssistanceError('A single enabled employer Submit application control is required before API payload capture.', 409);

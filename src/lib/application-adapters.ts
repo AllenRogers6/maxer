@@ -26,6 +26,15 @@ export interface ApplicationAdapterSubmissionSpec {
     enabled: false;
     reason: string;
   };
+  apiCapture: {
+    enabled: true;
+    methods: readonly ['POST'];
+    encodings: readonly ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'];
+    maxRequests: 1;
+    sameOriginOnly: true;
+    exactRawBody: true;
+    requiresSeparateUserAttestation: true;
+  };
 }
 
 export interface ApplicationAdapterDefinition {
@@ -414,7 +423,16 @@ const NATIVE_FORM_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
   },
   api: {
     enabled: false,
-    reason: 'This adapter does not yet have a verified API serializer and exact request-body capture specification. API-based forms require manual submission.'
+    reason: 'This adapter does not yet have a verified direct API serializer. API submission is available only through the generic one-request capture, exact-body gate, and separate user endpoint attestation.'
+  },
+  apiCapture: {
+    enabled: true,
+    methods: ['POST'],
+    encodings: ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'],
+    maxRequests: 1,
+    sameOriginOnly: true,
+    exactRawBody: true,
+    requiresSeparateUserAttestation: true
   }
 };
 
