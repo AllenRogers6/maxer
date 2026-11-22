@@ -133,6 +133,16 @@ describe('resumable Auto Apply orchestration', () => {
     expect(profileAutofill).not.toContain('isVaultUnlocked');
   });
 
+  it('checks recent vault authentication before decrypting reviewed application answers', () => {
+    const screening = run.slice(
+      run.indexOf("if (isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed)"),
+      run.indexOf('preparation = getApplicationPreparationReview(applicationId)')
+    );
+    expect(source).toContain('requireRecentVaultAuthentication');
+    expect(screening.indexOf('requireRecentVaultAuthentication()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
+    expect(screening).toContain('stage: \'reauthentication_required\'');
+  });
+
   it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
     expect(run).toContain('isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, \'screening\').allowed');
     expect(run).toContain('draft?.reusable === true');
