@@ -300,6 +300,7 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
       state: parsed.state ?? '',
       postalCode: parsed.postalCode ?? '',
       country: parsed.country ?? '',
+      phoneCountry: parsed.phoneCountry ?? '',
       linkedinUrl: parsed.linkedinUrl ?? '',
       portfolioUrl: parsed.portfolioUrl ?? '',
       githubUrl: parsed.githubUrl ?? '',
