@@ -710,7 +710,8 @@ export async function selectBrowserComboboxOption(
 export async function ensureInternationalPhoneCountry(
   page: BrowserPage,
   locator: BrowserLocator,
-  confirmedCountry: string
+  confirmedCountry: string,
+  allowReplaceExisting = false
 ): Promise<{ code: string; dialCode: string } | null> {
   const widgetSelector = await locator.evaluate((element) => {
     const id = element.getAttribute('data-intl-tel-input-id') ?? '';
@@ -757,6 +758,15 @@ export async function ensureInternationalPhoneCountry(
       return null;
     }
     const target = matches[0]!;
+    if (selected.code && selected.code !== target.code && !allowReplaceExisting) {
+      await countryButton.click({ timeout: 1500 }).catch(() => undefined);
+      const currentDialCode = countries.find((country) => country.code === selected.code)?.dialCode ??
+        await page.locator('.iti__country[data-country-code="' + selected.code + '"]')
+          .evaluate((element) => element.getAttribute('data-dial-code') ?? '').catch(() => '');
+      return /^\d{1,4}$/.test(currentDialCode)
+        ? { code: selected.code, dialCode: currentDialCode }
+        : null;
+    }
     if (selected.code !== target.code) {
       const countryOption = page.locator('.iti__country[data-country-code="' + target.code + '"]');
       if (await countryOption.count() !== 1 || !(await countryOption.isVisible())) {
