@@ -4,7 +4,7 @@ import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from 
 import { requireRecentVaultAuthentication } from './vault.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
+import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
 import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
@@ -51,8 +51,9 @@ export async function fillReviewedApplicationAnswersForSession(
   }
   try {
     runtime.requireApplicationCapability(applicationId, 'autofill');
+    runtime.requireApplicationCapability(applicationId, 'screening');
   } catch (error) {
-    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Autofill is not permitted.', 423);
+    throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening answer autofill is not permitted.', 423);
   }
   try {
     runtime.requireRecentVaultAuthentication();
@@ -411,7 +412,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     }
   }
   const visibleQuestions = (questions: BrowserApplicationQuestion[]) =>
-    screeningAllowed ? questions : questions.filter((question) => Boolean(question.profileField));
+    filterBrowserApplicationQuestionsForPermissions(questions, screeningAllowed);
   await runtime.requireRunningBrowserSession(session);
   if (!runtime.isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
