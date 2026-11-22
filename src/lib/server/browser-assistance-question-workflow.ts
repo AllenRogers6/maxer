@@ -219,9 +219,25 @@ export async function fillReviewedApplicationAnswersForSession(
             skipped.push({ prompt: question.prompt, reason: selected.reason ?? 'The saved response does not uniquely match an available employer option.' });
             continue;
           }
-          const validity = await locators[0]!.evaluate(readBrowserControlValidity);
+          let validity = await locators[0]!.evaluate(readBrowserControlValidity);
+          for (let attempt = 0; !validity.valid && attempt < 8; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            validity = await locators[0]!.evaluate(readBrowserControlValidity);
+          }
           if (!validity.valid) {
-            skipped.push({ prompt: question.prompt, reason: 'The selected employer choice failed validation after selection.' });
+            recordBrowserDebug(debugEnabled, 'browser', 'saved answer combobox validation remained invalid', {
+              nativeValueMissing: validity.nativeFlags.valueMissing,
+              nativeTypeMismatch: validity.nativeFlags.typeMismatch,
+              nativePatternMismatch: validity.nativeFlags.patternMismatch,
+              nativeBadInput: validity.nativeFlags.badInput,
+              nativeCustomError: validity.nativeFlags.customError,
+              hiddenRequiredInvalid: validity.hiddenRequiredInvalid,
+              ariaInvalid: validity.invalid,
+              intlPhoneInvalid: validity.intlTelInputValid === false
+            }, 'warn');
+            skipped.push({ prompt: question.prompt, reason: validity.hiddenRequiredInvalid
+              ? 'The visible choice changed, but the employer’s required backing control did not retain a valid value. Select the option again in the employer form.'
+              : 'The selected employer choice remained invalid after the employer form finished updating. Select the option again in the employer form.' });
             continue;
           }
           filledQuestions.push(question.prompt);
