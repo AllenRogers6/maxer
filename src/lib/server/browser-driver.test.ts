@@ -173,7 +173,7 @@ describe('mutation-aware browser form scan cache', () => {
     expect(helper).toContain('new WeakMap<Element');
     expect(helper).toContain('currentMutationVersion');
     expect(helper).toContain("['data-maxer-question-uid', 'data-maxer-reviewed-uid']");
-    expect(helper).toContain('getMutationVersion: currentMutationVersion');
+    expect(helper).toContain("getMutationVersion: () => documentToken + ':' + currentMutationVersion()");
     expect(helper).toContain('scanControls');
   });
 });
@@ -369,12 +369,27 @@ describe('Playwright submission payload gate', () => {
     }
   });
 
-  it('rejects background requests and nested-frame fetch/XHR requests', async () => {
+  it('allows the exact reviewed payload from a same-origin employer frame', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+    const request = createInterceptedRequest(fixture.body, {
+      navigation: false,
+      resourceType: 'fetch',
+      childFrame: true,
+      frameUrl: 'https://jobs.example.test/apply-form'
+    });
+    expect(await gate.inspect(request.route as never)).toBe('continued');
+    expect(request.state.continued).toBe(true);
+    expect(await gate.wait(1000)).toMatchObject({ status: 'matched' });
+  });
+
+  it('rejects background requests and cross-origin nested-frame fetch/XHR requests', async () => {
     const fixture = createPayloadGateFixture();
     for (const options of [
       { navigation: false, resourceType: 'image' },
-      { navigation: false, resourceType: 'fetch', childFrame: true },
-      { navigation: false, resourceType: 'xhr', childFrame: true }
+      { navigation: false, resourceType: 'fetch', childFrame: true, frameUrl: 'https://other-frame.example.test/apply-form' },
+      { navigation: false, resourceType: 'xhr', childFrame: true, frameUrl: 'https://other-frame.example.test/apply-form' }
     ]) {
       const gate = new PlaywrightSubmissionPayloadGate();
       gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
