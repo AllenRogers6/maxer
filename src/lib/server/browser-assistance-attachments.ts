@@ -28,7 +28,7 @@ export function shouldClearUnconfirmedEmployerFileSelection(input: {
   return !input.hadExistingSelection && input.fileInputRetained &&
     !input.uploadPending && !input.pageLevelPending &&
     !input.hasRemoveAction && !input.filenameVisible &&
-    input.networkEventCount === 0 && !input.uploadFailed;
+    input.uploadFailed;
 }
 
 export interface VerifiedEmployerAttachment {
