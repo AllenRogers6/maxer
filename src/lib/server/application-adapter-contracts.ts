@@ -64,31 +64,31 @@ const CONTRACTS: Partial<Record<ApplicationAdapterId, AdapterSubmissionContract>
   },
   lever: {
     adapterId: 'lever', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:thank.?you|confirmation|application.?submitted|success)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   },
   ashby: {
     adapterId: 'ashby', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:application.?submitted|confirmation|thank.?you|success)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   },
   workday: {
     adapterId: 'workday', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:candidate.?home|application.?submitted|confirmation|thank.?you|success)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   },
   icims: {
     adapterId: 'icims', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:jobapp.?confirmation|confirmation|thank.?you|success)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   },
   smartrecruiters: {
     adapterId: 'smartrecruiters', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:application.?success|confirmation|thank.?you|submitted)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   }

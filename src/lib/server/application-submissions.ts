@@ -543,7 +543,7 @@ export async function approveAndSubmitApplication(input: {
     recordSubmissionResult(id, input.itemId, input.sessionId, preview.applicationId, result, true);
     return { status: 'submitted', confirmed: true, result: 'The employer page displayed a submission confirmation.' };
   }
-  return markUncertainSubmission(id, input.itemId, input.sessionId, 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
+  return markUncertainSubmission(id, input.itemId, input.sessionId, result.result === 'possible_success_requires_manual_verification' ? 'The employer page showed possible confirmation signals, but the adapter contract is not live-verified. Open the employer account or receipt email and confirm the application before resolving this item or retrying.' : 'The submit control was activated, but no reliable employer confirmation was detected. Verify directly with the employer before retrying.');
 }
 
 function markSubmissionPayloadRejected(id: string, itemId: string, sessionId: string, message: string): ApplicationSubmissionResult {
