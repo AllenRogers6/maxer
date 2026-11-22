@@ -80,7 +80,7 @@ export function validateInternationalProfilePhone(
   const parsed = parseInternationalProfilePhone(value, selectedCallingCode, selectedCountry);
   return parsed?.valid ? parsed : null;
 }
-const PHONE_EXTENSION_SUFFIX = /(?:\s|(?<=\d))(?:ext\.?|extension|x|#)\s*(\d{1,10})$/i;
+const PHONE_EXTENSION_SUFFIX = /(?:\s|(?<=\d))(?:ext\.?|extension|x|#)\s*(\d{1,32})$/i;
 
 export function parsePhoneExtension(value: string): string {
   if (!value || value.length > 160) return '';
