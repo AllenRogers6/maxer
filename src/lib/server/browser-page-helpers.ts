@@ -68,11 +68,17 @@ function installPageHelpers(): void {
       style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
       !element.closest('[aria-hidden="true"]');
   };
-  const hasApplicationForm = (): boolean => Array.from(document.querySelectorAll('form')).some((form) =>
-    Array.from(form.querySelectorAll(
-      'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea, select, [role="combobox"]'
-    )).filter((element) => isVisible(element)).length >= 2
-  );
+  const hasApplicationForm = (): boolean => {
+    const controls = scanControls(
+      'form input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]), form textarea, form select, form [role="combobox"]'
+    );
+    const counts = new Map<HTMLFormElement, number>();
+    for (const control of controls) {
+      const form = control.closest('form');
+      if (form) counts.set(form, (counts.get(form) ?? 0) + 1);
+    }
+    return [...counts.values()].some((count) => count >= 2);
+  };
   const cleanLabel = (value: string) => value.replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const uniqueLabels = (values: string[]) => [...new Map(values.map((value) => cleanLabel(value))
     .filter(Boolean).map((value) => [value.toLocaleLowerCase(), value])).values()];

@@ -509,6 +509,22 @@ describe('browser driver selection', () => {
 });
 
 
+
+describe('mutation-aware browser form scan cache', () => {
+  it('uses cached visible-control scans for repeated application-form detection', () => {
+    const source = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    expect(source).toContain('new MutationObserver');
+    expect(source).toContain('observer.takeRecords()');
+    expect(source).toContain('cachedControlScan');
+    expect(source).toContain('new WeakMap<Element');
+    expect(source).toContain("control.setAttribute('data-maxer-question-uid'");
+    expect(source).toContain('const hasApplicationForm = (): boolean => {');
+    const formCheck = source.slice(source.indexOf('const hasApplicationForm ='), source.indexOf('const cleanLabel ='));
+    expect(formCheck).toContain('scanControls(');
+    expect(formCheck).not.toContain('document.querySelectorAll');
+  });
+});
+
 describe('popup and dialog guardrails', () => {
   it('handles same-host popup adoption and dismisses JavaScript dialogs', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
