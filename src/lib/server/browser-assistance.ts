@@ -205,9 +205,22 @@ export interface BrowserFormField {
 }
 
 const SENSITIVE_FIELD_SIGNAL = /\b(work authorization|authorized to work|eligible to work|eligibility|work permit|sponsorship|visa|citizenship|work email|business email|employer email|work phone|office phone|alternate email|secondary email|alternate phone|secondary phone|referrer|maiden(?: first| given| middle| last| family| full)? name|former(?: first| given| middle| last| family| full)? name|previous(?: first| given| middle| last| family| full)? name|other(?: first| given| middle| last| family| full)? name|alias|nickname|spouse|parent|guardian|relative|friend|colleague|immigration|race|ethnicity|gender|sex|pronoun|disability|veteran|military|date of birth|birth date|age|social security|\bssn\b|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|current employer|previous employer|employer|company|organization|school|password|resume|cover letter|upload|legal|attestation|consent|privacy|demographic|accommodation|screening|preferred|desired|relocation|commute|street address|work location|manager|supervisor|recruiter|hiring manager|credit card|billing name|shipping name|other email|previous email|former email|reference email|other phone|previous phone|former phone|reference phone|other url|previous url|former url)\b/i;
+export function cleanBrowserLabel(value: string | undefined): string {
+  const normalized = (value ?? '').replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = normalized.split(' ').filter(Boolean);
+  if (words.length > 1 && words.length % 2 === 0) {
+    const midpoint = words.length / 2;
+    const first = words.slice(0, midpoint).join(' ');
+    const second = words.slice(midpoint).join(' ');
+    if (first.toLocaleLowerCase() === second.toLocaleLowerCase()) return first.slice(0, 400);
+  }
+  return normalized.slice(0, 400);
+}
+
 function fieldSignal(field: BrowserFormField): string {
-  return [field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.description, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
-    .filter(Boolean)
+  return [...new Set([field.name, field.id, field.autocomplete, field.inputMode, field.groupName, field.groupLabel, field.label, field.ariaLabel, field.placeholder, field.title, field.description, field.dataTestId, field.dataAutomationId, field.dataTest, field.dataQa, field.dataFieldId, field.optionLabel]
+    .map((value) => cleanBrowserLabel(value))
+    .filter(Boolean))]
     .join(' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[._\[\]-]+/g, ' ')
@@ -1504,7 +1517,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
 }
 
 function cleanQuestionText(value: string | undefined): string {
-  return (value ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  return cleanBrowserLabel(value);
 }
 
 function humanizeQuestionName(value: string | undefined): string {
@@ -3346,7 +3359,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
   }
 
-  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+  const rawControls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -3413,6 +3426,13 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     })
   );
 
+  const controls = rawControls.map((control) => ({
+    ...control,
+    label: cleanBrowserLabel(control.label),
+    groupLabel: cleanBrowserLabel(control.groupLabel),
+    optionLabel: cleanBrowserLabel(control.optionLabel),
+    ariaLabel: cleanBrowserLabel(control.ariaLabel)
+  }));
   const populatedStandardFields = new Set<number>();
   const standardFieldValues = new Map<number, string>();
   for (const [index, control] of controls.entries()) {
@@ -4901,7 +4921,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     return { advanced: false, missingFields: [], validationErrors: [] };
   }
   const selector = getApplicationAdapterFieldSelector(session.details.provider);
-  const fields = await session.page.locator(selector).evaluateAll((elements) =>
+  const rawFields = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -4966,6 +4986,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
       }];
     })
   );
+  const fields = rawFields.map((field) => ({ ...field, label: cleanBrowserLabel(field.label), groupLabel: cleanBrowserLabel(field.groupLabel) }));
   const missing = new Set<string>();
   const choiceGroups = new Map<string, { type: string; required: boolean; answered: boolean; valid: boolean; label: string }>();
   for (const field of fields) {
@@ -5085,7 +5106,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   const currentPageUrl = new URL(await session.page.url());
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
-  const controls = await session.page.locator(selector).evaluateAll((elements) =>
+  const rawControls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
@@ -5213,6 +5234,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     })
   );
 
+  const controls = rawControls.map((control) => ({
+    ...control,
+    label: cleanBrowserLabel(control.label),
+    groupLabel: cleanBrowserLabel(control.groupLabel),
+    ariaLabel: cleanBrowserLabel(control.ariaLabel),
+    placeholder: cleanBrowserLabel(control.placeholder)
+  }));
   const fields = new Set<ConfirmedProfileField>();
   const verifiedFields = new Set<string>();
   const skipped: Array<{ field: string; reason: string }> = [];
@@ -5238,7 +5266,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     if (!control.visible || control.disabled || control.readOnly) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
-    const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
+    const fieldLabel = cleanBrowserLabel(control.label || control.ariaLabel || control.placeholder || field).slice(0, 120);
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
       schemaField.name === control.name || schemaField.name === control.id
     ) ?? [];
