@@ -224,7 +224,7 @@ const MAX_RESOLVED_APPLICATION_CACHE = 500;
 function resolveApplication(applicationId: string): ResolvedApplicationTarget {
   const client = getDatabase().sqlite;
   const row = client.prepare(
-    'SELECT a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, j.employer_name AS employerName, j.title, j.manual_url AS manualUrl, a.updated_at AS applicationUpdatedAt, j.updated_at AS jobUpdatedAt, (SELECT MAX(retrieved_at) FROM job_source_records WHERE job_posting_id = a.job_posting_id) AS sourceRecordsUpdatedAt, (SELECT MAX(retrieved_at) FROM custom_feed_job_records WHERE job_posting_id = a.job_posting_id) AS customRecordsUpdatedAt, (SELECT MAX(last_synced_at) FROM federated_job_records WHERE job_posting_id = a.job_posting_id) AS federatedRecordsUpdatedAt FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
+    'SELECT a.job_posting_id AS jobId, a.browser_application_url AS browserApplicationUrl, j.employer_name AS employerName, j.title, j.manual_url AS manualUrl, a.updated_at AS applicationUpdatedAt, j.last_seen_at AS jobUpdatedAt, (SELECT MAX(retrieved_at) FROM job_source_records WHERE job_posting_id = a.job_posting_id) AS sourceRecordsUpdatedAt, (SELECT MAX(retrieved_at) FROM custom_feed_job_records WHERE job_posting_id = a.job_posting_id) AS customRecordsUpdatedAt, (SELECT MAX(last_synced_at) FROM federated_job_records WHERE job_posting_id = a.job_posting_id) AS federatedRecordsUpdatedAt FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?'
   ).get(applicationId) as {
     jobId: string;
     browserApplicationUrl: string | null;
