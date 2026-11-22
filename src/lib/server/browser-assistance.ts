@@ -1892,6 +1892,34 @@ export function applicationCityOptionMatches(city: string, state: string, option
   return parts.slice(1).some((part) => aliases.includes(normalizeApplicationAnswerOption(part)));
 }
 
+const COUNTRY_ALPHA3_ALIASES: Record<string, string> = {
+  usa: 'unitedstates',
+  gbr: 'unitedkingdom',
+  can: 'canada',
+  aus: 'australia',
+  nzl: 'newzealand',
+  deu: 'germany',
+  fra: 'france',
+  esp: 'spain',
+  ita: 'italy',
+  nld: 'netherlands',
+  che: 'switzerland',
+  aut: 'austria',
+  irl: 'ireland',
+  pol: 'poland',
+  prt: 'portugal',
+  bra: 'brazil',
+  mex: 'mexico',
+  ind: 'india',
+  chn: 'china',
+  jpn: 'japan',
+  kor: 'southkorea',
+  sgp: 'singapore',
+  zaf: 'southafrica',
+  are: 'unitedarabemirates',
+  sau: 'saudiarabia'
+};
+
 function normalizeApplicationCountryOption(value: string): string {
   const countryLabel = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ');
   const normalized = normalizeApplicationAnswerOption(countryLabel);
@@ -1904,7 +1932,15 @@ function normalizeApplicationCountryOption(value: string): string {
     britain: 'unitedkingdom',
     uae: 'unitedarabemirates'
   };
-  return aliases[normalized] ?? normalized;
+  if (aliases[normalized]) return aliases[normalized]!;
+  if (COUNTRY_ALPHA3_ALIASES[normalized]) return COUNTRY_ALPHA3_ALIASES[normalized]!;
+  if (/^[a-z]{2}$/.test(normalized)) {
+    const displayName = new Intl.DisplayNames(['en'], { type: 'region' }).of(normalized.toUpperCase());
+    if (displayName && displayName.toLowerCase() !== normalized) {
+      return normalizeApplicationAnswerOption(displayName);
+    }
+  }
+  return normalized;
 }
 
 export function confirmedProfileValueForMaxLength(

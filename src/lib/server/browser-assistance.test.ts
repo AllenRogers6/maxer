@@ -1897,6 +1897,9 @@ describe('Auto Apply browser and form progression', () => {
     expect(applicationAnswerMatchesOption('Countries of work', 'USA', 'United States', 'US')).toBe(true);
     expect(applicationAnswerMatchesOption('Countries of work', 'Canada', 'Canada', 'CA')).toBe(true);
     expect(applicationAnswerMatchesOption('Country of residence', 'United States', 'United States (+1)', 'US')).toBe(true);
+    expect(applicationAnswerMatchesOption('Country of residence', 'Germany', 'DE', 'DE')).toBe(true);
+    expect(applicationAnswerMatchesOption('Country of residence', 'Australia', 'AU', 'AUS')).toBe(true);
+    expect(applicationAnswerMatchesOption('Country of residence', 'United Kingdom', 'GBR', 'GBR')).toBe(true);
     expect(applicationAnswerMatchesOption('Work authorization', 'United States', 'US', 'US')).toBe(false);
   });
 
