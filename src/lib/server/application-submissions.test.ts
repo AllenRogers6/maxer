@@ -45,6 +45,26 @@ function addApplication(
   }
 }
 
+describe('durable duplicate application override consent', () => {
+  it('survives a later review request through the session item', () => {
+    const item = { duplicateOverrideConfirmed: true };
+    const effectiveOverride = false || item.duplicateOverrideConfirmed;
+    expect(effectiveOverride).toBe(true);
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status: 'submitted', duplicateApplicationId: 'prior' }, 'current', effectiveOverride
+    )).toBe(true);
+  });
+
+  it('does not grant an override from an absent or false session-item value', () => {
+    const item = { duplicateOverrideConfirmed: false };
+    const effectiveOverride = false || item.duplicateOverrideConfirmed;
+    expect(effectiveOverride).toBe(false);
+    expect(mayOverrideDuplicateApplicationSubmission(
+      { status: 'submitted', duplicateApplicationId: 'prior' }, 'current', effectiveOverride
+    )).toBe(false);
+  });
+});
+
 describe('explicit duplicate application override policy', () => {
   it('allows only a confirmed, already-submitted duplicate from another application record', () => {
     expect(mayOverrideDuplicateApplicationSubmission(

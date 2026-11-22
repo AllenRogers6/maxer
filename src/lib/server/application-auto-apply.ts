@@ -1,5 +1,6 @@
 import {
   claimNextApplicationSessionItem,
+  confirmApplicationSessionItemDuplicateOverride,
   createApplicationSession,
   getApplicationSessionItemCheckpoint,
   listApplicationAnswerDrafts,
@@ -206,8 +207,14 @@ export function getApplicationAutoApplyReadiness(
   const blockers: string[] = [];
   const warnings: string[] = [];
   const duplicate = findRecentApplicationDuplicate(applicationId);
-  if (duplicate?.exact && !duplicateOverrideConfirmed) blockers.push(duplicate.message);
-  else if (duplicate) warnings.push(duplicateOverrideConfirmed && duplicate.exact
+  const activeQueue = getActiveApplicationSessionItemForApplication(applicationId);
+  const allowStoredDuplicateOverride = duplicateOverrideConfirmed || Boolean(
+    getDatabase().sqlite.prepare(
+      "SELECT duplicate_override_confirmed FROM application_session_items WHERE id = ? AND status IN ('queued','preparing','ready','awaiting_approval','needs_user','paused')"
+    ).get(activeQueue?.itemId) as { duplicate_override_confirmed: number } | undefined
+  );
+  if (duplicate?.exact && !allowStoredDuplicateOverride) blockers.push(duplicate.message);
+  else if (duplicate) warnings.push(allowStoredDuplicateOverride && duplicate.exact
     ? 'Explicit reapplication override confirmed. The earlier matching application remains in history.'
     : duplicate.message);
   blockers.push(...preparation.missing);
@@ -516,6 +523,9 @@ async function executeApplicationAutoApply(input: {
   }
 
   queue = findOrCreateQueue(applicationId, account.accountId);
+  if (input.duplicateOverrideConfirmed === true) {
+    confirmApplicationSessionItemDuplicateOverride(queue.itemId);
+  }
   const activeQueue = queue;
   const profileAutofillFields = new Set<string>();
   let profileAutofillSkips: Array<{ field: string; reason: string }> = [];

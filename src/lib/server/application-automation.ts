@@ -651,6 +651,13 @@ export function retryApplicationSessionItem(id: string): void {
   audit('application_session_item_retried', 'application_session_item', id);
 }
 
+export function confirmApplicationSessionItemDuplicateOverride(id: string): void {
+  const changed = getDatabase().sqlite.prepare(
+    "UPDATE application_session_items SET duplicate_override_confirmed = 1, updated_at = ? WHERE id = ? AND status IN ('preparing','ready','awaiting_approval','needs_user','paused')"
+  ).run(now(), id).changes;
+  if (!changed) throw new Error('The application queue item cannot store a duplicate override in its current state.');
+}
+
 export function getApplicationSessionItem(id: string): {
   sessionId: string;
   applicationId: string;
@@ -658,18 +665,20 @@ export function getApplicationSessionItem(id: string): {
   accountId: string | null;
   adapter: ApplicationAdapter | null;
   status: string;
+  duplicateOverrideConfirmed: boolean;
 } | null {
   const row = getDatabase().sqlite.prepare(
-    'SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.account_id AS accountId, i.status, s.mode FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ?'
+    'SELECT i.session_id AS sessionId, i.application_id AS applicationId, i.account_id AS accountId, i.status, i.duplicate_override_confirmed AS duplicateOverrideConfirmed, s.mode FROM application_session_items i JOIN application_sessions s ON s.id = i.session_id WHERE i.id = ?'
   ).get(id) as {
     sessionId: string;
     applicationId: string;
     accountId: string | null;
     status: string;
+    duplicateOverrideConfirmed: number;
     mode: ApplicationSessionMode;
   } | undefined;
   if (!row) return null;
-  return { ...row, adapter: adapterForApplication(row.applicationId) };
+  return { ...row, duplicateOverrideConfirmed: row.duplicateOverrideConfirmed === 1, adapter: adapterForApplication(row.applicationId) };
 }
 
 export interface ApplicationCapabilityStatus {

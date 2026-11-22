@@ -88,6 +88,7 @@ export async function getApplicationSubmissionPreview(
   recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
   if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
+  const effectiveDuplicateOverrideConfirmed = duplicateOverrideConfirmed || item.duplicateOverrideConfirmed;
   const client = getDatabase().sqlite;
   const application = client.prepare('SELECT a.status, a.final_reviewed_at AS finalReviewedAt, j.title, j.employer_name AS employerName FROM applications a JOIN job_postings j ON j.id = a.job_posting_id WHERE a.id = ?')
     .get(item.applicationId) as { status: string; finalReviewedAt: string | null; title: string; employerName: string } | undefined;
@@ -139,7 +140,7 @@ export async function getApplicationSubmissionPreview(
   const sessionDaily = client.prepare("SELECT COUNT(*) AS count FROM application_submission_runs WHERE session_id = ? AND julianday(created_at) >= julianday('now','-1 day') AND status NOT IN ('cancelled','manual_required')").get(sessionId) as { count: number };
   if (sessionDaily.count >= session.daily_quota) reasons.push('The application session daily quota has been reached.');
   const duplicate = findExactDuplicateApplicationSubmission(client, item.applicationId);
-  if (!mayOverrideDuplicateApplicationSubmission(duplicate, item.applicationId, duplicateOverrideConfirmed)) {
+  if (!mayOverrideDuplicateApplicationSubmission(duplicate, item.applicationId, effectiveDuplicateOverrideConfirmed)) {
     reasons.push(duplicate?.duplicateApplicationId === item.applicationId
       ? duplicate.status === 'uncertain'
         ? 'A previous submission outcome is uncertain. Verify it directly with the employer before doing anything else.'
@@ -155,7 +156,7 @@ export async function getApplicationSubmissionPreview(
     applicationId: item.applicationId,
     sessionId,
     itemId,
-    duplicateOverrideConfirmed,
+    duplicateOverrideConfirmed: effectiveDuplicateOverrideConfirmed,
     employerName: application.employerName,
     title: application.title,
     adapterId: adapter?.id ?? null,
@@ -182,7 +183,7 @@ export async function getApplicationSubmissionPreview(
     ? issueApplicationSubmissionApproval({ applicationId: item.applicationId, sessionId, itemId, reviewHash })
     : null;
   return {
-    applicationId: item.applicationId, sessionId, itemId, duplicateOverrideConfirmed, employerName: application.employerName,
+    applicationId: item.applicationId, sessionId, itemId, duplicateOverrideConfirmed: effectiveDuplicateOverrideConfirmed, employerName: application.employerName,
     title: application.title, host: review ? new URL(review.pageUrl).hostname : adapter?.host ?? null,
     permission: adapter ? {
       status: adapter.permissionStatus, host: adapter.host, platformId: adapter.platformId,
@@ -257,7 +258,7 @@ export async function approveAndSubmitApplication(input: {
       throw new Error('The employer permission changed after approval.');
     }
     const duplicate = findExactDuplicateApplicationSubmission(client, preview.applicationId);
-    if (!mayOverrideDuplicateApplicationSubmission(duplicate, preview.applicationId, input.duplicateOverrideConfirmed === true)) {
+    if (!mayOverrideDuplicateApplicationSubmission(duplicate, preview.applicationId, item.duplicateOverrideConfirmed || input.duplicateOverrideConfirmed === true)) {
       throw new Error(duplicate?.duplicateApplicationId === preview.applicationId
         ? 'A submission already exists for this application. Verify its employer-side result first.'
         : duplicate?.status === 'uncertain'
