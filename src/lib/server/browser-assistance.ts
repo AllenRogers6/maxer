@@ -576,7 +576,8 @@ export function formatProfileDateForControl(
     const monthYear = parseProfileMonthYear(source);
     if (!monthYear) return null;
     if (type === 'month') return monthYear;
-    return formatSignal.includes('-') ? monthYear.slice(5, 7) + '-' + monthYear.slice(0, 4)
+    return /mm\s*-\s*yyyy/i.test(formatSignal)
+      ? monthYear.slice(5, 7) + '-' + monthYear.slice(0, 4)
       : monthYear.slice(5, 7) + '/' + monthYear.slice(0, 4);
   }
   return source;

@@ -2559,3 +2559,44 @@ describe('profile date control normalization', () => {
     expect(formatProfileDateForControl('educationEndDate', 'Current', 'text', 'End date', '')).toBeNull();
   });
 });
+
+
+describe('date field type classification', () => {
+  it('classifies month inputs when their labels identify employment date fields', () => {
+    expect(classifyConfirmedProfileField({
+      tagName: 'input',
+      type: 'month',
+      label: 'Employment start date'
+    })).toBe('experienceStartDate');
+    expect(classifyConfirmedProfileField({
+      tagName: 'input',
+      type: 'month',
+      label: 'Education graduation date'
+    })).toBe('educationGraduationDate');
+  });
+
+  it('does not infer a date field from an unqualified month control', () => {
+    expect(classifyConfirmedProfileField({
+      tagName: 'input',
+      type: 'month',
+      label: 'Month'
+    })).toBeNull();
+  });
+
+  it('does not let punctuation elsewhere in a label override its explicit month format', () => {
+    expect(formatProfileDateForControl(
+      'experienceStartDate',
+      'Jan 2020',
+      'text',
+      'Work-history start date (MM/YYYY)',
+      ''
+    )).toBe('01/2020');
+    expect(formatProfileDateForControl(
+      'experienceStartDate',
+      'Jan 2020',
+      'text',
+      'Start date (MM-YYYY)',
+      ''
+    )).toBe('01-2020');
+  });
+});
