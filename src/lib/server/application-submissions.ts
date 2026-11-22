@@ -114,8 +114,8 @@ export function createApplicationSubmissionReviewSnapshot(
   const snapshot = {
     version: 1 as const,
     pageUrl,
-    fields: review.fields.map((field) => ({
-      label: field.label.slice(0, 200),
+    fields: review.fields.map((field, index) => ({
+      label: `Field ${index + 1}`,
       type: field.type.slice(0, 40),
       required: field.required,
       status: field.status,
