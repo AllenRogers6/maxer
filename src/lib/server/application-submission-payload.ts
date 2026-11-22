@@ -14,6 +14,7 @@ export interface SubmissionPayloadSnapshot {
   method: 'POST';
   enctype: 'multipart/form-data' | 'application/x-www-form-urlencoded' | 'application/json';
   entries: SubmissionPayloadEntry[];
+  rawBodyFingerprint?: string;
   fingerprint: string;
 }
 
@@ -74,7 +75,8 @@ export function createSubmissionPayloadFingerprint(
     snapshot.action,
     snapshot.method,
     snapshot.enctype,
-    canonicalEntries(snapshot.entries)
+    canonicalEntries(snapshot.entries),
+    snapshot.rawBodyFingerprint ?? null
   ])).digest('hex');
 }
 
@@ -286,7 +288,8 @@ export function createSubmissionPayloadSnapshotFromRequest(
     action: action.href,
     method: 'POST' as const,
     enctype: mediaType as SubmissionPayloadSnapshot['enctype'],
-    entries: fingerprintParsedEntries(parsed, Buffer.from(secretHex, 'hex'))
+    entries: fingerprintParsedEntries(parsed, Buffer.from(secretHex, 'hex')),
+    rawBodyFingerprint: hmac(Buffer.from(secretHex, 'hex'), request.body)
   };
   return { ...snapshot, fingerprint: createSubmissionPayloadFingerprint(snapshot) };
 }
@@ -315,6 +318,10 @@ export function compareSubmissionPayloadRequest(
   if (actualUrl.href !== expectedUrl.href) return reject('The outgoing request destination differs from the reviewed form action.');
   const mediaType = normalizedContentType(request.contentType);
   if (mediaType !== expected.enctype) return reject('The outgoing request encoding differs from the reviewed form.');
+  if (expected.rawBodyFingerprint &&
+      hmac(Buffer.from(secretHex, 'hex'), request.body) !== expected.rawBodyFingerprint) {
+    return reject('The outgoing API request body bytes differ from the blocked and reviewed payload.');
+  }
   const parsed = mediaType === 'multipart/form-data'
     ? parseMultipart(request.body, request.contentType)
     : mediaType === 'application/x-www-form-urlencoded'

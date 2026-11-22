@@ -53,6 +53,16 @@ describe('React/API JSON payload comparison', () => {
     expect(JSON.stringify(snapshot)).not.toContain('Example');
   });
 
+  it('rejects byte changes even when parsed JSON values are equivalent', () => {
+    const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
+    expect(snapshot).not.toBeNull();
+    const changedBytes = Buffer.from(JSON.stringify({
+      answers: [{ questionId: 'q1', response: 'Yes' }, { questionId: 'q2', response: false }],
+      candidate: { email: 'candidate@example.test', firstName: 'Example' }
+    }, null, 2));
+    expect(compareSubmissionPayloadRequest({ ...request, body: changedBytes }, snapshot!, secretHex).matched).toBe(false);
+  });
+
   it('accepts only the exact JSON endpoint and body after review', () => {
     const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
     expect(snapshot).not.toBeNull();

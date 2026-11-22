@@ -356,6 +356,19 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
     const host = requestUrl.hostname.toLowerCase();
+    if (gate.status === 'rejected' && method === 'GET') {
+      let isSameFormReload = false;
+      try {
+        const mainFrameNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
+        const reloadUrl = new URL(request.url());
+        reloadUrl.hash = '';
+        isSameFormReload = mainFrameNavigation && reloadUrl.href === gate.resetUrl;
+      } catch { /* Reject malformed reload destinations. */ }
+      if (isSameFormReload) {
+        this.active = null;
+        return 'pass';
+      }
+    }
     if (safeMethods.has(method)) return 'pass';
 
     const targetUrl = gate.snapshot?.action ?? gate.resetUrl;
