@@ -485,6 +485,8 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).not.toContain('phone country selection delegated to international phone control');
     expect(source).toContain('phone country combobox selection completed');
     expect(source).toContain('city free-text fallback completed');
+    expect(source).toContain("control.role = 'combobox'");
+    expect(source).toContain('question.options.length > 0');
     expect(source).toContain('[aria-selected="true"]');
     expect(source).toContain(String.raw`button, li, div, span, p, a';`);
     expect(source).toContain(String.raw`button, li, div, span, p, a')`);
@@ -1342,6 +1344,28 @@ describe('user-controlled application question review', () => {
 });
 
 describe('DOM-first ATS control handling', () => {
+  it('classifies schema-backed text inputs as dropdown questions without an ARIA role', () => {
+    const questions = buildBrowserApplicationQuestions([{
+      tagName: 'input',
+      type: 'text',
+      name: 'schedule_type',
+      id: 'schedule-type',
+      label: 'What type of schedule do you prefer?',
+      labels: [],
+      choices: ['On-site', 'Hybrid', 'Remote'],
+      required: true,
+      answered: false
+    }]);
+
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toMatchObject({
+      prompt: 'What type of schedule do you prefer?',
+      kind: 'single-choice',
+      options: ['On-site', 'Hybrid', 'Remote'],
+      required: true
+    });
+  });
+
   it('classifies custom combobox fields as single-choice questions with DOM options', () => {
     const questions = buildBrowserApplicationQuestions([{
       tagName: 'input',
