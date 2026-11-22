@@ -2635,14 +2635,14 @@ describe('unconfirmed employer upload retry cleanup', () => {
       networkEventCount: 0,
       uploadFailed: false
     };
-    expect(shouldClearUnconfirmedEmployerFileSelection(clean)).toBe(true);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hadExistingSelection: true })).toBe(false);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadPending: true })).toBe(false);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, filenameVisible: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection(clean)).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hadExistingSelection: true, uploadFailed: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadPending: true, uploadFailed: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, filenameVisible: true, uploadFailed: true })).toBe(false);
     expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, networkEventCount: 1 })).toBe(false);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadFailed: true })).toBe(false);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hasRemoveAction: true })).toBe(false);
-    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, fileInputRetained: false })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadFailed: true })).toBe(true);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hasRemoveAction: true, uploadFailed: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, fileInputRetained: false, uploadFailed: true })).toBe(false);
   });
 });
 
