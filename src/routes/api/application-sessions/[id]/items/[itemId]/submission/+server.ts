@@ -6,6 +6,7 @@ import type { RequestHandler } from './$types.js';
 const approvalSchema = z.object({
   action: z.literal('approve_and_submit'),
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
+  approvalToken: z.string().min(40).max(64),
   confirmed: z.literal(true),
   manualReviewConfirmed: z.literal(true)
 }).strict();

@@ -66,6 +66,7 @@
   ] as const;
   interface SubmissionPreview {
     employerName: string; title: string; host: string | null; canSubmit: boolean; reasons: string[]; reviewHash: string;
+    approvalToken: string | null; approvalExpiresAt: string | null;
     permission: { host: string; platformId: string; maxDailySubmissions: number; maxConcurrency: number } | null;
     platformLimits: { maxDailySubmissions: number; maxConcurrency: number };
     requiresManualReview: boolean; manualReviewFields: string[];
@@ -248,7 +249,7 @@
     try {
       const response = await fetch('/api/application-sessions/' + sessionId + '/items/' + itemId + '/submission', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'approve_and_submit', reviewHash: preview.reviewHash, confirmed: true, manualReviewConfirmed: true })
+        body: JSON.stringify({ action: 'approve_and_submit', reviewHash: preview.reviewHash, approvalToken: preview.approvalToken, confirmed: true, manualReviewConfirmed: true })
       });
       const result = await response.json() as { result?: { status: string; error?: string; result?: string }; error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Application submission was rejected.');
@@ -462,6 +463,7 @@
                         <section class="application-preparation" aria-label="Submission approval review">
                           <h4>Approval review · {submissionPreviews[item.id]!.employerName} — {submissionPreviews[item.id]!.title}</h4>
                           <p class="fine-print">Destination: {submissionPreviews[item.id]!.host ?? 'Not verified'} · Permission: {submissionPreviews[item.id]!.permission ? 'Approved for this exact host' : 'Manual submission only'}</p>
+                          {#if submissionPreviews[item.id]!.approvalExpiresAt}<p class="fine-print">This review approval expires at {new Date(submissionPreviews[item.id]!.approvalExpiresAt!).toLocaleTimeString()} and can be used once.</p>{/if}
                           <p class="fine-print">Maxer ATS-wide limit: {submissionPreviews[item.id]!.platformLimits.maxDailySubmissions} submissions per rolling 24 hours; {submissionPreviews[item.id]!.platformLimits.maxConcurrency} concurrent · Employer limit: {submissionPreviews[item.id]!.permission?.maxDailySubmissions ?? 'n/a'} per 24 hours; {submissionPreviews[item.id]!.permission?.maxConcurrency ?? 'n/a'} concurrent.</p>
                           {#if submissionPreviews[item.id]!.review}
                             <p class="fine-print">Live employer form: {submissionPreviews[item.id]!.review!.pageUrl} · Submit control: {submissionPreviews[item.id]!.review!.submitControlLabel ?? 'Not detected'}</p>

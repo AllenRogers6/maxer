@@ -300,3 +300,19 @@ describe('exact duplicate Auto Apply override', () => {
     expect(route).toContain('code: error.code');
   });
 });
+
+
+describe('value-bound, expiring submission approval', () => {
+  it('passes a fresh approval token through both automatic submission entry points', () => {
+    expect(run).toContain('approvalToken: preview.approvalToken!');
+    expect(run).toContain('approvalToken: submissionPreview.approvalToken!');
+  });
+
+  it('requires an approval token on the submission API and only stores its hash', () => {
+    const submissions = readFileSync(new URL('./application-submissions.ts', import.meta.url), 'utf8');
+    const route = readFileSync(new URL('../../../routes/api/application-sessions/[id]/items/[itemId]/submission/+server.ts', import.meta.url), 'utf8');
+    expect(submissions).toContain('consumeApplicationSubmissionApproval(input.approvalToken');
+    expect(submissions).toContain('createHash(\'sha256\').update(input.approvalToken).digest(\'hex\')');
+    expect(route).toContain('approvalToken: z.string().min(40).max(64)');
+  });
+});

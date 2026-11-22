@@ -377,6 +377,7 @@ export async function runApplicationAutoApply(input: {
           sessionId: queue.sessionId,
           itemId: queue.itemId,
           reviewHash: preview.reviewHash,
+          approvalToken: preview.approvalToken!,
           confirmed: true,
           manualReviewConfirmed: true
         });
@@ -784,6 +785,7 @@ export async function runApplicationAutoApply(input: {
           sessionId: activeQueue.sessionId,
           itemId: activeQueue.itemId,
           reviewHash: submissionPreview.reviewHash,
+          approvalToken: submissionPreview.approvalToken!,
           confirmed: true,
           manualReviewConfirmed: true
         });

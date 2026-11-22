@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { consumeApplicationSubmissionApproval, issueApplicationSubmissionApproval } from './application-submission-approval.js';
 import { getDatabase } from './db/index.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
 import { getApplicationSessionItem, requireApplicationCapability } from './application-automation.js';
@@ -14,7 +15,7 @@ type ApplicationSubmissionResult =
   | { status: 'blocked'; confirmed: false; error: string }
   | { status: 'uncertain'; confirmed: false; error: string };
 
-export async function getApplicationSubmissionPreview(sessionId: string, itemId: string) {
+export async function getApplicationSubmissionPreview(sessionId: string, itemId: string, issueApprovalToken = true) {
   recoverInterruptedApplicationSubmissions();
   const item = getApplicationSessionItem(itemId);
   if (!item || item.sessionId !== sessionId) throw new Error('Application queue item was not found.');
@@ -95,6 +96,11 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
       submissionPayloadGate: review.submissionPayloadGate
     } : null
   };
+  const canSubmit = reasons.length === 0;
+  const reviewHash = snapshotHash(hashPayload);
+  const approval = canSubmit && issueApprovalToken
+    ? issueApplicationSubmissionApproval({ applicationId: item.applicationId, sessionId, itemId, reviewHash })
+    : null;
   return {
     applicationId: item.applicationId, sessionId, itemId, employerName: application.employerName,
     title: application.title, host: review ? new URL(review.pageUrl).hostname : adapter?.host ?? null,
@@ -119,24 +125,33 @@ export async function getApplicationSubmissionPreview(sessionId: string, itemId:
       ...(review?.fields.filter((field) => field.required && field.status === 'manual-review').map((field) => field.label) ?? []),
       ...(review?.evidence.filter((entry) => entry.verifyResult !== 'passed').map((entry) => entry.label + ' (autofill verification failed)') ?? [])
     ],
-    canSubmit: reasons.length === 0,
+    canSubmit,
     reasons: [...new Set(reasons)],
-    reviewHash: snapshotHash(hashPayload)
+    reviewHash,
+    approvalToken: approval?.token ?? null,
+    approvalExpiresAt: approval?.expiresAt ?? null
   };
 }
 
 export async function approveAndSubmitApplication(input: {
-  sessionId: string; itemId: string; reviewHash: string;
+  sessionId: string; itemId: string; reviewHash: string; approvalToken: string;
   confirmed: boolean; manualReviewConfirmed: boolean;
 }): Promise<ApplicationSubmissionResult> {
   if (input.confirmed !== true || input.manualReviewConfirmed !== true) {
     throw new Error('Explicit approval and confirmation of manual screening/legal review are required.');
   }
-  const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId);
+  const preview = await getApplicationSubmissionPreview(input.sessionId, input.itemId, false);
   if (preview.reviewHash !== input.reviewHash) throw new Error('The application changed after review. Refresh the review and approve the current version.');
   if (!preview.canSubmit || !preview.permission || !preview.review) {
     throw new Error(preview.reasons.join(' ') || 'The current review is not ready for submission.');
   }
+  const approvalConsumed = consumeApplicationSubmissionApproval(input.approvalToken, {
+    applicationId: preview.applicationId,
+    sessionId: input.sessionId,
+    itemId: input.itemId,
+    reviewHash: preview.reviewHash
+  });
+  if (!approvalConsumed) throw new Error('This submission approval expired or was already used. Reload the live review and approve the current form again.');
   const approvedControlIndex = preview.review.submitControlIndex;
   if (approvedControlIndex === null) throw new Error('The employer submit control is no longer available. Refresh the review.');
   const permission = preview.permission;
@@ -148,7 +163,7 @@ export async function approveAndSubmitApplication(input: {
     throw new Error('The approved destination no longer matches this queue item.');
   }
   const id = randomUUID();
-  const approvalHash = createHash('sha256').update(id + ':' + preview.reviewHash).digest('hex');
+  const approvalHash = createHash('sha256').update(input.approvalToken).digest('hex');
   const timestamp = new Date().toISOString();
   const client = getDatabase().sqlite;
   client.transaction(() => {
