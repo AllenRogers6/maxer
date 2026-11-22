@@ -9,7 +9,7 @@ import {
   serializeAdapterSubmissionByProvider
 } from './application-adapter-contracts.js';
 
-const providers = APPLICATION_ADAPTER_IDS.filter((id) => getApplicationAdapterMaturity(id) === 'provider-specialized');
+const providers = ['greenhouse', 'lever', 'ashby', 'workday', 'icims', 'smartrecruiters'] as const;
 const hosts: Record<string, string> = {
   greenhouse: 'boards.greenhouse.io',
   lever: 'jobs.lever.co',
@@ -36,6 +36,7 @@ const requestFor = (provider: typeof providers[number]) => ({
 
 describe('ATS submission contracts', () => {
   it('defines a separate capture and response contract for each specialized adapter', () => {
+    expect(APPLICATION_ADAPTER_IDS.filter((id) => getApplicationAdapterMaturity(id) === 'provider-specialized').sort()).toEqual([...providers].sort());
     expect(listAdapterSubmissionContracts().map((item) => item.adapterId).sort()).toEqual([...providers].sort());
     for (const provider of providers) {
       const contract = getAdapterSubmissionContract(provider);
