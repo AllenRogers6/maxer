@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TLSSocket } from 'node:tls';
-import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, matchApplicationConfirmationEmail, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
+import { buildXOAuth2Payload, clearMailboxOAuthTokenCacheForTests, matchApplicationConfirmationEmail, shouldMarkApplicationConfirmationEmailScanned, parseImapSearchUids, parsePop3UidList, resolveMailboxAuth, setMailboxSocketFactoryForTests, syncImapMailbox, syncPop3Mailbox } from './job-alert-mailbox.js';
 
 const mailboxSource = readFileSync(new URL('./job-alert-mailbox.ts', import.meta.url), 'utf8');
 const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
@@ -26,6 +26,28 @@ describe('employer submission confirmation email matching', () => {
     expect(scan).toContain('captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })');
     expect(scan).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
     expect(scan).not.toContain('if (captureApplicationConfirmationEmail');
+  });
+
+  it('defers scans briefly when no submission run is visible yet', () => {
+    const messageDate = '2026-11-21T12:00:00.000Z';
+    const now = Date.parse(messageDate);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 0, pendingMatchingRunCount: 0, now: now + 119_000 })).toBe(false);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 0, pendingMatchingRunCount: 0, now: now + 120_000 })).toBe(true);
+  });
+
+  it('defers ambiguous matches while a submission is still in flight', () => {
+    const messageDate = '2026-11-21T12:00:00.000Z';
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 2, pendingMatchingRunCount: 1 })).toBe(false);
+    expect(shouldMarkApplicationConfirmationEmailScanned({ messageDate, matchingRunCount: 2, pendingMatchingRunCount: 0 })).toBe(true);
+  });
+
+  it('writes the scan marker only in the successful reconciliation branch', () => {
+    const importFlow = mailboxSource.slice(
+      mailboxSource.indexOf('async function importRawMessage'),
+      mailboxSource.indexOf('function popWrite', mailboxSource.indexOf('async function importRawMessage'))
+    );
+    expect(importFlow.match(/markMessageConfirmationScanned\\(mailboxKey, uid\\)/g)).toHaveLength(1);
+    expect(importFlow).toContain('if (captureApplicationConfirmationEmail');
   });
 
   it('matches only a post-attempt confirmation that names both the employer and role', () => {

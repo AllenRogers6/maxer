@@ -277,6 +277,20 @@ function normalizeConfirmationText(value: string): string {
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
+export function shouldMarkApplicationConfirmationEmailScanned(input: {
+  messageDate: string;
+  matchingRunCount: number;
+  pendingMatchingRunCount: number;
+  now?: number;
+}): boolean {
+  const messageAt = Date.parse(input.messageDate);
+  if (!Number.isFinite(messageAt)) return true;
+  if (input.matchingRunCount === 1) return true;
+  if (input.pendingMatchingRunCount > 0) return false;
+  if (input.matchingRunCount > 1) return true;
+  return (input.now ?? Date.now()) - messageAt >= 2 * 60_000;
+}
+
 export function matchApplicationConfirmationEmail(input: {
   subject: string;
   text: string;
@@ -324,7 +338,7 @@ function captureApplicationConfirmationEmail(input: {
   contentHash: string;
   parsed: ReturnType<typeof parseRawEmailMessage>;
   raw: string;
-}): void {
+}): boolean {
   const sender = normalizeEmailSender(input.parsed.sender);
   const messageDate = parseMessageDate(input.raw);
   if (!sender || !messageDate) return true;
@@ -332,11 +346,22 @@ function captureApplicationConfirmationEmail(input: {
   if (!/^[a-z0-9.-]{1,253}$/.test(senderDomain) || senderDomain.startsWith('.') || senderDomain.endsWith('.')) return true;
 
   const client = getDatabase().sqlite;
-  const uncertain = client.prepare(
-    "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, j.employer_name AS employerName, j.title FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE r.status = 'uncertain' AND r.started_at IS NOT NULL ORDER BY r.started_at DESC LIMIT 100"
-  ).all() as Array<{ runId: string; applicationId: string; startedAt: string; employerName: string; title: string }>;
-  if (!uncertain.length) return;
-  const matches = uncertain.flatMap((run) => {
+  const candidates = client.prepare(
+    "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, r.status, j.employer_name AS employerName, j.title " +
+    "FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id " +
+    "WHERE r.status IN ('uncertain','approved','submitting') AND r.started_at IS NOT NULL " +
+    "AND julianday(r.started_at) >= julianday(?) - 14 " +
+    "AND julianday(r.started_at) <= julianday(?) + (2.0 / 1440.0) " +
+    "ORDER BY r.started_at DESC LIMIT 100"
+  ).all(messageDate, messageDate) as Array<{
+    runId: string;
+    applicationId: string;
+    startedAt: string;
+    status: string;
+    employerName: string;
+    title: string;
+  }>;
+  const matches = candidates.flatMap((run) => {
     const matchedSignals = matchApplicationConfirmationEmail({
       subject: input.parsed.subject,
       text: input.parsed.text,
@@ -348,7 +373,17 @@ function captureApplicationConfirmationEmail(input: {
     });
     return matchedSignals ? [{ ...run, matchedSignals }] : [];
   });
-  if (matches.length !== 1) return;
+  const pendingMatchingRunCount = candidates.filter((run) =>
+    run.status === 'approved' || run.status === 'submitting'
+  ).length;
+  if (matches.length !== 1) {
+    return shouldMarkApplicationConfirmationEmailScanned({
+      messageDate,
+      matchingRunCount: matches.length,
+      pendingMatchingRunCount
+    });
+  }
+
   const match = matches[0]!;
   client.prepare(
     'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -357,7 +392,13 @@ function captureApplicationConfirmationEmail(input: {
     input.contentHash, senderDomain, input.parsed.subject.replace(/[\r\n\0]/g, ' ').slice(0, 240),
     messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
   );
+  return shouldMarkApplicationConfirmationEmailScanned({
+    messageDate,
+    matchingRunCount: matches.length,
+    pendingMatchingRunCount
+  });
 }
+
 
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {
   const hash = createHash('sha256').update(raw).digest('hex');
@@ -370,8 +411,9 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
     parsed = parseRawEmailMessage(raw);
     if (!messageConfirmationScanned(mailboxKey, uid)) {
       try {
-        captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
-        markMessageConfirmationScanned(mailboxKey, uid);
+        if (captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })) {
+          markMessageConfirmationScanned(mailboxKey, uid);
+        }
       } catch {
         // Supplemental email matching must not block normal mailbox ingestion.
       }
@@ -382,7 +424,6 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
         mailboxKey, uid, messageId: parsed.messageId, hash, status: 'ignored', importedCount: 0,
         error: 'Duplicate message content.', receivedAt: new Date().toISOString()
       });
-      markMessageConfirmationScanned(mailboxKey, uid);
       return { checked: 0, imported: 0, failed: 0 };
     }
     const result = await importJobAlertPayload({
@@ -391,7 +432,6 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
     const status: MessageStatus = result.urlCount === 0 ? 'ignored' : result.imported > 0 ? 'imported' : 'failed';
     const error = result.results.filter(item => !item.imported).map(item => item.error).filter(Boolean).join('; ').slice(0, 500) || null;
     recordMessage({ mailboxKey, uid, messageId: parsed.messageId, hash, status, importedCount: result.imported, error, receivedAt: new Date().toISOString() });
-    markMessageConfirmationScanned(mailboxKey, uid);
     return { checked: 1, imported: result.imported, failed: status === 'failed' ? 1 : 0 };
   } catch (error) {
     const denied = error instanceof JobAlertSenderDeniedError;
@@ -401,7 +441,6 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
       error: error instanceof Error ? error.message.slice(0, 500) : 'Mailbox message import failed.',
       receivedAt: new Date().toISOString()
     });
-    markMessageConfirmationScanned(mailboxKey, uid);
     return { checked: 1, imported: 0, failed: denied ? 0 : 1 };
   }
 }
