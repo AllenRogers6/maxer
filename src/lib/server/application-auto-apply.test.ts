@@ -11,6 +11,9 @@ const resumeSelection = source.slice(
 const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('./worker.ts', import.meta.url), 'utf8');
 const browserAssistanceSource = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+const browserProgressSource = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+const browserQuestionWorkflowSource = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+const browserAttachmentsSource = readFileSync(new URL('./browser-assistance-attachments.ts', import.meta.url), 'utf8');
 const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
 const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
 const run = source.slice(source.indexOf('async function executeApplicationAutoApply'));
@@ -80,9 +83,9 @@ describe('resumable Auto Apply orchestration', () => {
       source.indexOf('const savedCheckpoint = getApplicationSessionItemCheckpoint'),
       source.indexOf('let stepMissingFields: string[] = []')
     );
-    const fingerprint = browserAssistanceSource.slice(
-      browserAssistanceSource.indexOf('export async function getApplicationFormCheckpointHash'),
-      browserAssistanceSource.indexOf('export async function advanceApplicationFormStep')
+    const fingerprint = browserProgressSource.slice(
+      browserProgressSource.indexOf('export async function getApplicationFormCheckpointHashForSession'),
+      browserProgressSource.indexOf('export async function advanceApplicationFormStepForSession')
     );
     expect(checkpoint).toContain('savedCheckpoint?.answerHash !== initialFormHash');
     expect(checkpoint).toContain('checkpointStep = 0');
@@ -128,17 +131,23 @@ describe('resumable Auto Apply orchestration', () => {
     expect(migrationRegistry).toContain("'0102_application_resume_prewarms.sql'");
   });
 
-  it('prewarms only the next queued resume when the existing Auto Tailor preference is enabled', () => {
-    const prewarm = source.slice(
+  it('queues only the next resume for the bounded prewarm worker when Auto Tailor is enabled', () => {
+    const scheduler = source.slice(
       source.indexOf('function scheduleNextQueuedResumePrewarm'),
-      source.indexOf('export function runApplicationAutoApply')
+      source.indexOf('export interface ApplicationResumePrewarmResult')
     );
-    expect(prewarm).toContain('preferences.autoTailorApplications');
-    expect(prewarm).toContain("status = 'queued'");
-    expect(prewarm).toContain('selectApplicationResume(next.applicationId)');
-    expect(prewarm).toContain('preparation.selection.resumeId || preparation.selection.tailoringId');
-    expect(prewarm).not.toContain('startApplicationBrowserAssistance(');
-    expect(prewarm).not.toContain('approveAndSubmitApplication(');
+    const processor = source.slice(
+      source.indexOf('export function processQueuedApplicationResumePrewarms'),
+      source.indexOf('const MAX_APPLICATION_RUN_WATCHDOG_MS')
+    );
+    expect(scheduler).toContain('preferences.autoTailorApplications');
+    expect(scheduler).toContain("status = 'queued'");
+    expect(scheduler).toContain('INSERT INTO application_resume_prewarms');
+    expect(scheduler).toContain('next.applicationId');
+    expect(scheduler).not.toContain('selectApplicationResume(');
+    expect(processor).toContain('selectApplicationResume(claim.applicationId)');
+    expect(processor).not.toContain('startApplicationBrowserAssistance(');
+    expect(processor).not.toContain('approveAndSubmitApplication(');
     expect(run).toContain('scheduleNextQueuedResumePrewarm(activeQueue.sessionId, activeQueue.itemId)');
   });
 
@@ -159,8 +168,9 @@ describe('resumable Auto Apply orchestration', () => {
       source.indexOf('function resolveAccount')
     );
     expect(readiness).toContain('findRecentApplicationDuplicate(applicationId)');
-    expect(readiness).toContain('duplicate?.exact && !duplicateOverrideConfirmed');
-    expect(readiness).toContain('duplicateOverrideConfirmed && duplicate.exact');
+    expect(readiness).toContain('duplicate?.exact && !allowStoredDuplicateOverride');
+    expect(readiness).toContain('storedOverride?.duplicate_override_confirmed === 1');
+    expect(readiness).toContain('duplicateOverrideConfirmed || storedOverride');
     expect(run).toContain('new DuplicateApplicationOverrideRequiredError(readiness.duplicate.message)');
   });
 
@@ -190,13 +200,13 @@ describe('resumable Auto Apply orchestration', () => {
   });
 
   it('checks recent vault authentication before decrypting reviewed application answers', () => {
-    const screening = run.slice(
-      run.indexOf("if (isVaultUnlocked() && autofillPermission.allowed && getApplicationCapabilityStatus(applicationId, 'screening').allowed)"),
-      run.indexOf('preparation = getApplicationPreparationReview(applicationId)')
+    const screening = browserQuestionWorkflowSource.slice(
+      browserQuestionWorkflowSource.indexOf('export async function fillReviewedApplicationAnswersForSession'),
+      browserQuestionWorkflowSource.indexOf('export async function getApplicationBrowserQuestionsForSession')
     );
-    expect(source).toContain('requireRecentVaultAuthentication');
-    expect(screening.indexOf('requireRecentVaultAuthentication()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
-    expect(screening).toContain('stage: \'reauthentication_required\'');
+    expect(browserQuestionWorkflowSource).toContain('runtime.requireRecentVaultAuthentication()');
+    expect(screening.indexOf('runtime.requireRecentVaultAuthentication()')).toBeLessThan(screening.indexOf('listApplicationAnswerDrafts(applicationId)'));
+    expect(screening).toContain('requireRecentVaultAuthentication');
   });
 
   it('reuses encrypted reviewed profile answers in headless Auto Apply with destination grants', () => {
@@ -282,9 +292,9 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('submits in the same Auto Apply run only when the exact employer grants submit capability and review is clean', () => {
     expect(run).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
-    expect(run).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
-    expect(run).toContain('submissionPreview.canSubmit && !submissionPreview.requiresManualReview');
-    expect(run).toContain('approveAndSubmitApplication');
+    expect(run).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
+    expect(run).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
+    expect(run).toContain('approveAndSubmitApplication({');
     expect(run).toContain('confirmed: true');
     expect(run).toContain('manualReviewConfirmed: true');
   });
@@ -302,8 +312,8 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('rechecks prepared applications when automatic submission is enabled later', () => {
     expect(run).toContain("queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed");
-    expect(run).toContain('getApplicationSubmissionPreview(queue.sessionId, queue.itemId)');
-    expect(run).toContain('preview.canSubmit && !preview.requiresManualReview');
+    expect(run).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
+    expect(run).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
   });
 
   it('does not restart an existing final review or create a duplicate submission attempt', () => {
@@ -347,7 +357,7 @@ describe('exact duplicate Auto Apply override', () => {
   });
 
   it('requires the UI to send a separate true override after the server blocks the first attempt', () => {
-    const route = readFileSync(new URL('../../../routes/api/applications/[id]/auto-apply/+server.ts', import.meta.url), 'utf8');
+    const route = readFileSync(new URL('../../routes/api/applications/[id]/auto-apply/+server.ts', import.meta.url), 'utf8');
     expect(route).toContain('duplicateOverrideConfirmed: z.literal(true).optional()');
     expect(route).toContain('DuplicateApplicationOverrideRequiredError');
     expect(route).toContain('code: error.code');
@@ -356,14 +366,16 @@ describe('exact duplicate Auto Apply override', () => {
 
 
 describe('value-bound, expiring submission approval', () => {
-  it('passes a fresh approval token through both automatic submission entry points', () => {
-    expect(run).toContain('approvalToken: preview.approvalToken!');
+  it('passes the fresh, value-bound approval token through the automatic submission path', () => {
     expect(run).toContain('approvalToken: submissionPreview.approvalToken!');
+    expect(run).toContain('reviewHash: submissionPreview.reviewHash');
+    expect(run).toContain('confirmed: true');
+    expect(run).toContain('manualReviewConfirmed: true');
   });
 
   it('requires an approval token on the submission API and only stores its hash', () => {
     const submissions = readFileSync(new URL('./application-submissions.ts', import.meta.url), 'utf8');
-    const route = readFileSync(new URL('../../../routes/api/application-sessions/[id]/items/[itemId]/submission/+server.ts', import.meta.url), 'utf8');
+    const route = readFileSync(new URL('../../routes/api/application-sessions/[id]/items/[itemId]/submission/+server.ts', import.meta.url), 'utf8');
     expect(submissions).toContain('consumeApplicationSubmissionApproval(input.approvalToken');
     expect(submissions).toContain('createHash(\'sha256\').update(input.approvalToken).digest(\'hex\')');
     expect(route).toContain('approvalToken: z.string().min(40).max(64)');
@@ -384,18 +396,18 @@ describe('resume attachment ordering', () => {
   });
 
   it('waits for form values to stabilize after uploaded documents and pauses on timeout', () => {
-    expect(ba).toContain('waitForEmployerResumeParsing(current)');
-    expect(ba).toContain('stableSamples >= 4');
-    expect(ba).toContain('The employer has not finished processing the uploaded resume.');
+    expect(browserAttachmentsSource).toContain('waitForEmployerResumeParsing(current, runtime)');
+    expect(browserAttachmentsSource).toContain('stableSamples >= 4');
+    expect(browserAttachmentsSource).toContain('The employer has not finished processing the uploaded resume.');
   });
 });
 
 
 describe('per-application Auto Apply mutex wiring', () => {
   it('serializes every start, continue, and visible action through the application-level lock', () => {
-    expect(source).toContain('runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input))');
+    expect(source).toContain('runWithApplicationMutex(input.applicationId, async () => {');
     expect(source).toContain("import { runWithApplicationMutex } from './application-run-lock.js'");
-    expect(source).toContain('async function executeApplicationAutoApply(input:');
+    expect(source).toContain('executeApplicationAutoApply(input, run)');
   });
 });
 
@@ -403,7 +415,8 @@ describe('per-application Auto Apply mutex wiring', () => {
 describe('Auto Apply mutex entry point', () => {
   it('exports a typed single-flight wrapper and keeps the operation body in the executor', () => {
     expect(source).toContain('export function runApplicationAutoApply(input: {');
-    expect(source).toContain('return runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input))');
+    expect(source).toContain('return runWithApplicationMutex(input.applicationId, async () => {');
+    expect(source).toContain('return await executeApplicationAutoApply(input, run);');
     expect(source).toContain('async function executeApplicationAutoApply(input: {');
     expect(source).toContain('const applicationId = input.applicationId;');
   });
@@ -459,7 +472,7 @@ describe('awaiting-approval browser restoration', () => {
     );
     const preparation = run.slice(
       run.indexOf('const application = getDatabase().sqlite.prepare'),
-      run.indexOf('const review = await getBrowserFinalApplicationReview')
+      run.indexOf('if (submissionPreview.canSubmit')
     );
     expect(queueRecovery).toContain("queue.status === 'awaiting_approval' && getApplicationCapabilityStatus(applicationId, 'submit').allowed");
     expect(queueRecovery).toContain('browserSessionReady = true');
@@ -469,7 +482,7 @@ describe('awaiting-approval browser restoration', () => {
     expect(preparation).toContain('attachSelectedApplicationDocuments(applicationId)');
     expect(preparation).toContain('autofillConfirmedProfile(applicationId)');
     expect(preparation).toContain('for (let convergencePass = 0; convergencePass < 3; convergencePass += 1)');
-    expect(preparation).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
+    expect(preparation).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
   });
 
   it('does not resume or retry a submitting or uncertain queue item', () => {
@@ -478,7 +491,7 @@ describe('awaiting-approval browser restoration', () => {
       run.indexOf('const application = getDatabase().sqlite.prepare')
     );
     expect(queueRecovery).toContain("queue.status === 'needs_user'");
-    expect(queueRecovery).toContain("'A submission is already in progress'");
+    expect(queueRecovery).toContain('A submission is already in progress. Check its outcome');
     expect(queueRecovery).not.toContain("queue.status === 'submitting' &&");
   });
 });
