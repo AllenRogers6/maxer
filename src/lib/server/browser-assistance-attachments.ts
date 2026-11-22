@@ -71,7 +71,7 @@ interface EmployerFileInput {
   progressPercent: number | null;
 }
 
-function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
+export function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
   return [input.id, input.name, input.testId, input.automationId, input.label]
     .map((value) => value.trim().toLowerCase())
     .join('\u0000');
@@ -96,7 +96,7 @@ export function resolveEmployerAttachmentReviewFiles(
   return verifiedAttachmentStillVisible ? [...verifiedFiles] : [];
 }
 
-async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
+export async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
   return page.locator('input[type="file"]').evaluateAll((elements) =>
     elements.map((element, index) => {
       const input = element as HTMLInputElement;
@@ -401,7 +401,7 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
   return documents;
 }
 
-async function waitForEmployerResumeParsing(session: ActiveBrowserSession): Promise<{ settled: boolean; elapsedMs: number; sampleCount: number }> {
+async function waitForEmployerResumeParsing(session: BrowserAttachmentSession, runtime: BrowserAttachmentRuntime): Promise<{ settled: boolean; elapsedMs: number; sampleCount: number }> {
   const startedAt = Date.now();
   const deadline = startedAt + 10_000;
   const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
@@ -450,7 +450,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
   attachedFiles: string[];
   notAttached: string[];
 }> {
-  let adapter: ReturnType<typeof requireApplicationCapability>;
+  let adapter: ReturnType<BrowserAttachmentRuntime['requireApplicationCapability']>;
   try {
     adapter = runtime.requireApplicationCapability(applicationId, 'attach_documents');
   } catch (error) {
@@ -884,7 +884,7 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
     }
 
     if (attachedFiles.length) {
-      const parsing = await waitForEmployerResumeParsing(current);
+      const parsing = await waitForEmployerResumeParsing(current, runtime);
       recordBrowserDebug(debugEnabled, 'browser', 'employer resume parsing settle check completed', {
         settled: parsing.settled,
         elapsedMs: parsing.elapsedMs,
