@@ -2029,7 +2029,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain('hasSuccessfulGreenhouseUploadStorageResponse(events)');
     expect(attachment).toContain("page_filename_and_storage_response");
     expect(attachment).toContain('expectedMetadata.every((expected) => liveInput.contextText.includes(expected.name))');
-    expect(attachment).toContain('uploadDeadline = Date.now() + (current.details.provider === \'greenhouse\' ? 30_000 : 15_000)');
+    expect(attachment).toContain("uploadDeadline = Date.now() + (uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? 30_000 : 20_000)");
     expect(source).toContain('hasRemoveAction: boolean');
     expect(source).toContain('The employer has not confirmed that the selected document finished uploading');
     expect(source).toContain("input.getAttribute('aria-describedby')");
