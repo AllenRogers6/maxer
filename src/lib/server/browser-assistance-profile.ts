@@ -1,4 +1,7 @@
 import { skillEquivalentPhrases } from './resume-matching.js';
+import { buildStructuredResumeEntries } from './structured-resume.js';
+import { normalizeApplicationAnswerOption } from './application-value-normalization.js';
+import { parsePhoneExtension } from '../international-profile.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 
 export type ConfirmedProfileField =
@@ -716,6 +719,7 @@ export function confirmedProfileFieldValueForControl(
     case 'portfolioUrl': return profile.portfolioUrl?.trim() ?? '';
     case 'applicationSource': return profile.applicationSource?.trim() ?? '';
   }
+  return '';
 }
 
 export function confirmedProfileFieldValue(
