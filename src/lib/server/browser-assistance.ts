@@ -1837,6 +1837,16 @@ export function resolveBrowserQuestionControlIndices(
   return resolved;
 }
 
+async function resolveApplicationFormFieldSelector(
+  page: BrowserPage,
+  provider: BrowserProvider
+): Promise<string> {
+  const scopedSelector = getApplicationAdapterFieldSelector(provider);
+  return await page.locator(scopedSelector).count() > 0
+    ? scopedSelector
+    : 'input, textarea, select';
+}
+
 export async function fillReviewedApplicationAnswers(
   applicationId: string,
   questionKeys: string[]
@@ -1867,7 +1877,7 @@ export async function fillReviewedApplicationAnswers(
 
   const drafts = listApplicationAnswerDrafts(applicationId);
   const draftsByKey = new Map(drafts.map((draft) => [stableApplicationAnswerQuestionKey(draft.questionKey), draft]));
-  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const questions = await getApplicationBrowserQuestions(applicationId);
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   const filledQuestions: string[] = [];
@@ -3098,7 +3108,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
   }
 
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
-  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+  const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const controls = await session.page.locator(fieldSelector).evaluateAll((elements) =>
     elements.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -3376,7 +3387,8 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Final review was stopped.', 409);
   }
 
-  const rawControls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+  const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const rawControls = await session.page.locator(fieldSelector).evaluateAll((elements) =>
     elements.map((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -3459,7 +3471,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     try {
       const value = control.role === 'combobox'
         ? (control.selectedValue ?? '')
-        : await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).nth(index).inputValue({ timeout: 1500 });
+        : await session.page.locator(fieldSelector).nth(index).inputValue({ timeout: 1500 });
       if (value.trim()) {
         populatedStandardFields.add(index);
         standardFieldValues.set(index, value.trim().slice(0, 500));
@@ -4096,7 +4108,7 @@ function buildSelectedUploadDocuments(applicationId: string): ApplicationUploadD
 async function waitForEmployerResumeParsing(session: ActiveBrowserSession): Promise<{ settled: boolean; elapsedMs: number; sampleCount: number }> {
   const startedAt = Date.now();
   const deadline = startedAt + 10_000;
-  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   let previousFingerprint = '';
   let stableSamples = 0;
   let sampleCount = 0;
@@ -4921,7 +4933,8 @@ export async function getApplicationFormCheckpointHash(applicationId: string): P
   if (!isPermittedBrowserRequestUrl(pageUrl.href, session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on the permitted host.', 403);
   }
-  const controls = await session.page.locator(getApplicationAdapterFieldSelector(session.details.provider)).evaluateAll((elements) =>
+  const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
+  const controls = await session.page.locator(fieldSelector).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const tagName = control.tagName.toLowerCase();
@@ -4996,7 +5009,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'no application form detected; refusing to advance', { provider: session.details.provider, pageKind }, 'warn');
     return { advanced: false, missingFields: [], validationErrors: [] };
   }
-  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const rawFields = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -5179,7 +5192,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   }
 
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
-  const selector = getApplicationAdapterFieldSelector(session.details.provider);
+  const selector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
   const currentPageUrl = new URL(await session.page.url());
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
