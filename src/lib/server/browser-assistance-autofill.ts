@@ -383,12 +383,24 @@ export async function autofillConfirmedProfileForSession(
     })
   );
 
-  const controls = rawControls.map((control) => ({
-    ...control,
-    label: cleanBrowserLabel(control.label),
-    groupLabel: cleanBrowserLabel(control.groupLabel),
-    ariaLabel: cleanBrowserLabel(control.ariaLabel),
-    placeholder: cleanBrowserLabel(control.placeholder)
+  const controls = await Promise.all(rawControls.map(async (control) => {
+    let valid = control.valid;
+    try {
+      const locator = session.page.locator('[data-maxer-uid="' + control.uid + '"]');
+      if (await locator.count() === 1) {
+        valid = (await locator.evaluate(readBrowserControlValidity)).valid;
+      }
+    } catch {
+      valid = false;
+    }
+    return {
+      ...control,
+      valid,
+      label: cleanBrowserLabel(control.label),
+      groupLabel: cleanBrowserLabel(control.groupLabel),
+      ariaLabel: cleanBrowserLabel(control.ariaLabel),
+      placeholder: cleanBrowserLabel(control.placeholder)
+    };
   }));
   const profileFieldForControl = (control: BrowserFormField): ApplicationProfileField | null => {
     const configured = resolveConfiguredProfileField(
