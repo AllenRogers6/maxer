@@ -386,7 +386,8 @@ export async function selectBrowserComboboxOption(
   answer: string,
   profileField?: ConfirmedProfileField,
   profile?: ExtractedResumeProfile,
-  profileControl?: BrowserFormField
+  profileControl?: BrowserFormField,
+  allowReplaceInvalid = false
 ): Promise<BrowserComboboxSelection> {
   const location = profile ? profileLocationParts(profile) : null;
   const existing = await locator.evaluate((element) => {
@@ -407,12 +408,15 @@ export async function selectBrowserComboboxOption(
         confirmedProfileReadbackMatches('city', location.city, existing)
       : applicationAnswerMatchesOption(prompt, answer, existing, existing) ||
         (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing, profileControl) : false);
-    return matchesConfirmedValue
-      ? { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 }
-      : {
-          stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
-          reason: 'The employer field already contains a value that does not match the confirmed profile. Maxer left it unchanged.'
-        };
+    if (matchesConfirmedValue) {
+      return { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 };
+    }
+    if (!allowReplaceInvalid) {
+      return {
+        stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
+        reason: 'The employer field already contains a value that does not match the confirmed profile. Maxer left it unchanged.'
+      };
+    }
   }
   const citySearch = profileField === 'city' && location?.city
     ? [location.city, location.state].filter(Boolean).join(', ')
