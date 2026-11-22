@@ -242,6 +242,16 @@ export const APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS: Readonly<Record<
   smartrecruiters: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'smartrecruiters' })
 };
 
+export function serializeAdapterSubmissionByProvider(
+  adapterId: ApplicationAdapterId,
+  input: ProviderSerializerInput
+): AdapterSubmissionSerializationResult {
+  const serializer = APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS[adapterId as keyof typeof APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS];
+  return serializer
+    ? serializer(input)
+    : { state: 'rejected', adapterId, reason: 'This adapter has no provider-specific application request serializer.' };
+}
+
 export function listAdapterSubmissionContracts(): AdapterSubmissionContract[] {
   return Object.values(CONTRACTS).filter((value): value is AdapterSubmissionContract => Boolean(value));
 }

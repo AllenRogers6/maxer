@@ -646,6 +646,26 @@ describe('popup and dialog guardrails', () => {
 });
 
 describe('provider-scoped API payload capture', () => {
+  it('uses the Greenhouse request serializer before accepting a captured payload', async () => {
+    const fixture = createPayloadGateFixture();
+    const pageUrl = 'https://boards.greenhouse.io/jobs/123/apply';
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.armCapture(fixture.secretHex, pageUrl, 'greenhouse');
+    const route = createInterceptedRequest(Buffer.from('first_name=Ada&last_name=Lovelace'), {
+      url: 'https://boards.greenhouse.io/jobs/123/apply',
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded',
+      navigation: false,
+      resourceType: 'fetch',
+      frameUrl: pageUrl
+    });
+    expect(await gate.inspect(route.route as never)).toBe('abort');
+    expect(route.state.aborted).toBe(true);
+    expect((await gate.wait(1000)).status).toBe('captured');
+    expect(gate.capturedSnapshot()?.rawBodyFingerprint).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+
   it('does not capture an otherwise same-origin API write on an auxiliary path', async () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();

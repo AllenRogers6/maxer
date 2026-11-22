@@ -11,6 +11,7 @@ import { getDataDirectory } from './db/index.js';
 import { loadBrowserProfileSnapshot, restoreNodriverBrowserProfile, saveBrowserProfileSnapshot, saveNodriverBrowserProfile } from './browser-profiles.js';
 import { isApplicationAdapterHost, type ApplicationAdapterId } from '../application-adapters.js';
 import { isPublicHostname } from './public-address.js';
+import { serializeAdapterSubmissionByProvider } from './application-adapter-contracts.js';
 import {
   compareSubmissionPayloadRequest,
   createSubmissionPayloadSnapshotFromRequest,
@@ -428,14 +429,24 @@ export class PlaywrightSubmissionPayloadGate {
       let body: Buffer;
       try { body = request.postDataBuffer() ?? Buffer.alloc(0); }
       catch { return abortCapture('The employer API request body could not be inspected. Submit manually.'); }
-      const snapshot = createSubmissionPayloadSnapshotFromRequest({
+      const submissionRequest = {
         url: request.url(),
         method,
         contentType: request.headers()['content-type'] ?? '',
         body
-      }, gate.secretHex, gate.provider);
-      if (!snapshot || !isLikelyFinalApplicationApiPath(snapshot.action, gate.provider)) {
-        return abortCapture('The employer API request is not a clearly identifiable final application/candidacy endpoint. No request was sent; submit manually.');
+      };
+      const snapshot = gate.provider === 'custom'
+        ? createSubmissionPayloadSnapshotFromRequest(submissionRequest, gate.secretHex)
+        : (() => {
+            const serialized = serializeAdapterSubmissionByProvider(gate.provider, {
+              documentUrl: gate.resetUrl,
+              request: submissionRequest,
+              secretHex: gate.secretHex
+            });
+            return serialized.state === 'capture-validated' ? serialized.snapshot : null;
+          })();
+      if (!snapshot || (gate.provider === 'custom' && !isLikelyFinalApplicationApiPath(snapshot.action))) {
+        return abortCapture('The employer API request does not match a provider-specific final-application contract. No request was sent; submit manually.');
       }
       let aborted = true;
       try { await route.abort('blockedbyclient'); } catch { aborted = false; }
