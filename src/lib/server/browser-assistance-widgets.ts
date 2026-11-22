@@ -246,6 +246,19 @@ export interface BrowserControlValidity {
   intlTelInputErrorCode: number | null;
 }
 
+export async function waitForBrowserControlValidity(
+  locator: BrowserLocator,
+  attempts = 8,
+  intervalMs = 100
+): Promise<BrowserControlValidity> {
+  let validity = await locator.evaluate(readBrowserControlValidity);
+  for (let attempt = 0; !validity.valid && attempt < Math.min(12, Math.max(0, attempts)); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(25, intervalMs))));
+    validity = await locator.evaluate(readBrowserControlValidity);
+  }
+  return validity;
+}
+
 export function readBrowserControlValidity(element: Element): BrowserControlValidity {
   const input = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   const isCombobox = input.getAttribute('role') === 'combobox';
