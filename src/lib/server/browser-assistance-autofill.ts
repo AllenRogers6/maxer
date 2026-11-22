@@ -98,6 +98,7 @@ export async function triggerEmployerResumeAutofillForSession(
   }
 
   await session.page.locator(selector).nth(matches[0]!.index).click({ timeout: 2000 });
+  session.questionCache = null;
   await new Promise((resolve) => setTimeout(resolve, 500));
   recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill triggered', {
     provider: session.details.provider,
@@ -140,6 +141,7 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
   const currentPageUrl = new URL(await session.page.url());
   const pageUrl = currentPageUrl.origin + currentPageUrl.pathname;
   const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
+  session.questionCache = null;
   const rawControls = await session.page.locator(selector).evaluateAll((elements) =>
     elements.map((element, index) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
