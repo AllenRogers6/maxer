@@ -21,6 +21,7 @@ export interface AdapterSubmissionContract {
     directApiEnabled: false;
     mutatesPayload: false;
     liveAcceptance: 'required';
+    verification: 'not-live-verified';
   };
   request: {
     method: 'POST';
@@ -57,7 +58,7 @@ const NEGATIVE_CONFIRMATION_PHRASES = [
 const CONTRACTS: Partial<Record<ApplicationAdapterId, AdapterSubmissionContract>> = {
   greenhouse: {
     adapterId: 'greenhouse', version: APPLICATION_ADAPTER_CONTRACT_VERSION,
-    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required' },
+    serializer: { kind: 'exact-browser-request-capture', directApiEnabled: false, mutatesPayload: false, liveAcceptance: 'required', verification: 'not-live-verified' },
     request: { method: 'POST', encodings: ENCODINGS, sameOrigin: true, exactBodyFingerprint: true },
     response: { automaticConfirmation: false, humanVerificationRequired: true, routePattern: /(?:thank.?you|confirmation|application.?received|submitted|success)/i, positivePhrases: POSITIVE_CONFIRMATION_PHRASES, negativePhrases: NEGATIVE_CONFIRMATION_PHRASES }
   },
@@ -224,6 +225,22 @@ export function assessAdapterSubmissionResponse(
     evidence: { sameOrigin, successfulHttpStatus, confirmationRoute, positiveText, negativeText, receiptReferencePresent }
   };
 }
+
+
+export type ProviderSerializerInput = Omit<SerializeAdapterSubmissionInput, 'adapterId'>;
+export type ProviderSerializer = (input: ProviderSerializerInput) => AdapterSubmissionSerializationResult;
+
+export const APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS: Readonly<Record<
+  'greenhouse' | 'lever' | 'ashby' | 'workday' | 'icims' | 'smartrecruiters',
+  ProviderSerializer
+>> = {
+  greenhouse: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'greenhouse' }),
+  lever: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'lever' }),
+  ashby: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'ashby' }),
+  workday: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'workday' }),
+  icims: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'icims' }),
+  smartrecruiters: (input) => serializeCapturedAdapterSubmission({ ...input, adapterId: 'smartrecruiters' })
+};
 
 export function listAdapterSubmissionContracts(): AdapterSubmissionContract[] {
   return Object.values(CONTRACTS).filter((value): value is AdapterSubmissionContract => Boolean(value));

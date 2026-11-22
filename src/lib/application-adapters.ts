@@ -21,7 +21,7 @@ export interface ApplicationAdapterSubmissionSpec {
   nativeForm: { enabled: boolean; methods: readonly ['POST']; encodings: readonly ['multipart/form-data', 'application/x-www-form-urlencoded'] };
   api: { enabled: false; reason: string };
   apiCapture: { enabled: boolean; methods: readonly ['POST']; encodings: readonly ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded']; maxRequests: number; sameOriginOnly: true; exactRawBody: true; requiresSeparateUserAttestation: true; pathPatterns: readonly string[] };
-  responseConfirmation: { status: 'unverified' | 'manual-only'; selectors: readonly string[]; positiveText: readonly string[]; negativeText: readonly string[]; requiresManualVerificationWhenUncertain: true };
+  responseConfirmation: { status: 'manual-only'; selectors: readonly string[]; positiveText: readonly string[]; negativeText: readonly string[]; requiresManualVerificationWhenUncertain: true };
 }
 
 export interface ApplicationAdapterDefinition {
@@ -437,14 +437,6 @@ export function isApplicationAdapterApiSubmissionPath(platformId: ApplicationAda
   }
 }
 
-const PROVIDER_CONFIRMATION_SPECS: Partial<Record<ApplicationAdapterId, ApplicationAdapterSubmissionSpec['responseConfirmation']>> = {
-  greenhouse: { status: 'unverified', selectors: ['#application_confirmation', '.application--success'], positiveText: ['thank you for applying', 'application received'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
-  lever: { status: 'unverified', selectors: ['.application-submitted', '[data-qa="application-confirmation"]'], positiveText: ['thank you for applying', 'application submitted'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true },
-  ashby: { status: 'unverified', selectors: ['[data-testid*="application-submitted"]', '[data-testid*="confirmation"]'], positiveText: ['application received', 'successfully applied'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
-  workday: { status: 'unverified', selectors: ['[data-automation-id="confirmationMessage"]', '[data-automation-id="applicationConfirmation"]'], positiveText: ['application submitted', 'thank you for applying'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true },
-  icims: { status: 'unverified', selectors: ['.iCIMS_JobAppConfirmation', '#jobapp-confirmation'], positiveText: ['application received', 'thank you for applying'], negativeText: ['unable to submit application'], requiresManualVerificationWhenUncertain: true },
-  smartrecruiters: { status: 'unverified', selectors: ['[data-test="application-success"]', '[data-test*="confirmation"]'], positiveText: ['application submitted', 'thank you for applying'], negativeText: ['submission failed'], requiresManualVerificationWhenUncertain: true }
-};
 const MANUAL_ONLY_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
   nativeForm: { enabled: false, methods: ['POST'], encodings: ['multipart/form-data', 'application/x-www-form-urlencoded'] },
   api: { enabled: false, reason: 'This adapter is recognized for destination detection only. No verified serializer or employer response contract is available; submit manually.' },
@@ -455,7 +447,7 @@ const PROVIDER_SPECIALIZED_SUBMISSION_SPEC: ApplicationAdapterSubmissionSpec = {
   nativeForm: { enabled: true, methods: ['POST'], encodings: ['multipart/form-data', 'application/x-www-form-urlencoded'] },
   api: { enabled: false, reason: 'A direct API serializer is not verified. The exploratory capture path is limited to one exact same-origin POST blocked before transmission and requires separate user attestation.' },
   apiCapture: { enabled: true, methods: ['POST'], encodings: ['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'], maxRequests: 1, sameOriginOnly: true, exactRawBody: true, requiresSeparateUserAttestation: true, pathPatterns: [] },
-  responseConfirmation: { status: 'unverified', selectors: [], positiveText: ['thank you for applying', 'application received', 'application submitted'], negativeText: ['submission failed', 'unable to submit application'], requiresManualVerificationWhenUncertain: true }
+  responseConfirmation: { status: 'manual-only', selectors: [], positiveText: [], negativeText: [], requiresManualVerificationWhenUncertain: true }
 };
 export function getApplicationAdapterUploadSpec(platformId: ApplicationAdapterId): ApplicationAdapterUploadSpec {
   return platformId === 'greenhouse' ? GREENHOUSE_UPLOAD_SPEC : DEFAULT_UPLOAD_SPEC;
@@ -465,8 +457,7 @@ export function getApplicationAdapterSubmissionSpec(platformId: ApplicationAdapt
   const patterns = API_SUBMISSION_PATH_PATTERNS[platformId] ?? [];
   return {
     ...PROVIDER_SPECIALIZED_SUBMISSION_SPEC,
-    apiCapture: { ...PROVIDER_SPECIALIZED_SUBMISSION_SPEC.apiCapture, enabled: patterns.length > 0, maxRequests: patterns.length ? 1 : 0, pathPatterns: patterns },
-    responseConfirmation: PROVIDER_CONFIRMATION_SPECS[platformId] ?? MANUAL_ONLY_SUBMISSION_SPEC.responseConfirmation
+    apiCapture: { ...PROVIDER_SPECIALIZED_SUBMISSION_SPEC.apiCapture, enabled: patterns.length > 0, maxRequests: patterns.length ? 1 : 0, pathPatterns: patterns }
   };
 }
 

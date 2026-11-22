@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APPLICATION_ADAPTER_IDS, getApplicationAdapterMaturity, isApplicationAdapterHost } from '../application-adapters.js';
 import {
+  APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS,
   assessAdapterSubmissionResponse,
   getAdapterSubmissionContract,
   listAdapterSubmissionContracts,
@@ -39,6 +40,8 @@ describe('ATS submission contracts', () => {
       const contract = getAdapterSubmissionContract(provider);
       expect(contract?.serializer.directApiEnabled).toBe(false);
       expect(contract?.serializer.mutatesPayload).toBe(false);
+      expect(contract?.serializer.verification).toBe('not-live-verified');
+      expect(APPLICATION_ADAPTER_SUBMISSION_SERIALIZERS[provider]).toBeTypeOf('function');
       expect(contract?.response.automaticConfirmation).toBe(false);
       expect(contract?.response.humanVerificationRequired).toBe(true);
     }

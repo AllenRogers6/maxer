@@ -242,7 +242,7 @@ describe('adapter-specific upload and submission transport specs', () => {
         expect(spec.nativeForm.enabled).toBe(true);
         expect(spec.apiCapture.enabled).toBe(true);
         expect(spec.apiCapture.maxRequests).toBe(1);
-        expect(spec.responseConfirmation.status).toBe('unverified');
+        expect(spec.responseConfirmation.status).toBe('manual-only');
       } else {
         expect(spec.nativeForm.enabled).toBe(false);
         expect(spec.apiCapture.enabled).toBe(false);
