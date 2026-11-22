@@ -660,8 +660,8 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
           label: option.label || option.textContent || ''
         })));
         const matches = options.filter((option) =>
-          applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value) ||
-          confirmedProfileOptionMatches(field, value, option.label, option.value, control)
+          applicationAnswerMatchesOption(fieldLabel, value, option.label ?? '', option.value ?? '') ||
+          confirmedProfileOptionMatches(field, value, option.label ?? '', option.value ?? '', control)
         );
         if (matches.length !== 1) {
           if (control.required) skipped.push({ field: fieldLabel, reason: 'Your confirmed profile country does not uniquely match an available employer option.' });
