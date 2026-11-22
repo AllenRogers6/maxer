@@ -42,7 +42,7 @@ import type { BrowserSubmissionRuntime, BrowserAutofillRuntime } from './browser
 import { fillReviewedApplicationAnswersForSession, getApplicationBrowserQuestionsForSession } from './browser-assistance-question-workflow.js';
 import type { BrowserQuestionCache, BrowserQuestionWorkflowRuntime } from './browser-assistance-question-workflow.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
-export { buildBrowserApplicationQuestions, applicationCityOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
+
 
 
 
