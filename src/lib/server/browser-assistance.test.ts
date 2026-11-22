@@ -489,6 +489,11 @@ describe('confirmed-profile autofill field selection', () => {
     expect(source).toContain('button, li, div');
     expect(source).toContain("element instanceof HTMLInputElement ? element.value.trim() : ''");
     expect(source).toContain("confirmedProfileReadbackMatches('city', location.city, retained)");
+    expect(source).toContain('combobox keyboard selection fallback completed');
+    expect(source).toContain("menu.visibleListboxCount === 1");
+    expect(source).toContain("element.getAttribute('aria-activedescendant')");
+    expect(source).toContain('hasRequiredHiddenControl');
+    expect(source).toContain("['list', 'both'].includes(freeTextState.autocomplete.toLowerCase())");
   });
 
   it('reports sanitized Greenhouse geocoding diagnostics when city suggestions are absent', () => {
