@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isLikelyFinalApplicationApiPath, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -187,6 +187,24 @@ describe('serialized browser page helper compatibility', () => {
 });
 
 describe('Playwright submission payload gate', () => {
+  it('blocks generic, profile, upload, GraphQL, and telemetry requests during API capture', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.armCapture(fixture.secretHex, fixture.pageUrl);
+    const request = createInterceptedRequest(Buffer.from(JSON.stringify({ candidate: 'x' })), {
+      url: 'https://jobs.example.test/graphql',
+      method: 'POST',
+      contentType: 'application/json',
+      navigation: false,
+      resourceType: 'fetch',
+      frameUrl: fixture.pageUrl
+    });
+    expect(await gate.inspect(request.route as never)).toBe('abort');
+    expect(request.state.aborted).toBe(true);
+    expect(gate.capturedSnapshot()).toBeNull();
+    expect((await gate.wait(1000)).status).toBe('rejected');
+  });
+
   it('captures and blocks a single same-origin React/API JSON request before transmission', async () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();

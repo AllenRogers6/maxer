@@ -38,6 +38,16 @@ describe('React/API JSON payload comparison', () => {
     body
   };
 
+  it('only classifies application/candidacy endpoints and rejects upload or background endpoints', () => {
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/api/applications/123/submit')).toBe(true);
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/api/jobs/123/apply')).toBe(true);
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/api/candidates/123/application')).toBe(true);
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/api/application/upload')).toBe(false);
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/api/profile/save')).toBe(false);
+    expect(isLikelyFinalApplicationApiPath('https://jobs.example.test/graphql')).toBe(false);
+    expect(isLikelyFinalApplicationApiPath('http://jobs.example.test/api/apply')).toBe(false);
+  });
+
   it('captures bounded JSON fields as HMAC-only fingerprints', () => {
     const snapshot = createSubmissionPayloadSnapshotFromRequest(request, secretHex);
     expect(snapshot).toMatchObject({ action: request.url, method: 'POST', enctype: 'application/json' });

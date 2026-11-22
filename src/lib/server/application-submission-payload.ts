@@ -266,6 +266,19 @@ function fingerprintParsedEntries(entries: readonly ParsedPayloadEntry[], secret
       });
 }
 
+export function isLikelyFinalApplicationApiPath(value: string): boolean {
+  let path = '';
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+    path = url.pathname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (/\/(?:uploads?|attachments?|files?|documents?|resumes?|storage|autosave|drafts?|profiles?|analytics|telemetry|tracking|events?)(?:\/|$)/i.test(path)) return false;
+  return /(?:^|\/)(?:apply|applications?|submit|submission|candidacy|candidates?)(?:\/|$)/i.test(path);
+}
+
 export function createSubmissionPayloadSnapshotFromRequest(
   request: SubmissionPayloadRequest,
   secretHex: string
@@ -283,7 +296,8 @@ export function createSubmissionPayloadSnapshotFromRequest(
   if (!parsed || !parsed.length || parsed.length > MAX_SUBMISSION_ENTRIES) return null;
   let action: URL;
   try { action = new URL(request.url); } catch { return null; }
-  if (action.protocol !== 'https:' || action.username || action.password || action.port) return null;
+  if (action.protocol !== 'https:' || action.username || action.password || action.port ||
+      !isLikelyFinalApplicationApiPath(action.href)) return null;
   const snapshot = {
     action: action.href,
     method: 'POST' as const,

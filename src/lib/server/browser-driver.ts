@@ -14,6 +14,7 @@ import { isPublicHostname } from './public-address.js';
 import {
   compareSubmissionPayloadRequest,
   createSubmissionPayloadSnapshotFromRequest,
+  isLikelyFinalApplicationApiPath,
   type CapturedSubmissionPayload,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
@@ -425,8 +426,8 @@ export class PlaywrightSubmissionPayloadGate {
         contentType: request.headers()['content-type'] ?? '',
         body
       }, gate.secretHex);
-      if (!snapshot || /\/(?:uploads?|attachments?|files?|documents?|resumes?|storage)(?:\/|$)/i.test(new URL(snapshot.action).pathname)) {
-        return abortCapture('The employer API request uses an unsupported or malformed payload. No request was sent; submit manually.');
+      if (!snapshot || !isLikelyFinalApplicationApiPath(snapshot.action)) {
+        return abortCapture('The employer API request is not a clearly identifiable final application/candidacy endpoint. No request was sent; submit manually.');
       }
       let aborted = true;
       try { await route.abort('blockedbyclient'); } catch { aborted = false; }
