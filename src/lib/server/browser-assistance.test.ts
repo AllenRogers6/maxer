@@ -1385,7 +1385,7 @@ describe('user-controlled application question review', () => {
   it('uses the enclosing field label for unlabeled radio and checkbox options', () => {
     const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
-    expect(scan).toContain("groupLabel: groupLabel || containerLabel");
+    expect(scan).toContain("groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel");
     expect(scan).toContain("optionLabel: isChoice ? labels.join(' ')");
   });
 
@@ -1656,6 +1656,7 @@ describe('DOM-first ATS control handling', () => {
 
   it('uses actual custom-combobox selection and hidden required-input validity', () => {
     const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
+    const autofillSource = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
     const answerFill = source.slice(
       source.indexOf('export async function fillReviewedApplicationAnswersForSession'),
       source.indexOf('export async function getApplicationBrowserQuestionsForSession')
@@ -1671,11 +1672,11 @@ describe('DOM-first ATS control handling', () => {
     const combobox = widgetSource.slice(widgetSource.indexOf('export async function selectBrowserComboboxOption'), widgetSource.indexOf('export async function ensureInternationalPhoneCountry'));
     expect(combobox).toContain('readBrowserComboboxOptions(locator, 4000)');
     expect(combobox).toContain('[location.city, location.state]');
-    expect(source).toContain('.slice(0, 300)');
+    expect(source + autofillSource).toContain('.slice(0, 300)');
     expect(combobox).toContain('applicationCityOptionMatches(location.city, location.state, option.label)');
-    expect(source).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.country ??');
-    expect(source).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
-    expect(source).toContain('expectedCurrentValue: currentValue');
+    expect(autofillSource).toContain('ensureInternationalPhoneCountry(session.page, locator, profile.country ??');
+    expect(autofillSource).toContain('phoneWidgetNationalValue(value, phoneCountry.dialCode)');
+    expect(autofillSource).toContain('expectedCurrentValue: currentValue');
   });
 });
 
