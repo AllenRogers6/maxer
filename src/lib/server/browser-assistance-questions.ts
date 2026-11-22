@@ -44,6 +44,7 @@ export interface BrowserApplicationQuestion {
   controlIdentities: BrowserQuestionControlIdentity[];
   controlOptionLabels: string[];
   answered: boolean;
+  invalid?: boolean;
   profileKey?: string;
   profileField?: ConfirmedProfileField;
   employerScoped?: boolean;
@@ -61,6 +62,7 @@ export interface BrowserQuestionControl extends BrowserFormField {
   choices?: string[];
   multiple?: boolean;
   answered?: boolean;
+  invalid?: boolean;
 }
 
 export function cleanQuestionText(value: string | undefined): string {
@@ -74,7 +76,7 @@ export function humanizeQuestionName(value: string | undefined): string {
 export function filterRequiredUnansweredBrowserQuestions(
   questions: readonly BrowserApplicationQuestion[]
 ): BrowserApplicationQuestion[] {
-  return questions.filter((question) => question.required && !question.answered);
+  return questions.filter((question) => question.required && (!question.answered || question.invalid === true));
 }
 
 export function filterBrowserApplicationQuestionsForPermissions(
@@ -97,6 +99,7 @@ export function buildBrowserApplicationQuestions(
     controlIdentities: BrowserQuestionControlIdentity[];
     controlOptionLabels: string[];
     answered: boolean;
+    invalid: boolean;
     identity: string;
     profileField?: ConfirmedProfileField;
   }>();
@@ -113,7 +116,7 @@ export function buildBrowserApplicationQuestions(
     const profileField = classifyConfirmedProfileField(control);
     const questionSignal = fieldSignal(control);
     if (/\b(?:longitude|latitude)\b/.test(questionSignal)) continue;
-    const missingRequiredProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField) && control.required && control.answered === false);
+    const missingRequiredProfileField = Boolean(profileField && PROFILE_QUESTION_FIELDS.has(profileField) && control.required && (control.answered === false || control.invalid === true));
     if (profileField && !phoneCountry && !missingRequiredProfileField) continue;
     if (phoneCountry && !control.choices?.length && !missingRequiredProfileField) continue;
     if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
@@ -179,6 +182,7 @@ export function buildBrowserApplicationQuestions(
     if (existing) {
       existing.required ||= control.required;
       existing.answered ||= control.answered === true;
+      existing.invalid ||= control.invalid === true;
       if (missingRequiredProfileField && profileField) existing.profileField = profileField;
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
@@ -196,6 +200,7 @@ export function buildBrowserApplicationQuestions(
         controlIdentities: [controlIdentity],
         controlOptionLabels: [optionLabel],
         answered: control.answered === true,
+        invalid: control.invalid === true,
         identity: cleanQuestionText(control.groupName || control.name || control.id || ''),
         ...(missingRequiredProfileField && profileField ? { profileField } : {})
       });
@@ -237,6 +242,7 @@ export function buildBrowserApplicationQuestions(
       controlIdentities: question.controlIdentities,
       controlOptionLabels: question.controlOptionLabels,
       answered: question.answered,
+      ...(question.invalid ? { invalid: true } : {}),
       ...(profileKey ? { profileKey } : {}),
       ...(question.profileField ? { profileField: question.profileField } : {}),
       ...(employerScoped ? { employerScoped: true } : {})
