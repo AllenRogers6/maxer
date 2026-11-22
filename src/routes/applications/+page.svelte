@@ -852,15 +852,13 @@
           { tone: skipped.length || !autofilled ? 'warning' : 'success' }
         );
         await loadFinalApplicationReview(applicationId);
+        const profileOutcomeNotice = questionNotice;
         await reviewBrowserQuestions(applicationId);
-        if (browserQuestionErrors[applicationId]) {
-          questionNotice = 'The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.';
-        } else {
-          const remainingQuestions = browserQuestions[applicationId]?.length ?? 0;
-          questionNotice += remainingQuestions
-            ? ' ' + remainingQuestions + ' unanswered employer question(s) remain.'
-            : ' The refreshed form scan found no remaining unanswered required questions.';
-        }
+        questionNotice = browserQuestionErrors[applicationId]
+          ? profileOutcomeNotice + ' The profile value was saved, but Maxer could not refresh the employer question list. Retry the question scan before continuing.'
+          : profileOutcomeNotice + ((browserQuestions[applicationId]?.length ?? 0)
+            ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered employer question(s) remain.'
+            : ' The refreshed form scan found no remaining unanswered required questions.');
         return true;
       }
 
@@ -876,6 +874,7 @@
 
   async function fillReviewedApplicationAnswers(applicationId: string) {
     const selected = browserQuestions[applicationId]?.filter((question) =>
+      !question.profileField &&
       useSavedAnswers[applicationId]?.[question.id] &&
       questionDrafts[applicationId]?.[question.id]?.reviewed &&
       Boolean(questionDrafts[applicationId]?.[question.id]?.answer.trim())
@@ -905,7 +904,8 @@
         ? ' Not filled: ' + result.skipped.map((item) => item.prompt + ' — ' + item.reason).join(' · ')
         : '';
       const filledCount = result.filledCount ?? 0;
-      questionNotice = 'Filled ' + filledCount + ' of ' + selected.length + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      const fillOutcomeNotice = 'Filled ' + filledCount + ' of ' + selected.length + ' explicitly approved answer(s) into matching blank employer fields. Review every filled value; nothing was submitted.' + skippedText;
+      questionNotice = fillOutcomeNotice;
       showToast(
         filledCount === selected.length
           ? 'Filled all ' + filledCount + ' approved answer(s).'
@@ -915,6 +915,12 @@
         { tone: filledCount === selected.length ? 'success' : 'warning' }
       );
       await loadFinalApplicationReview(applicationId);
+      await reviewBrowserQuestions(applicationId);
+      questionNotice = browserQuestionErrors[applicationId]
+        ? fillOutcomeNotice + ' Maxer could not refresh the employer question list; retry the scan.'
+        : fillOutcomeNotice + ((browserQuestions[applicationId]?.length ?? 0)
+          ? ' ' + (browserQuestions[applicationId]?.length ?? 0) + ' unanswered employer question(s) remain.'
+          : ' The refreshed form scan found no remaining unanswered required questions.');
     } catch (error) {
       questionNotice = error instanceof Error ? error.message : 'Reviewed answers could not be filled.';
       showToast(questionNotice, { tone: 'error' });
