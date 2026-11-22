@@ -2471,7 +2471,7 @@ async function ensureInternationalPhoneCountry(
 ): Promise<{ code: string; dialCode: string } | null> {
   const widgetSelector = await locator.evaluate((element) => {
     const id = element.getAttribute('data-intl-tel-input-id') ?? '';
-    return /^\\d{1,4}$/.test(id)
+    return /^\d{1,4}$/.test(id)
       ? '.iti:has(input[data-intl-tel-input-id="' + id + '"]) .iti__selected-country'
       : '';
   });
@@ -2503,7 +2503,7 @@ async function ensureInternationalPhoneCountry(
         const label = option.querySelector('.iti__country-name')?.textContent?.trim() ?? '';
         const code = option.getAttribute('data-country-code') ?? '';
         const dialCode = option.getAttribute('data-dial-code') ?? '';
-        return label && /^[a-z]{2}$/.test(code) && /^\\d{1,4}$/.test(dialCode)
+        return label && /^[a-z]{2}$/.test(code) && /^\d{1,4}$/.test(dialCode)
           ? [{ label, code, dialCode }]
           : [];
       }).slice(0, 300)
@@ -2533,7 +2533,7 @@ async function ensureInternationalPhoneCountry(
   const dialCode = countries.find((country) => country.code === selected.code)?.dialCode ??
     await page.locator('.iti__country[data-country-code="' + selected.code + '"]')
       .evaluate((element) => element.getAttribute('data-dial-code') ?? '').catch(() => '');
-  return /^\\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
+  return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
 }
 function phoneWidgetNationalValue(value: string, dialCode: string): string {
   const digits = value.replace(/\D/g, '');
