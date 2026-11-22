@@ -166,7 +166,7 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     (employmentContext && /\b(?:employer|company|organization|organisation)\b/i.test(signal));
   const jobTitleField = employmentJobTitleField ||
     (employmentContext && /\b(?:job title|position title|role title|occupation|job role|position held|role held|what position did you hold|what role did you hold)\b/i.test(signal));
-  const explicitLegalNameField = /\b(?:legal|government)\s+name\b|\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
+  const explicitLegalNameField = /\b(?:legal|government)\s+(?:full|first|given|last|family)\s+name\b|\b(legal|government)\b.*\b(first|given|last|family|full)\s+name\b|\b(first|given|last|family|full)\s+name\b.*\b(legal|government)\b/.test(signal);
   const explicitlyProfileExperience = employmentContext && (employerField || jobTitleField);
   if (/\blegal\b/.test(signal) && !explicitLegalNameField) return null;
   const sensitiveDecisionSignal = /\b(?:work authorization|authorized to work|authorised to work|eligible to work|work permit|sponsorship|visa|immigration|citizenship|nationality|race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation|date of birth|birth date|social security|ssn|criminal|background check|salary|compensation|desired pay|pay expectation|notice period|emergency|reference|password|attestation|consent|privacy|accommodation|relocation|preferred salary)\b/i;
