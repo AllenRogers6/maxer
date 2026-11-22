@@ -1,0 +1,437 @@
+import { createHash } from 'node:crypto';
+import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
+import type { BrowserPage, BrowserProvider } from './browser-driver.js';
+import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
+import type { BrowserFormField, ConfirmedProfileField } from './browser-assistance-profile.js';
+
+export type BrowserApplicationQuestionKind =
+  | 'short-text'
+  | 'long-text'
+  | 'single-choice'
+  | 'multi-select'
+  | 'checkbox'
+  | 'date'
+  | 'number';
+
+export interface BrowserQuestionControlIdentity {
+  reviewedUid?: string;
+  id: string;
+  name: string;
+  testId: string;
+  automationId: string;
+  dataTest?: string;
+  dataQa?: string;
+  fieldId?: string;
+  labelledBy?: string;
+  tagName: string;
+  type: string;
+  role: string;
+  label: string;
+  optionLabel: string;
+  optionValue: string;
+}
+
+export interface BrowserApplicationQuestion {
+  id: string;
+  prompt: string;
+  kind: BrowserApplicationQuestionKind;
+  required: boolean;
+  options: string[];
+  controlIndexes: number[];
+  controlIdentities: BrowserQuestionControlIdentity[];
+  controlOptionLabels: string[];
+  answered: boolean;
+  profileKey?: string;
+  employerScoped?: boolean;
+}
+
+export interface BrowserQuestionControl extends BrowserFormField {
+  controlIndex?: number;
+  reviewedUid?: string;
+  required: boolean;
+  labels: string[];
+  choices?: string[];
+  multiple?: boolean;
+  answered?: boolean;
+}
+
+export function cleanQuestionText(value: string | undefined): string {
+  return cleanBrowserLabel(value);
+}
+
+export function humanizeQuestionName(value: string | undefined): string {
+  return cleanQuestionText(value?.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' '));
+}
+
+export function buildBrowserApplicationQuestions(
+  controls: readonly BrowserQuestionControl[],
+  employerName = ''
+): BrowserApplicationQuestion[] {
+  const grouped = new Map<string, {
+    prompt: string;
+    kind: BrowserApplicationQuestionKind;
+    required: boolean;
+    options: string[];
+    controlIndexes: number[];
+    controlIdentities: BrowserQuestionControlIdentity[];
+    controlOptionLabels: string[];
+    answered: boolean;
+    identity: string;
+  }>();
+
+  for (const [index, control] of controls.entries()) {
+    const controlIndex = control.controlIndex ?? index;
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tagName)) continue;
+    if (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type)) continue;
+    const isCustomSelect = tagName === 'input' &&
+      (control.role?.toLowerCase() === 'combobox' || (type === 'text' && Boolean(control.choices?.length)));
+    const phoneCountry = isCustomSelect && isConfirmedPhoneCountryControl(control);
+    if (phoneCountry && !control.choices?.length) continue;
+    const profileField = classifyConfirmedProfileField(control);
+    if (profileField && !phoneCountry) continue;
+    const questionSignal = fieldSignal(control);
+    if (!control.required && /\b(?:race|ethnicity|hispanic|latino|gender|sex|pronoun|veteran|military|disability|religion|sexual orientation)\b/i.test(questionSignal)) continue;
+
+    const isRadio = tagName === 'input' && type === 'radio';
+    const isCheckbox = tagName === 'input' && type === 'checkbox';
+    const isSelect = tagName === 'select' || isCustomSelect;
+    const isChoice = isRadio || isCheckbox;
+    const prompt = cleanQuestionText(
+      isChoice
+        ? control.groupLabel || control.ariaLabel || control.label || control.labels.join(' ')
+        : phoneCountry
+          ? 'Phone country'
+          : control.ariaLabel || control.label || control.labels.join(' ') ||
+            control.placeholder || control.title ||
+            humanizeQuestionName(control.dataAutomationId || control.dataTestId || control.dataTest || control.groupName || control.name || control.id) ||
+            (control.required ? 'Unlabeled required field' : 'Unlabeled field')
+    );
+    if (!prompt) continue;
+
+    const kind: BrowserApplicationQuestionKind = isRadio || (isSelect && !control.multiple)
+      ? 'single-choice'
+      : isCheckbox
+        ? 'checkbox'
+        : isSelect
+          ? 'multi-select'
+          : tagName === 'textarea'
+            ? 'long-text'
+            : type === 'date' || type === 'month'
+              ? 'date'
+              : type === 'number'
+                ? 'number'
+                : 'short-text';
+    const groupingKey = isRadio && control.groupName
+      ? `radio:${control.groupName}`
+      : isCheckbox && control.groupName && control.groupLabel
+        ? `checkbox:${control.groupName}`
+        : `field:${control.id || control.name || index}`;
+    const existing = grouped.get(groupingKey);
+    const optionLabel = isChoice ? cleanQuestionText(control.optionLabel || control.labels.join(' ')) : '';
+    const controlIdentity: BrowserQuestionControlIdentity = {
+      ...(control.reviewedUid ? { reviewedUid: control.reviewedUid } : {}),
+      id: control.id ?? '',
+      name: control.name ?? '',
+      testId: control.dataTestId ?? '',
+      automationId: control.dataAutomationId ?? '',
+      ...(control.dataTest ? { dataTest: control.dataTest } : {}),
+      ...(control.dataQa ? { dataQa: control.dataQa } : {}),
+      ...(control.dataFieldId ? { fieldId: control.dataFieldId } : {}),
+      ...(control.ariaLabelledBy ? { labelledBy: control.ariaLabelledBy } : {}),
+      tagName,
+      type,
+      role: control.role ?? '',
+      label: cleanQuestionText(control.label || control.ariaLabel || ''),
+      optionLabel,
+      optionValue: control.optionValue ?? ''
+    };
+    const options = isChoice
+      ? [optionLabel]
+      : (control.choices ?? []).map(cleanQuestionText);
+    const validOptions = options.filter(Boolean).slice(0, 30);
+
+    if (existing) {
+      existing.required ||= control.required;
+      existing.answered ||= control.answered === true;
+      existing.controlIndexes.push(controlIndex);
+      existing.controlIdentities.push(controlIdentity);
+      existing.controlOptionLabels.push(optionLabel);
+      for (const option of validOptions) {
+        if (!existing.options.includes(option) && existing.options.length < 30) existing.options.push(option);
+      }
+    } else {
+      grouped.set(groupingKey, {
+        prompt,
+        kind,
+        required: control.required,
+        options: [...new Set(validOptions)],
+        controlIndexes: [controlIndex],
+        controlIdentities: [controlIdentity],
+        controlOptionLabels: [optionLabel],
+        answered: control.answered === true,
+        identity: cleanQuestionText(control.groupName || control.name || control.id || '')
+      });
+    }
+    if (grouped.size >= 40) break;
+  }
+
+  const questionGroups = [...grouped.values()];
+  const signatureCounts = new Map<string, number>();
+  for (const question of questionGroups) {
+    const signature = JSON.stringify([
+      normalizeApplicationAnswerOption(question.prompt),
+      question.kind,
+      question.options.map(normalizeApplicationAnswerOption)
+    ]);
+    signatureCounts.set(signature, (signatureCounts.get(signature) ?? 0) + 1);
+  }
+  return questionGroups.map((question, index) => {
+    const signature = [
+      normalizeApplicationAnswerOption(question.prompt),
+      question.kind,
+      question.options.map(normalizeApplicationAnswerOption)
+    ];
+    const signatureKey = JSON.stringify(signature);
+    const identity = (signatureCounts.get(signatureKey) ?? 0) > 1
+      ? question.identity || 'control-order-' + index
+      : '';
+    const hashInput = identity ? [...signature, identity] : signature;
+    const hash = createHash('sha256').update(JSON.stringify(hashInput)).digest('hex').slice(0, 20);
+    const profileKey = getReusableApplicationQuestionKey(question.prompt, employerName);
+    const employerScoped = isEmployerScopedApplicationQuestion(question.prompt);
+    return {
+      id: 'question-' + hash + '-' + (index + 1),
+      prompt: question.prompt,
+      kind: question.kind,
+      required: question.required,
+      options: question.options,
+      controlIndexes: question.controlIndexes,
+      controlIdentities: question.controlIdentities,
+      controlOptionLabels: question.controlOptionLabels,
+      answered: question.answered,
+      ...(profileKey ? { profileKey } : {}),
+      ...(employerScoped ? { employerScoped: true } : {})
+    };
+  });
+}
+
+export function normalizeApplicationAnswerOption(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function normalizeApplicationCityOption(value: string): string {
+  return normalizeApplicationAnswerOption(value.replace(/\bst\.?\s/gi, 'saint '));
+}
+
+const US_STATE_OPTION_NAMES: Record<string, string> = {
+  al: 'alabama', ak: 'alaska', az: 'arizona', ar: 'arkansas', ca: 'california', co: 'colorado',
+  ct: 'connecticut', de: 'delaware', fl: 'florida', ga: 'georgia', hi: 'hawaii', id: 'idaho',
+  il: 'illinois', in: 'indiana', ia: 'iowa', ks: 'kansas', ky: 'kentucky', la: 'louisiana',
+  me: 'maine', md: 'maryland', ma: 'massachusetts', mi: 'michigan', mn: 'minnesota',
+  ms: 'mississippi', mo: 'missouri', mt: 'montana', ne: 'nebraska', nv: 'nevada',
+  nh: 'newhampshire', nj: 'newjersey', nm: 'newmexico', ny: 'newyork', nc: 'northcarolina',
+  nd: 'northdakota', oh: 'ohio', ok: 'oklahoma', or: 'oregon', pa: 'pennsylvania',
+  ri: 'rhodeisland', sc: 'southcarolina', sd: 'southdakota', tn: 'tennessee', tx: 'texas',
+  ut: 'utah', vt: 'vermont', va: 'virginia', wa: 'washington', wv: 'westvirginia',
+  wi: 'wisconsin', wy: 'wyoming', dc: 'districtofcolumbia'
+};
+
+function applicationStateOptionAliases(value: string): string[] {
+  const normalized = normalizeApplicationAnswerOption(value);
+  const fullName = US_STATE_OPTION_NAMES[normalized];
+  const abbreviation = Object.entries(US_STATE_OPTION_NAMES)
+    .find(([, name]) => name === normalized)?.[0];
+  return [...new Set([normalized, fullName ?? '', abbreviation ?? ''].filter(Boolean))];
+}
+
+export function applicationCityOptionMatches(city: string, state: string, optionLabel: string): boolean {
+  const parts = optionLabel.split(/[,|·]/).map((part) => part.trim()).filter(Boolean);
+  const optionCity = normalizeApplicationCityOption(parts[0] ?? optionLabel);
+  if (!optionCity || optionCity !== normalizeApplicationCityOption(city)) return false;
+  if (!state.trim()) return true;
+  const aliases = applicationStateOptionAliases(state);
+  return parts.slice(1).some((part) => aliases.includes(normalizeApplicationAnswerOption(part)));
+}
+
+const COUNTRY_ALPHA3_ALIASES: Record<string, string> = {
+  usa: 'unitedstates',
+  gbr: 'unitedkingdom',
+  can: 'canada',
+  aus: 'australia',
+  nzl: 'newzealand',
+  deu: 'germany',
+  fra: 'france',
+  esp: 'spain',
+  ita: 'italy',
+  nld: 'netherlands',
+  che: 'switzerland',
+  aut: 'austria',
+  irl: 'ireland',
+  pol: 'poland',
+  prt: 'portugal',
+  bra: 'brazil',
+  mex: 'mexico',
+  ind: 'india',
+  chn: 'china',
+  jpn: 'japan',
+  kor: 'southkorea',
+  sgp: 'singapore',
+  zaf: 'southafrica',
+  are: 'unitedarabemirates',
+  sau: 'saudiarabia'
+};
+
+export function normalizeApplicationCountryOption(value: string): string {
+  const countryLabel = value.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*\+\s*\d+\s*$/, ' ');
+  const normalized = normalizeApplicationAnswerOption(countryLabel);
+  const aliases: Record<string, string> = {
+    us: 'unitedstates',
+    usa: 'unitedstates',
+    unitedstatesofamerica: 'unitedstates',
+    uk: 'unitedkingdom',
+    greatbritain: 'unitedkingdom',
+    britain: 'unitedkingdom',
+    uae: 'unitedarabemirates'
+  };
+  if (aliases[normalized]) return aliases[normalized]!;
+  if (COUNTRY_ALPHA3_ALIASES[normalized]) return COUNTRY_ALPHA3_ALIASES[normalized]!;
+  if (/^[a-z]{2}$/.test(normalized)) {
+    const displayName = new Intl.DisplayNames(['en'], { type: 'region' }).of(normalized.toUpperCase());
+    if (displayName && displayName.toLowerCase() !== normalized) {
+      return normalizeApplicationAnswerOption(displayName);
+    }
+  }
+  return normalized;
+}
+
+export function confirmedProfileValueForMaxLength(
+  field: ConfirmedProfileField,
+  value: string,
+  maxLength: number
+): string {
+  if (field === 'postalCode' && maxLength === 5) {
+    const zipPlusFour = /^(\d{5})-\d{4}$/.exec(value.trim());
+    if (zipPlusFour) return zipPlusFour[1]!;
+  }
+  return value;
+}
+
+export function browserTextValueFitsMaxLength(value: string, maxLength: number): boolean {
+  return !Number.isInteger(maxLength) || maxLength < 0 || value.length <= maxLength;
+}
+
+export function reviewedApplicationValueReadbackMatches(expected: string, actual: string): boolean {
+  return expected.replace(/\s+/g, ' ').trim() === actual.replace(/\s+/g, ' ').trim();
+}
+
+export function splitApplicationMultiSelectAnswer(value: string): string[] {
+  return [...new Set(value.split(/[\r\n;]+/).map((item) => item.trim()).filter(Boolean))];
+}
+
+function educationDegreeLevel(value: string): string | null {
+  const normalized = normalizeApplicationAnswerOption(value);
+  if (/\b(?:associate|aas|aa|as)\b/i.test(value) || /^(?:aas|aa|as)$/.test(normalized)) return 'associate';
+  if (/\b(?:bachelor|bachelors|bsc|beng|bfa|bba)\b/i.test(value) || /^(?:bs|ba|bsc|beng|bfa|bba)$/.test(normalized)) return 'bachelor';
+  if (/\b(?:master|masters|msc|mba|mfa|meng)\b/i.test(value) || /^(?:ms|ma|msc|mba|mfa|meng)$/.test(normalized)) return 'master';
+  if (/\b(?:doctor|doctorate|doctoral|phd|md|edd|jd)\b/i.test(value) || /^(?:phd|md|edd|jd)$/.test(normalized)) return 'doctorate';
+  if (/\b(?:professional|postsecondary|trade|vocational) certificate\b|\bcertificate\b/i.test(value)) return 'certificate';
+  if (/\b(?:ged|high school diploma|high school equivalency|secondary school diploma|secondary education certificate)\b/i.test(value)) return 'secondary';
+  return null;
+}
+
+export function applicationAnswerMatchesOption(
+  prompt: string,
+  answer: string,
+  optionLabel: string,
+  optionValue: string
+): boolean {
+  const target = normalizeApplicationAnswerOption(answer);
+  const label = normalizeApplicationAnswerOption(optionLabel);
+  const value = normalizeApplicationAnswerOption(optionValue);
+  if (target && label && target === label) return true;
+  if (!label && target && target === value) return true;
+  if (/\b(?:degree|qualification|education level|credential)\b/i.test(prompt)) {
+    const answerLevel = educationDegreeLevel(answer);
+    if (answerLevel && answerLevel === educationDegreeLevel(optionLabel || optionValue)) return true;
+  }
+  if (/\b(?:state|province|region)\b/i.test(prompt)) {
+    const targetAliases = applicationStateOptionAliases(answer);
+    const labelAliases = applicationStateOptionAliases(optionLabel);
+    const valueAliases = applicationStateOptionAliases(optionValue);
+    return targetAliases.some((alias) => labelAliases.includes(alias)) ||
+      (!label && targetAliases.some((alias) => valueAliases.includes(alias)));
+  }
+  if (!/\bcountr(?:y|ies)\b/i.test(prompt)) return false;
+  const countryTarget = normalizeApplicationCountryOption(answer);
+  const countryLabel = normalizeApplicationCountryOption(optionLabel);
+  const countryValue = normalizeApplicationCountryOption(optionValue);
+  return Boolean(countryTarget && (
+    countryTarget === countryLabel || (!countryLabel && countryTarget === countryValue)
+  ));
+}
+
+
+export function resolveBrowserQuestionControlIndices(
+  expected: readonly BrowserQuestionControlIdentity[],
+  live: readonly (BrowserQuestionControlIdentity & { index: number })[]
+): number[] | null {
+  if (!expected.length || expected.length > 40 || live.length > 500) return null;
+  const normalize = (value: string) => normalizeApplicationAnswerOption(value);
+  const compatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
+    if (candidate.tagName !== target.tagName || candidate.type !== target.type) return false;
+    if (target.role && candidate.role !== target.role) return false;
+    if (target.optionValue && candidate.optionValue !== target.optionValue) return false;
+    return true;
+  };
+  const labelsCompatible = (candidate: BrowserQuestionControlIdentity, target: BrowserQuestionControlIdentity) => {
+    const expectedLabel = normalize(target.optionLabel || target.label);
+    const actualLabel = normalize(candidate.optionLabel || candidate.label);
+    return !expectedLabel || !actualLabel || expectedLabel === actualLabel ||
+      (expectedLabel.length >= 8 && actualLabel.includes(expectedLabel)) ||
+      (actualLabel.length >= 8 && expectedLabel.includes(actualLabel));
+  };
+  const resolved: number[] = [];
+  for (const target of expected) {
+    const attributes: Array<[keyof BrowserQuestionControlIdentity, string | undefined]> = [
+      ['id', target.id],
+      ['automationId', target.automationId],
+      ['testId', target.testId],
+      ['dataTest', target.dataTest],
+      ['dataQa', target.dataQa],
+      ['fieldId', target.fieldId],
+      ['labelledBy', target.labelledBy ?? ''],
+      ['name', target.name]
+    ];
+    let match: (typeof live)[number] | undefined;
+    for (const [attribute, value] of attributes) {
+      if (!value) continue;
+      const matches = live.filter((candidate) =>
+        candidate[attribute] === value && compatible(candidate, target)
+      );
+      if (matches.length === 1) {
+        match = matches[0];
+        break;
+      }
+    }
+    if (!match) {
+      const matches = live.filter((candidate) => compatible(candidate, target) &&
+        Boolean(target.label || target.optionLabel) && labelsCompatible(candidate, target));
+      if (matches.length === 1) match = matches[0];
+    }
+    if (!match || resolved.includes(match.index)) return null;
+    resolved.push(match.index);
+  }
+  return resolved;
+}
+
+export async function resolveApplicationFormFieldSelector(
+  page: BrowserPage,
+  provider: BrowserProvider
+): Promise<string> {
+  const scopedSelector = getApplicationAdapterFieldSelector(provider);
+  return await page.locator(scopedSelector).count() > 0
+    ? scopedSelector
+    : 'input, textarea, select';
+}
