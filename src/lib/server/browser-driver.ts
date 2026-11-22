@@ -843,15 +843,16 @@ class PlaywrightPage implements BrowserPage {
     const frames = this.page.frames().filter((frame) =>
       frame === this.page.mainFrame() ||
       isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)
-    ).slice(0, 6);
+    );
+    if (!frames.length || frames.length > 6) return null;
     const versions = await Promise.all(frames.map(async (frame) => {
       try {
         const version = await frame.evaluate(() => window.__maxerBrowserPageHelpers?.getMutationVersion() ?? null);
         return version === null ? null : [frame.url(), version] as [string, string];
       } catch { return null; }
     }));
-    const available = versions.filter((value): value is [string, string] => value !== null);
-    return available.length ? JSON.stringify(available) : null;
+    if (versions.some((value) => value === null)) return null;
+    return JSON.stringify(versions);
   }
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return this.submissionPayloadGate.status();

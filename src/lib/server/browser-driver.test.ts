@@ -574,6 +574,17 @@ describe('browser mutation version contract', () => {
     expect(helper).toContain('cachedControlScan = null');
   });
 
+  it('disables caching when any permitted frame is uninstrumented or the frame cap is exceeded', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const implementation = source.slice(
+      source.indexOf('async getMutationVersion(): Promise<string | null>'),
+      source.indexOf('getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus', source.indexOf('async getMutationVersion(): Promise<string | null>'))
+    );
+    expect(implementation).toContain('frames.length > 6');
+    expect(implementation).toContain('versions.some((value) => value === null)');
+    expect(implementation).toContain('if (versions.some((value) => value === null)) return null;');
+  });
+
   it('exposes versions only for permitted Playwright frames and keeps Nodriver conservative', () => {
     const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     expect(source).toContain('getMutationVersion?(): Promise<string | null>');
