@@ -67,12 +67,14 @@ import { attachSelectedApplicationDocumentsForSession } from './browser-assistan
 import type { VerifiedEmployerAttachment, BrowserAttachmentRuntime } from './browser-assistance-attachments.js';
 import {
   isEmployerFileInputAvailable,
+  shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
   isConfirmedGreenhouseUploadAttachment
 } from './browser-assistance-attachments.js';
 export {
   isEmployerFileInputAvailable,
+  shouldClearUnconfirmedEmployerFileSelection,
   resolveEmployerAttachmentReviewFiles,
   hasSuccessfulGreenhouseUploadStorageResponse,
   isConfirmedGreenhouseUploadAttachment
