@@ -756,11 +756,14 @@
       questionDialogOpen = true;
       questionNotice = result.questions.length
         ? 'Loaded ' + result.questions.length + ' employer question(s). Saved profile answers are suggestions; verify each answer for this application before filling it.'
-        : 'No visible screening or custom question fields were found on the current page.';
+        : 'No unanswered required fields were found on the current employer form.';
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to read application questions.';
       browserQuestionErrors = { ...browserQuestionErrors, [id]: message };
       questionNotice = message;
+      questionDialogApplicationId = id;
+      questionDialogOpen = true;
+      showToast(message, { tone: 'error' });
     } finally {
       questionScanBusyId = '';
     }
