@@ -741,7 +741,7 @@ export async function runApplicationAutoApply(input: {
         status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
         message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage),
         headless: requestedHeadless, missingFields: [],
-          readinessWarnings: readiness.warnings,
+        readinessWarnings: readiness.warnings,
         profileAutofill: getProfileAutofillSummary(),
         review
       };
