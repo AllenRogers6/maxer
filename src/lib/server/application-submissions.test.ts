@@ -224,7 +224,6 @@ describe('explicit API submission endpoint confirmation', () => {
   });
 
   it('requires a separate attestation for captured API endpoints only', () => {
-  it('requires a separate attestation for captured API endpoints only', () => {
     expect(mayApproveApplicationApiSubmission('api', false)).toBe(false);
     expect(mayApproveApplicationApiSubmission('api', true)).toBe(true);
     expect(mayApproveApplicationApiSubmission('native_form', false)).toBe(true);
