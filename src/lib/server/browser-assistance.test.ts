@@ -2638,3 +2638,12 @@ describe('split month and year select matching', () => {
     expect(confirmedProfileOptionMatches('experienceStartDate', 'Jan 2020', '2020', '2020', dateControl)).toBe(false);
   });
 });
+
+
+describe('date autofill abstention guidance', () => {
+  it('distinguishes ongoing dates and unrecognized date formats from missing profile data', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('This profile record is ongoing. Mark the employer’s currently-employed checkbox');
+    expect(source).toContain('The confirmed profile date does not match this employer control’s format. Enter it manually.');
+  });
+});

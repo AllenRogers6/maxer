@@ -5631,9 +5631,18 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
     const value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
     if (!value) {
-      if (control.required) skipped.push({ field: fieldLabel, reason: value
-        ? 'The confirmed profile does not contain a complete date accepted by this employer date control.'
-        : 'No confirmed value for this field exists in your local profile.' });
+      if (control.required) {
+        const ongoingEndDate = (field === 'experienceEndDate' || field === 'educationEndDate') &&
+          /^(?:present|current|ongoing|now)$/i.test(rawValue.trim());
+        skipped.push({
+          field: fieldLabel,
+          reason: ongoingEndDate
+            ? 'This profile record is ongoing. Mark the employer’s currently-employed checkbox or leave the end date blank manually.'
+            : rawValue.trim()
+              ? 'The confirmed profile date does not match this employer control’s format. Enter it manually.'
+              : 'No confirmed value for this field exists in your local profile.'
+        });
+      }
       continue;
     }
 
