@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, filterBrowserApplicationQuestionsForPermissions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, shouldClearUnconfirmedEmployerFileSelection, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal, isEmployerResumeAutofillControlLabel } from './browser-assistance.js';
 
 describe('employer native resume autofill action matching', () => {
   it('matches explicit resume-autofill controls without matching submit or unrelated actions', () => {
@@ -2521,6 +2521,29 @@ describe('employer-advertised upload limit preflight', () => {
     expect(preflight).toContain('max_file_count');
     expect(source.indexOf('advertisedLimitViolations', start))
       .toBeLessThan(source.indexOf('tempDirectory = mkdtempSync', start));
+  });
+});
+
+describe('unconfirmed employer upload retry cleanup', () => {
+  it('clears only Maxer-owned selections with no employer upload evidence', () => {
+    const clean = {
+      hadExistingSelection: false,
+      fileInputRetained: true,
+      uploadPending: false,
+      pageLevelPending: false,
+      hasRemoveAction: false,
+      filenameVisible: false,
+      networkEventCount: 0,
+      uploadFailed: false
+    };
+    expect(shouldClearUnconfirmedEmployerFileSelection(clean)).toBe(true);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hadExistingSelection: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadPending: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, filenameVisible: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, networkEventCount: 1 })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, uploadFailed: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, hasRemoveAction: true })).toBe(false);
+    expect(shouldClearUnconfirmedEmployerFileSelection({ ...clean, fileInputRetained: false })).toBe(false);
   });
 });
 
