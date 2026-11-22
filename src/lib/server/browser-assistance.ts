@@ -43,12 +43,10 @@ import { handoffExternalCredentialToActiveBrowserForSession } from './browser-as
 import type { BrowserCredentialRuntime } from './browser-assistance-credentials.js';
 import { getBrowserFinalApplicationReviewForSession } from './browser-assistance-review-workflow.js';
 import type { BrowserReviewWorkflowRuntime } from './browser-assistance-review-workflow.js';
-import type { BrowserFinalApplicationReview } from './browser-assistance-review.js';
 export { buildBrowserReviewValueFingerprints } from './browser-assistance-review.js';
 
 import { fillReviewedApplicationAnswersForSession, getApplicationBrowserQuestionsForSession } from './browser-assistance-question-workflow.js';
 import type { BrowserQuestionCache, BrowserQuestionWorkflowRuntime } from './browser-assistance-question-workflow.js';
-import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 
 
 
