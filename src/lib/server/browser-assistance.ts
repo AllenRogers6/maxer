@@ -2136,8 +2136,8 @@ async function readBrowserComboboxOptions(
           style.display !== 'none' && element.getAttribute('aria-hidden') !== 'true' &&
           !element.closest('[aria-hidden="true"]');
       };
-      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li';
-      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li';
+      const optionSelector = '[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div';
+      const fallbackOptionSelector = '[class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div';
       const controlledIds = [...new Set([
         ...(combobox.getAttribute('aria-controls') ?? '').split(/\s+/),
         ...(combobox.getAttribute('aria-owns') ?? '').split(/\s+/)
@@ -2165,12 +2165,12 @@ async function readBrowserComboboxOptions(
           if (active && controlledListboxes.length === 1) {
             fallbackRoot = controlledListboxes[0]!;
             scopeMode = 'controlled-listbox';
+          } else if (active && listboxes.length === 1) {
+            fallbackRoot = listboxes[0]!;
+            scopeMode = 'single-listbox';
           } else if (active && controlledRoots.length === 1) {
             fallbackRoot = controlledRoots[0]!;
             scopeMode = 'controlled-listbox';
-          } else if (listboxes.length === 1 && active) {
-            fallbackRoot = listboxes[0]!;
-            scopeMode = 'single-listbox';
           }
         }
       } else if (listboxes.length === 1 && active) {
@@ -2404,10 +2404,24 @@ async function selectBrowserComboboxOption(
   profileField?: ConfirmedProfileField,
   profile?: ExtractedResumeProfile
 ): Promise<BrowserComboboxSelection> {
-  const existing = await locator.evaluate(selectedBrowserComboboxValue);
-  if (existing) return { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 };
-
   const location = profile ? profileLocationParts(profile) : null;
+  const existing = await locator.evaluate((element) =>
+    selectedBrowserComboboxValue(element) ||
+    (element instanceof HTMLInputElement ? element.value.trim() : '')
+  );
+  if (existing) {
+    const matchesConfirmedValue = profileField === 'city' && location?.city
+      ? applicationCityOptionMatches(location.city, location.state, existing) ||
+        confirmedProfileReadbackMatches('city', location.city, existing)
+      : applicationAnswerMatchesOption(prompt, answer, existing, existing) ||
+        (profileField ? confirmedProfileOptionMatches(profileField, answer, existing, existing) : false);
+    return matchesConfirmedValue
+      ? { stage: 'ok', selected: existing, optionCount: 0, matchCount: 1 }
+      : {
+          stage: 'not_retained', selected: '', optionCount: 0, matchCount: 0,
+          reason: 'The employer field already contains a value that does not match the confirmed profile. Maxer left it unchanged.'
+        };
+  }
   const citySearch = profileField === 'city' && location?.city
     ? [location.city, location.state].filter(Boolean).join(', ')
     : answer;
@@ -2479,6 +2493,35 @@ async function selectBrowserComboboxOption(
       keyboardOpenRetried: menu.keyboardOpenRetried,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
+    const freeTextState = await locator.evaluate((element) => ({
+      textInput: element instanceof HTMLInputElement && element.type === 'text' &&
+        element.getAttribute('role') === 'combobox',
+      customSelect: Boolean(element.closest(
+        '[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]'
+      )),
+      hasDatalist: element instanceof HTMLInputElement && Boolean(element.getAttribute('list'))
+    }));
+    if (profileField === 'city' && location?.city && freeTextState.textInput &&
+        !freeTextState.customSelect && !freeTextState.hasDatalist) {
+      await locator.fill(location.city, { timeout: 2500 });
+      const retained = (await locator.inputValue()).trim();
+      await locator.evaluate((element) => (element as HTMLElement).blur());
+      const validity = await locator.evaluate(readBrowserControlValidity);
+      const accepted = confirmedProfileReadbackMatches('city', location.city, retained) && validity.valid;
+      recordBrowserDebug(debugEnabled, 'browser', 'city free-text fallback completed', {
+        stage: accepted ? 'verified' : 'rejected',
+        valid: validity.valid,
+        inputType: 'text',
+        listboxCount: menu.visibleListboxCount
+      }, accepted ? 'info' : 'warn');
+      if (accepted) {
+        return { stage: 'ok', selected: retained, optionCount: 0, matchCount: 1 };
+      }
+      if (retained === location.city) {
+        await locator.fill('', { timeout: 1500 }).catch(() => undefined);
+        await locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined);
+      }
+    }
     await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
     return {
       stage: 'no_options', selected: '', optionCount: menu.visibleOptionCount, matchCount: 0,
@@ -2537,7 +2580,7 @@ async function selectBrowserComboboxOption(
       reason: 'The employer option list changed before Maxer could safely select the matching option. The field was left unchanged.'
     };
   }
-  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], li')
+  await page.locator('[role="option"], [class*="select__option"], [data-option-index], [data-testid*="option"], [data-test*="option"], [data-qa*="option"], [data-value], [aria-selected="true"], [aria-selected="false"], button, li, div')
     .nth(currentTargets[0]!.index).click({ timeout: 1500 });
   const selectedDeadline = Date.now() + 1500;
   let selected = '';
@@ -3421,6 +3464,7 @@ export async function submitReviewedBrowserApplication(
 export interface BrowserAutofillResult {
   filledCount: number;
   fields: ConfirmedProfileField[];
+  verifiedFields: string[];
   skipped: Array<{ field: string; reason: string }>;
   evidence: BrowserFieldEvidenceRecord[];
 }
@@ -4837,6 +4881,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   );
 
   const fields = new Set<ConfirmedProfileField>();
+  const verifiedFields = new Set<string>();
   const skipped: Array<{ field: string; reason: string }> = [];
   let filledCount = 0;
   recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile controls scanned', {
@@ -4851,10 +4896,6 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     if (!control.visible || control.disabled || control.readOnly) continue;
     const field = classifyConfirmedProfileField(control);
     if (!field) continue;
-    if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
-      recordBrowserDebug(debugEnabled, 'browser', 'phone country selection delegated to international phone control');
-      continue;
-    }
     const fieldLabel = (control.label || control.ariaLabel || control.placeholder || field).trim().slice(0, 120);
     const schemaMatches = greenhouseSchema?.fields.filter((schemaField) =>
       schemaField.name === control.name || schemaField.name === control.id
@@ -4919,7 +4960,6 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       }
       continue;
     }
-    if (field === 'country' && isConfirmedPhoneCountryControl(control)) continue;
     if (field === 'country' && !isConfirmedCurrentResidenceCountry(control) && !isConfirmedPhoneCountryControl(control)) {
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
@@ -5068,6 +5108,13 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       } else if (control.role === 'combobox') {
         attemptedWrite = true;
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile);
+        if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
+          recordBrowserDebug(debugEnabled, 'browser', 'phone country combobox selection completed', {
+            stage: selection.stage,
+            optionCount: selection.optionCount,
+            selected: Boolean(selection.selected)
+          }, selection.stage === 'ok' ? 'info' : 'warn');
+        }
         retainedValue = selection.selected;
         if (selection.stage === 'ok' && retainedValue) {
           evidenceMappingRule = normalizeApplicationAnswerOption(value) === normalizeApplicationAnswerOption(retainedValue)
@@ -5209,6 +5256,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       recordEvidence('passed', 'dom_readback_and_native_validity');
       filledCount += 1;
       fields.add(field);
+      verifiedFields.add(field === 'country'
+        ? isConfirmedPhoneCountryControl(control) ? 'Phone country' : 'Country of residence'
+        : field.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()));
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill verified', {
         fieldType: field,
         controlType: control.type,
@@ -5230,9 +5280,16 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'confirmed profile autofill summary', {
     filledCount,
     skippedCount: skipped.length,
-    fieldCount: fields.size
+    fieldCount: verifiedFields.size,
+    verifiedFields: [...verifiedFields]
   });
-  return { filledCount, fields: [...fields], skipped, evidence: [...session.evidenceLedger] };
+  return {
+    filledCount,
+    fields: [...fields],
+    verifiedFields: [...verifiedFields],
+    skipped,
+    evidence: [...session.evidenceLedger]
+  };
 }
 
 export async function handoffExternalCredentialToActiveBrowser(
