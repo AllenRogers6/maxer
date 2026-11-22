@@ -116,12 +116,12 @@ describe('supported browser-assistance URLs', () => {
     expect(isPermittedBrowserRequestUrl('https://careers.acme.com:8443/jobs/123', 'custom', 'careers.acme.com')).toBe(false);
   });
 
-  it('uses ATS-specific field containers with a common field fallback', () => {
+  it('returns only ATS-specific field containers for conditional runtime fallback', () => {
     expect(getApplicationAdapterFieldSelector('workday')).toContain('[data-automation-id="formField"]');
     expect(getApplicationAdapterFieldSelector('icims')).toContain('#jobapp');
     expect(getApplicationAdapterFieldSelector('smartrecruiters')).toContain('[data-test*="form"]');
     expect(getApplicationAdapterFieldSelector('ashby')).toContain('[data-testid*="application"]');
-    expect(getApplicationAdapterFieldSelector('greenhouse')).toContain('input, textarea, select');
+    expect(getApplicationAdapterFieldSelector('greenhouse')).not.toContain('input, textarea, select');
     expect(getApplicationAdapterFieldSelector('custom')).toContain('form input, form textarea, form select');
   });
   it('accepts direct Greenhouse application pages', () => {
@@ -2290,5 +2290,14 @@ describe('shared employer field metadata extraction', () => {
     const helperSource = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
     expect(helperSource).toContain('extractFieldMetadata');
     expect(source.match(/extractFieldMetadata\(control\)/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+
+describe('application form selector fallback', () => {
+  it('checks the ATS container first and falls back to generic controls only when empty', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('return await page.locator(scopedSelector).count() > 0');
+    expect(source).toContain(": 'input, textarea, select';");
   });
 });
