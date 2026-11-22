@@ -15,6 +15,11 @@ describe('structured international phone values', () => {
       nationalNumber: '6125550123'
     });
     expect(parseInternationalPhoneValue('+44 20 7946 0958', '1')).toBeNull();
+    expect(parseInternationalPhoneValue('0044 20 7946 0958', '44')).toEqual({
+      e164: '+442079460958',
+      nationalNumber: '2079460958'
+    });
+    expect(parseInternationalPhoneValue('0044 20 7946 0958', '1')).toBeNull();
     expect(parseInternationalPhoneValue('+1 23', '1')).toBeNull();
     expect(parseInternationalPhoneValue('+1 612 555 0123 ext 9', '1')).toBeNull();
   });

@@ -348,10 +348,15 @@ export function processQueuedApplicationResumePrewarms(workerId: string, limit =
   if (!/^[a-zA-Z0-9-]{8,80}$/.test(workerId)) throw new Error('The resume prewarm worker ID is invalid.');
   const client = getDatabase().sqlite;
   const boundedLimit = Math.max(1, Math.min(8, Math.floor(limit)));
+  const cleanupTimestamp = new Date().toISOString();
   client.prepare(
     "UPDATE application_resume_prewarms AS p SET status = 'skipped', lease_owner = NULL, lease_expires_at = NULL, updated_at = ? " +
     "WHERE status IN ('queued','running') AND NOT EXISTS (SELECT 1 FROM application_session_items i WHERE i.id = p.item_id AND i.status = 'queued')"
-  ).run(new Date().toISOString());
+  ).run(cleanupTimestamp);
+  client.prepare(
+    "UPDATE application_resume_prewarms SET status = 'failed', lease_owner = NULL, lease_expires_at = NULL, last_error = 'attempt_limit', updated_at = ? " +
+    "WHERE status IN ('queued','running') AND attempts >= 8 AND (status = 'queued' OR lease_expires_at IS NULL OR lease_expires_at <= ?)"
+  ).run(cleanupTimestamp, cleanupTimestamp);
   const result: ApplicationResumePrewarmResult = { claimed: 0, completed: 0, skipped: 0, retried: 0, failed: 0 };
 
   for (let index = 0; index < boundedLimit; index += 1) {

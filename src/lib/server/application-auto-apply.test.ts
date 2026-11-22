@@ -101,6 +101,8 @@ describe('resumable Auto Apply orchestration', () => {
 
   it('keeps stale queue items from occupying prewarm slots and grants a bounded recovery lease', () => {
     expect(source).toContain("status IN ('queued','running') AND NOT EXISTS");
+    expect(source).toContain("last_error = 'attempt_limit'");
+    expect(source).toContain('attempts >= 8');
     expect(source).toContain('15 * 60_000');
   });
 

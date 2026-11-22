@@ -3125,11 +3125,15 @@ export function parseInternationalPhoneValue(value: string, selectedDialCode: st
 } | null {
   const source = value.trim();
   const dialCode = selectedDialCode.replace(/\D/g, '');
-  if (!source || !/^\d{1,4}$/.test(dialCode) || /(?:ext\.?|extension|x)\s*\d+$/i.test(source)) return null;
+  if (!source || !/^\d{1,4}$/.test(dialCode) ||
+      /(?:ext\.?|extension|x)\s*\d+$/i.test(source) ||
+      !/^(?:\+|00)?[\d\s()./-]+$/.test(source)) return null;
   const digits = source.replace(/\D/g, '');
   if (!/^\d+$/.test(digits)) return null;
-  if (source.startsWith('+') && !digits.startsWith(dialCode)) return null;
-  const nationalNumber = source.startsWith('+') ? digits.slice(dialCode.length) : digits;
+  const international = source.startsWith('+') || source.startsWith('00');
+  const internationalDigits = source.startsWith('00') ? digits.slice(2) : digits;
+  if (international && !internationalDigits.startsWith(dialCode)) return null;
+  const nationalNumber = international ? internationalDigits.slice(dialCode.length) : digits;
   const e164 = dialCode + nationalNumber;
   if (nationalNumber.length < 3 || e164.length < 7 || e164.length > 15) return null;
   return { e164: '+' + e164, nationalNumber };
