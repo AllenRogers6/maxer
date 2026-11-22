@@ -302,6 +302,14 @@ export class PlaywrightSubmissionPayloadGate {
       }
     }
     if (safeMethods.has(method) || (method === 'POST' && AUXILIARY_POST_HOSTS.has(host))) return 'pass';
+    let employerHost = '';
+    try { employerHost = new URL(gate.snapshot.action).hostname.toLowerCase(); }
+    catch { /* The captured action was validated when the gate was armed. */ }
+    if (host !== employerHost) {
+      try { await route.abort('blockedbyclient'); }
+      catch { /* The unrelated request is already settled. */ }
+      return 'abort';
+    }
     if (gate.status !== 'pending') {
       await this.reject(route, 'The browser session is locked after an application submission attempt. Reload the same form only after a confirmed pre-send block.');
       return 'abort';

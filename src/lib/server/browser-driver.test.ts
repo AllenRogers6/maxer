@@ -204,6 +204,30 @@ describe('Playwright submission payload gate', () => {
     expect(captcha.state.aborted).toBe(false);
   });
 
+  it('blocks unrelated auxiliary-host mutations without rejecting the reviewed employer submission', async () => {
+    const fixture = createPayloadGateFixture();
+    const gate = new PlaywrightSubmissionPayloadGate();
+    gate.arm(fixture.snapshot, fixture.secretHex, fixture.pageUrl);
+
+    const unrelatedPost = createInterceptedRequest(fixture.body, {
+      method: 'POST',
+      url: 'https://www.google.com/analytics/events'
+    });
+    expect(await gate.inspect(unrelatedPost.route as never)).toBe('abort');
+    expect(unrelatedPost.state.aborted).toBe(true);
+
+    const unrelatedPut = createInterceptedRequest(fixture.body, {
+      method: 'PUT',
+      url: 'https://www.google.com/recaptcha/api2/anchor'
+    });
+    expect(await gate.inspect(unrelatedPut.route as never)).toBe('abort');
+    expect(unrelatedPut.state.aborted).toBe(true);
+
+    const reviewed = createInterceptedRequest(fixture.body);
+    expect(await gate.inspect(reviewed.route as never)).toBe('continued');
+    expect(reviewed.state.continued).toBe(true);
+  });
+
   it('still blocks employer requests that do not match the reviewed submission', async () => {
     const fixture = createPayloadGateFixture();
     const gate = new PlaywrightSubmissionPayloadGate();

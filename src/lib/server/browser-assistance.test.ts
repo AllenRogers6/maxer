@@ -2183,6 +2183,7 @@ describe('confirmed profile identity and location abstention', () => {
   it.each([
     ['full-name autocomplete', { tagName: 'input', type: 'text', autocomplete: 'name', label: 'Name' }, 'fullName'],
     ['explicit full name', { tagName: 'input', type: 'text', label: 'Full name' }, 'fullName'],
+    ['explicit legal name', { tagName: 'input', type: 'text', label: 'Legal name' }, 'fullName'],
     ['generic name', { tagName: 'input', type: 'text', label: 'Name' }, null],
     ['maiden name', { tagName: 'input', type: 'text', label: 'Maiden name' }, null],
     ['former name', { tagName: 'input', type: 'text', label: 'Former name' }, null],
