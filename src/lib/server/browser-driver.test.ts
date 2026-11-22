@@ -608,13 +608,31 @@ describe('same-host iframe page inspection', () => {
   });
 });
 
+describe('mutation-aware browser inspection cache', () => {
+  it('reuses inspection snapshots only while the permitted DOM mutation version is unchanged', () => {
+    const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const start = driver.indexOf('async inspect(): Promise<BrowserPageInspection>');
+    const end = driver.indexOf('async scrollTo', start);
+    const inspect = driver.slice(start, end);
+    expect(inspect).toContain('getMutationVersion()');
+    expect(inspect).toContain('cached.mutationVersion === mutationVersion');
+    expect(inspect).toContain('afterMutationVersion === mutationVersion');
+    expect(inspect).toContain('expiresAt: Date.now() + 250');
+    expect(inspect).toContain('this.isPaused()');
+  });
+});
+
 describe('popup and dialog guardrails', () => {
-  it('handles same-host popup adoption and dismisses JavaScript dialogs', () => {
+  it('pauses for employer JavaScript dialogs instead of silently dismissing them', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
     expect(driver).toContain("page.on('popup', (popup) =>");
     expect(driver).toContain('browserPage.adoptPopup(popup');
-    expect(driver).toContain("page.on('dialog', (dialog) =>");
-    expect(driver).toContain("void dialog.dismiss().catch(() => undefined)");
+    expect(driver).toContain("page.on('dialog', handleDialog)");
+    expect(driver).toContain("popup.on('dialog', this.onDialog)");
+    expect(driver).toContain("kind: 'javascript_dialog'");
+    expect(driver).toContain('onAttention?.(attention)');
+    expect(driver).toContain("event: 'browser.page.dialog_paused'");
+    expect(driver).not.toContain('dialog.dismiss()');
     expect(driver).toContain("record('off_host_popup_blocked')");
   });
 

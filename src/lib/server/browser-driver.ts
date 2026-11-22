@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import { chromium, type Browser, type Dialog, type Locator, type Page } from 'playwright';
 import { installBrowserPageHelpers } from './browser-page-helpers.js';
 import { recordDiagnostic, recordException } from './diagnostics.js';
 import { getDataDirectory } from './db/index.js';
@@ -124,9 +124,15 @@ export interface BrowserDriverSession {
   close(): Promise<void>;
 }
 
+export interface BrowserDriverAttention {
+  kind: 'javascript_dialog';
+  message: string;
+  detectedAt: string;
+}
+
 export interface BrowserDriver {
   readonly name: BrowserDriverName;
-  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string): Promise<BrowserDriverSession>;
+  start(sessionId: string, url: string, provider: BrowserProvider, profileAccountId?: string, headless?: boolean, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession>;
 }
 
 const AUXILIARY_HOSTS = new Set([
@@ -749,8 +755,10 @@ class PlaywrightPage implements BrowserPage {
     private readonly responseStatus: () => number | null,
     private readonly geocodingIssues: () => string[],
     private readonly submissionPayloadGate: PlaywrightSubmissionPayloadGate,
-    private readonly uploadDiagnostics: BrowserUploadDiagnosticState
+    private readonly uploadDiagnostics: BrowserUploadDiagnosticState,
+    private readonly onDialog: (dialog: Dialog) => void
   ) {}
+  private inspectionCache: { pageUrl: string; mutationVersion: string; expiresAt: number; value: BrowserPageInspection } | null = null;
   private assertActive(): void {
     if (this.isPaused()) throw new Error('Browser assistance is paused for manual attention.');
     if (this.page.isClosed()) throw new Error('The active employer browser page is closed.');
@@ -801,16 +809,15 @@ class PlaywrightPage implements BrowserPage {
     }
     await installBrowserPageHelpers(popup);
     popup.on('response', (response) => this.submissionPayloadGate.recordResponse(response));
-    popup.on('dialog', (dialog) => {
-      record('javascript_dialog_dismissed');
-      void dialog.dismiss().catch(() => undefined);
-    });
+    popup.on('dialog', this.onDialog);
     popup.on('pageerror', () => record('popup_page_error'));
     const previousPage = this.page;
     popup.on('close', () => {
       if (this.page === popup && !previousPage.isClosed()) this.page = previousPage;
+      this.inspectionCache = null;
     });
     this.page = popup;
+    this.inspectionCache = null;
     record('same_host_popup_adopted');
     return true;
   }
@@ -827,6 +834,7 @@ class PlaywrightPage implements BrowserPage {
   async url(): Promise<string> { return this.page.url(); }
   async navigate(url: string): Promise<void> {
     this.assertActive();
+    this.inspectionCache = null;
     let target: URL;
     try { target = new URL(url); } catch { throw new Error('The employer navigation URL is invalid.'); }
     if (!isPermittedApplicationFrameUrl(target.href, this.provider, this.expectedHost)) {
@@ -944,6 +952,20 @@ class PlaywrightPage implements BrowserPage {
     await Promise.race(waits);
   }
   async inspect(): Promise<BrowserPageInspection> {
+    const pageUrl = this.page.url();
+    let mutationVersion: string | null = null;
+    try { mutationVersion = await this.getMutationVersion(); } catch { /* Paused and unsupported drivers are inspected without caching. */ }
+    const cached = this.inspectionCache;
+    if (!this.isPaused() && mutationVersion && cached && cached.pageUrl === pageUrl &&
+        cached.mutationVersion === mutationVersion && cached.expiresAt > Date.now()) {
+      return {
+        ...cached.value,
+        url: pageUrl,
+        httpStatus: this.responseStatus(),
+        geocodingNetworkIssues: this.geocodingIssues(),
+        submissionResponseStatus: this.submissionPayloadGate.matchedResponseStatus()
+      };
+    }
     const permittedFrames = this.page.frames()
       .filter((frame) => frame === this.page.mainFrame() ||
         isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost))
@@ -987,7 +1009,7 @@ class PlaywrightPage implements BrowserPage {
     const inspected = frameData.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
     const combinedText = [...new Set(inspected.map((entry) => entry.text).filter(Boolean))].join('\n').slice(0, 8000);
     const mainFrameData = inspected[0];
-    return {
+    const inspection: BrowserPageInspection = {
       url: this.page.url(),
       title: mainFrameData?.title ?? '',
       text: combinedText,
@@ -1000,6 +1022,19 @@ class PlaywrightPage implements BrowserPage {
         otpInputVisible: inspected.some((entry) => entry.verificationSignals.otpInputVisible)
       }
     };
+    let afterMutationVersion: string | null = null;
+    try { afterMutationVersion = await this.getMutationVersion(); } catch { /* Do not cache uncertain snapshots. */ }
+    if (!this.isPaused() && mutationVersion && afterMutationVersion === mutationVersion && inspection.url === pageUrl) {
+      this.inspectionCache = {
+        pageUrl,
+        mutationVersion,
+        expiresAt: Date.now() + 250,
+        value: inspection
+      };
+    } else {
+      this.inspectionCache = null;
+    }
+    return inspection;
   }
   async scrollTo(x: number, y: number): Promise<void> {
     await this.page.evaluate(({ left, top }) => window.scrollTo(left, top), {
@@ -1015,7 +1050,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
   private browser: Browser | null = null;
   private activeSessionId: string | null = null;
 
-  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string): Promise<BrowserDriverSession> {
+  async start(sessionId: string, urlValue: string, provider: BrowserProvider, profileAccountId?: string, headless = false, expectedHost?: string, onAttention?: (attention: BrowserDriverAttention) => void): Promise<BrowserDriverSession> {
     const url = validateTarget(urlValue, provider, expectedHost);
     if (provider === 'custom' && !(await isPublicHostname(url.hostname))) throw new Error('The employer host does not resolve exclusively to public network addresses.');
     if (this.browser?.isConnected()) throw new Error('A browser session is already active.');
@@ -1119,16 +1154,24 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });
       const page = await context.newPage();
-      page.on('dialog', (dialog) => {
+      let paused = false;
+      const handleDialog = (dialog: Dialog): void => {
+        paused = true;
+        const attention: BrowserDriverAttention = {
+          kind: 'javascript_dialog',
+          message: 'The employer page opened a JavaScript dialog. Resolve it directly in the visible browser, then resume Auto Apply.',
+          detectedAt: new Date().toISOString()
+        };
         recordDiagnostic({
           scope: 'browser',
           level: 'warn',
-          event: 'browser.page.dialog_dismissed',
-          message: 'An employer JavaScript dialog was dismissed to keep the assisted browser responsive.',
+          event: 'browser.page.dialog_paused',
+          message: 'Browser automation paused for a JavaScript dialog that requires user attention.',
           details: { provider, dialogType: dialog.type() }
         });
-        void dialog.dismiss().catch(() => undefined);
-      });
+        onAttention?.(attention);
+      };
+      page.on('dialog', handleDialog);
       page.on('pageerror', (error) => recordException(error, {
         scope: 'browser',
         event: 'browser.page.uncaught_error',
@@ -1185,7 +1228,6 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         });
       });
       await installBrowserPageHelpers(page);
-      let paused = false;
       let lastHttpStatus: number | null = null;
       const geocodingNetworkIssues: string[] = [];
       const recordGeocodingIssue = (issue: string) => {
@@ -1353,7 +1395,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
       const browserPage = new PlaywrightPage(
         page, provider, expectedHost ?? new URL(url.toString()).hostname,
         () => paused, () => lastHttpStatus, () => [...geocodingNetworkIssues],
-        submissionPayloadGate, uploadDiagnostics
+        submissionPayloadGate, uploadDiagnostics, handleDialog
       );
       page.on('popup', (popup) => {
         void browserPage.adoptPopup(popup, (event) => recordDiagnostic({

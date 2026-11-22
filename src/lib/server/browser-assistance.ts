@@ -15,7 +15,7 @@ import {
   resolveEmployerApplicationLandingUrl
 } from '../application-adapters.js';
 export { resolveEmployerApplicationLandingUrl } from '../application-adapters.js';
-import { getBrowserDriver, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
+import { getBrowserDriver, type BrowserDriverAttention, type BrowserDriverSession, type BrowserLocator, type BrowserPage, type BrowserPageInspection, type BrowserProvider, type BrowserUploadNetworkDiagnostic } from './browser-driver.js';
 import { createSubmissionPayloadSnapshot, type SubmissionPayloadSnapshot } from './application-submission-payload.js';
 export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
@@ -48,7 +48,7 @@ import {
   type BrowserFieldMappingRule
 } from './application-field-evidence.js';
 
-export type BrowserVerificationKind = 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
+export type BrowserVerificationKind = BrowserDriverAttention['kind'] | 'captcha' | 'mfa' | 'access_denied' | 'rate_limit' | 'session_interrupted';
 
 export interface BrowserVerificationAttention {
   kind: BrowserVerificationKind;
@@ -1541,9 +1541,19 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
     };
 
     let driverSession: BrowserDriverSession | null = null;
+    const onDriverAttention = (attention: BrowserDriverAttention): void => {
+      const alreadyPausedForDialog = details.attention?.kind === attention.kind && details.status === 'paused';
+      details.attention = attention;
+      details.status = 'paused';
+      if (driverSession) void driverSession.pause().catch(() => undefined);
+      if (persistBrowserSession(details) && !alreadyPausedForDialog) {
+        pauseApplicationSessionsForVerification(details.applicationId, attention.message);
+      }
+    };
     try {
       details.recovered = claimBrowserSessionLease(details);
-      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
+      driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host, onDriverAttention);
+      if (details.attention) await driverSession.pause();
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitor: null, leaseHeartbeat: null,
         evidenceLedger: [], verifiedAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null, questionCache: null
