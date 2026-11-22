@@ -562,11 +562,15 @@
   }
 
 
-  async function autofillBrowserAssistance(id: string): Promise<boolean> {
+  async function autofillBrowserAssistance(id: string, repairFields: readonly NonNullable<BrowserQuestion['profileField']>[] = []): Promise<boolean> {
     browserAssistanceNotice = '';
     browserAssistanceBusyId = id;
     try {
-      const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', { method: 'POST' });
+      const response = await fetch('/api/applications/' + id + '/browser-assistance/autofill', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(repairFields.length ? { repairFields } : {})
+      });
       const result = await response.json() as {
         error?: string;
         filledCount?: number;
@@ -676,7 +680,7 @@
     required: boolean;
     options: string[];
     profileKey?: string;
-    profileField?: string;
+    profileField?: 'phone' | 'phoneCountry' | 'location' | 'city' | 'state' | 'postalCode' | 'country' | 'applicationSource';
     employerScoped?: boolean;
   }
 
@@ -840,7 +844,7 @@
         questionNotice = result.profileFieldChanged
           ? 'Saved the reviewed value to your confirmed resume profile. Retrying employer autofill…'
           : 'The same value is already in your confirmed resume profile. Retrying employer autofill…';
-        const autofilled = await autofillBrowserAssistance(applicationId);
+        const autofilled = await autofillBrowserAssistance(applicationId, [question.profileField]);
         const autofillResult = browserAutofillResults[applicationId];
         const filledCount = autofillResult?.filledCount ?? 0;
         const skipped = autofillResult?.skipped ?? [];
