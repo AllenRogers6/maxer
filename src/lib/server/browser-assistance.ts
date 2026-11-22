@@ -51,18 +51,16 @@ import type {
   BrowserReviewFieldStatus, BrowserReviewField, BrowserReviewAttachmentField, BrowserFinalApplicationReview, BrowserReviewControl
 } from './browser-assistance-review.js';
 
-export { c, f, i, c, i, i, p, p, f, c, c, c, m, r } from './browser-assistance-profile.js';
+export { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, parseConfirmedProfileName, parseProfileMonthYear, formatProfileDateForControl, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, confirmedProfileFieldValue, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 export type { ConfirmedProfileField, BrowserFormField, ConfirmedProfileControlIdentity } from './browser-assistance-profile.js';
-export { b, a, c, b, r, s, a, r } from './browser-assistance-questions.js';
+export { buildBrowserApplicationQuestions, applicationCityOptionMatches, confirmedProfileValueForMaxLength, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, splitApplicationMultiSelectAnswer, applicationAnswerMatchesOption, resolveBrowserQuestionControlIndices } from './browser-assistance-questions.js';
 export type { BrowserApplicationQuestionKind, BrowserQuestionControlIdentity, BrowserApplicationQuestion, BrowserQuestionControl } from './browser-assistance-questions.js';
-export { d, c, r, r, i } from './browser-assistance-page.js';
-export type { BrowserPageKind, BrowserPageControlSignal, BrowserVerificationKind, BrowserVerificationAttention } from './browser-assistance-page.js';
-export { p, r } from './browser-assistance-greenhouse.js';
+export { parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers } from './browser-assistance-greenhouse.js';
 export type { GreenhouseSchemaField, GreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
-export { c, b, f } from './browser-assistance-review.js';
+export { createBrowserReviewValueFingerprint, buildBrowserReviewFields, findMissingRequiredGreenhouseSchemaFields } from './browser-assistance-review.js';
 export type { BrowserReviewFieldStatus, BrowserReviewField, BrowserReviewAttachmentField, BrowserFinalApplicationReview, BrowserReviewControl } from './browser-assistance-review.js';
-
-export type { BrowserProvider } from './browser-driver.js';
+export {  } from './browser-assistance-page.js';
+export type { BrowserVerificationKind, BrowserVerificationAttention } from './browser-assistance-page.js';export type { BrowserProvider } from './browser-driver.js';
 import { getDatabase } from './db/index.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 import { skillEquivalentPhrases } from './resume-matching.js';
