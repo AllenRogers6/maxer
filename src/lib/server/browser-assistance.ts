@@ -2082,6 +2082,9 @@ export async function fillReviewedApplicationAnswers(
         const tagName = control.tagName.toLowerCase();
         const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
         return {
+          reviewedUid: control.getAttribute('data-maxer-question-uid') ?? '',
+          id: control.id,
+          name: control.getAttribute('name') ?? '',
           tagName,
           type,
           role: (() => {
@@ -2106,6 +2109,19 @@ export async function fillReviewedApplicationAnswers(
             : []
         };
       })));
+      const identityMismatch = meta.some((item, index) => {
+        const expected = question.controlIdentities[index]!;
+        return item.reviewedUid !== expected.reviewedUid ||
+          item.id !== expected.id ||
+          item.name !== expected.name ||
+          item.tagName !== expected.tagName ||
+          item.type !== expected.type ||
+          Boolean(expected.role && item.role !== expected.role);
+      });
+      if (identityMismatch) {
+        skipped.push({ prompt: question.prompt, reason: 'The employer replaced or changed a matched control after the question scan. Rescan the current form before retrying this answer.' });
+        continue;
+      }
       if (meta.some((item) => item.disabled || item.readOnly)) {
         skipped.push({ prompt: question.prompt, reason: 'One or more matching controls are disabled or read-only.' });
         continue;

@@ -1622,6 +1622,8 @@ describe('reviewed application answer scan reuse', () => {
     expect((fill.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(0);
     expect(fill).toContain('question.controlIdentities.flatMap');
     expect(fill).toContain('locator.count()');
+    expect(fill).toContain('item.reviewedUid !== expected.reviewedUid');
+    expect(fill).toContain('item.name !== expected.name');
     expect(questions).toContain("control.setAttribute('data-maxer-question-uid', reviewedUid)");
     expect((questions.match(/\.evaluateAll\(/g) ?? [])).toHaveLength(1);
   });
