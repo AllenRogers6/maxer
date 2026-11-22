@@ -116,7 +116,7 @@ export async function triggerEmployerResumeAutofillForSession(
       : 'The employer does not expose a supported native resume-autofill action.';
     recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill unavailable', {
       provider: session.details.provider,
-      selectedResumeCount,
+      selectedResumeInputCount,
       candidateCount: matches.length
     }, 'info');
     return { triggered: false, reason };
@@ -127,7 +127,7 @@ export async function triggerEmployerResumeAutofillForSession(
   await new Promise((resolve) => setTimeout(resolve, 500));
   recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill triggered', {
     provider: session.details.provider,
-    selectedResumeCount,
+    selectedResumeInputCount,
     candidateCount: matches.length
   });
   return { triggered: true, reason: 'The employer native resume-autofill action ran before Maxer profile autofill.' };
