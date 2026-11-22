@@ -83,7 +83,7 @@ export {
 
 import { autofillConfirmedProfileForSession, triggerEmployerResumeAutofillForSession } from './browser-assistance-autofill.js';
 import type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
-export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments } from './browser-assistance-autofill.js';
+export { triggerEmployerResumeAutofillForSession, isEmployerResumeAutofillControlLabel, countVerifiedEmployerResumeAttachments, isConfirmedProfileRepairAllowed } from './browser-assistance-autofill.js';
 export type { BrowserAutofillResult, EmployerResumeAutofillResult } from './browser-assistance-autofill.js';
 
 import {
