@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { parseInternationalProfilePhone } from '../international-profile.js';
-import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
+import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationProfileField } from '../application-adapter-config.js';
 import { buildApplicationFormModel, classifyApplicationFormWidget, type ApplicationFormModel } from './application-form-model.js';
 import { buildApplicationFillPlan, type ApplicationFillPlan } from './application-fill-plan.js';
 import {
@@ -5120,8 +5120,16 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     throw new BrowserAssistanceError('Open the assisted employer browser before advancing to the application form.', 409);
   }
   await requireRunningBrowserSession(session);
+  const mappingConfig = getApplicationAdapterMappingConfig(applicationId);
   const currentUrl = new URL(await session.page.url());
-  const employerApplicationLandingUrl = resolveEmployerApplicationLandingUrl(currentUrl.toString());
+  const configuredLandingUrl = resolveConfiguredEmployerApplicationLandingUrl({
+    sourceUrl: currentUrl.toString(),
+    sourceHost: currentUrl.hostname,
+    targetHost: session.details.host,
+    config: mappingConfig,
+    isAllowedTargetHost: (host) => isApplicationAdapterHost(host, session.details.provider)
+  });
+  const employerApplicationLandingUrl = configuredLandingUrl ?? resolveEmployerApplicationLandingUrl(currentUrl.toString());
   if (employerApplicationLandingUrl) {
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'routing employer listing to application landing page', { host: currentUrl.hostname });
     await session.page.navigate(employerApplicationLandingUrl);
@@ -5174,8 +5182,8 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     throw new BrowserAssistanceError('The employer application page returned a server error. Maxer stopped without retrying.', 502);
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer posting inspected', { provider: session.details.provider, host: currentUrl.hostname, controls: applicationControls.length });
-  const selector = 'a, button, [role="button"]';
-  const candidates = await session.page.locator(selector).evaluateAll((elements) =>
+  const selector = ['a, button, [role="button"]', ...mappingConfig.landingPage.applyLinkSelectors].join(', ');
+  const rawCandidates = await session.page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       const control = element as HTMLElement;
       if (control.closest('form') || control.getAttribute('aria-disabled') === 'true' ||
@@ -5183,7 +5191,6 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
           control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden') return [];
       const label = (control.innerText || control.getAttribute('aria-label') || '')
         .replace(/\s+/g, ' ').trim();
-      if (!/^(?:apply|apply now|apply for this job|apply to this job|start application|begin application|continue application)$/i.test(label)) return [];
       let href = '';
       if (control instanceof HTMLAnchorElement) {
         try {
@@ -5195,17 +5202,22 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
       return [{ index, label, href }];
     })
   );
-  const applicationLinks = await session.page.locator('a[href]').evaluateAll((elements) =>
+  const allowedApplyLabels = new Set([
+    'apply', 'apply now', 'apply for this job', 'apply to this job', 'start application', 'begin application', 'continue application',
+    ...mappingConfig.landingPage.applyLinkLabels
+  ].map((label) => label.replace(/\s+/g, ' ').trim().toLowerCase()));
+  const candidates = rawCandidates.filter((candidate) => allowedApplyLabels.has(candidate.label.toLowerCase()));
+  const rawApplicationLinks = await session.page.locator('a[href]').evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       const anchor = element as HTMLAnchorElement;
       if (anchor.closest('form') || anchor.getAttribute('aria-disabled') === 'true' ||
           anchor.getClientRects().length === 0 || getComputedStyle(anchor).visibility === 'hidden') return [];
       const label = (anchor.innerText || anchor.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
       const embeddedApplication = /\/embed\/job_app(?:[/?#]|$)/i.test(anchor.pathname);
-      if (!/\b(application|apply)\b/i.test(label) && !embeddedApplication) return [];
-      return [{ index, label, href: anchor.href }];
+      return [{ index, label, href: anchor.href, embeddedApplication }];
     })
   );
+  const applicationLinks = rawApplicationLinks.filter((link) => link.embeddedApplication || allowedApplyLabels.has(link.label.toLowerCase()));
   const resolvedApplicationLinks = applicationLinks.flatMap((link) => {
     const destination = resolveSupportedApplicationUrl(link.href);
     return destination && destination.provider !== 'custom'

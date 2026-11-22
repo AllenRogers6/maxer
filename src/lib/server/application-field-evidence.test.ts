@@ -3,6 +3,7 @@ import {
   buildBrowserFieldIdentitySignals,
   createBrowserFieldEvidenceRecord,
   hasStrongBrowserFieldIdentity,
+  scoreBrowserFieldIdentitySignals,
   mayWriteBrowserField
 } from './application-field-evidence.js';
 
@@ -17,6 +18,12 @@ describe('browser field evidence policy', () => {
 
     expect(signals).toEqual([{ kind: 'ats_schema', value: 'job_application[first_name]' }]);
     expect(hasStrongBrowserFieldIdentity(signals)).toBe(true);
+  });
+
+  it('scores independent identity evidence using bounded weighted confidence', () => {
+    expect(scoreBrowserFieldIdentitySignals([{ kind: 'ats_schema', value: 'candidate_email' }])).toBe(100);
+    expect(scoreBrowserFieldIdentitySignals([{ kind: 'control_identifier', value: 'name:email' }, { kind: 'accessible_name', value: 'Email' }])).toBe(75);
+    expect(scoreBrowserFieldIdentitySignals([{ kind: 'accessible_name', value: 'Email' }])).toBe(0);
   });
 
   it('requires two independent identity signals when no exact ATS schema ID exists', () => {

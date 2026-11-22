@@ -87,7 +87,10 @@ export function resolveConfiguredEmployerApplicationLandingUrl(input: {
   let source: URL;
   try { source = new URL(input.sourceUrl); } catch { return null; }
   if (source.protocol !== 'https:' || source.hostname.toLowerCase() !== input.sourceHost.toLowerCase() ||
-      source.username || source.password || source.port || !source.pathname.startsWith(mapping.sourcePathPrefix || '/')) return null;
+      source.username || source.password || source.port ||
+      !(mapping.sourcePathPrefix
+        ? source.pathname === mapping.sourcePathPrefix || source.pathname.startsWith(mapping.sourcePathPrefix.replace(/\/$/, '') + '/')
+        : source.pathname.startsWith('/'))) return null;
   const segments = source.pathname.split('/').filter(Boolean).map((segment) => {
     try { return decodeURIComponent(segment); } catch { return ''; }
   });

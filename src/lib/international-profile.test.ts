@@ -8,7 +8,8 @@ import {
 describe('international profile data', () => {
   it('exposes the complete supported ISO calling-code country catalog', () => {
     const countries = listInternationalCountries('en');
-    expect(countries.length).toBeGreaterThan(200);
+    expect(countries).toHaveLength(249);
+    expect(countries.find((item) => item.code === 'AQ')).toMatchObject({ code: 'AQ', name: 'Antarctica', callingCode: null, phoneSupported: false });
     expect(countries.find((item) => item.code === 'US')).toMatchObject({ code: 'US', name: 'United States', callingCode: '1' });
     expect(countries.find((item) => item.code === 'GB')).toMatchObject({ code: 'GB', name: 'United Kingdom', callingCode: '44' });
   });
@@ -20,7 +21,7 @@ describe('international profile data', () => {
 
 describe('comprehensive international telephone parsing', () => {
   it('normalizes valid national and international input to E.164', () => {
-    expect(parseInternationalProfilePhone('(213) 373-4253', '1')).toMatchObject({
+    expect(parseInternationalProfilePhone('(213) 373-4253', '1', 'US')).toMatchObject({
       e164: '+12133734253', nationalNumber: '2133734253', callingCode: '1', possible: true
     });
     expect(parseInternationalProfilePhone('0044 20 7031 3000', '44')).toMatchObject({
@@ -30,6 +31,7 @@ describe('comprehensive international telephone parsing', () => {
 
   it('rejects a selected calling-code mismatch and impossible numbers', () => {
     expect(parseInternationalProfilePhone('+44 20 7031 3000', '1')).toBeNull();
+    expect(parseInternationalProfilePhone('+44 20 7031 3000', '44', 'US')).toBeNull();
     expect(parseInternationalProfilePhone('+1 123', '1')).toBeNull();
     expect(parseInternationalProfilePhone('not a phone number', '1')).toBeNull();
   });
