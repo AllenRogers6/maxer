@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -190,6 +190,7 @@ export interface BrowserFormField {
   groupName?: string;
   optionLabel?: string;
   selectedValue?: string;
+  value?: string;
   label?: string;
   ariaLabel?: string;
   ariaLabelledBy?: string;
@@ -3468,6 +3469,7 @@ export interface BrowserReviewField {
   required: boolean;
   status: BrowserReviewFieldStatus;
   value?: string;
+  valueFingerprint?: string;
 }
 
 export interface BrowserReviewAttachmentField {
@@ -3508,6 +3510,11 @@ export interface BrowserReviewControl extends BrowserFormField {
   readOnly?: boolean;
 }
 
+export function createBrowserReviewValueFingerprint(secretHex: string, value: string): string {
+  if (!/^[a-f0-9]{64}$/i.test(secretHex)) throw new Error('The browser review fingerprint key is invalid.');
+  return createHmac('sha256', Buffer.from(secretHex, 'hex')).update(value, 'utf8').digest('hex');
+}
+
 function browserReviewFieldLabel(control: BrowserReviewControl): string {
   const type = control.type.toLowerCase();
   if (type === 'radio' || type === 'checkbox') {
@@ -3524,11 +3531,60 @@ function browserReviewFieldLabel(control: BrowserReviewControl): string {
   ) || 'Unlabeled field';
 }
 
+function buildBrowserReviewValueFingerprints(
+  controls: readonly BrowserReviewControl[],
+  secretHex: string
+): Map<number, string> {
+  const fingerprints = new Map<number, string>();
+  const choices = new Map<string, { indexes: number[]; selected: string[] }>();
+
+  for (const [index, control] of controls.entries()) {
+    const tagName = control.tagName.toLowerCase();
+    const type = control.type.toLowerCase();
+    if (control.visible === false || control.disabled || control.readOnly ||
+        !['input', 'textarea', 'select'].includes(tagName) ||
+        (tagName === 'input' && ['hidden', 'submit', 'button', 'reset', 'file', 'image', 'password'].includes(type))) {
+      continue;
+    }
+
+    if (type === 'radio' || type === 'checkbox') {
+      const label = browserReviewFieldLabel(control);
+      const grouped = Boolean((control.groupName || control.name) && control.groupLabel);
+      const key = grouped
+        ? `choice:${type}:${control.groupName || control.name}:${label}`
+        : `choice:${type}:${control.name || control.id || index}:${index}`;
+      const group = choices.get(key) ?? { indexes: [], selected: [] };
+      group.indexes.push(index);
+      if (control.answered) {
+        group.selected.push(JSON.stringify([control.optionLabel || control.label || '', control.value ?? '']));
+      }
+      choices.set(key, group);
+      continue;
+    }
+
+    const value = control.role === 'combobox' ? control.selectedValue ?? '' : control.value ?? '';
+    fingerprints.set(index, createBrowserReviewValueFingerprint(
+      secretHex,
+      JSON.stringify([tagName, type, value])
+    ));
+  }
+
+  for (const [key, group] of choices) {
+    const fingerprint = createBrowserReviewValueFingerprint(
+      secretHex,
+      JSON.stringify([key, group.selected.sort()])
+    );
+    for (const index of group.indexes) fingerprints.set(index, fingerprint);
+  }
+  return fingerprints;
+}
+
 export function buildBrowserReviewFields(
   controls: readonly BrowserReviewControl[],
   populatedStandardFields: ReadonlySet<number>,
   standardFieldValues: ReadonlyMap<number, string> = new Map(),
-  maxFields = 60
+  maxFields = 60,
+  valueFingerprints: ReadonlyMap<number, string> = new Map()
 ): BrowserReviewField[] {
   const fields = new Map<string, BrowserReviewField>();
   for (const [index, control] of controls.entries()) {
@@ -3552,7 +3608,8 @@ export function buildBrowserReviewFields(
         : isChoice
           ? selected ? 'manual-review' : control.required ? 'empty' : 'manual-review'
           : control.answered === false || control.valid === false ? 'empty' : 'manual-review',
-      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {})
+      ...(standardField && standardFieldValues.has(index) ? { value: standardFieldValues.get(index)!.slice(0, 500) } : {}),
+      ...(valueFingerprints.has(index) ? { valueFingerprint: valueFingerprints.get(index)! } : {})
     };
     const groupKey = isChoice
       ? 'choice:' + type + ':' + (control.groupName || control.name) + ':' + label
@@ -3628,6 +3685,7 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
         groupName: control.getAttribute('name') || group?.id || control.id,
         optionLabel: labels.join(' '),
         selectedValue,
+        value: control.value,
         multiple: control instanceof HTMLSelectElement ? control.multiple : role === 'combobox' && control.getAttribute('aria-multiselectable') === 'true',
         label: fieldMetadata?.label || [type === 'radio' || type === 'checkbox' ? groupLabel : '', labels.join(' '), ariaLabelledBy, containerLabel].filter(Boolean).join(' '),
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
@@ -3763,11 +3821,13 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   } else if (gateStatus.supported && gateStatus.available && submitControlIndex === null) {
     submissionPayloadGate.reason = 'A single enabled employer submit control is required before payload verification.';
   }
+  const valueFingerprints = buildBrowserReviewValueFingerprints(controls, session.submissionPayloadKey);
   const allReviewFields = buildBrowserReviewFields(
     controls,
     populatedStandardFields,
     standardFieldValues,
-    Number.MAX_SAFE_INTEGER
+    Number.MAX_SAFE_INTEGER,
+    valueFingerprints
   );
   const url = new URL(await session.page.url());
   return {
@@ -5116,6 +5176,24 @@ async function collectBrowserValidationErrors(page: BrowserPage, provider: Brows
       return [...errors].slice(0, 12);
     });
 }
+export interface BrowserFormCheckpointControlIdentity {
+  index: number;
+  tagName: string;
+  type: string;
+  name: string;
+  id: string;
+  autocomplete: string;
+  label: string;
+  required: boolean;
+}
+
+export function createBrowserFormCheckpointHash(
+  path: string,
+  controls: readonly BrowserFormCheckpointControlIdentity[]
+): string {
+  return createHash('sha256').update(JSON.stringify({ path, controls })).digest('hex');
+}
+
 export async function getApplicationFormCheckpointHash(applicationId: string): Promise<string> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) ||
@@ -5138,18 +5216,6 @@ export async function getApplicationFormCheckpointHash(applicationId: string): P
           control.disabled || control.getClientRects().length === 0 ||
           getComputedStyle(control).visibility === 'hidden' || getComputedStyle(control).display === 'none' ||
           control.getAttribute('aria-hidden') === 'true' || control.closest('[aria-hidden="true"]')) return [];
-      const role = control.getAttribute('role') ?? '';
-      const selectedText = role === 'combobox'
-        ? Array.from(control.closest('[class*="select__container"]')?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"]') ?? [])
-            .map((item) => (item.textContent ?? '').trim()).filter(Boolean).join('|')
-        : '';
-      const answered = control instanceof HTMLInputElement && ['radio', 'checkbox'].includes(type)
-        ? control.checked
-        : control instanceof HTMLSelectElement
-          ? Boolean(control.value)
-          : role === 'combobox'
-            ? Boolean(selectedText)
-            : control.value.trim().length > 0;
       const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '').join(' ');
       return [{
         index,
@@ -5159,16 +5225,12 @@ export async function getApplicationFormCheckpointHash(applicationId: string): P
         id: control.id.slice(0, 160),
         autocomplete: (control.getAttribute('autocomplete') ?? '').slice(0, 80),
         label: labels.replace(/\s+/g, ' ').trim().slice(0, 200),
-        required: control.required || control.getAttribute('aria-required') === 'true',
-        answered
+        required: control.required || control.getAttribute('aria-required') === 'true'
       }];
     }).slice(0, 500)
   );
   pageUrl.hash = '';
-  return createHash('sha256').update(JSON.stringify({
-    path: pageUrl.pathname,
-    controls
-  })).digest('hex');
+  return createBrowserFormCheckpointHash(pageUrl.pathname, controls);
 }
 
 export async function advanceApplicationFormStep(applicationId: string): Promise<{

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -1595,6 +1595,40 @@ describe('DOM-first ATS control handling', () => {
 
 
 
+describe('value-bound application review fields', () => {
+  const secret = Buffer.alloc(32, 17).toString('hex');
+
+  it('creates keyed fingerprints that change when a field value changes', () => {
+    const fingerprint = createBrowserReviewValueFingerprint(secret, 'screening-answer');
+    expect(fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(createBrowserReviewValueFingerprint(secret, 'screening-answer')).toBe(fingerprint);
+    expect(createBrowserReviewValueFingerprint(secret, 'different-answer')).not.toBe(fingerprint);
+    expect(() => createBrowserReviewValueFingerprint('invalid-key', 'value')).toThrow();
+  });
+
+  it('stores review fingerprints without copying screening answers into review metadata', () => {
+    const answer = 'private employer screening response';
+    const fingerprint = createBrowserReviewValueFingerprint(secret, answer);
+    const fields = buildBrowserReviewFields([
+      {
+        tagName: 'input',
+        type: 'radio',
+        name: 'screening_answer',
+        groupName: 'screening_answer',
+        groupLabel: 'Screening answer',
+        label: 'Screening answer',
+        optionLabel: 'Yes',
+        value: 'yes',
+        answered: true,
+        required: true
+      }
+    ], new Set(), new Map(), 60, new Map([[0, fingerprint]]));
+
+    expect(fields[0]).toMatchObject({ status: 'manual-review', valueFingerprint: fingerprint });
+    expect(JSON.stringify(fields)).not.toContain(answer);
+  });
+});
+
 describe('final application review field summary', () => {
   it('shows population state for standard contact fields without returning values', () => {
     const fields = buildBrowserReviewFields([
@@ -2111,6 +2145,31 @@ describe('page-context combobox value readers', () => {
   it('does not call a Node-side helper from Playwright evaluate callbacks', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
     expect(source).not.toContain('selectedBrowserComboboxValue' + '(element)');
+  });
+});
+
+describe('stable browser form checkpoint identity', () => {
+  it('hashes control identity without depending on entered values or answered state', () => {
+    const controls = [{
+      index: 0,
+      tagName: 'input',
+      type: 'text',
+      name: 'first_name',
+      id: 'first-name',
+      autocomplete: 'given-name',
+      label: 'First name',
+      required: true
+    }];
+    expect(createBrowserFormCheckpointHash('/apply', controls))
+      .toBe(createBrowserFormCheckpointHash('/apply', controls));
+    expect(createBrowserFormCheckpointHash('/apply', controls))
+      .not.toBe(createBrowserFormCheckpointHash('/apply', [{ ...controls[0]!, id: 'last-name' }]));
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const checkpoint = source.slice(
+      source.indexOf('export async function getApplicationFormCheckpointHash'),
+      source.indexOf('export async function advanceApplicationFormStep')
+    );
+    expect(checkpoint).not.toContain('answered');
   });
 });
 

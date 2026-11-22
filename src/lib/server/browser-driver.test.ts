@@ -163,6 +163,14 @@ describe('employer upload network diagnostics', () => {
   });
 });
 
+describe('serialized browser page helper compatibility', () => {
+  it('installs an identity __name shim before defining serialized arrow helpers', () => {
+    const source = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    expect(source).toContain("typeof window.__name !== 'function'");
+    expect(source).toContain("Object.defineProperty(window, '__name'");
+  });
+});
+
 describe('Playwright submission payload gate', () => {
   it('releases only the exact reviewed request and blocks a second mutation', async () => {
     const fixture = createPayloadGateFixture();
@@ -181,6 +189,10 @@ describe('Playwright submission payload gate', () => {
     expect(await gate.inspect(duplicate.route as never)).toBe('abort');
     expect(duplicate.state.aborted).toBe(true);
     expect(gate.status().available).toBe(false);
+    expect(await gate.wait(1000)).toMatchObject({
+      status: 'uncertain',
+      reason: expect.stringContaining('additional employer write')
+    });
   });
 
   it('passes safe resource requests and auxiliary verification posts while submission is armed', async () => {

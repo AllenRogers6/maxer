@@ -322,7 +322,13 @@ export class PlaywrightSubmissionPayloadGate {
       return 'abort';
     }
     if (gate.status !== 'pending') {
-      await this.reject(route, 'The browser session is locked after an application submission attempt. Reload the same form only after a confirmed pre-send block.');
+      const reason = 'An additional employer write was blocked after the reviewed application request. The outcome is uncertain; verify directly with the employer before retrying.';
+      await this.reject(route, reason);
+      if (gate.status === 'matched' || gate.status === 'allowing') {
+        gate.status = 'uncertain';
+        gate.result = { status: 'uncertain', reason };
+        gate.resolve(gate.result);
+      }
       return 'abort';
     }
     if (method !== 'POST') {

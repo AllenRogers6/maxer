@@ -16,10 +16,19 @@ interface BrowserPageHelpers {
 declare global {
   interface Window {
     __maxerBrowserPageHelpers?: BrowserPageHelpers;
+    __name?: (target: unknown, name?: string) => unknown;
   }
 }
 
 function installPageHelpers(): void {
+  if (typeof window.__name !== 'function') {
+    Object.defineProperty(window, '__name', {
+      value: (target: unknown) => target,
+      configurable: true,
+      enumerable: false,
+      writable: true
+    });
+  }
   if (window.__maxerBrowserPageHelpers) return;
   const isVisible = (element: Element, minWidth = 0, minHeight = 0): boolean => {
     const style = getComputedStyle(element);
