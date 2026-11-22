@@ -1,6 +1,6 @@
 import { createSubmissionPayloadSnapshot } from './application-submission-payload.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
-import { resolveEmployerAttachmentReviewFiles } from './browser-assistance-attachments.js';
+import { resolveEmployerAttachmentReviewFiles, inspectEmployerFileInputs, employerFileInputIdentity } from './browser-assistance-attachments.js';
 import { cleanBrowserLabel, classifyConfirmedProfileField } from './browser-assistance-profile.js';
 import { humanizeQuestionName, resolveApplicationFormFieldSelector } from './browser-assistance-questions.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
