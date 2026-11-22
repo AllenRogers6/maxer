@@ -157,6 +157,7 @@ export type ConfirmedProfileField =
   | 'lastName'
   | 'email'
   | 'phone'
+  | 'phoneExtension'
   | 'location'
   | 'city'
   | 'cityState'
@@ -307,6 +308,10 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     /\b(?:tell us|describe|share|give|provide|walk us through)\b.{0,90}\b(?:a time|an example|a situation|a challenge|a conflict|a mistake|a failure|a problem|an obstacle)\b|\bhow (?:did|do|would|could) you\b.{0,90}\b(?:handle|manage|resolve|approach|respond|deal with)\b|\bwhat would you\b/i.test(signal);
   if (textControl && exampleBasedScreeningPrompt) return null;
 
+  const phoneExtensionField = autocomplete.includes('tel-extension') ||
+    /\b(?:phone|telephone|mobile|cell)(?: number)?\s*(?:extension|ext)\b|\b(?:extension|ext)\s*(?:for|of)\s*(?:phone|telephone|mobile|cell)\b/.test(signal) ||
+    field.groupLabel?.trim().toLowerCase() === 'phone' && /\b(?:extension|ext)\b/.test(signal);
+  if (phoneExtensionField) return 'phoneExtension';
   const phoneCountryCode = autocomplete.some((token) =>
     ['tel-country-code', 'tel-extension', 'tel-area-code', 'tel-local', 'tel-local-prefix', 'tel-local-suffix'].includes(token)
   ) || /\b(?:(?:phone|telephone|tel|mobile)\s*)?(?:country|dial(?:ing)?|area|local(?:\s+(?:prefix|suffix))?)\s*code\b|\b(?:country|dial(?:ing)?|area)\s*code(?:\s+for)?\s*(?:phone|telephone|mobile)\b|\b(?:phone|telephone|mobile)\s*(?:number\s*)?(?:extension|area code)\b/.test(signal);
@@ -776,6 +781,7 @@ export function confirmedProfileFieldValueForControl(
     case 'lastName': return names.lastName;
     case 'email': return profile.email.trim();
     case 'phone': return profile.phone.trim();
+    case 'phoneExtension': return parsePhoneExtension(profile.phone);
     case 'location': return profile.location.trim();
     case 'city': return location.city;
     case 'cityState': return location.city && location.state ? location.city + ', ' + location.state : '';
@@ -3130,26 +3136,35 @@ async function ensureInternationalPhoneCountry(
       .evaluate((element) => element.getAttribute('data-dial-code') ?? '').catch(() => '');
   return /^\d{1,4}$/.test(dialCode) ? { code: selected.code, dialCode } : null;
 }
+function parsePhoneExtension(value: string): string {
+  return /(?:\s|(?<=\d))(?:ext\.?|extension|x|#)\s*(\d{1,10})$/i.exec(value.trim())?.[1] ?? '';
+}
+
+function phoneNumberWithoutExtension(value: string): string {
+  return value.trim().replace(/\s*(?:ext\.?|extension|x|#)\s*\d{1,10}$/i, '').trim();
+}
+
 export function parseInternationalPhoneValue(value: string, selectedDialCode: string): {
   e164: string;
   nationalNumber: string;
+  extension?: string;
 } | null {
   const source = value.trim();
+  const extension = parsePhoneExtension(source);
+  const numberSource = phoneNumberWithoutExtension(source);
   const dialCode = selectedDialCode.replace(/\D/g, '');
-  if (!source || !/^\d{1,4}$/.test(dialCode) ||
-      /(?:ext\.?|extension|x)\s*\d+$/i.test(source) ||
-      !/^(?:\+|00)?[\d\s()./-]+$/.test(source)) return null;
-  const digits = source.replace(/\D/g, '');
+  if (!numberSource || !/^\d{1,4}$/.test(dialCode) ||
+      !/^(?:\+|00)?[\d\s()./-]+$/.test(numberSource)) return null;
+  const digits = numberSource.replace(/\D/g, '');
   if (!/^\d+$/.test(digits)) return null;
-  const international = source.startsWith('+') || source.startsWith('00');
-  const internationalDigits = source.startsWith('00') ? digits.slice(2) : digits;
+  const international = numberSource.startsWith('+') || numberSource.startsWith('00');
+  const internationalDigits = numberSource.startsWith('00') ? digits.slice(2) : digits;
   if (international && !internationalDigits.startsWith(dialCode)) return null;
   const nationalNumber = international ? internationalDigits.slice(dialCode.length) : digits;
   const e164 = dialCode + nationalNumber;
   if (nationalNumber.length < 3 || e164.length < 7 || e164.length > 15) return null;
-  return { e164: '+' + e164, nationalNumber };
+  return { e164: '+' + e164, nationalNumber, ...(extension ? { extension } : {}) };
 }
-
 function phoneWidgetNationalValue(value: string, dialCode: string): string | null {
   return parseInternationalPhoneValue(value, dialCode)?.nationalNumber ?? null;
 }
@@ -5954,6 +5969,15 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     }
     const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
     const value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
+    if (field === 'phone' && parsePhoneExtension(rawValue) &&
+        !controls.some((candidate) => candidate.visible && classifyConfirmedProfileField(candidate) === 'phoneExtension') &&
+        (control.type.toLowerCase() === 'tel' || Boolean(control.dataIntlTelInputId))) {
+      if (control.required) skipped.push({
+        field: fieldLabel,
+        reason: 'The confirmed phone number includes an extension, but this form has no separate visible extension field. Enter the full number manually.'
+      });
+      continue;
+    }
     if (!value) {
       if (control.required) {
         const ongoingEndDate = (field === 'experienceEndDate' || field === 'educationEndDate') &&
@@ -6202,7 +6226,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           : field === 'phone' && control.type.toLowerCase() === 'number'
             ? value.replace(/\D/g, '')
             : control.type.toLowerCase() === 'tel'
-              ? value.replace(/[^\d+]/g, '')
+              ? phoneNumberWithoutExtension(value).replace(/[^\d+]/g, '')
               : value;
         attemptedWrite = true;
         await locator.fill(fillValue, currentPhoneDialCode

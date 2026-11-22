@@ -5,7 +5,7 @@ import { getReusableApplicationQuestionKey } from './application-question-intent
 import { BrowserAssistanceError, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
 
 describe('structured international phone values', () => {
-  it('normalizes E.164 values against the selected dialing country without guessing', () => {
+  it('normalizes E.164 values and preserves phone extensions', () => {
     expect(parseInternationalPhoneValue('+1 (612) 555-0123', '1')).toEqual({
       e164: '+16125550123',
       nationalNumber: '6125550123'
@@ -21,7 +21,20 @@ describe('structured international phone values', () => {
     });
     expect(parseInternationalPhoneValue('0044 20 7946 0958', '1')).toBeNull();
     expect(parseInternationalPhoneValue('+1 23', '1')).toBeNull();
-    expect(parseInternationalPhoneValue('+1 612 555 0123 ext 9', '1')).toBeNull();
+    expect(parseInternationalPhoneValue('+1 612 555 0123 ext 9', '1')).toEqual({
+      e164: '+16125550123',
+      nationalNumber: '6125550123',
+      extension: '9'
+    });
+    expect(parseInternationalPhoneValue('6125550123x12345678901', '1')).toBeNull();
+  });
+});
+
+describe('phone extension field classification', () => {
+  it('maps explicit phone extension controls separately from phone numbers', () => {
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Phone extension' })).toBe('phoneExtension');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', autocomplete: 'tel-extension' })).toBe('phoneExtension');
+    expect(classifyConfirmedProfileField({ tagName: 'input', type: 'text', label: 'Extension' })).toBeNull();
   });
 });
 
