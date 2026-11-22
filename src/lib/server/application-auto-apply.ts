@@ -20,6 +20,7 @@ import {
   advanceApplicationFormStep,
   advanceToApplicationForm,
   attachSelectedApplicationDocuments,
+  triggerEmployerResumeAutofill,
   fillReviewedApplicationAnswers,
   getApplicationBrowserAssistanceState,
   hasLiveApplicationBrowserAssistanceSession,
@@ -670,6 +671,8 @@ async function executeApplicationAutoApply(input: {
   const activeQueue = queue;
   const profileAutofillFields = new Set<string>();
   let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
+  let employerResumeAutofillAttempted = false;
+  let employerResumeAutofillUsed = false;
   const getProfileAutofillSummary = () => ({
     filledCount: profileAutofillFields.size,
     fields: [...profileAutofillFields],
@@ -720,6 +723,17 @@ async function executeApplicationAutoApply(input: {
               attachedCount: upload.attachedCount,
               unmatchedCount: upload.notAttached.length
             });
+            if (!employerResumeAutofillAttempted &&
+                (preparation.selection.resumeId || preparation.selection.tailoringId) &&
+                autofillPermission.allowed) {
+              employerResumeAutofillAttempted = true;
+              const nativeAutofill = await triggerEmployerResumeAutofill(applicationId);
+              employerResumeAutofillUsed = nativeAutofill.triggered;
+              recordBrowserDebug(debugEnabled, 'auto-apply',
+                nativeAutofill.triggered ? 'employer native resume autofill completed' : 'employer native resume autofill not used',
+                { triggered: nativeAutofill.triggered, reason: nativeAutofill.reason },
+                nativeAutofill.triggered ? 'info' : 'warn');
+            }
           }
         } catch (error) {
           if (!(error instanceof BrowserAssistanceError) || error.code !== 'UPLOAD_CONTROLS_MISSING') throw error;
