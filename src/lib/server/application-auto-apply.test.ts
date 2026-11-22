@@ -12,7 +12,7 @@ const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url)
 const browserAssistanceSource = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
 const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
 const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
-const run = source.slice(source.indexOf('export function runApplicationAutoApply'));
+const run = source.slice(source.indexOf('async function executeApplicationAutoApply'));
 
 describe('resumable Auto Apply orchestration', () => {
   it('does not read readiness state before the active queue continuation path initializes it', () => {
@@ -343,5 +343,15 @@ describe('per-application Auto Apply mutex wiring', () => {
     expect(source).toContain('runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input))');
     expect(source).toContain("import { runWithApplicationMutex } from './application-run-lock.js'");
     expect(source).toContain('async function executeApplicationAutoApply(input:');
+  });
+});
+
+
+describe('Auto Apply mutex entry point', () => {
+  it('exports a typed single-flight wrapper and keeps the operation body in the executor', () => {
+    expect(source).toContain('export function runApplicationAutoApply(input: {');
+    expect(source).toContain('return runWithApplicationMutex(input.applicationId, () => executeApplicationAutoApply(input))');
+    expect(source).toContain('async function executeApplicationAutoApply(input: {');
+    expect(source).toContain('const applicationId = input.applicationId;');
   });
 });

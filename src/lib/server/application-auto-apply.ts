@@ -351,6 +351,12 @@ export function runApplicationAutoApply(input: {
 }
 
 async function executeApplicationAutoApply(input: {
+  applicationId: string;
+  accountId?: string | null;
+  action: AutoApplyAction;
+  duplicateOverrideConfirmed?: boolean;
+}): Promise<AutoApplyResult> {
+  const applicationId = input.applicationId;
   const debugEnabled = getSearchPreferences().browserDebugEnabled ?? false;
   recordBrowserDebug(debugEnabled, 'auto-apply', 'Auto Apply run started', { action: input.action });
   const account = resolveAccount(applicationId, input.accountId);
