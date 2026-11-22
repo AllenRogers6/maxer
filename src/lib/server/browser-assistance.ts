@@ -65,6 +65,12 @@ interface BrowserTarget extends Omit<BrowserAssistanceSession, 'accountId' | 'st
   url: string;
 }
 
+interface VerifiedEmployerAttachment {
+  controlIdentity: string;
+  label: string;
+  files: Array<{ name: string; sizeBytes: number; contentType: string }>;
+}
+
 interface ActiveBrowserSession {
   details: BrowserAssistanceSession;
   driverSession: BrowserDriverSession;
@@ -72,6 +78,7 @@ interface ActiveBrowserSession {
   monitor: NodeJS.Timeout | null;
   leaseHeartbeat: NodeJS.Timeout | null;
   evidenceLedger: BrowserFieldEvidenceRecord[];
+  verifiedAttachments: VerifiedEmployerAttachment[];
   submissionPayloadKey: string;
   submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
 }
@@ -1345,7 +1352,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitor: null, leaseHeartbeat: null,
-        evidenceLedger: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null
+        evidenceLedger: [], verifiedAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null
       };
       activeSession = current;
       if (!persistBrowserSession(details)) throw new BrowserAssistanceError('The employer browser session lease was lost during startup. Reopen it from this Maxer process.', 409);
@@ -3356,25 +3363,25 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     }
   }
 
-  const attachments = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
-    elements.slice(0, 20).map((element) => {
-      const control = element as HTMLInputElement;
-      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
-      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-      const fieldLabel = labels.join(' ') || control.getAttribute('aria-label') || labelledBy ||
-        control.getAttribute('name') || control.id || 'File attachment';
-      return {
-        label: fieldLabel.trim().replaceAll('\n', ' ').replaceAll('\r', ' ').slice(0, 200),
-        required: control.required || control.getAttribute('aria-required') === 'true',
-        files: Array.from(control.files ?? []).slice(0, 10).map((file) => ({
-          name: file.name.slice(0, 200),
-          sizeBytes: file.size,
-          contentType: file.type.slice(0, 120)
-        }))
-      };
-    })
-  );
+  const attachmentInputs = (await inspectEmployerFileInputs(session.page)).slice(0, 20);
+  const attachments = attachmentInputs.map((input) => {
+    const verified = session.verifiedAttachments.find((item) =>
+      item.controlIdentity === employerFileInputIdentity(input)
+    );
+    const verifiedStillVisible = Boolean(verified && (
+      input.hasRemoveAction ||
+      verified.files.some((file) => input.contextText.toLowerCase().includes(file.name.toLowerCase()))
+    ));
+    return {
+      label: input.label || input.accessibleLabel || 'File attachment',
+      required: input.required,
+      files: resolveEmployerAttachmentReviewFiles(
+        input.files,
+        verified?.files ?? [],
+        verifiedStillVisible
+      )
+    };
+  });
 
   const submitControls = await session.page.locator('form button[type="submit"], form input[type="submit"]').evaluateAll((elements) =>
     elements.flatMap((element, index) => {
@@ -3635,7 +3642,7 @@ interface EmployerFileInput {
   advertisedFormats: string[];
   multiple: boolean;
   hasFiles: boolean;
-  files: Array<{ name: string; size: number }>;
+  files: Array<{ name: string; size: number; contentType: string }>;
   disabled: boolean;
   required: boolean;
   visible: boolean;
@@ -3648,6 +3655,31 @@ interface EmployerFileInput {
   nativeValid: boolean;
   hasProgressIndicator: boolean;
   progressPercent: number | null;
+}
+
+function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
+  return [input.id, input.name, input.testId, input.automationId, input.label]
+    .map((value) => value.trim().toLowerCase())
+    .join('\\u0000');
+}
+
+export function isEmployerFileInputAvailable(
+  input: Pick<EmployerFileInput, 'disabled' | 'hasFiles' | 'hasRemoveAction' | 'contextText'>,
+  knownFilenames: readonly string[],
+  alreadyVerified = false
+): boolean {
+  const context = input.contextText.toLowerCase();
+  const filenameVisible = knownFilenames.some((filename) => filename.trim() && context.includes(filename.toLowerCase()));
+  return !input.disabled && !input.hasFiles && !input.hasRemoveAction && !filenameVisible && !alreadyVerified;
+}
+
+export function resolveEmployerAttachmentReviewFiles(
+  inputFiles: readonly { name: string; size: number; contentType: string }[],
+  verifiedFiles: readonly { name: string; sizeBytes: number; contentType: string }[],
+  verifiedAttachmentStillVisible: boolean
+): Array<{ name: string; sizeBytes: number; contentType: string }> {
+  if (inputFiles.length) return inputFiles.map((file) => ({ name: file.name, sizeBytes: file.size, contentType: file.contentType }));
+  return verifiedAttachmentStillVisible ? [...verifiedFiles] : [];
 }
 
 async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFileInput[]> {
@@ -3670,7 +3702,8 @@ async function inspectEmployerFileInputs(page: BrowserPage): Promise<EmployerFil
         .find((value) => /\b(resume|cv|cover letter|supporting document|additional document|portfolio|transcript|certification|upload|attach)\b/i.test(value)) ?? '';
       const files = Array.from(input.files ?? []).slice(0, 10).map((file) => ({
         name: file.name.slice(0, 200),
-        size: file.size
+        size: file.size,
+        contentType: file.type.slice(0, 120)
       }));
       const accessibleLabel = [
         input.name, input.id, input.getAttribute('data-testid'), input.getAttribute('data-automation-id'),
@@ -3898,9 +3931,9 @@ async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: Empl
   return page.locator('input[type="file"]').nth(match.index);
 }
 
-function safeEmployerFilename(value: string, index: number): string {
+function safeEmployerFilename(value: string): string {
   const safe = value.normalize('NFKD').replace(/[^a-zA-Z0-9._ -]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100);
-  return String(index).padStart(2, '0') + '-' + (safe || 'document.pdf');
+  return safe || 'document.pdf';
 }
 
 function employerAcceptsFile(accept: string, document: ApplicationUploadDocument): boolean {
@@ -4025,7 +4058,12 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
 
     const assignments = new Map<number, ApplicationUploadDocument[]>();
     const assigned = new Set<ApplicationUploadDocument>();
-    const available = (input: EmployerFileInput) => !input.disabled && !input.hasFiles;
+    const knownFilenames = documents.flatMap((document) => [document.filename, safeEmployerFilename(document.filename)]);
+    const available = (input: EmployerFileInput) => isEmployerFileInputAvailable(
+      input,
+      knownFilenames,
+      current.verifiedAttachments.some((item) => item.controlIdentity === employerFileInputIdentity(input))
+    );
     const assign = (input: EmployerFileInput | undefined, document: ApplicationUploadDocument): boolean => {
       if (!input || !available(input) || !employerAcceptsFile(input.accept, document)) return false;
       const currentDocs = assignments.get(input.index) ?? [];
@@ -4141,13 +4179,13 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
     let uploadDiagnosticsStarted = false;
     let uploadNetworkEvents: BrowserUploadNetworkDiagnostic[] = [];
     try {
-      let fileIndex = 0;
       for (const [inputIndex, assignedDocuments] of assignments) {
         const expectedInput = fileInputs.find((input) => input.index === inputIndex);
         if (!expectedInput) throw new BrowserAssistanceError('The selected employer upload field is no longer available.', 409);
         const paths = assignedDocuments.map((item) => {
-          fileIndex += 1;
-          const path = join(tempDirectory!, safeEmployerFilename(item.filename, fileIndex));
+          const documentDirectory = mkdtempSync(join(tempDirectory!, 'document-'));
+          try { chmodSync(documentDirectory, 0o700); } catch { /* POSIX permissions may be unavailable on Windows. */ }
+          const path = join(documentDirectory, safeEmployerFilename(item.filename));
           writeFileSync(path, item.bytes, { mode: 0o600, flag: 'wx' });
           return path;
         });
@@ -4174,8 +4212,8 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
         current.page.startUploadDiagnostics?.();
         uploadDiagnosticsStarted = typeof current.page.startUploadDiagnostics === 'function' && typeof current.page.stopUploadDiagnostics === 'function';
         await uploadInput.setInputFiles(paths);
-        const expectedMetadata = assignedDocuments.map((item, index) => ({
-          name: safeEmployerFilename(item.filename, fileIndex - assignedDocuments.length + index + 1),
+        const expectedMetadata = assignedDocuments.map((item) => ({
+          name: safeEmployerFilename(item.filename),
           size: item.bytes.length
         }));
         const uploadDeadline = Date.now() + (current.details.provider === 'greenhouse' ? 30_000 : 15_000);
@@ -4319,6 +4357,19 @@ export async function attachSelectedApplicationDocuments(applicationId: string):
           );
         }
         attachedFiles.push(...assignedDocuments.map((item) => item.filename));
+        const controlIdentity = employerFileInputIdentity(expectedInput);
+        current.verifiedAttachments = [
+          ...current.verifiedAttachments.filter((item) => item.controlIdentity !== controlIdentity),
+          {
+            controlIdentity,
+            label: expectedInput.label || expectedInput.accessibleLabel || 'File attachment',
+            files: assignedDocuments.map((item) => ({
+              name: safeEmployerFilename(item.filename),
+              sizeBytes: item.bytes.length,
+              contentType: item.contentType
+            }))
+          }
+        ];
       }
     } catch (error) {
       if (uploadDiagnosticsStarted) {

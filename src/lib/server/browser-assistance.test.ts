@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -2111,5 +2111,46 @@ describe('confirmed profile field classifier golden cases', () => {
     for (const item of cases) {
       expect(classifyConfirmedProfileField(item.field), item.name).toBe(item.expected);
     }
+  });
+});
+
+
+describe('employer attachment upload idempotence', () => {
+  const availableInput = {
+    disabled: false,
+    hasFiles: false,
+    hasRemoveAction: false,
+    contextText: ''
+  };
+
+  it('does not reuse an input with a rendered remove action after the ATS clears files', () => {
+    expect(isEmployerFileInputAvailable({ ...availableInput, hasRemoveAction: true }, [])).toBe(false);
+  });
+
+  it('does not reuse an input when a selected filename remains in its context', () => {
+    expect(isEmployerFileInputAvailable({ ...availableInput, contextText: 'Resume.pdf Remove' }, ['Resume.pdf'])).toBe(false);
+  });
+
+  it('does not reuse an input already recorded as uploaded in the active session', () => {
+    expect(isEmployerFileInputAvailable(availableInput, [], true)).toBe(false);
+  });
+
+  it('allows a genuinely empty compatible input', () => {
+    expect(isEmployerFileInputAvailable(availableInput, [])).toBe(true);
+  });
+});
+
+describe('employer attachment final review after input reset', () => {
+  it('uses the verified upload record when the ATS clears input.files', () => {
+    const verified = [{ name: 'Morgan_Lee_Resume.pdf', sizeBytes: 24576, contentType: 'application/pdf' }];
+    expect(resolveEmployerAttachmentReviewFiles([], verified, true)).toEqual(verified);
+    expect(resolveEmployerAttachmentReviewFiles([], verified, false)).toEqual([]);
+  });
+
+  it('prefers live input.files when the employer retains the selection', () => {
+    const live = [{ name: 'Resume.pdf', size: 1024, contentType: 'application/pdf' }];
+    expect(resolveEmployerAttachmentReviewFiles(live, [], false)).toEqual([
+      { name: 'Resume.pdf', sizeBytes: 1024, contentType: 'application/pdf' }
+    ]);
   });
 });
