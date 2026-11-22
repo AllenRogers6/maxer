@@ -24,6 +24,14 @@ export interface EmployerResumeAutofillResult {
 
 const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: with (?:my )?resume)?|autofill(?: with)? (?:my )?resume|use (?:my )?resume to autofill|fill application from (?:my )?resume|populate application from (?:my )?resume)$/i;
 
+export function countVerifiedEmployerResumeAttachments(
+  attachments: readonly { label: string; files: readonly { name: string }[] }[]
+): number {
+  return attachments.filter((attachment) =>
+    attachment.files.length > 0 && /\\b(?:resume|cv|curriculum vitae)\\b/i.test(attachment.label)
+  ).length;
+}
+
 export function isEmployerResumeAutofillControlLabel(value: string): boolean {
   const label = value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
@@ -48,7 +56,7 @@ export async function triggerEmployerResumeAutofillForSession(
     return { triggered: false, reason: 'The employer page is outside the permitted application host.' };
   }
 
-  const selectedResumeCount = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
+  const selectedResumeInputCount = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
     elements.filter((element) => {
       const input = element as HTMLInputElement;
       if (!input.files?.length) return false;
@@ -70,6 +78,8 @@ export async function triggerEmployerResumeAutofillForSession(
       return /\b(?:resume|cv|curriculum vitae)\b/i.test(labels);
     }).length
   );
+  const verifiedResumeAttachmentCount = countVerifiedEmployerResumeAttachments(session.verifiedAttachments ?? []);
+  const selectedResumeCount = Math.max(selectedResumeInputCount, verifiedResumeAttachmentCount);
   if (selectedResumeCount !== 1) {
     return { triggered: false, reason: 'A single attached resume field could not be identified.' };
   }
