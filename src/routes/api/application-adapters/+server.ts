@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import { APPLICATION_CAPABILITIES, listApplicationAdapters, saveApplicationAdapter } from '#lib/server/application-automation.js';
 import { APPLICATION_ADAPTER_IDS } from '#lib/application-adapters.js';
+import { ApplicationAdapterMappingConfigSchema } from '#lib/application-adapter-config.js';
 import type { RequestHandler } from './$types.js';
 
 const inputSchema = z.object({
@@ -10,6 +11,7 @@ const inputSchema = z.object({
   host: z.string().trim().min(1).max(253),
   evidenceUrl: z.string().url().max(2048).nullable().optional(),
   permissionNotes: z.string().max(2000).nullable().optional(),
+  mappingConfig: ApplicationAdapterMappingConfigSchema.optional(),
   capabilities: z.array(z.enum(APPLICATION_CAPABILITIES)).max(APPLICATION_CAPABILITIES.length),
   inheritPermissionDefaults: z.boolean().optional(),
   permissionConfirmed: z.boolean(),
@@ -33,6 +35,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
       ...parsed.data,
       evidenceUrl: parsed.data.evidenceUrl ?? null,
       permissionNotes: parsed.data.permissionNotes ?? null,
+      mappingConfig: parsed.data.mappingConfig,
       maxDailySubmissions: parsed.data.maxDailySubmissions ?? 3,
       maxConcurrency: parsed.data.maxConcurrency ?? 1
     });

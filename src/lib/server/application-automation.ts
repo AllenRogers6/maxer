@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG, parseStoredApplicationAdapterMappingConfig, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationAdapterMappingConfig } from '../application-adapter-config.js';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, type ApplicationAdapterDefinition } from '../application-adapters.js';
+import { resolveEmployerApplicationLandingUrl, APPLICATION_ADAPTER_CAPABILITIES, APPLICATION_ADAPTER_IDS, APPLICATION_ADAPTER_REGISTRY, DEFAULT_APPLICATION_ADAPTER_CAPABILITIES, isApplicationAdapterHost, resolveApplicationAdapterUrlFromCandidates, isApplicationAdapterCapabilitySupported, isApplicationAdapterHost, type ApplicationAdapterDefinition } from '../application-adapters.js';
 import { getDatabase } from './db/index.js';
 import { createUserNotification } from './notifications.js';
 import { createApplicationSubmissionConfirmationSnapshot } from './application-submission-snapshots.js';
@@ -27,6 +28,7 @@ export interface ApplicationAdapter {
   maxDailySubmissions: number;
   maxConcurrency: number;
   reviewedAt: string | null;
+  mappingConfig: ApplicationAdapterMappingConfig;
 }
 
 export interface ApplicationSessionItem {
@@ -134,7 +136,8 @@ function mapApplicationAdapterRow(row: Record<string, unknown>, defaults: readon
     inheritsPermissionDefaults,
     maxDailySubmissions: Number(row.max_daily_submissions),
     maxConcurrency: Number(row.max_concurrency),
-    reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at)
+    reviewedAt: row.reviewed_at === null ? null : String(row.reviewed_at),
+    mappingConfig: parseStoredApplicationAdapterMappingConfig(row.mapping_config_json)
   };
 }
 
@@ -149,6 +152,7 @@ export function saveApplicationAdapter(input: {
   permissionNotes?: string | null; capabilities: ApplicationCapability[]; permissionConfirmed: boolean;
   inheritPermissionDefaults?: boolean | undefined;
   maxDailySubmissions?: number; maxConcurrency?: number; id?: string;
+  mappingConfig?: ApplicationAdapterMappingConfig;
 }): ApplicationAdapter {
   if (!APPLICATION_ADAPTER_IDS.includes(input.platformId as (typeof APPLICATION_ADAPTER_IDS)[number])) throw new Error('Choose a supported application platform.');
   const host = normalizedHost(input.host);
@@ -161,12 +165,15 @@ export function saveApplicationAdapter(input: {
   if (evidenceUrl && !normalizePublicHttpsUrl(evidenceUrl)) {
     throw new Error('Permission evidence must use a public HTTPS URL.');
   }
+  const mappingConfig = input.mappingConfig ?? (existing ? parseStoredApplicationAdapterMappingConfig(existing.mapping_config_json) : DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG);
+  const mappingConfigJson = JSON.stringify(mappingConfig);
+  if (mappingConfigJson.length > 32_000) throw new Error('Employer mapping configuration exceeds its storage limit.');
   const concurrency = Math.max(1, Math.min(2, Math.trunc(input.maxConcurrency ?? 1)));
   const quota = Math.max(1, Math.min(25, Math.trunc(input.maxDailySubmissions ?? 3)));
   const client = getDatabase().sqlite;
   const existing = input.id
-    ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined
-    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined;
+    ? client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults, mapping_config_json FROM application_adapters WHERE id = ?').get(input.id) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number; mapping_config_json: string } | undefined
+    : client.prepare('SELECT id, platform_id, host, employer_name, permission_status, inherits_permission_defaults, mapping_config_json FROM application_adapters WHERE platform_id = ? AND host = ? AND employer_name = ?').get(input.platformId, host, employerName) as { id: string; platform_id: string; host: string; employer_name: string; permission_status: ApplicationAdapter['permissionStatus']; inherits_permission_defaults: number } | undefined;
   const inheritsPermissionDefaults = input.inheritPermissionDefaults ?? (existing ? existing.inherits_permission_defaults === 1 : true);
   const effectiveCapabilities = inheritsPermissionDefaults ? getApplicationPermissionDefaults() : capabilities;
   const status = existing?.permission_status === 'blocked'
@@ -182,14 +189,14 @@ export function saveApplicationAdapter(input: {
   if (duplicate) throw new Error('Another permission record already uses this employer and application host.');
   const id = existing?.id ?? randomUUID();
   const timestamp = now();
-  const values = [input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp];
+  const values = [input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, mappingConfigJson, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp];
   if (input.id) {
-    client.prepare('UPDATE application_adapters SET platform_id = ?, employer_name = ?, host = ?, permission_status = ?, evidence_url = ?, permission_notes = ?, allowed_capabilities_json = ?, inherits_permission_defaults = ?, max_daily_submissions = ?, max_concurrency = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
+    client.prepare('UPDATE application_adapters SET platform_id = ?, employer_name = ?, host = ?, permission_status = ?, evidence_url = ?, permission_notes = ?, mapping_config_json = ?, allowed_capabilities_json = ?, inherits_permission_defaults = ?, max_daily_submissions = ?, max_concurrency = ?, reviewed_at = ?, updated_at = ? WHERE id = ?')
       .run(...values, id);
   } else {
     client.prepare(
-      'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, allowed_capabilities_json, inherits_permission_defaults, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, allowed_capabilities_json = excluded.allowed_capabilities_json, inherits_permission_defaults = excluded.inherits_permission_defaults, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
-    ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
+      'INSERT INTO application_adapters (id, platform_id, employer_name, host, permission_status, evidence_url, permission_notes, mapping_config_json, allowed_capabilities_json, inherits_permission_defaults, max_daily_submissions, max_concurrency, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(platform_id, host, employer_name) DO UPDATE SET permission_status = excluded.permission_status, evidence_url = excluded.evidence_url, permission_notes = excluded.permission_notes, mapping_config_json = excluded.mapping_config_json, allowed_capabilities_json = excluded.allowed_capabilities_json, inherits_permission_defaults = excluded.inherits_permission_defaults, max_daily_submissions = excluded.max_daily_submissions, max_concurrency = excluded.max_concurrency, reviewed_at = excluded.reviewed_at, updated_at = excluded.updated_at'
+    ).run(id, input.platformId, employerName, host, status, evidenceUrl, input.permissionNotes?.trim().slice(0, 2000) || null, mappingConfigJson, JSON.stringify(effectiveCapabilities), inheritsPermissionDefaults ? 1 : 0, quota, concurrency, status === 'approved' ? timestamp : null, timestamp, timestamp);
   }
   audit('application_adapter_permission_updated', 'application_adapter', id);
   const result = listApplicationAdapters().find((item) => item.id === id);
@@ -262,9 +269,21 @@ function resolveApplication(applicationId: string): ResolvedApplicationTarget {
     ...federatedRecords.map((record) => record.sourceUrl),
     row.manualUrl
   ];
-  const normalizedCandidates = candidates.map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
+  const employerMappings = client.prepare('SELECT platform_id AS platformId, host, mapping_config_json AS mappingConfig FROM application_adapters WHERE lower(employer_name) = lower(?)').all(row.employerName) as Array<{ platformId: string; host: string; mappingConfig: string }>;
+  const resolveEmployerLanding = (candidate: string | null): string | null => {
+    if (!candidate) return null;
+    for (const mapping of employerMappings) {
+      const config = parseStoredApplicationAdapterMappingConfig(mapping.mappingConfig);
+      let sourceHost = '';
+      try { sourceHost = new URL(candidate).hostname; } catch { continue; }
+      const resolved = resolveConfiguredEmployerApplicationLandingUrl({ sourceUrl: candidate, sourceHost, targetHost: mapping.host, config, isAllowedTargetHost: (host) => isApplicationAdapterHost(host, mapping.platformId) });
+      if (resolved) return resolved;
+    }
+    return resolveEmployerApplicationLandingUrl(candidate);
+  };
+  const normalizedCandidates = candidates.map((candidate) => resolveEmployerLanding(candidate) ?? candidate);
   const normalizedCustomCandidates = [...applyCandidates, row.manualUrl]
-    .map((candidate) => resolveEmployerApplicationLandingUrl(candidate) ?? candidate);
+    .map((candidate) => resolveEmployerLanding(candidate) ?? candidate);
   const resolved = resolveApplicationAdapterUrlFromCandidates(normalizedCandidates, false) ??
     resolveApplicationAdapterUrlFromCandidates(normalizedCustomCandidates);
   const target: ResolvedApplicationTarget = {
@@ -706,6 +725,8 @@ function getApplicationCapabilityStatusAndAdapter(
 
   if (!target.host || !target.platformId) {
     reason = 'The saved URL is not a direct employer application page. Use an employer-hosted application URL; job-board listings are not automated.';
+  } else if (!isApplicationAdapterCapabilitySupported(target.platformId as (typeof APPLICATION_ADAPTER_IDS)[number], capability)) {
+    reason = 'This ATS is recognized, but this operation is not implemented and acceptance-tested for the adapter. Use the employer website manually.';
   } else if (adapter?.permissionStatus === 'blocked') {
     reason = 'Application automation is blocked for this employer record. Unblock it by editing the employer record before continuing.';
   } else if (!allowedCapabilities.includes(capability)) {
@@ -728,6 +749,11 @@ function getApplicationCapabilityStatusAndAdapter(
     },
     adapter
   };
+}
+
+export function getApplicationAdapterMappingConfig(applicationId: string): ApplicationAdapterMappingConfig {
+  const target = resolveApplication(applicationId);
+  return adapterForApplication(applicationId, target)?.mappingConfig ?? DEFAULT_APPLICATION_ADAPTER_MAPPING_CONFIG;
 }
 
 export function getApplicationCapabilityStatus(applicationId: string, capability: ApplicationCapability): ApplicationCapabilityStatus {

@@ -792,6 +792,7 @@ export const applicationAdapters = sqliteTable('application_adapters', {
   permissionStatus: text('permission_status').notNull().default('unreviewed'),
   evidenceUrl: text('evidence_url'),
   permissionNotes: text('permission_notes'),
+  mappingConfigJson: text('mapping_config_json').notNull().default('{"version":1,"landingPage":{"sourceHost":null,"sourcePathPrefix":"","targetHost":null,"jobIdQueryParameter":null,"jobIdPathSegmentIndex":null,"jobSlugPathSegmentIndex":null,"applyLinkLabels":["apply","apply now","apply for this job","submit application"],"applyLinkSelectors":[],"applicationFormSelectors":[],"applicationPathTemplate":null},"fieldMappings":[]}'),
   allowedCapabilitiesJson: text('allowed_capabilities_json').notNull().default('[]'),
   inheritsPermissionDefaults: integer('inherits_permission_defaults', { mode: 'boolean' }).notNull().default(true),
   maxDailySubmissions: integer('max_daily_submissions').notNull().default(3),
