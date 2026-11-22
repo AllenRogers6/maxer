@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
-import { parseInternationalProfilePhone } from '../international-profile.js';
+import { parseInternationalProfilePhone, validateInternationalProfilePhone } from '../international-profile.js';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, resolveConfiguredEmployerApplicationLandingUrl, type ApplicationProfileField } from '../application-adapter-config.js';
 import { buildApplicationFormModel, classifyApplicationFormWidget, type ApplicationFormModel } from './application-form-model.js';
 import { buildApplicationFillPlan, type ApplicationFillPlan } from './application-fill-plan.js';
@@ -3183,7 +3183,7 @@ export function parseInternationalPhoneValue(value: string, selectedDialCode: st
 } | null {
   const extension = parsePhoneExtension(value);
   if (extension.length > 10) return null;
-  const parsed = parseInternationalProfilePhone(phoneNumberWithoutExtension(value), selectedDialCode);
+  const parsed = validateInternationalProfilePhone(phoneNumberWithoutExtension(value), selectedDialCode);
   return parsed ? { e164: parsed.e164, nationalNumber: parsed.nationalNumber, ...(extension ? { extension } : {}) } : null;
 }
 
