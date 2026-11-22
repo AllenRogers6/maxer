@@ -3660,7 +3660,7 @@ interface EmployerFileInput {
 function employerFileInputIdentity(input: Pick<EmployerFileInput, 'id' | 'name' | 'testId' | 'automationId' | 'label'>): string {
   return [input.id, input.name, input.testId, input.automationId, input.label]
     .map((value) => value.trim().toLowerCase())
-    .join('\\u0000');
+    .join('\u0000');
 }
 
 export function isEmployerFileInputAvailable(
@@ -3902,7 +3902,7 @@ async function resolveCurrentEmployerFileInput(page: BrowserPage, expected: Empl
       409
     );
   }
-  if (match.disabled || match.hasFiles) {
+  if (match.disabled || match.hasFiles || match.hasRemoveAction) {
     throw new BrowserAssistanceError(
       'The employer upload field is no longer empty and enabled. Review the visible form before attaching another document.',
       409

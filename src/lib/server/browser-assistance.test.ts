@@ -2154,3 +2154,12 @@ describe('employer attachment final review after input reset', () => {
     ]);
   });
 });
+
+
+describe('employer upload filename preservation', () => {
+  it('does not prefix employer-visible filenames with document ordering numbers', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).not.toContain("String(index).padStart(2, '0')");
+    expect(source).toContain('safeEmployerFilename(item.filename)');
+  });
+});

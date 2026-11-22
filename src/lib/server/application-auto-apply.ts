@@ -660,7 +660,6 @@ export async function runApplicationAutoApply(input: {
         ].filter((filename): filename is string => Boolean(filename))
       : [];
     const normalizeUploadedFilename = (filename: string) => filename
-      .replace(/^\d{2}-/, '')
       .normalize('NFKD')
       .replace(/[^a-zA-Z0-9._ -]+/g, '_')
       .replace(/\s+/g, ' ')
