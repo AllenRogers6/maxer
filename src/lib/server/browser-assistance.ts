@@ -65,7 +65,8 @@ export type { GreenhouseSchemaField, GreenhouseApplicationSchema } from './brows
 export { createBrowserReviewValueFingerprint, buildBrowserReviewFields, findMissingRequiredGreenhouseSchemaFields } from './browser-assistance-review.js';
 export type { BrowserReviewFieldStatus, BrowserReviewField, BrowserReviewAttachmentField, BrowserFinalApplicationReview, BrowserReviewControl } from './browser-assistance-review.js';
 export { detectBrowserVerification, classifyBrowserPageKind, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-export type { BrowserVerificationKind, BrowserVerificationAttention, BrowserPageKind, BrowserPageControlSignal } from './browser-assistance-page.js';export type { BrowserProvider } from './browser-driver.js';
+export type { BrowserVerificationKind, BrowserVerificationAttention, BrowserPageKind, BrowserPageControlSignal } from './browser-assistance-page.js';
+export type { BrowserProvider } from './browser-driver.js';
 export type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js';
 export { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from './browser-assistance-errors.js';
 

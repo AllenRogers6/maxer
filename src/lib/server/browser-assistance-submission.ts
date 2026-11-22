@@ -68,15 +68,15 @@ export async function submitReviewedBrowserApplicationForSession(
   expectedReview: Pick<BrowserFinalApplicationReview, 'fields' | 'evidence' | 'attachments' | 'additionalFieldCount' | 'submitControlCount' | 'submitControlIndex' | 'submitControlLabel' | 'submissionPayloadGate'>,
   runtime: BrowserSubmissionRuntime
 ): Promise<{ clicked: true; confirmed: boolean; result: 'possible_success_requires_manual_verification' | 'outcome_uncertain'; pageUrl: string }> {
-  const session = activeSession;
+  const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted employer browser before submitting.', 409);
   }
-  const adapter = requireApplicationCapability(applicationId, 'submit');
+  const adapter = runtime.requireApplicationCapability(applicationId, 'submit');
   if (adapter.host !== expectedHost || adapter.platformId !== session.details.provider) {
     throw new BrowserAssistanceError('The workspace submission grant is no longer enabled or the employer host no longer matches this application.', 403);
   }
-  await requireRunningBrowserSession(session);
+  await runtime.requireRunningBrowserSession(session);
   const currentUrl = new URL(await session.page.url());
   if (currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
       session.details.host !== expectedHost || !isPermittedBrowserRequestUrl(currentUrl.toString(), session.details.provider, expectedHost)) {
@@ -85,7 +85,7 @@ export async function submitReviewedBrowserApplicationForSession(
   if (currentUrl.origin + currentUrl.pathname !== expectedPageUrl) {
     throw new BrowserAssistanceError('The employer application page changed after approval. Review it again before submitting.', 409);
   }
-  const review = await getBrowserFinalApplicationReview(applicationId);
+  const review = await runtime.getBrowserFinalApplicationReview(applicationId);
   if (review.submitControlCount !== 1 || review.submitControlIndex !== expectedControlIndex ||
       JSON.stringify(review.fields) !== JSON.stringify(expectedReview.fields) ||
       JSON.stringify(review.evidence) !== JSON.stringify(expectedReview.evidence) ||
