@@ -2493,16 +2493,76 @@ async function selectBrowserComboboxOption(
       keyboardOpenRetried: menu.keyboardOpenRetried,
       hasGeocodingDiagnostics: diagnostics.length > 0
     }, 'warn');
-    const freeTextState = await locator.evaluate((element) => ({
-      textInput: element instanceof HTMLInputElement && element.type === 'text' &&
-        element.getAttribute('role') === 'combobox',
-      customSelect: Boolean(element.closest(
-        '[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]'
-      )),
-      hasDatalist: element instanceof HTMLInputElement && Boolean(element.getAttribute('list'))
+    const freeTextState = await locator.evaluate((element) => {
+      const field = element.closest(
+        '#application_form .field, #application_form .application-field, ' +
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], ' +
+        '[data-test*="field"], [data-test*="question"], [data-field], [data-field-id]'
+      );
+      const requiredHiddenControl = Boolean(field?.querySelector(
+        'input[type="hidden"][required], input[required][aria-hidden="true"]'
+      ));
+      return {
+        textInput: element instanceof HTMLInputElement && element.type === 'text' &&
+          element.getAttribute('role') === 'combobox',
+        customSelect: Boolean(element.closest(
+          '[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]'
+        )),
+        hasDatalist: element instanceof HTMLInputElement && Boolean(element.getAttribute('list')),
+        hasRequiredHiddenControl: requiredHiddenControl,
+        autocomplete: element.getAttribute('aria-autocomplete') ?? ''
+      };
+    });
+    const keyboardFallbackState = await locator.evaluate((element) => ({
+      role: element.getAttribute('role') ?? '',
+      expanded: element.getAttribute('aria-expanded') === 'true',
+      activeDescendant: element.getAttribute('aria-activedescendant') ?? ''
     }));
+    if (['country', 'city'].includes(profileField ?? '') &&
+        menu.visibleListboxCount === 1 &&
+        keyboardFallbackState.role === 'combobox') {
+      if (!keyboardFallbackState.expanded) {
+        await locator.click({ timeout: 1500 }).catch(() => undefined);
+        await locator.press('ArrowDown', { timeout: 1500 }).catch(() => undefined);
+      }
+      await locator.press('ArrowDown', { timeout: 1500 }).catch(() => undefined);
+      const activeSuggestion = await locator.evaluate((element) => ({
+        expanded: element.getAttribute('aria-expanded') === 'true',
+        activeDescendant: element.getAttribute('aria-activedescendant') ?? ''
+      }));
+      if (activeSuggestion.expanded && activeSuggestion.activeDescendant) {
+        await locator.press('Enter', { timeout: 1500 });
+        const selected = (await locator.inputValue()).trim();
+        const matches = profileField === 'city' && location?.city
+          ? applicationCityOptionMatches(location.city, location.state, selected) ||
+            confirmedProfileReadbackMatches('city', location.city, selected)
+          : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
+            (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
+        await locator.evaluate((element) => (element as HTMLElement).blur());
+        const validity = await locator.evaluate(readBrowserControlValidity);
+        const accepted = matches && validity.valid;
+        recordBrowserDebug(debugEnabled, 'browser', 'combobox keyboard selection fallback completed', {
+          fieldType: profileField,
+          stage: accepted ? 'verified' : 'rejected',
+          hasActiveSuggestion: true,
+          valid: validity.valid
+        }, accepted ? 'info' : 'warn');
+        if (accepted) {
+          return { stage: 'ok', selected, optionCount: 1, matchCount: 1 };
+        }
+        const current = (await locator.inputValue()).trim();
+        if (current === selected) {
+          await locator.fill('', { timeout: 1500 }).catch(() => undefined);
+          await locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined);
+        }
+      } else {
+        await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
+      }
+    }
     if (profileField === 'city' && location?.city && freeTextState.textInput &&
-        !freeTextState.customSelect && !freeTextState.hasDatalist) {
+        !freeTextState.customSelect && !freeTextState.hasDatalist &&
+        !freeTextState.hasRequiredHiddenControl &&
+        !['list', 'both'].includes(freeTextState.autocomplete.toLowerCase())) {
       await locator.fill(location.city, { timeout: 2500 });
       const retained = (await locator.inputValue()).trim();
       await locator.evaluate((element) => (element as HTMLElement).blur());
