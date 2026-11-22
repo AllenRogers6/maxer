@@ -91,6 +91,7 @@ interface ActiveBrowserSession {
   verifiedAttachments: VerifiedEmployerAttachment[];
   submissionPayloadKey: string;
   submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
+  questionCache: { pageUrl: string; selector: string; mutationVersion: string; questions: BrowserApplicationQuestion[] } | null;
 }
 
 interface BrowserHandoffField {
@@ -1545,7 +1546,7 @@ export async function startApplicationBrowserAssistance(applicationId: string, a
       driverSession = await getBrowserDriver().start(details.id, launchUrl, target.provider, profileAccountId ?? undefined, details.headless, target.host);
       const current: ActiveBrowserSession = {
         details, driverSession, page: driverSession.page, monitor: null, leaseHeartbeat: null,
-        evidenceLedger: [], verifiedAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null
+        evidenceLedger: [], verifiedAttachments: [], submissionPayloadKey: randomBytes(32).toString('hex'), submissionPayloadSnapshot: null, questionCache: null
       };
       activeSession = current;
       if (!persistBrowserSession(details)) throw new BrowserAssistanceError('The employer browser session lease was lost during startup. Reopen it from this Maxer process.', 409);
@@ -3369,9 +3370,19 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
   }
 
-  const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const fieldSelector = await resolveApplicationFormFieldSelector(session.page, session.details.provider);
-  const controls = await session.page.locator(fieldSelector).evaluateAll((elements) =>
+  const pageUrl = (await session.page.url()).split('#', 1)[0]!;
+  const mutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
+  const cachedQuestions = session.questionCache;
+  if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
+      cachedQuestions.selector === fieldSelector && cachedQuestions.mutationVersion === mutationVersion) {
+    return cachedQuestions.questions;
+  }
+  const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
+  const controls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
+    const helper = window.__maxerBrowserPageHelpers;
+    const scannedControls = helper?.scanControls(selector) ?? elements;
+    return scannedControls.flatMap((element, controlIndex) => {
     elements.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
@@ -3507,8 +3518,8 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
         answered: isChoice ? control instanceof HTMLInputElement && control.checked
           : role === 'combobox' ? Boolean(selectedValue) : control.value.trim().length > 0
       }];
-    })
-  );
+    });
+  }, fieldSelector);
 
   if (schema) {
     let schemaMatches = 0;
@@ -3530,7 +3541,14 @@ export async function getApplicationBrowserQuestions(applicationId: string): Pro
     });
   }
 
-  return buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const questions = buildBrowserApplicationQuestions(controls, session.details.employerName);
+  const afterMutationVersion = await session.page.getMutationVersion?.().catch(() => null) ?? null;
+  if (mutationVersion && afterMutationVersion === mutationVersion) {
+    session.questionCache = { pageUrl, selector: fieldSelector, mutationVersion, questions };
+  } else {
+    session.questionCache = null;
+  }
+  return questions;
 }
 
 

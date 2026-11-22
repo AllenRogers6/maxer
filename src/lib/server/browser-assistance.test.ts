@@ -1703,6 +1703,24 @@ describe('blocked API payload capture integration', () => {
   });
 });
 
+describe('mutation-aware application question scan cache', () => {
+  it('reuses scan results only while the document, selector, and mutation version match', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const helper = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    const questions = source.slice(
+      source.indexOf('export async function getApplicationBrowserQuestions'),
+      source.indexOf('export type BrowserReviewFieldStatus')
+    );
+    expect(helper).toContain("document.addEventListener(eventName, markInteractiveMutation, true)");
+    expect(helper).toContain("documentToken + ':' + currentMutationVersion()");
+    expect(questions).toContain('session.questionCache');
+    expect(questions).toContain('helper?.scanControls(selector)');
+    expect(questions).toContain('afterMutationVersion === mutationVersion');
+    expect(questions).toContain('cachedQuestions.selector === fieldSelector');
+    expect(questions).toContain('cachedQuestions.pageUrl === pageUrl');
+  });
+});
+
 describe('reviewed application answer scan reuse', () => {
   it('reuses the question scan and stamped identities instead of rescanning per answer', () => {
     const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');

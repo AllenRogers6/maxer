@@ -10,7 +10,7 @@ interface BrowserPageHelpers {
   isVisible(element: Element, minWidth?: number, minHeight?: number): boolean;
   hasApplicationForm(): boolean;
   textSnapshot(limit: number): string;
-  getMutationVersion(): number;
+  getMutationVersion(): string;
   scanControls(selector: string): Element[];
   extractFieldMetadata(element: Element): BrowserPageFieldMetadata;
 }
@@ -33,6 +33,7 @@ function installPageHelpers(): void {
   }
   if (window.__maxerBrowserPageHelpers) return;
   let mutationVersion = 0;
+  const documentToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   let cachedControlScan: { selector: string; version: number; elements: Element[] } | null = null;
   const metadataCache = new WeakMap<Element, { version: number; metadata: BrowserPageFieldMetadata }>();
   const relevantMutation = (record: MutationRecord): boolean =>
@@ -45,6 +46,13 @@ function installPageHelpers(): void {
   };
   const observer = new MutationObserver((records) => advanceMutationVersion(records));
   observer.observe(document, { subtree: true, childList: true, attributes: true });
+  const markInteractiveMutation = (): void => {
+    mutationVersion += 1;
+    cachedControlScan = null;
+  };
+  for (const eventName of ['input', 'change', 'click']) {
+    document.addEventListener(eventName, markInteractiveMutation, true);
+  }
   const currentMutationVersion = (): number => {
     advanceMutationVersion(observer.takeRecords());
     return mutationVersion;
@@ -169,7 +177,7 @@ function installPageHelpers(): void {
     isVisible,
     hasApplicationForm,
     textSnapshot: (limit: number) => (document.body?.innerText ?? '').slice(0, Math.max(0, Math.min(20_000, limit))),
-    getMutationVersion: currentMutationVersion,
+    getMutationVersion: () => documentToken + ':' + currentMutationVersion(),
     scanControls,
     extractFieldMetadata
   });

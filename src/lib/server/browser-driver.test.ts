@@ -550,6 +550,23 @@ describe('active popup browser connectivity', () => {
   });
 });
 
+describe('browser mutation version contract', () => {
+  it('tracks user interaction and returns a page-specific mutation token', () => {
+    const helper = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    expect(helper).toContain("['input', 'change', 'click']");
+    expect(helper).toContain('documentToken');
+    expect(helper).toContain('documentToken +');
+    expect(helper).toContain('cachedControlScan = null');
+  });
+
+  it('exposes versions only for permitted Playwright frames and keeps Nodriver conservative', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    expect(source).toContain('getMutationVersion?(): Promise<string | null>');
+    expect(source).toContain('isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)');
+    expect(source).toContain('async getMutationVersion(): Promise<string | null> { return null; }');
+  });
+});
+
 describe('same-host iframe page inspection', () => {
   it('aggregates text, form visibility, and verification signals from permitted employer frames only', () => {
     const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');

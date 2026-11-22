@@ -82,7 +82,7 @@ export interface BrowserLocator {
   first(): BrowserLocator;
   nth(index: number): BrowserLocator;
   evaluate<R>(callback: (element: Element) => R): Promise<R>;
-  evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R>;
+  evaluateAll<R, A = undefined>(callback: (elements: Element[], argument?: A) => R, argument?: A): Promise<R>;
   click(options?: { timeout?: number }): Promise<void>;
   inputValue(options?: { timeout?: number }): Promise<string>;
   isVisible(): Promise<boolean>;
@@ -103,6 +103,7 @@ export interface BrowserPage {
   startUploadDiagnostics?(): void;
   stopUploadDiagnostics?(): BrowserUploadNetworkDiagnostic[];
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus;
+  getMutationVersion?(): Promise<string | null>;
   captureSubmissionPayload(selector: string, index: number): Promise<CapturedSubmissionPayload | null>;
   armSubmissionPayloadGate(snapshot: SubmissionPayloadSnapshot, secretHex: string): Promise<void>;
   armSubmissionPayloadCapture(secretHex: string): Promise<void>;
@@ -208,9 +209,9 @@ class PlaywrightLocator implements BrowserLocator {
     this.assertActive();
     return this.locator.evaluate(callback as never) as Promise<R>;
   }
-  evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R> {
+  evaluateAll<R, A = undefined>(callback: (elements: Element[], argument?: A) => R, argument?: A): Promise<R> {
     this.assertActive();
-    return this.locator.evaluateAll(callback as never) as Promise<R>;
+    return this.locator.evaluateAll(callback as never, argument as never) as Promise<R>;
   }
   click(options?: { timeout?: number }): Promise<void> { this.assertActive(); return this.locator.click(options); }
   inputValue(options?: { timeout?: number }): Promise<string> { this.assertActive(); return this.locator.inputValue(options); }
@@ -714,8 +715,8 @@ class DeferredPlaywrightLocator implements BrowserLocator {
   async evaluate<R>(callback: (element: Element) => R): Promise<R> {
     return (await this.target()).evaluate(callback);
   }
-  async evaluateAll<R>(callback: (elements: Element[]) => R): Promise<R> {
-    return (await this.target()).evaluateAll(callback);
+  async evaluateAll<R, A = undefined>(callback: (elements: Element[], argument?: A) => R, argument?: A): Promise<R> {
+    return (await this.target()).evaluateAll(callback, argument);
   }
   async click(options?: { timeout?: number }): Promise<void> { await (await this.target()).click(options); }
   async inputValue(options?: { timeout?: number }): Promise<string> { return (await this.target()).inputValue(options); }
@@ -836,6 +837,21 @@ class PlaywrightPage implements BrowserPage {
   async isClosed(): Promise<boolean> { return this.page.isClosed(); }
   locator(selector: string): BrowserLocator {
     return new DeferredPlaywrightLocator(() => this.resolveFormLocator(selector), () => this.assertActive());
+  }
+  async getMutationVersion(): Promise<string | null> {
+    this.assertActive();
+    const frames = this.page.frames().filter((frame) =>
+      frame === this.page.mainFrame() ||
+      isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)
+    ).slice(0, 6);
+    const versions = await Promise.all(frames.map(async (frame) => {
+      try {
+        const version = await frame.evaluate(() => window.__maxerBrowserPageHelpers?.getMutationVersion() ?? null);
+        return version === null ? null : [frame.url(), version] as [string, string];
+      } catch { return null; }
+    }));
+    const available = versions.filter((value): value is [string, string] => value !== null);
+    return available.length ? JSON.stringify(available) : null;
   }
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return this.submissionPayloadGate.status();
@@ -1769,6 +1785,7 @@ class NodriverPage implements BrowserPage {
   async waitForSubmissionUiChange(_beforeUrl: string, _beforeText: string, timeoutMs: number): Promise<void> {
     await delay(Math.max(0, Math.min(1000, timeoutMs)));
   }
+  async getMutationVersion(): Promise<string | null> { return null; }
   getSubmissionPayloadGateStatus(): BrowserSubmissionPayloadGateStatus {
     return {
       supported: false,
