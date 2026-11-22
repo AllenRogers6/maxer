@@ -575,14 +575,23 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         !nativeValidity.tooLong && !nativeValidity.badInput && !nativeValidity.customError);
       const nativeInvalid = !isChoice && control.matches('input, textarea, select') &&
         !control.checkValidity() && !customValueMissingOnly;
+      const visibleValidationErrors = Array.from(container?.querySelectorAll(
+        '[role="alert"], [data-field-error], .error-message, .field-error, [aria-live="assertive"], [class*="error"]'
+      ) ?? []).filter((node) => {
+        const style = getComputedStyle(node);
+        return node.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+          style.display !== 'none' && node.getAttribute('aria-hidden') !== 'true' &&
+          !node.closest('[aria-hidden="true"]');
+      }).map((node) => (node.textContent ?? '').replace(/\\s+/g, ' ').trim()).filter(Boolean).join(' ');
+      const hasEmployerValidationError = /\\b(?:required|incomplete|invalid|please check|please select|must be|is required|not valid|failed validation)\\b/i.test(visibleValidationErrors);
       const invalid = control.getAttribute('aria-invalid') === 'true' ||
         comboboxContainer?.getAttribute('aria-invalid') === 'true' ||
         group?.getAttribute('aria-invalid') === 'true' ||
         Boolean(hiddenRequiredInput && (
           hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
         )) ||
-        nativeInvalid;
-      if (phoneCountry && selectedValue) return [];
+        nativeInvalid || hasEmployerValidationError;
+      if (phoneCountry && selectedValue && !invalid) return [];
 
       return [{
         controlIndex,
