@@ -642,7 +642,7 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
       let phoneCountry: { code: string; dialCode: string } | null = null;
       if (field === 'phone' && control.dataIntlTelInputId) {
         operationStage = 'initialize_phone_country';
-        phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.country ?? '');
+        phoneCountry = await ensureInternationalPhoneCountry(session.page, locator, profile.phoneCountry ?? profile.country ?? '');
         recordBrowserDebug(debugEnabled, 'browser', 'international phone country initialized', {
           selected: Boolean(phoneCountry),
           controlType: control.type
@@ -726,7 +726,7 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
         operationStage = 'select_combobox_option';
         attemptedWrite = true;
         const selection = await selectBrowserComboboxOption(session.page, locator, fieldLabel, value, field, profile, control);
-        if (field === 'country' && isConfirmedPhoneCountryControl(control)) {
+        if (field === 'phoneCountry' || (field === 'country' && isConfirmedPhoneCountryControl(control))) {
           recordBrowserDebug(debugEnabled, 'browser', 'phone country combobox selection completed', {
             stage: selection.stage,
             optionCount: selection.optionCount,
@@ -888,9 +888,11 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
       recordEvidence('passed', 'dom_readback_and_native_validity');
       filledCount += 1;
       fields.add(field);
-      verifiedFields.add(field === 'country'
-        ? isConfirmedPhoneCountryControl(control) ? 'Phone country' : 'Country of residence'
-        : field.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()));
+      verifiedFields.add(field === 'phoneCountry' || (field === 'country' && isConfirmedPhoneCountryControl(control))
+        ? 'Phone country'
+        : field === 'country'
+          ? 'Country of residence'
+          : field.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase()));
       recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field fill verified', {
         fieldType: field,
         controlType: control.type,
