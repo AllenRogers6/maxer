@@ -742,6 +742,7 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         requests: new Map()
       };
       const blockedHostCounts = new Map<string, number>();
+      const blockedWebSocketHostCounts = new Map<string, number>();
       const recordUploadDiagnostic = (event: BrowserUploadNetworkDiagnostic) => {
         uploadDiagnostics.events.push(event);
         if (uploadDiagnostics.events.length > 32) uploadDiagnostics.events.shift();
@@ -804,6 +805,18 @@ class PlaywrightBrowserDriver implements BrowserDriver {
         await route.continue();
       });
       await context.routeWebSocket('**/*', (socket) => {
+        let host = 'invalid-host';
+        try { host = new URL(socket.url()).hostname.toLowerCase(); } catch { /* Do not log malformed socket URLs. */ }
+        const blocked = incrementBlockedBrowserHostCount(blockedWebSocketHostCounts, host);
+        if (blocked?.shouldRecord) {
+          recordDiagnostic({
+            scope: 'browser',
+            level: 'warn',
+            event: 'browser.network.websocket_blocked',
+            message: 'An employer-page WebSocket connection was blocked by browser policy.',
+            details: { provider, host: blocked.host, count: blocked.count }
+          });
+        }
         if (!submissionPayloadGate.status().available) submissionPayloadGate.blockWebSocketMessage();
         socket.close({ code: 1008, reason: 'WebSocket access is disabled in the assisted session.' });
       });

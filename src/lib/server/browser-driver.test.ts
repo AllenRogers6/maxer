@@ -509,3 +509,28 @@ describe('isolated employer browser context policy', () => {
     expect(context).toContain("serviceWorkers: 'block'");
   });
 });
+
+
+describe('blocked WebSocket telemetry', () => {
+  it('records only a normalized host and count for blocked sockets', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const handler = source.slice(source.indexOf("context.routeWebSocket('**/*'"), source.indexOf('const page = await context.newPage()'));
+    expect(handler).toContain('new URL(socket.url()).hostname.toLowerCase()');
+    expect(handler).toContain("event: 'browser.network.websocket_blocked'");
+    expect(handler).toContain('details: { provider, host: blocked.host, count: blocked.count }');
+    expect(handler).not.toContain('socket.url()');
+    expect(handler).not.toContain('socket.onMessage');
+    expect(handler).not.toContain('socket.send');
+  });
+
+  it('bounds repeated host diagnostics to the first and every tenth event', () => {
+    const counts = new Map<string, number>();
+    expect(incrementBlockedBrowserHostCount(counts, 'JOBS.EXAMPLE.TEST')).toEqual({
+      host: 'jobs.example.test', count: 1, shouldRecord: true
+    });
+    for (let count = 2; count <= 9; count += 1) {
+      expect(incrementBlockedBrowserHostCount(counts, 'jobs.example.test')?.shouldRecord).toBe(false);
+    }
+    expect(incrementBlockedBrowserHostCount(counts, 'jobs.example.test')?.shouldRecord).toBe(true);
+  });
+});
