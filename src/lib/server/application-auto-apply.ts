@@ -672,7 +672,7 @@ async function executeApplicationAutoApply(input: {
   const profileAutofillFields = new Set<string>();
   let profileAutofillSkips: Array<{ field: string; reason: string }> = [];
   let employerResumeAutofillAttempted = false;
-  let employerResumeAutofillUsed = false;
+  let employerResumeAutofillNotice = '';
   const getProfileAutofillSummary = () => ({
     filledCount: profileAutofillFields.size,
     fields: [...profileAutofillFields],
@@ -728,7 +728,9 @@ async function executeApplicationAutoApply(input: {
                 autofillPermission.allowed) {
               employerResumeAutofillAttempted = true;
               const nativeAutofill = await triggerEmployerResumeAutofill(applicationId);
-              employerResumeAutofillUsed = nativeAutofill.triggered;
+              employerResumeAutofillNotice = nativeAutofill.triggered
+                ? 'The employer’s native resume autofill ran before Maxer profile autofill.'
+                : 'The employer did not expose a supported native resume autofill button; Maxer continued with confirmed-profile autofill.';
               recordBrowserDebug(debugEnabled, 'auto-apply',
                 nativeAutofill.triggered ? 'employer native resume autofill completed' : 'employer native resume autofill not used',
                 { triggered: nativeAutofill.triggered, reason: nativeAutofill.reason },
@@ -950,7 +952,7 @@ async function executeApplicationAutoApply(input: {
         sessionId: activeQueue.sessionId,
         itemId: activeQueue.itemId,
         applicationId,
-        message: withReadinessNotes(message + visibleHint),
+        message: withReadinessNotes(message + (employerResumeAutofillNotice ? ' ' + employerResumeAutofillNotice : '') + visibleHint),
         headless: requestedHeadless,
         missingFields: [...missingFields, ...missingAttachments, ...unattachedDocuments],
         readinessWarnings: readiness.warnings,
@@ -1010,7 +1012,7 @@ async function executeApplicationAutoApply(input: {
       const readinessMessage = submissionPreview.reasons.length ? ' ' + submissionPreview.reasons.join(' ') : '';
       return {
         status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-        message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + manualReviewMessage + readinessMessage),
+        message: withReadinessNotes('The application is prepared, but Maxer did not submit it automatically.' + (employerResumeAutofillNotice ? ' ' + employerResumeAutofillNotice : '') + manualReviewMessage + readinessMessage),
         headless: requestedHeadless, missingFields: [],
         readinessWarnings: readiness.warnings,
         profileAutofill: getProfileAutofillSummary(),
@@ -1019,7 +1021,7 @@ async function executeApplicationAutoApply(input: {
     }
     return {
       status: 'awaiting_approval', sessionId: activeQueue.sessionId, itemId: activeQueue.itemId, applicationId,
-      message: withReadinessNotes('The application is prepared. Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.'),
+      message: withReadinessNotes('The application is prepared. ' + (employerResumeAutofillNotice ? employerResumeAutofillNotice + ' ' : '') + 'Automatic submission is not enabled for this employer; finish and submit in the visible employer browser.'),
       headless: requestedHeadless, missingFields: [],
           readinessWarnings: readiness.warnings,
       profileAutofill: getProfileAutofillSummary(),
