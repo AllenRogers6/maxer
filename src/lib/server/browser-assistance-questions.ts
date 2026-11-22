@@ -71,6 +71,13 @@ export function humanizeQuestionName(value: string | undefined): string {
   return cleanQuestionText(value?.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' '));
 }
 
+export function filterBrowserApplicationQuestionsForPermissions(
+  questions: readonly BrowserApplicationQuestion[],
+  screeningAllowed: boolean
+): BrowserApplicationQuestion[] {
+  return screeningAllowed ? [...questions] : questions.filter((question) => Boolean(question.profileField));
+}
+
 export function buildBrowserApplicationQuestions(
   controls: readonly BrowserQuestionControl[],
   employerName = ''
@@ -166,7 +173,7 @@ export function buildBrowserApplicationQuestions(
     if (existing) {
       existing.required ||= control.required;
       existing.answered ||= control.answered === true;
-      existing.profileField ??= missingRequiredProfileField ? profileField ?? undefined : undefined;
+      if (missingRequiredProfileField && profileField) existing.profileField = profileField;
       existing.controlIndexes.push(controlIndex);
       existing.controlIdentities.push(controlIdentity);
       existing.controlOptionLabels.push(optionLabel);
