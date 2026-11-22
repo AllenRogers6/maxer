@@ -5,6 +5,7 @@ import {
   createSubmissionPayloadFingerprint,
   createSubmissionPayloadSnapshot,
   createSubmissionPayloadSnapshotFromRequest,
+  isLikelyFinalApplicationApiPath,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
 
@@ -106,7 +107,14 @@ describe('React/API JSON payload comparison', () => {
   it('rejects malformed, deeply nested, empty, and unsupported JSON payloads', () => {
     expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{') }, secretHex)).toBeNull();
     expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from('{}') }, secretHex)).toBeNull();
-    const deep = { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: 'too deep' } } } } } } } } };
+    const deep: Record<string, unknown> = {};
+    let cursor = deep;
+    for (let depth = 0; depth < 12; depth += 1) {
+      const nested: Record<string, unknown> = {};
+      cursor.child = nested;
+      cursor = nested;
+    }
+    cursor.value = 'too deep';
     expect(createSubmissionPayloadSnapshotFromRequest({ ...request, body: Buffer.from(JSON.stringify(deep)) }, secretHex)).toBeNull();
     expect(createSubmissionPayloadSnapshotFromRequest({ ...request, contentType: 'application/cbor' }, secretHex)).toBeNull();
     expect(createSubmissionPayloadSnapshotFromRequest({ ...request, url: 'http://jobs.example.test/api/submit' }, secretHex)).toBeNull();
