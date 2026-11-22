@@ -80,3 +80,14 @@ export function validateInternationalProfilePhone(
   const parsed = parseInternationalProfilePhone(value, selectedCallingCode, selectedCountry);
   return parsed?.valid ? parsed : null;
 }
+const PHONE_EXTENSION_SUFFIX = /(?:\bext(?:ension)?\.?\s*|(?:\s|[,;])x\s*|#\s*)(\d{1,10})\s*$/i;
+
+export function parsePhoneExtension(value: string): string {
+  if (!value || value.length > 160) return '';
+  return PHONE_EXTENSION_SUFFIX.exec(value)?.[1] ?? '';
+}
+
+export function phoneNumberWithoutExtension(value: string): string {
+  if (!value || value.length > 160) return '';
+  return value.replace(PHONE_EXTENSION_SUFFIX, '').trim();
+}
