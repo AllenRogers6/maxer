@@ -11,7 +11,7 @@ export interface ExtractedResumeProfile {
   experience: string;
   education: string;
   certifications: string;
-  city?: string; state?: string; postalCode?: string; country?: string;
+  city?: string; state?: string; postalCode?: string; country?: string; phoneCountry?: string;
   linkedinUrl?: string; portfolioUrl?: string; githubUrl?: string; otherLinks?: string;
   projects?: string; volunteerExperience?: string; awards?: string; languages?: string; applicationSource?: string;
 }
