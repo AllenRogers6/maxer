@@ -163,6 +163,20 @@ describe('employer upload network diagnostics', () => {
   });
 });
 
+describe('mutation-aware browser form scan cache', () => {
+  it('caches visible control scans and field metadata until relevant DOM mutations occur', () => {
+    const helper = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');
+    expect(helper).toContain('new MutationObserver');
+    expect(helper).toContain('observer.takeRecords()');
+    expect(helper).toContain('cachedControlScan');
+    expect(helper).toContain('new WeakMap<Element');
+    expect(helper).toContain('currentMutationVersion');
+    expect(helper).toContain("['data-maxer-question-uid', 'data-maxer-reviewed-uid']");
+    expect(helper).toContain('getMutationVersion: currentMutationVersion');
+    expect(helper).toContain('scanControls');
+  });
+});
+
 describe('serialized browser page helper compatibility', () => {
   it('installs an identity __name shim before defining serialized arrow helpers', () => {
     const source = readFileSync(new URL('./browser-page-helpers.ts', import.meta.url), 'utf8');

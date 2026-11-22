@@ -10,6 +10,8 @@ interface BrowserPageHelpers {
   isVisible(element: Element, minWidth?: number, minHeight?: number): boolean;
   hasApplicationForm(): boolean;
   textSnapshot(limit: number): string;
+  getMutationVersion(): number;
+  scanControls(selector: string): Element[];
   extractFieldMetadata(element: Element): BrowserPageFieldMetadata;
 }
 
@@ -30,6 +32,34 @@ function installPageHelpers(): void {
     });
   }
   if (window.__maxerBrowserPageHelpers) return;
+  let mutationVersion = 0;
+  let cachedControlScan: { selector: string; version: number; elements: Element[] } | null = null;
+  const metadataCache = new WeakMap<Element, { version: number; metadata: BrowserPageFieldMetadata }>();
+  const relevantMutation = (record: MutationRecord): boolean =>
+    record.type !== 'attributes' ||
+    !['data-maxer-question-uid', 'data-maxer-reviewed-uid'].includes(record.attributeName ?? '');
+  const advanceMutationVersion = (records: readonly MutationRecord[]): void => {
+    if (!records.some(relevantMutation)) return;
+    mutationVersion += 1;
+    cachedControlScan = null;
+  };
+  const observer = new MutationObserver((records) => advanceMutationVersion(records));
+  observer.observe(document, { subtree: true, childList: true, attributes: true });
+  const currentMutationVersion = (): number => {
+    advanceMutationVersion(observer.takeRecords());
+    return mutationVersion;
+  };
+  const scanControls = (selector: string): Element[] => {
+    if (!selector || selector.length > 4000) return [];
+    const version = currentMutationVersion();
+    if (cachedControlScan?.selector === selector && cachedControlScan.version === version &&
+        cachedControlScan.elements.every((element) => element.isConnected)) {
+      return cachedControlScan.elements;
+    }
+    const elements = Array.from(document.querySelectorAll(selector)).filter((element) => isVisible(element));
+    cachedControlScan = { selector, version, elements };
+    return elements;
+  };
   const isVisible = (element: Element, minWidth = 0, minHeight = 0): boolean => {
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
@@ -46,7 +76,7 @@ function installPageHelpers(): void {
   const cleanLabel = (value: string) => value.replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const uniqueLabels = (values: string[]) => [...new Map(values.map((value) => cleanLabel(value))
     .filter(Boolean).map((value) => [value.toLocaleLowerCase(), value])).values()];
-  const extractFieldMetadata = (element: Element): BrowserPageFieldMetadata => {
+  const extractFieldMetadataUncached = (element: Element): BrowserPageFieldMetadata => {
     const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
     const tagName = control.tagName.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) return { label: '', groupLabel: '', required: false };
@@ -121,10 +151,20 @@ function installPageHelpers(): void {
         Boolean(hiddenRequiredInput?.required) || requiredIndicator || labelRequired
     };
   };
+  const extractFieldMetadata = (element: Element): BrowserPageFieldMetadata => {
+    const version = currentMutationVersion();
+    const cached = metadataCache.get(element);
+    if (cached?.version === version) return cached.metadata;
+    const metadata = extractFieldMetadataUncached(element);
+    metadataCache.set(element, { version, metadata });
+    return metadata;
+  };
   const helpers = Object.freeze({
     isVisible,
     hasApplicationForm,
     textSnapshot: (limit: number) => (document.body?.innerText ?? '').slice(0, Math.max(0, Math.min(20_000, limit))),
+    getMutationVersion: currentMutationVersion,
+    scanControls,
     extractFieldMetadata
   });
   Object.defineProperty(window, '__maxerBrowserPageHelpers', {
