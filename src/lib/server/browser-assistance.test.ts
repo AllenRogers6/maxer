@@ -1392,7 +1392,7 @@ describe('user-controlled application question review', () => {
   it('does not apply a fieldset section heading to ordinary text or select controls', () => {
     const source = readFileSync(new URL('./browser-assistance-question-workflow.ts', import.meta.url), 'utf8');
     const scan = source.slice(source.indexOf('export async function getApplicationBrowserQuestionsForSession'));
-    expect(scan).toContain("groupLabel: groupLabel || containerLabel");
+    expect(scan).toContain("groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel");
     const builderSource = readFileSync(new URL('./browser-assistance-questions.ts', import.meta.url), 'utf8');
     const builder = builderSource.slice(
       builderSource.indexOf('export function buildBrowserApplicationQuestions'),
@@ -2134,11 +2134,12 @@ describe('Auto Apply browser and form progression', () => {
 
   it('requires an application form context before advancing any continuation button', () => {
     const source = readFileSync(new URL('./browser-assistance-progress.ts', import.meta.url), 'utf8');
+    const pageSource = readFileSync(new URL('./browser-assistance-page.ts', import.meta.url), 'utf8');
     const advance = source.slice(source.indexOf('export async function advanceApplicationFormStepForSession'));
     expect(advance).toContain('no application form detected; refusing to advance');
     expect(advance).toContain("if (pageKind !== 'application_form')");
     expect(advance).toContain('classifyBrowserPageKind(pageInspection, pageControls)');
-    expect(source).toContain('async function getBrowserPageControlSignals');
+    expect(pageSource).toContain('export async function getBrowserPageControlSignals');
   });
 
   it('checks required form validity and never advances by clicking a submit control', () => {
@@ -2220,8 +2221,8 @@ describe('Auto Apply browser and form progression', () => {
     expect(source).toContain("updateApplicationSessionItem(activeQueue.itemId, 'awaiting_approval')");
     expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'attach_documents')");
     expect(source).toContain("getApplicationCapabilityStatus(applicationId, 'submit')");
-    expect(source).toContain('getApplicationSubmissionPreview(activeQueue.sessionId, activeQueue.itemId)');
-    expect(source).toContain('submissionPreview.canSubmit && !submissionPreview.requiresManualReview');
+    expect(source).toMatch(/getApplicationSubmissionPreview\(\s*activeQueue\.sessionId,\s*activeQueue\.itemId/);
+    expect(source).toMatch(/submissionPreview\.canSubmit\s*&&\s*!submissionPreview\.requiresManualReview/);
     expect(source).toContain('approveAndSubmitApplication({');
     expect(source).toContain('confirmed: true');
     expect(source).toContain('manualReviewConfirmed: true');
