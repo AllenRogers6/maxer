@@ -96,6 +96,8 @@ export interface ApplicationSubmissionReviewSnapshot {
   evidence: Array<{ fieldId: string; mappingRule: string; verifyResult: string; signalKinds: string[] }>;
   attachments: Array<{ label: string; required: boolean; files: Array<{ sizeBytes: number; contentType: string }> }>;
   payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null };
+  formModel: { scannedAt: string; fields: Array<{ id: string; label: string; classification: string | null; state: string; required: boolean; confidence: number }> } | null;
+  fillPlan: { actions: Array<{ fieldId: string; profileField: string; confidence: number }>; blockers: Array<{ code: string; severity: string; fieldId: string | null; message: string }> } | null;
   fingerprint: string;
 }
 
@@ -134,6 +136,17 @@ export function createApplicationSubmissionReviewSnapshot(
         contentType: file.contentType.slice(0, 120)
       }))
     })),
+    formModel: review.formModel ? {
+      scannedAt: review.formModel.scannedAt,
+      fields: review.formModel.fields.map((field) => ({
+        id: field.id, label: field.label, classification: field.classification,
+        state: field.state, required: field.required, confidence: field.confidence
+      }))
+    } : null,
+    fillPlan: review.fillPlan ? {
+      actions: review.fillPlan.actions.map((action) => ({ fieldId: action.fieldId, profileField: action.profileField, confidence: action.confidence })),
+      blockers: review.fillPlan.blockers.map((blocker) => ({ code: blocker.code, severity: blocker.severity, fieldId: blocker.fieldId, message: blocker.message }))
+    } : null,
     payload: {
       method: review.submissionPayloadGate.method,
       encoding: review.submissionPayloadGate.encoding,
@@ -344,6 +357,8 @@ export async function getApplicationSubmissionPreview(
       pageUrl: review.pageUrl,
       fields: review.fields,
       evidence: review.evidence,
+      formModel: review.formModel,
+      fillPlan: review.fillPlan,
       attachments: review.attachments,
       submitControlCount: review.submitControlCount,
       submitControlIndex: review.submitControlIndex,
@@ -388,6 +403,7 @@ export async function getApplicationSubmissionPreview(
     }),
     review: review ? {
       pageUrl: review.pageUrl, fields: review.fields, evidence: review.evidence, attachments: review.attachments,
+      formModel: review.formModel, fillPlan: review.fillPlan,
       additionalFieldCount: review.additionalFieldCount,
       submitControlCount: review.submitControlCount, submitControlIndex: review.submitControlIndex, submitControlLabel: review.submitControlLabel,
       submissionPayloadGate: review.submissionPayloadGate

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { normalizePublicHttpsUrl } from '../application-platforms.js';
 import { parseInternationalProfilePhone } from '../international-profile.js';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
-import { buildApplicationFormModel, classifyApplicationFormWidget } from './application-form-model.js';
-import { buildApplicationFillPlan } from './application-fill-plan.js';
+import { buildApplicationFormModel, classifyApplicationFormWidget, type ApplicationFormModel } from './application-form-model.js';
+import { buildApplicationFillPlan, type ApplicationFillPlan } from './application-fill-plan.js';
 import {
   getApplicationAdapterFieldSelector,
   getApplicationAdapterSubmissionSpec,
@@ -47,6 +47,7 @@ import type { ExtractedResumeProfile } from './resume-parsing.js';
 import { getReusableApplicationQuestionKey, isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import {
   buildBrowserFieldIdentitySignals,
+  scoreBrowserFieldIdentitySignals,
   createBrowserFieldEvidenceRecord,
   mayWriteBrowserField,
   type BrowserFieldEvidenceRecord,
@@ -97,6 +98,8 @@ interface ActiveBrowserSession {
   submissionPayloadKey: string;
   submissionPayloadSnapshot: SubmissionPayloadSnapshot | null;
   questionCache: { pageUrl: string; selector: string; mutationVersion: string; questions: BrowserApplicationQuestion[] } | null;
+  formModelSnapshot?: ApplicationFormModel | null;
+  fillPlanSnapshot?: ApplicationFillPlan | null;
 }
 
 interface BrowserHandoffField {
@@ -3617,6 +3620,8 @@ export interface BrowserReviewAttachmentField {
 }
 
 export interface BrowserFinalApplicationReview {
+  formModel: ApplicationFormModel | null;
+  fillPlan: ApplicationFillPlan | null;
   employerName: string;
   role: string;
   pageUrl: string;
@@ -4024,6 +4029,8 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
   ];
   const url = new URL(await session.page.url());
   return {
+    formModel: session.formModelSnapshot ?? null,
+    fillPlan: session.fillPlanSnapshot ?? null,
     employerName: session.details.employerName,
     role: session.details.title,
     pageUrl: `${url.origin}${url.pathname}`,
@@ -5968,6 +5975,8 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       evidence
     }];
   }));
+  session.formModelSnapshot = formModel;
+  session.fillPlanSnapshot = fillPlan;
   const fillActions = new Map(fillPlan.actions.map((action) => [action.fieldId, action]));
   recordBrowserDebug(debugEnabled, 'browser', 'validated application FormModel and FillPlan', {
     provider: session.details.provider,
