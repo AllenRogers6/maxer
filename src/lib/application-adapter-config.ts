@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const APPLICATION_PROFILE_FIELDS = [
-  'fullName','firstName','middleName','middleInitial','lastName','nameSuffix','email','phone','phoneExtension',
+  'fullName','firstName','middleName','middleInitial','lastName','nameSuffix','email','phone','phoneCountry','phoneExtension',
   'location','city','cityState','state','postalCode','country','linkedinUrl','githubUrl','portfolioUrl',
   'profileSummary','skillsSummary','experienceSummary','educationSummary','certificationsSummary','projectsSummary',
   'volunteerSummary','awardsSummary','languagesSummary','employer','jobTitle','experienceStartDate',
