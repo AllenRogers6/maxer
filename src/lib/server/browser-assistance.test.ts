@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+import { applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
 
 describe('browser combobox opening retries', () => {
   it('retries a closed combobox when one empty listbox is already present', () => {
@@ -1012,7 +1012,9 @@ describe('Greenhouse application schema shadow source', () => {
         }
       ],
       questionCount: 1,
-      locationQuestionCount: 1
+      locationQuestionCount: 1,
+      complianceQuestionCount: 0,
+      demographicQuestionCount: 0
     });
   });
 
@@ -1028,6 +1030,46 @@ describe('Greenhouse application schema shadow source', () => {
     });
     expect(schema?.questionCount).toBe(200);
     expect(schema?.fields).toHaveLength(200);
+  });
+
+
+
+  it('parses compliance and demographic question blocks without merging their counts', () => {
+    const schema = parseGreenhouseJobBoardSchema({
+      compliance: {
+        questions: [{
+          label: 'Compliance statement',
+          required: true,
+          fields: [{ name: 'compliance_question_1', type: 'multi_value_single_select', values: [{ label: 'Agree' }] }]
+        }]
+      },
+      demographic_questions: [{
+        label: 'Voluntary demographic question',
+        required: false,
+        fields: [{ name: 'demographic_question_1', type: 'multi_value_single_select', values: [{ label: 'Prefer not to say' }] }]
+      }]
+    });
+    expect(schema).toMatchObject({
+      questionCount: 0,
+      locationQuestionCount: 0,
+      complianceQuestionCount: 1,
+      demographicQuestionCount: 1,
+      fields: [
+        { name: 'compliance_question_1', required: true, options: ['Agree'] },
+        { name: 'demographic_question_1', required: false, options: ['Prefer not to say'] }
+      ]
+    });
+  });
+
+  it('resolves embedded and direct Greenhouse job application URLs with strict host and identifier checks', () => {
+    expect(resolveGreenhouseBoardJobIdentifiers('https://boards.greenhouse.io/acme/jobs/12345?gh_src=test'))
+      .toEqual({ boardToken: 'acme', jobId: '12345' });
+    expect(resolveGreenhouseBoardJobIdentifiers('https://job-boards.greenhouse.io/embed/job_app?for=acme&token=12345'))
+      .toEqual({ boardToken: 'acme', jobId: '12345' });
+    expect(resolveGreenhouseBoardJobIdentifiers('https://boards.greenhouse.io/acme/jobs/12abc')).toBeNull();
+    expect(resolveGreenhouseBoardJobIdentifiers('https://boards.greenhouse.io.attacker.example/acme/jobs/123')).toBeNull();
+    expect(resolveGreenhouseBoardJobIdentifiers('https://boards.greenhouse.io:8443/acme/jobs/123')).toBeNull();
+    expect(resolveGreenhouseBoardJobIdentifiers('https://boards.greenhouse.io/acme/jobs/123/extra')).toBeNull();
   });
 
   it('fetches only the exact public Greenhouse Job Board API with validated board and job identifiers', () => {

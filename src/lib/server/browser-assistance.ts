@@ -2960,6 +2960,8 @@ export interface GreenhouseApplicationSchema {
   fields: GreenhouseSchemaField[];
   questionCount: number;
   locationQuestionCount: number;
+  complianceQuestionCount: number;
+  demographicQuestionCount: number;
 }
 
 export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseApplicationSchema | null {
@@ -2968,16 +2970,32 @@ export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseAppli
   const fields = new Map<string, GreenhouseSchemaField>();
   let questionCount = 0;
   let locationQuestionCount = 0;
+  let complianceQuestionCount = 0;
+  let demographicQuestionCount = 0;
 
-  const addQuestions = (value: unknown, section: 'questions' | 'location'): void => {
-    if (!Array.isArray(value)) return;
-    for (const entry of value.slice(0, 200)) {
+  const addQuestions = (
+    value: unknown,
+    section: 'questions' | 'location' | 'compliance' | 'demographics'
+  ): void => {
+    const objectValue = value && typeof value === 'object' && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : null;
+    const entries = Array.isArray(value)
+      ? value
+      : Array.isArray(objectValue?.questions)
+        ? objectValue.questions
+        : objectValue && Array.isArray(objectValue.fields)
+          ? [objectValue]
+          : [];
+    for (const entry of entries.slice(0, 200)) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const question = entry as Record<string, unknown>;
       const label = typeof question.label === 'string' ? question.label.trim().slice(0, 400) : '';
       const required = question.required === true;
       if (section === 'questions') questionCount += 1;
-      else locationQuestionCount += 1;
+      else if (section === 'location') locationQuestionCount += 1;
+      else if (section === 'compliance') complianceQuestionCount += 1;
+      else demographicQuestionCount += 1;
       if (!Array.isArray(question.fields)) continue;
       for (const rawField of question.fields.slice(0, 20)) {
         if (!rawField || typeof rawField !== 'object' || Array.isArray(rawField)) continue;
@@ -3017,9 +3035,44 @@ export function parseGreenhouseJobBoardSchema(payload: unknown): GreenhouseAppli
 
   addQuestions(data.questions, 'questions');
   addQuestions(data.location_questions, 'location');
-  return fields.size || questionCount || locationQuestionCount
-    ? { fields: [...fields.values()], questionCount, locationQuestionCount }
+  addQuestions(data.compliance, 'compliance');
+  addQuestions(data.compliance_questions, 'compliance');
+  addQuestions(data.demographic_questions, 'demographics');
+  const compliance = data.compliance && typeof data.compliance === 'object' && !Array.isArray(data.compliance)
+    ? data.compliance as Record<string, unknown>
     : null;
+  if (compliance && compliance.questions !== undefined) addQuestions(compliance.questions, 'compliance');
+  return fields.size || questionCount || locationQuestionCount || complianceQuestionCount || demographicQuestionCount
+    ? {
+        fields: [...fields.values()],
+        questionCount,
+        locationQuestionCount,
+        complianceQuestionCount,
+        demographicQuestionCount
+      }
+    : null;
+}
+
+export function resolveGreenhouseBoardJobIdentifiers(value: string): { boardToken: string; jobId: string } | null {
+  if (!value || value.length > 2048) return null;
+  let url: URL;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !['job-boards.greenhouse.io', 'boards.greenhouse.io'].includes(url.hostname.toLowerCase())) return null;
+
+  let boardToken = url.searchParams.get('for') ?? '';
+  let jobId = url.searchParams.get('token') ?? '';
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (segments.length === 2 && segments[0] === 'embed' && segments[1] === 'job_app') {
+    // Embedded applications identify the board/job with query parameters.
+  } else if (segments.length === 3 && segments[1] === 'jobs') {
+    boardToken = segments[0] ?? '';
+    jobId = segments[2] ?? '';
+  } else {
+    return null;
+  }
+  if (!/^[a-z0-9_-]{1,80}$/i.test(boardToken) || !/^\d{1,16}$/.test(jobId)) return null;
+  return { boardToken, jobId };
 }
 
 const GREENHOUSE_SCHEMA_CACHE = new Map<string, { expiresAt: number; schema: GreenhouseApplicationSchema | null }>();
@@ -3031,10 +3084,9 @@ async function loadGreenhouseApplicationSchema(
   if (provider !== 'greenhouse') return null;
   let currentUrl: URL;
   try { currentUrl = new URL(await page.url()); } catch { return null; }
-  if (currentUrl.protocol !== 'https:' || !['job-boards.greenhouse.io', 'boards.greenhouse.io'].includes(currentUrl.hostname.toLowerCase())) return null;
-  const boardToken = currentUrl.searchParams.get('for') ?? '';
-  const jobId = currentUrl.searchParams.get('token') ?? '';
-  if (!/^[a-z0-9_-]{1,80}$/i.test(boardToken) || !/^\d{1,16}$/.test(jobId)) return null;
+  const identifiers = resolveGreenhouseBoardJobIdentifiers(currentUrl.toString());
+  if (!identifiers) return null;
+  const { boardToken, jobId } = identifiers;
 
   const cacheKey = boardToken.toLowerCase() + '/' + jobId;
   const cached = GREENHOUSE_SCHEMA_CACHE.get(cacheKey);
@@ -3090,6 +3142,8 @@ async function loadGreenhouseApplicationSchema(
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'Greenhouse schema shadow scan completed', {
       questionCount: schema?.questionCount ?? 0,
       locationQuestionCount: schema?.locationQuestionCount ?? 0,
+      complianceQuestionCount: schema?.complianceQuestionCount ?? 0,
+      demographicQuestionCount: schema?.demographicQuestionCount ?? 0,
       fieldCount: schema?.fields.length ?? 0,
       requiredFieldCount: schema?.fields.filter((field) => field.required).length ?? 0
     });
