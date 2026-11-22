@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, isLikelyFinalApplicationApiPath, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, isPermittedBrowserAssetRequest, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -62,6 +62,23 @@ function createInterceptedRequest(body: Buffer, options: {
   };
   return { route, request, state };
 }
+
+describe('scoped Greenhouse application assets', () => {
+  it('allows only static GET resources from exact Greenhouse and Google Fonts hosts', () => {
+    const allowed = (url: string, method: string, type: string) =>
+      isPermittedBrowserAssetRequest(new URL(url), 'greenhouse', method, type);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/application.js', 'GET', 'script')).toBe(true);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/application.css', 'GET', 'stylesheet')).toBe(true);
+    expect(allowed('https://fonts.googleapis.com/css?family=Inter', 'GET', 'stylesheet')).toBe(true);
+    expect(allowed('https://fonts.gstatic.com/s/inter.woff2', 'GET', 'font')).toBe(true);
+    expect(allowed('https://evil.example/application.js', 'GET', 'script')).toBe(false);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/upload', 'POST', 'xhr')).toBe(false);
+    expect(allowed('https://fonts.googleapis.com/css?family=Inter', 'GET', 'script')).toBe(false);
+    expect(allowed('https://job-boards.cdn.greenhouse.io/assets/application.js', 'GET', 'document')).toBe(false);
+    expect(isPermittedBrowserAssetRequest(new URL('http://job-boards.cdn.greenhouse.io/application.js'), 'greenhouse', 'GET', 'script')).toBe(false);
+    expect(isPermittedBrowserAssetRequest(new URL('https://job-boards.cdn.greenhouse.io/application.js'), 'lever', 'GET', 'script')).toBe(false);
+  });
+});
 
 describe('scoped Greenhouse upload storage access', () => {
   it('allows only active Greenhouse multipart uploads from a Greenhouse origin', () => {
