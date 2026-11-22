@@ -163,6 +163,30 @@ function validateTarget(urlValue: string, provider: BrowserProvider, expectedHos
   return url;
 }
 
+export function isPermittedApplicationFrameUrl(value: string, provider: BrowserProvider, expectedHost: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' &&
+      !url.username && !url.password && !url.port &&
+      url.hostname.toLowerCase() === expectedHost.toLowerCase() &&
+      isPermittedDriverHost(url.hostname, provider, expectedHost);
+  } catch {
+    return false;
+  }
+}
+
+export function isSameOriginSubmissionFrame(frameUrlValue: string, submissionUrlValue: string): boolean {
+  try {
+    const frameUrl = new URL(frameUrlValue);
+    const submissionUrl = new URL(submissionUrlValue);
+    return frameUrl.protocol === 'https:' && submissionUrl.protocol === 'https:' &&
+      !frameUrl.username && !frameUrl.password && !frameUrl.port &&
+      frameUrl.origin === submissionUrl.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function isPermittedDriverHost(hostname: string, provider: BrowserProvider, expectedHost?: string): boolean {
   const host = hostname.toLowerCase();
   if (AUXILIARY_HOSTS.has(host) || (provider === 'greenhouse' && host === GREENHOUSE_GEOCODING_HOST)) return true;
@@ -338,10 +362,13 @@ export class PlaywrightSubmissionPayloadGate {
 
     let isPermittedSubmissionTransport = false;
     try {
-      const isMainFrame = request.frame().parentFrame() === null;
+      const frame = request.frame();
+      const isMainFrame = frame.parentFrame() === null;
+      const isPermittedChildFrame = !isMainFrame &&
+        isSameOriginSubmissionFrame(frame.url(), gate.snapshot.action);
       const isNavigation = request.isNavigationRequest();
       const resourceType = request.resourceType();
-      isPermittedSubmissionTransport = isMainFrame &&
+      isPermittedSubmissionTransport = (isMainFrame || isPermittedChildFrame) &&
         (isNavigation || resourceType === 'fetch' || resourceType === 'xhr');
     } catch { /* Reject requests without a main-frame navigation or fetch/XHR context. */ }
     if (!isPermittedSubmissionTransport) {

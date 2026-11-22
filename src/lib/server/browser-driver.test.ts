@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createSubmissionPayloadSnapshot, type CapturedSubmissionPayload } from './application-submission-payload.js';
-import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
+import { PlaywrightSubmissionPayloadGate, classifyBrowserUploadRoute, classifyUploadResponseStatus, isPermittedGreenhouseUploadStorageRequest, isPermittedDriverHost, isPermittedApplicationFrameUrl, isSameOriginSubmissionFrame, incrementBlockedBrowserHostCount, getBrowserDriver, getBrowserDriverName } from './browser-driver.js';
 
 const originalDriver = process.env.MAXER_BROWSER_DRIVER;
 
@@ -459,6 +459,25 @@ describe('browser driver selection', () => {
   });
 });
 
+
+describe('permitted employer application frames', () => {
+  it('allows only same-host HTTPS frames for the selected adapter', () => {
+    expect(isPermittedApplicationFrameUrl('https://jobs.lever.co/acme/application', 'lever', 'jobs.lever.co')).toBe(true);
+    expect(isPermittedApplicationFrameUrl('https://attacker.invalid/application', 'lever', 'jobs.lever.co')).toBe(false);
+    expect(isPermittedApplicationFrameUrl('http://jobs.lever.co/application', 'lever', 'jobs.lever.co')).toBe(false);
+    expect(isPermittedApplicationFrameUrl('https://jobs.lever.co.evil.invalid/application', 'lever', 'jobs.lever.co')).toBe(false);
+    expect(isPermittedApplicationFrameUrl('https://jobs.lever.co:8443/application', 'lever', 'jobs.lever.co')).toBe(false);
+    expect(isPermittedApplicationFrameUrl('https://boards.greenhouse.io/embed/job_app', 'greenhouse', 'job-boards.greenhouse.io')).toBe(false);
+  });
+
+  it('allows submission-frame requests only on the exact HTTPS origin of the captured form action', () => {
+    const action = 'https://jobs.example.test/apply';
+    expect(isSameOriginSubmissionFrame('https://jobs.example.test/embed/app', action)).toBe(true);
+    expect(isSameOriginSubmissionFrame('https://attacker.invalid/embed/app', action)).toBe(false);
+    expect(isSameOriginSubmissionFrame('http://jobs.example.test/embed/app', action)).toBe(false);
+    expect(isSameOriginSubmissionFrame('https://jobs.example.test:8443/embed/app', action)).toBe(false);
+  });
+});
 
 describe('provider-scoped browser request hosts', () => {
   it('rejects requests to other ATS providers or hosts from the active session', () => {
