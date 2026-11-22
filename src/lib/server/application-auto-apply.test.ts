@@ -143,6 +143,13 @@ describe('resumable Auto Apply orchestration', () => {
     expect(run).not.toContain('Switch to visible browser mode to provide the missing information');
   });
 
+  it('returns field-by-field browser verification results from Auto Apply', () => {
+    expect(run).toContain('profileFill.verifiedFields');
+    expect(run).toContain('filledCount: profileAutofillFields.size');
+    expect(run).toContain('profileAutofill: getProfileAutofillSummary()');
+    expect(run).toContain('skipped: [...new Map(profileAutofillSkips.map');
+  });
+
   it('reports missing screening fields without calling the protected question scan when screening is disabled', () => {
     const finalReview = run.slice(run.indexOf('const review = await getBrowserFinalApplicationReview'));
     expect(finalReview).toContain('screeningPermission.allowed');
