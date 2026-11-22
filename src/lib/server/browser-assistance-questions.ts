@@ -71,6 +71,12 @@ export function humanizeQuestionName(value: string | undefined): string {
   return cleanQuestionText(value?.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' '));
 }
 
+export function filterRequiredUnansweredBrowserQuestions(
+  questions: readonly BrowserApplicationQuestion[]
+): BrowserApplicationQuestion[] {
+  return questions.filter((question) => question.required && !question.answered);
+}
+
 export function filterBrowserApplicationQuestionsForPermissions(
   questions: readonly BrowserApplicationQuestion[],
   screeningAllowed: boolean
