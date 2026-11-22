@@ -39,6 +39,8 @@ import { BrowserAssistanceError, BrowserSubmissionPayloadRejectedError } from '.
 import type { BrowserAssistanceErrorCode } from './browser-assistance-errors.js';
 import { captureBrowserApiSubmissionPayloadForSession, submitReviewedBrowserApplicationForSession } from './browser-assistance-submission.js';
 import type { BrowserSubmissionRuntime, BrowserAutofillRuntime } from './browser-assistance-runtime.js';
+import { handoffExternalCredentialToActiveBrowserForSession } from './browser-assistance-credentials.js';
+import type { BrowserCredentialRuntime } from './browser-assistance-credentials.js';
 import { getBrowserFinalApplicationReviewForSession } from './browser-assistance-review-workflow.js';
 import type { BrowserReviewWorkflowRuntime } from './browser-assistance-review-workflow.js';
 import type { BrowserFinalApplicationReview } from './browser-assistance-review.js';
@@ -911,81 +913,22 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   return autofillConfirmedProfileForSession(applicationId, browserAutofillRuntime);
 }
 
+
+
+
+const browserCredentialRuntime: BrowserCredentialRuntime = {
+  getSession: () => activeSession,
+  getTarget: (applicationId) => getBrowserTarget(applicationId),
+  requireRunningBrowserSession: (session) => requireRunningBrowserSession(session as unknown as ActiveBrowserSession),
+  isPermittedBrowserRequestUrl
+};
+
 export async function handoffExternalCredentialToActiveBrowser(
   expectedHost: string,
   credential: { username: string | null; password: string }
-): Promise<{ usernameFilled: boolean; passwordFilled: boolean; host: string }> {
-  const session = activeSession;
-  if (!session || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
-    throw new BrowserAssistanceError('Open the visible assisted browser for this application before handing off credentials.', 409);
-  }
-  const applicationId = session.details.applicationId;
-  const target = getBrowserTarget(applicationId);
-  let currentUrl: URL;
-  try { currentUrl = new URL(await session.page.url()); } catch { throw new BrowserAssistanceError('The active browser page is not a valid destination.', 409); }
-  if (!target || target.host !== expectedHost || session.details.host !== expectedHost ||
-      currentUrl.protocol !== 'https:' || currentUrl.hostname.toLowerCase() !== expectedHost ||
-      !isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
-    throw new BrowserAssistanceError('Credential handoff was blocked because the active page does not exactly match the linked password-manager URL.', 403);
-  }
-  if (!credential.password || credential.password.length > 2048) {
-    throw new BrowserAssistanceError('The selected password-manager item has no valid password.', 422);
-  }
-
-  const passwordFields = session.page.locator('input[type="password"]:visible');
-  if (await passwordFields.count() !== 1) {
-    throw new BrowserAssistanceError('Credential handoff requires exactly one visible password field. Nothing was filled.', 422);
-  }
-  const passwordField = passwordFields.first();
-  if (!(await passwordField.isEnabled()) || await passwordField.isDisabled() || (await passwordField.inputValue()).trim()) {
-    throw new BrowserAssistanceError('The password field is disabled or already contains a value. Nothing was overwritten.', 409);
-  }
-  const passwordSignal = await passwordField.evaluate((element) => {
-    const input = element as HTMLInputElement;
-    return [
-      input.autocomplete,
-      input.name,
-      input.id,
-      input.getAttribute('aria-label') ?? '',
-      Array.from(input.labels ?? []).map((label) => label.textContent ?? '').join(' ')
-    ].join(' ').toLowerCase();
-  });
-  if (!passwordSignal.includes('current-password') && !/(current password|login password|sign in password|sign-in password)/.test(passwordSignal)) {
-    throw new BrowserAssistanceError('The password field is not identified as an existing sign-in field. Nothing was filled.', 422);
-  }
-
-  let usernameFieldIndex: number | null = null;
-  if (credential.username) {
-    const usernameCandidates = await session.page.locator('input:visible').evaluateAll((elements) =>
-      elements.flatMap((element, index) => {
-        const input = element as HTMLInputElement;
-        const signal = [
-          input.getAttribute('autocomplete') ?? '',
-          input.getAttribute('name') ?? '',
-          input.id,
-          input.getAttribute('aria-label') ?? '',
-          input.getAttribute('placeholder') ?? '',
-          Array.from(input.labels ?? []).map((label) => label.textContent ?? '').join(' ')
-        ].join(' ').toLowerCase();
-        if (input.disabled || input.readOnly || input.type === 'password' || !['text', 'email'].includes(input.type)) return [];
-        if (input.getClientRects().length === 0 || !(/username|user name|login/.test(signal) || input.autocomplete.toLowerCase() === 'username')) return [];
-        return [{ index, value: input.value }];
-      })
-    );
-    if (usernameCandidates.length > 1) {
-      throw new BrowserAssistanceError('More than one possible username field was found. Nothing was filled.', 422);
-    }
-    if (usernameCandidates.length === 1 && !usernameCandidates[0]!.value.trim()) usernameFieldIndex = usernameCandidates[0]!.index;
-  }
-
-  if (usernameFieldIndex !== null) {
-    await session.page.locator('input:visible').nth(usernameFieldIndex).fill(credential.username!, { timeout: 2500 });
-  }
-  await passwordField.fill(credential.password, { timeout: 2500 });
-  return { usernameFilled: usernameFieldIndex !== null, passwordFilled: true, host: expectedHost };
+) {
+  return handoffExternalCredentialToActiveBrowserForSession(expectedHost, credential, browserCredentialRuntime);
 }
-
-
 
 export async function stopBrowserProfileSession(accountId: string): Promise<boolean> {
   const current = activeSession;
