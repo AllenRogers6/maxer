@@ -15,10 +15,77 @@ import { buildStructuredResumeEntries } from './structured-resume.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { recordBrowserDebug } from './browser-debug.js';
 import type { BrowserAutofillRuntime } from './browser-assistance-runtime.js';
+import type { BrowserLocator, BrowserPage } from './browser-driver.js';
 
 export interface EmployerResumeAutofillResult {
   triggered: boolean;
   reason: string;
+}
+
+export function isConfirmedProfileRepairAllowed(
+  field: ConfirmedProfileField,
+  repairFields: readonly ConfirmedProfileField[],
+  currentValueIsValid: boolean
+): boolean {
+  const explicitlyApproved = repairFields.includes(field) ||
+    (field === 'phone' && repairFields.includes('phoneCountry'));
+  return explicitlyApproved && !currentValueIsValid;
+}
+
+async function clearInvalidProfileControl(page: BrowserPage, locator: BrowserLocator): Promise<boolean> {
+  const strategy = await locator.evaluate((element) => {
+    const container = element.closest(
+      '[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]'
+    );
+    const isCombobox = element.getAttribute('role') === 'combobox' || Boolean(container);
+    if (isCombobox) {
+      const uid = element.getAttribute('data-maxer-uid') ?? '';
+      const clear = container?.querySelector(
+        'button[aria-label*="clear" i], [role="button"][aria-label*="clear" i], [aria-label*="clear" i], [class*="clear-indicator"]'
+      );
+      if (!uid || !clear) return { kind: 'unavailable' as const };
+      clear.setAttribute('data-maxer-clear-for', uid);
+      return { kind: 'custom' as const, uid };
+    }
+    if (element instanceof HTMLSelectElement) {
+      return Array.from(element.options).some((option) => !option.disabled && option.value === '')
+        ? { kind: 'select' as const }
+        : { kind: 'unavailable' as const };
+    }
+    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+      return { kind: 'text' as const };
+    }
+    return { kind: 'unavailable' as const };
+  });
+
+  if (strategy.kind === 'custom') {
+    const clear = page.locator('[data-maxer-clear-for="' + strategy.uid + '"]');
+    if (await clear.count() !== 1 || !(await clear.isVisible()) || !(await clear.isEnabled())) return false;
+    await clear.click({ timeout: 1500 });
+  } else if (strategy.kind === 'select') {
+    await locator.selectOption('', { timeout: 1500 });
+  } else if (strategy.kind === 'text') {
+    await locator.fill('', { timeout: 1500 });
+  } else {
+    return false;
+  }
+
+  await locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined);
+  return locator.evaluate((element) => {
+    const container = element.closest(
+      '[class*="select__container"], [class*="select__control"], [data-testid*="select"], [data-automation-id*="select"]'
+    );
+    const selected = [
+      ...Array.from(container?.querySelectorAll('[class*="single-value"], [class*="multi-value__label"], [data-testid*="single-value"]') ?? [])
+        .map((item) => (item.textContent ?? '').trim()),
+      ...Array.from(container?.querySelectorAll('input[type="hidden"], input[aria-hidden="true"]') ?? [])
+        .map((item) => (item as HTMLInputElement).value.trim())
+    ].filter(Boolean);
+    const value = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
+      ? element.value.trim()
+      : '';
+    return !value && selected.length === 0;
+  });
 }
 
 const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: (?:with|using|from) (?:my |your )?resume)?|autofill application(?: (?:with|using|from) (?:my |your )?resume)?|autofill(?: with| using| from) (?:my |your )?resume|use (?:my |your )?resume to autofill|(?:fill|populate) (?:the )?application (?:from|using|with) (?:my |your )?resume)$/i;
@@ -142,7 +209,11 @@ export interface BrowserAutofillResult {
 }
 
 
-export async function autofillConfirmedProfileForSession(applicationId: string, runtime: BrowserAutofillRuntime): Promise<BrowserAutofillResult> {
+export async function autofillConfirmedProfileForSession(
+  applicationId: string,
+  runtime: BrowserAutofillRuntime,
+  repairFields: readonly ConfirmedProfileField[] = []
+): Promise<BrowserAutofillResult> {
   const session = runtime.getSession(applicationId);
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before autofilling.', 409);
@@ -544,9 +615,12 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
       alreadyPopulated: Boolean(existingValue)
     });
     const hasGeneratedPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(existingValue);
-    if (existingValue && !hasGeneratedPhoneDialCode) {
+    const repairAllowed = repairFields.includes(field) ||
+      (field === 'phone' && repairFields.includes('phoneCountry'));
+    if (existingValue && !hasGeneratedPhoneDialCode &&
+        !isConfirmedProfileRepairAllowed(field, repairFields, control.valid)) {
       if (control.required && !control.valid) {
-        skipped.push({ field: fieldLabel, reason: 'The employer field already contains a value that fails validation. Maxer did not overwrite it.' });
+        skipped.push({ field: fieldLabel, reason: 'The employer field already contains an invalid value. Confirm a corrected value in the required-questions dialog before Maxer replaces it.' });
       }
       continue;
     }
@@ -716,7 +790,21 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
       operationStage = 'read_current_value';
       const currentValue = (await locator.inputValue()).trim();
       const currentPhoneDialCode = field === 'phone' && Boolean(control.dataIntlTelInputId) && /^\+\d{1,3}$/.test(currentValue);
-      if ((currentValue && !currentPhoneDialCode) || (control.role === 'combobox' && control.selectedValue?.trim())) continue;
+      const hasCurrentValue = (currentValue && !currentPhoneDialCode) || Boolean(control.role === 'combobox' && control.selectedValue?.trim());
+      if (hasCurrentValue) {
+        if (field === 'phone' && repairFields.includes('phoneCountry') && currentValue && !currentPhoneDialCode) continue;
+        const currentValidity = await locator.evaluate(readBrowserControlValidity);
+        if (!repairAllowed || currentValidity.valid) continue;
+        const cleared = await clearInvalidProfileControl(session.page, locator);
+        if (!cleared) {
+          skipped.push({ field: fieldLabel, reason: 'The employer marked this existing value invalid, but Maxer could not safely clear the exact control. Correct it in the employer form manually.' });
+          continue;
+        }
+        recordBrowserDebug(debugEnabled, 'browser', 'invalid employer profile value cleared after user-confirmed repair', {
+          fieldType: field,
+          controlType: control.type
+        }, 'warn');
+      }
       let retainedValue = '';
       let readbackMatchesSource = false;
       if ((field === 'skillsSummary' || field === 'certificationsSummary') &&
