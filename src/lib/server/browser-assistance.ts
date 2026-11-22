@@ -912,6 +912,10 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
   return autofillConfirmedProfileForSession(applicationId, browserAutofillRuntime);
 }
 
+export async function triggerEmployerResumeAutofill(applicationId: string): Promise<EmployerResumeAutofillResult> {
+  return triggerEmployerResumeAutofillForSession(applicationId, browserAutofillRuntime);
+}
+
 
 
 
