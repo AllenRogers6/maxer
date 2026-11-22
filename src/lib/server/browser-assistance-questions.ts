@@ -50,7 +50,7 @@ export interface BrowserApplicationQuestion {
 }
 
 const PROFILE_QUESTION_FIELDS = new Set<ConfirmedProfileField>([
-  'phone', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
+  'phone', 'phoneCountry', 'location', 'city', 'state', 'postalCode', 'country', 'applicationSource'
 ]);
 
 export interface BrowserQuestionControl extends BrowserFormField {
