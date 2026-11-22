@@ -2541,7 +2541,7 @@ async function selectBrowserComboboxOption(
         const validity = await locator.evaluate(readBrowserControlValidity);
         const accepted = matches && validity.valid;
         recordBrowserDebug(debugEnabled, 'browser', 'combobox keyboard selection fallback completed', {
-          fieldType: profileField,
+          fieldType: profileField ?? 'unknown',
           stage: accepted ? 'verified' : 'rejected',
           hasActiveSuggestion: true,
           valid: validity.valid
@@ -5344,7 +5344,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
     filledCount,
     skippedCount: skipped.length,
     fieldCount: verifiedFields.size,
-    verifiedFields: [...verifiedFields]
+    verifiedFields: [...verifiedFields].join(', ')
   });
   return {
     filledCount,
