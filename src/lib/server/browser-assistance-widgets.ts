@@ -349,6 +349,26 @@ function applicationComboboxSearchValue(value: string, prompt: string): string {
   return aliases[normalized] ?? value;
 }
 
+export function shouldUseConfirmedProfileComboboxFreeTextFallback(
+  field: ConfirmedProfileField | undefined,
+  answer: string,
+  state: {
+    textInput: boolean;
+    customSelect: boolean;
+    hasDatalist: boolean;
+    hasRequiredHiddenControl: boolean;
+    autocomplete: string;
+  }
+): boolean {
+  return ['city', 'country'].includes(field ?? '') &&
+    Boolean(answer.trim()) &&
+    state.textInput &&
+    !state.customSelect &&
+    !state.hasDatalist &&
+    !state.hasRequiredHiddenControl &&
+    !['list', 'both'].includes(state.autocomplete.toLowerCase());
+}
+
 type BrowserComboboxStage = 'ok' | 'no_options' | 'no_match' | 'ambiguous' | 'not_retained' | 'invalid';
 
 export interface BrowserComboboxSelection {
@@ -530,16 +550,22 @@ export async function selectBrowserComboboxOption(
         await locator.press('Escape', { timeout: 1500 }).catch(() => undefined);
       }
     }
-    if (profileField === 'city' && location?.city && freeTextState.textInput &&
-        !freeTextState.customSelect && !freeTextState.hasDatalist &&
-        !freeTextState.hasRequiredHiddenControl &&
-        !['list', 'both'].includes(freeTextState.autocomplete.toLowerCase())) {
-      await locator.fill(location.city, { timeout: 2500 });
+    const freeTextAnswer = profileField === 'city' && location?.city
+      ? location.city
+      : profileField === 'country' ? answer : '';
+    if (shouldUseConfirmedProfileComboboxFreeTextFallback(profileField, freeTextAnswer, freeTextState)) {
+      await locator.fill(freeTextAnswer, { timeout: 2500 });
       const retained = (await locator.inputValue()).trim();
       await locator.evaluate((element) => (element as HTMLElement).blur());
       const validity = await locator.evaluate(readBrowserControlValidity);
-      const accepted = confirmedProfileReadbackMatches('city', location.city, retained) && validity.valid;
-      recordBrowserDebug(debugEnabled, 'browser', 'city free-text fallback completed', {
+      const readbackMatches = profileField === 'city'
+        ? confirmedProfileReadbackMatches('city', freeTextAnswer, retained)
+        : confirmedProfileReadbackMatches('country', freeTextAnswer, retained) ||
+          confirmedProfileOptionMatches('country', freeTextAnswer, retained, retained, profileControl);
+      const accepted = readbackMatches && validity.valid;
+      recordBrowserDebug(debugEnabled, 'browser', profileField === 'city'
+        ? 'city free-text fallback completed' : 'country free-text fallback completed', {
+        fieldType: profileField,
         stage: accepted ? 'verified' : 'rejected',
         valid: validity.valid,
         inputType: 'text',
@@ -548,7 +574,7 @@ export async function selectBrowserComboboxOption(
       if (accepted) {
         return { stage: 'ok', selected: retained, optionCount: 0, matchCount: 1 };
       }
-      if (retained === location.city) {
+      if (retained === freeTextAnswer) {
         await locator.fill('', { timeout: 1500 }).catch(() => undefined);
         await locator.evaluate((element) => (element as HTMLElement).blur()).catch(() => undefined);
       }
