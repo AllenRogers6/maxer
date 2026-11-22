@@ -70,7 +70,7 @@ function installPageHelpers(): void {
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     const name = control.getAttribute('name') ?? '';
     const visibleControls = Array.from(container?.querySelectorAll('input:not([type="hidden"]), textarea, select') ?? [])
-      .filter(isVisible);
+      .filter((element) => isVisible(element));
     const isChoice = type === 'radio' || type === 'checkbox';
     const choiceGroup = isChoice && visibleControls.length > 1 && visibleControls.every((item) => {
       const candidate = item as HTMLInputElement;
@@ -99,6 +99,8 @@ function installPageHelpers(): void {
     const requiredIndicator = Boolean(container?.querySelector(
       '[data-automation-id="requiredIndicator"], [data-testid*="required"], [data-test*="required"], [data-qa*="required"], .required-indicator, .field-required, [aria-label="required"]'
     ));
+    const selectContainer = control.closest('[class*="select__container"], [data-testid*="select"], [data-automation-id*="select"]');
+    const hiddenRequiredInput = selectContainer?.querySelector('input[required][aria-hidden="true"]') as HTMLInputElement | null;
     const labelRequired = [...explicitLabels, associatedLabel, labelledBy, containerLabel]
       .some((value) => /\*\s*$/.test(value.trim()));
     return {
@@ -107,7 +109,7 @@ function installPageHelpers(): void {
       required: control.required || control.getAttribute('aria-required') === 'true' ||
         control.getAttribute('data-required') === 'true' ||
         container?.getAttribute('aria-required') === 'true' ||
-        requiredIndicator || labelRequired
+        Boolean(hiddenRequiredInput?.required) || requiredIndicator || labelRequired
     };
   };
   const helpers = Object.freeze({

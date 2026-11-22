@@ -923,8 +923,9 @@ function hasBrowserApplicationForm(controls: readonly BrowserPageControlSignal[]
     ).length >= 2;
 }
 
-async function getBrowserPageControlSignals(page: BrowserPage): Promise<BrowserPageControlSignal[]> {
-  return page.locator('form input, form textarea, form select').evaluateAll((elements) =>
+async function getBrowserPageControlSignals(page: BrowserPage, provider: BrowserProvider): Promise<BrowserPageControlSignal[]> {
+  const selector = await resolveApplicationFormFieldSelector(page, provider);
+  return page.locator(selector).evaluateAll((elements) =>
     elements.flatMap((element) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : control.tagName.toLowerCase();
@@ -934,9 +935,16 @@ async function getBrowserPageControlSignals(page: BrowserPage): Promise<BrowserP
           control.closest('[aria-hidden="true"]') ||
           (control instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image'].includes(type))) return [];
       const form = control.closest('form');
-      const formSignal = [form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action')]
-        .filter(Boolean).join(' ');
-      const label = [
+      const applicationContainer = control.closest(
+        '[data-automation-id*="application"], [data-testid*="application"], [data-test*="application"], [class*="application"], main, [role="main"]'
+      );
+      const formSignal = [
+        form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action'),
+        applicationContainer?.id, applicationContainer?.getAttribute('data-automation-id'),
+        applicationContainer?.getAttribute('data-testid'), applicationContainer?.getAttribute('class')
+      ].filter(Boolean).join(' ');
+      const metadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
+      const label = metadata?.label || [
         ...Array.from(control.labels ?? []).map((item) => item.textContent ?? ''),
         control.getAttribute('aria-label') ?? '',
         control.getAttribute('placeholder') ?? '',
@@ -4601,7 +4609,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     }
     persistBrowserSession(session.details);
   }
-  const applicationControls = await getBrowserPageControlSignals(session.page);
+  const applicationControls = await getBrowserPageControlSignals(session.page, session.details.provider);
   const pageInspection = await session.page.inspect();
   const pageKind = classifyBrowserPageKind(pageInspection, applicationControls);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'employer page classified', {
@@ -4712,7 +4720,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
   const transitionDeadline = Date.now() + 10_000;
   let nextUrl = new URL(await session.page.url());
   let nextInspection = await session.page.inspect();
-  let nextControls = await getBrowserPageControlSignals(session.page);
+  let nextControls = await getBrowserPageControlSignals(session.page, session.details.provider);
   let nextKind = classifyBrowserPageKind(nextInspection, nextControls);
   while (Date.now() < transitionDeadline &&
     nextUrl.toString() === currentUrl.toString() &&
@@ -4721,7 +4729,7 @@ export async function advanceToApplicationForm(applicationId: string): Promise<b
     await requireRunningBrowserSession(session);
     nextUrl = new URL(await session.page.url());
     nextInspection = await session.page.inspect();
-    nextControls = await getBrowserPageControlSignals(session.page);
+    nextControls = await getBrowserPageControlSignals(session.page, session.details.provider);
     nextKind = classifyBrowserPageKind(nextInspection, nextControls);
   }
 
@@ -4850,8 +4858,9 @@ async function inspectBrowserFormProgress(page: BrowserPage): Promise<BrowserFor
   };
 }
 
-async function collectBrowserValidationErrors(page: BrowserPage): Promise<string[]> {
-  return page.locator('form input, form textarea, form select, form [role="combobox"], form [role="alert"], form [aria-live]')
+async function collectBrowserValidationErrors(page: BrowserPage, provider: BrowserProvider): Promise<string[]> {
+  const selector = await resolveApplicationFormFieldSelector(page, provider);
+  return page.locator(selector + ', [role="alert"], [aria-live], [data-field-error], .error-message, .field-error')
     .evaluateAll((elements) => {
       const visible = (element: Element) => {
         const style = getComputedStyle(element);
@@ -4992,7 +5001,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   }
 
   const pageInspection = await session.page.inspect();
-  const pageControls = await getBrowserPageControlSignals(session.page);
+  const pageControls = await getBrowserPageControlSignals(session.page, session.details.provider);
   const pageKind = classifyBrowserPageKind(pageInspection, pageControls);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application step page classified', {
     provider: session.details.provider,
@@ -5100,23 +5109,28 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
     if (group.required && missingChoice) missing.add(group.label);
   }
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form fields inspected', { provider: session.details.provider, fields: fields.length, missingRequired: missing.size });
-  if (missing.size) return { advanced: false, missingFields: [...missing], validationErrors: await collectBrowserValidationErrors(session.page) };
+  if (missing.size) return { advanced: false, missingFields: [...missing], validationErrors: await collectBrowserValidationErrors(session.page, session.details.provider) };
 
-  const buttons = await session.page.locator('form button, form input[type="submit"], form [role="button"]').evaluateAll((elements) =>
+  const buttons = await session.page.locator('button, input[type="submit"], [role="button"]').evaluateAll((elements) =>
     elements.flatMap((element, index) => {
       const control = element as HTMLElement | HTMLInputElement;
-      if (!control.closest('form') || control.getClientRects().length === 0 ||
+      if (control.getClientRects().length === 0 ||
           getComputedStyle(control).visibility === 'hidden' ||
           control.getAttribute('aria-disabled') === 'true' ||
           (control instanceof HTMLButtonElement && control.disabled) ||
           (control instanceof HTMLInputElement && control.disabled)) return [];
       const form = control.closest('form');
-      if (!form) return [];
-      const formSignal = [form.id, form.getAttribute('name'), form.className, form.getAttribute('action')]
-        .filter(Boolean).join(' ');
-      const hasApplicationContext = form.querySelector('input[type="file"]') ||
+      const applicationRoot = form ?? control.closest(
+        '[data-automation-id*="application"], [data-testid*="application"], [data-test*="application"], [class*="application"], main, [role="main"]'
+      ) ?? document.body;
+      const formSignal = [
+        form?.id, form?.getAttribute('name'), form?.className, form?.getAttribute('action'),
+        applicationRoot.id, applicationRoot.getAttribute('data-automation-id'),
+        applicationRoot.getAttribute('data-testid'), applicationRoot.getAttribute('class')
+      ].filter(Boolean).join(' ');
+      const hasApplicationContext = Boolean(form?.querySelector('input[type="file"]')) ||
         /\b(application|candidate|job application)\b/i.test(formSignal) ||
-        Array.from(form.querySelectorAll('input, textarea, select')).filter((field) => {
+        Array.from(applicationRoot.querySelectorAll('input, textarea, select')).filter((field) => {
           if ((field as HTMLInputElement).disabled || field.getClientRects().length === 0) return false;
           const label = [
             ...Array.from((field as HTMLInputElement).labels ?? []).map((item) => item.textContent ?? ''),
@@ -5144,7 +5158,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   const beforeInspection = await session.page.inspect();
   const beforeProgress = await inspectBrowserFormProgress(session.page);
   recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'advancing application form', { provider: session.details.provider, buttons: buttons.length });
-  await session.page.locator('form button, form input[type="submit"], form [role="button"]').nth(best[0]!.index)
+  await session.page.locator('button, input[type="submit"], [role="button"]').nth(best[0]!.index)
     .click({ timeout: 2000 });
   let afterInspection = beforeInspection;
   let afterProgress = beforeProgress;
@@ -5162,7 +5176,7 @@ export async function advanceApplicationFormStep(applicationId: string): Promise
   }
   const advanced = hasBrowserFormAdvanced(beforeProgress, afterProgress);
   if (!advanced) {
-    const validationErrors = await collectBrowserValidationErrors(session.page);
+    const validationErrors = await collectBrowserValidationErrors(session.page, session.details.provider);
     recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'browser', 'application form did not advance', {
       provider: session.details.provider,
       fields: fields.length,

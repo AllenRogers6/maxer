@@ -2301,3 +2301,14 @@ describe('application form selector fallback', () => {
     expect(source).toContain(": 'input, textarea, select';");
   });
 });
+
+
+describe('form-less ATS application controls', () => {
+  it('classifies and scans adapter-scoped fields without requiring a form element', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    expect(source).toContain('getBrowserPageControlSignals(session.page, session.details.provider)');
+    expect(source).toContain('const applicationRoot = form ?? control.closest(');
+    expect(source).toContain("session.page.locator('button, input[type=\"submit\"], [role=\"button\"]')");
+    expect(source).not.toContain("page.locator('form input, form textarea, form select').evaluateAll");
+  });
+});
