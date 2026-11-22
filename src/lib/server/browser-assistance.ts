@@ -312,14 +312,15 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
     if (textControl && /\b(?:work|employment|professional|career)\b/.test(signal)) return 'experienceSummary';
   }
 
-  const narrativeVerb = /\b(?:describe|tell us|summari[sz]e|outline|explain|provide details|discuss|walk us through)\b/.test(signal);
+  const explicitSummaryRequest = /\b(?:list|summari[sz]e)\b/.test(signal);
+  const behavioralStrengthPrompt = /\bstrengths?\b.{0,50}\bweakness(?:es)?\b|\bweakness(?:es)?\b.{0,50}\bstrengths?\b/.test(signal);
   const experienceNarrativeContext =
-    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b|\btell us about (?:your )?experience\b/.test(signal);
-  if (textControl && experienceNarrativeContext && narrativeVerb &&
+    /\b(?:work|employment|professional|career|previous|prior|past)\b.{0,80}\b(?:experience|history|background|roles?|positions?|responsibilities|duties)\b|\b(?:experience|history|roles?|positions?|responsibilities|duties)\b.{0,80}\b(?:work|employment|professional|career|previous|prior|past)\b/.test(signal);
+  if (textControl && explicitSummaryRequest && experienceNarrativeContext &&
       !/\b(?:why|motivation|motivated|interest|interested|reason|passion|why should we hire)\b/.test(signal)) {
     return 'experienceSummary';
   }
-  if (textControl && /\b(?:about yourself|introduce yourself|professional background)\b/.test(signal) &&
+  if (textControl && explicitSummaryRequest && /\b(?:about yourself|introduce yourself|professional background|professional summary|career summary)\b/.test(signal) &&
       !/\b(?:why|motivation|motivated|interest|interested|reason|passion)\b/.test(signal)) {
     return 'profileSummary';
   }
@@ -327,12 +328,14 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   const skillTarget = textControl || multipleControl || (tagName === 'input' && type === 'text');
   const certificationTarget = skillTarget ||
     /^(?:certifications?|certificates?|licenses?|licences?)$/.test(normalizeApplicationAnswerOption(field.name ?? field.id ?? ''));
-  if (/\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|(?:technical )?capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|areas of strength|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
-      (skillTarget || /\b(?:list|enter|describe|summari[sz]e|provide|what are your)\b/.test(signal))) {
+  if (!behavioralStrengthPrompt && explicitSummaryRequest &&
+      /\b(?:skills?|competenc(?:y|ies)|expertise|technical abilities|(?:technical )?capabilit(?:y|ies)|technical knowledge|proficienc(?:y|ies)|strengths|core strengths|areas of expertise|areas of strength|tools and platforms|tools and technologies|technology stack|technologies|platforms|software tools|programming languages)\b/.test(signal) &&
+      skillTarget) {
     return 'skillsSummary';
   }
-  if (/\b(?:certifications?|certificates?|licenses?|licences?|professional credentials)\b/.test(signal) &&
-      (certificationTarget || /\b(?:list|enter|describe|summari[sz]e|provide)\b/.test(signal))) {
+  if (explicitSummaryRequest &&
+      /\b(?:certifications?|certificates?|licenses?|licences?|professional credentials)\b/.test(signal) &&
+      certificationTarget) {
     return 'certificationsSummary';
   }
   if ((textControl || (tagName === 'input' && type === 'text')) && /\b(?:projects?|portfolio projects?|project portfolio|selected work)\b/.test(signal)) return 'projectsSummary';

@@ -2202,3 +2202,23 @@ describe('confirmed profile identity and location abstention', () => {
     expect(classifyConfirmedProfileField(field)).toBe(expected);
   });
 });
+
+
+describe('free-text profile classification requires an explicit list or summary request', () => {
+  it.each([
+    ['skills label only', { tagName: 'textarea', type: 'textarea', label: 'Skills' }, null],
+    ['what are your strengths', { tagName: 'textarea', type: 'textarea', label: 'What are your strengths?' }, null],
+    ['strengths and weaknesses', { tagName: 'textarea', type: 'textarea', label: 'Describe your strengths and weaknesses' }, null],
+    ['behavioral example', { tagName: 'textarea', type: 'textarea', label: 'Describe a time you used your strongest skills' }, null],
+    ['explicit skills list', { tagName: 'textarea', type: 'textarea', label: 'List your technical skills' }, 'skillsSummary'],
+    ['explicit skills summary', { tagName: 'textarea', type: 'textarea', label: 'Summarize your core strengths' }, 'skillsSummary'],
+    ['explicit experience summary', { tagName: 'textarea', type: 'textarea', label: 'Summarize your previous work experience' }, 'experienceSummary'],
+    ['experience narrative without summary ask', { tagName: 'textarea', type: 'textarea', label: 'Describe your previous work experience' }, null],
+    ['about yourself without summary ask', { tagName: 'textarea', type: 'textarea', label: 'Tell us about yourself' }, null],
+    ['explicit professional background summary', { tagName: 'textarea', type: 'textarea', label: 'Summarize your professional background' }, 'profileSummary'],
+    ['certification list', { tagName: 'textarea', type: 'textarea', label: 'List your certifications' }, 'certificationsSummary'],
+    ['certifications without list ask', { tagName: 'textarea', type: 'textarea', label: 'Certifications' }, null]
+  ])('handles %s conservatively', (_name, field, expected) => {
+    expect(classifyConfirmedProfileField(field)).toBe(expected);
+  });
+});
