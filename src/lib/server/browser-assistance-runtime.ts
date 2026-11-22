@@ -24,3 +24,22 @@ export interface BrowserSubmissionRuntime {
     level?: 'info' | 'warn' | 'error'
   ): void;
 }
+
+import type { ApplicationAdapterMappingConfig } from '../application-adapter-config.js';
+import type { ApplicationFormModel } from './application-form-model.js';
+import type { ApplicationFillPlan } from './application-fill-plan.js';
+import type { BrowserFieldEvidenceRecord } from './application-field-evidence.js';
+
+export interface BrowserAutofillSession extends BrowserSubmissionSession {
+  evidenceLedger: BrowserFieldEvidenceRecord[];
+  formModelSnapshot?: ApplicationFormModel | null;
+  fillPlanSnapshot?: ApplicationFillPlan | null;
+}
+
+export interface BrowserAutofillRuntime {
+  getSession(applicationId: string): BrowserAutofillSession | null;
+  requireApplicationCapability(applicationId: string, capability: 'autofill'): unknown;
+  requireRunningBrowserSession(session: BrowserAutofillSession): Promise<void>;
+  getMappingConfig(applicationId: string): ApplicationAdapterMappingConfig;
+  isBrowserDebugEnabled(): boolean;
+}
