@@ -150,7 +150,7 @@ export function buildBrowserReviewFields(
     const isChoice = (type === 'radio' || type === 'checkbox') &&
       Boolean(control.groupName || control.name) && Boolean(control.groupLabel);
     const selected = control.answered === true;
-    const ignorePerOptionValidity = isChoice && type === 'checkbox';
+    const ignorePerOptionValidity = isChoice && type === 'checkbox' && control.required;
     const field: BrowserReviewField = {
       label,
       type: tagName === 'input' ? type : tagName,
