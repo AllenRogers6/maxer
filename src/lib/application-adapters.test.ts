@@ -9,6 +9,7 @@ import {
   getApplicationAdapterUploadSpec,
   getApplicationAdapterMaturity,
   isApplicationAdapterCapabilitySupported,
+  isApplicationAdapterApiSubmissionPath,
   isApplicationAdapterHost,
   isApplicationAdapterUploadFileAllowed,
   isApplicationAdapterUploadContentAllowed,
@@ -159,6 +160,12 @@ describe('adapter-specific React/API submission endpoints', () => {
     ['smartrecruiters', 'https://jobs.smartrecruiters.com/api/applications/123']
   ] as const)('accepts a recognizable same-origin final application path for %s', (platform, url) => {
     expect(isApplicationAdapterApiSubmissionPath(platform, url)).toBe(true);
+  });
+
+  it('does not infer generic apply endpoints for recognition-only adapters', () => {
+    for (const platform of APPLICATION_ADAPTER_IDS.filter((id) => !specialised.includes(id))) {
+      expect(isApplicationAdapterApiSubmissionPath(platform, 'https://jobs.example.test/api/apply')).toBe(false);
+    }
   });
 
   it('rejects upload, attachment, token, profile, and analytics paths for every adapter', () => {
