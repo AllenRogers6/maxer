@@ -2457,3 +2457,52 @@ describe('education degree equivalency matching', () => {
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'Juris Doctor', 'Doctorate', 'doctorate')).toBe(true);
   });
 });
+
+
+describe('localized confirmed profile field labels', () => {
+  const classify = (label: string, type = 'text') =>
+    classifyConfirmedProfileField({ tagName: 'input', type, label });
+
+  it('recognizes unambiguous Spanish, French, German, and Portuguese name and contact labels', () => {
+    const cases: Array<[string, ReturnType<typeof classifyConfirmedProfileField>]> = [
+      ['Nombre', 'firstName'],
+      ['Apellido', 'lastName'],
+      ['Nombre completo', 'fullName'],
+      ['Prénom', 'firstName'],
+      ['Nom de famille', 'lastName'],
+      ['Vorname', 'firstName'],
+      ['Nachname', 'lastName'],
+      ['Primeiro nome', 'firstName'],
+      ['Sobrenome', 'lastName'],
+      ['Correo electrónico', 'email'],
+      ['Courriel', 'email'],
+      ['Telefonnummer', 'phone'],
+      ['Número de telefone', 'phone']
+    ];
+    for (const [label, expected] of cases) expect(classify(label), label).toBe(expected);
+  });
+
+  it('recognizes only explicit current-residence location labels', () => {
+    const cases: Array<[string, ReturnType<typeof classifyConfirmedProfileField>]> = [
+      ['Ciudad actual', 'city'],
+      ['Ville de résidence', 'city'],
+      ['Aktuelle Stadt', 'city'],
+      ['Cidade atual', 'city'],
+      ['Estado de residencia', 'state'],
+      ['État actuel', 'state'],
+      ['Aktuelles Bundesland', 'state'],
+      ['CEP atual', 'postalCode'],
+      ['Code postal actuel', 'postalCode'],
+      ['País de residência', 'country'],
+      ['Pays actuel', 'country'],
+      ['Wohnland', 'country']
+    ];
+    for (const [label, expected] of cases) expect(classify(label), label).toBe(expected);
+  });
+
+  it('abstains on ambiguous localized names and prospective work locations', () => {
+    for (const label of ['Nome', 'Stadt', 'Cidade de trabalho', 'Ville pour le poste', 'País de trabajo']) {
+      expect(classify(label), label).toBeNull();
+    }
+  });
+});

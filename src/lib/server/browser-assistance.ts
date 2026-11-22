@@ -229,6 +229,29 @@ export function fieldSignal(field: BrowserFormField): string {
     .toLowerCase();
 }
 
+function classifyLocalizedCoreProfileField(field: BrowserFormField): ConfirmedProfileField | null {
+  const label = [field.label, field.ariaLabel, field.placeholder]
+    .map((value) => cleanBrowserLabel(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (!label || label.length > 180) return null;
+
+  if (/^(?:nombre|nombre de pila|prenom|vorname|primeiro nome)$/.test(label)) return 'firstName';
+  if (/^(?:apellido|apellidos|nom de famille|nachname|sobrenome)$/.test(label)) return 'lastName';
+  if (/^(?:nombre completo|nom complet|vollstandiger name|nome completo)$/.test(label)) return 'fullName';
+  if (/^(?:correo electronico|direccion de correo electronico|courriel|adresse electronique|e mail adresse|email adresse)$/.test(label)) return 'email';
+  if (/^(?:telefono|numero de telefono|telephone|numero de telephone|telefon|telefonnummer|telefone|numero de telefone)$/.test(label)) return 'phone';
+
+  if (/^(?:ciudad actual|ciudad de residencia|ville actuelle|ville de residence|aktuelle stadt|wohnsitzstadt|cidade atual|cidade de residencia)$/.test(label)) return 'city';
+  if (/^(?:estado actual|estado de residencia|etat actuel|etat de residence|aktuelles bundesland|bundesland des wohnsitzes|estado atual|estado de residencia atual)$/.test(label)) return 'state';
+  if (/^(?:codigo postal actual|codigo postal de residencia|code postal actuel|code postal de residence|aktuelle postleitzahl|postleitzahl des wohnsitzes|cep atual|cep de residencia)$/.test(label)) return 'postalCode';
+  if (/^(?:pais actual|pais de residencia|pays actuel|pays de residence|wohnland|land des wohnsitzes|pais atual|pais de residencia atual)$/.test(label)) return 'country';
+  return null;
+}
+
 export function classifyConfirmedProfileField(field: BrowserFormField): ConfirmedProfileField | null {
   const tagName = field.tagName.toLowerCase();
   const type = field.type.toLowerCase();
@@ -266,6 +289,8 @@ export function classifyConfirmedProfileField(field: BrowserFormField): Confirme
   if (sensitiveDecisionSignal.test(signal)) return null;
   if (SENSITIVE_FIELD_SIGNAL.test(signal.replace(/\blegal\b/g, '')) &&
       !explicitlyProfileExperience && !educationInstitutionField) return null;
+  const localizedField = classifyLocalizedCoreProfileField(field);
+  if (localizedField) return localizedField;
   const exampleBasedScreeningPrompt =
     /\b(?:tell us|describe|share|give|provide|walk us through)\b.{0,90}\b(?:a time|an example|a situation|a challenge|a conflict|a mistake|a failure|a problem|an obstacle)\b|\bhow (?:did|do|would|could) you\b.{0,90}\b(?:handle|manage|resolve|approach|respond|deal with)\b|\bwhat would you\b/i.test(signal);
   if (textControl && exampleBasedScreeningPrompt) return null;
