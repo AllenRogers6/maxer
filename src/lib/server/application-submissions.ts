@@ -93,7 +93,7 @@ export interface ApplicationSubmissionReviewSnapshot {
   version: 1;
   pageUrl: string;
   fields: Array<{ label: string; type: string; required: boolean; status: string; invalid: boolean; valueFingerprint: string | null }>;
-  evidence: Array<{ fieldId: string; mappingRule: string; verifyResult: string; signalKinds: string[] }>;
+  evidence: Array<{ fieldId: string; mappingRule: string; verifyResult: string }>;
   attachments: Array<{ label: string; required: boolean; files: Array<{ sizeBytes: number; contentType: string }> }>;
   payload: { method: string | null; encoding: string | null; fieldCount: number; fingerprint: string | null };
   formModel: { scannedAt: string; fields: Array<{ id: string; label: string; classification: string | null; state: string; required: boolean; confidence: number }> } | null;
@@ -125,8 +125,7 @@ export function createApplicationSubmissionReviewSnapshot(
     evidence: review.evidence.map((entry) => ({
       fieldId: entry.fieldId,
       mappingRule: entry.mappingRule,
-      verifyResult: entry.verifyResult,
-      signalKinds: [...new Set(entry.signals.map((signal) => signal.kind))].sort()
+      verifyResult: entry.verifyResult
     })),
     attachments: review.attachments.map((attachment) => ({
       label: attachment.label.slice(0, 200),
