@@ -1610,6 +1610,29 @@ describe('reviewed application answer scan reuse', () => {
   });
 });
 
+describe('Greenhouse schema-required final review fields', () => {
+  it('returns required schema fields that are missing from live controls', () => {
+    const schema = {
+      fields: [
+        { name: 'first_name', label: 'First name', type: 'text', required: true, options: [] },
+        { name: 'work_authorization', label: 'Work authorization', type: 'radio', required: true, options: ['Yes', 'No'] },
+        { name: 'optional_note', label: 'Optional note', type: 'text', required: false, options: [] }
+      ],
+      questionCount: 3,
+      locationQuestionCount: 0,
+      complianceQuestionCount: 1,
+      demographicQuestionCount: 0
+    };
+    expect(findMissingRequiredGreenhouseSchemaFields(schema, [
+      { name: '', id: 'first_name' }
+    ])).toEqual([schema.fields[1]]);
+  });
+
+  it('does not require schema fields for non-Greenhouse adapters without a schema', () => {
+    expect(findMissingRequiredGreenhouseSchemaFields(null, [])).toEqual([]);
+  });
+});
+
 describe('invalid employer form controls', () => {
   it('flags invalid optional values so they cannot silently pass final review', () => {
     const fields = buildBrowserReviewFields([

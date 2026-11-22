@@ -3644,6 +3644,16 @@ export function buildBrowserReviewFields(
   return [...fields.values()];
 }
 
+export function findMissingRequiredGreenhouseSchemaFields(
+  schema: GreenhouseApplicationSchema | null,
+  controls: readonly Pick<BrowserReviewControl, 'name' | 'id'>[]
+): GreenhouseSchemaField[] {
+  if (!schema) return [];
+  return schema.fields.filter((field) => field.required && !controls.some((control) =>
+    control.name === field.name || control.id === field.name
+  ));
+}
+
 export async function getBrowserFinalApplicationReview(applicationId: string): Promise<BrowserFinalApplicationReview> {
   const session = activeSession;
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
@@ -3731,6 +3741,14 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     optionLabel: cleanBrowserLabel(control.optionLabel),
     ariaLabel: cleanBrowserLabel(control.ariaLabel)
   }));
+  const greenhouseSchema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
+  for (const control of controls) {
+    const matches = greenhouseSchema?.fields.filter((field) =>
+      field.name === control.name || field.name === control.id
+    ) ?? [];
+    if (matches.length === 1) control.required ||= matches[0]!.required;
+  }
+  const missingRequiredSchemaFields = findMissingRequiredGreenhouseSchemaFields(greenhouseSchema, controls);
   const populatedStandardFields = new Set<number>();
   const standardFieldValues = new Map<number, string>();
   for (const [index, control] of controls.entries()) {
@@ -3841,13 +3859,21 @@ export async function getBrowserFinalApplicationReview(applicationId: string): P
     submissionPayloadGate.reason = 'A single enabled employer submit control is required before payload verification.';
   }
   const valueFingerprints = buildBrowserReviewValueFingerprints(controls, session.submissionPayloadKey);
-  const allReviewFields = buildBrowserReviewFields(
-    controls,
-    populatedStandardFields,
-    standardFieldValues,
-    Number.MAX_SAFE_INTEGER,
-    valueFingerprints
-  );
+  const allReviewFields = [
+    ...buildBrowserReviewFields(
+      controls,
+      populatedStandardFields,
+      standardFieldValues,
+      Number.MAX_SAFE_INTEGER,
+      valueFingerprints
+    ),
+    ...missingRequiredSchemaFields.map((field) => ({
+      label: cleanBrowserLabel(field.label || humanizeQuestionName(field.name) || 'Unresolved required employer field'),
+      type: field.type || 'unknown',
+      required: true,
+      status: 'empty' as const
+    }))
+  ];
   const url = new URL(await session.page.url());
   return {
     employerName: session.details.employerName,
