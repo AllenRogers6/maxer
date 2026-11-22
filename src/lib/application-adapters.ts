@@ -328,7 +328,13 @@ export function isApplicationAdapterHost(hostValue: string, platformId?: string)
   if (!host || host.length > 253 || host.endsWith('.') || !/^[a-z0-9.-]+$/.test(host) || host.includes('..')) return false;
   if (platformId && !Object.hasOwn(APPLICATION_ADAPTER_REGISTRY, platformId)) return false;
   if (platformId === 'custom') {
-    if ([...CUSTOM_BLOCKED_HOSTS, 'example.com', 'example.net', 'example.org'].some((domain) => host === domain || host.endsWith('.' + domain))) return false;
+    const belongsToRegisteredAdapter = Object.values(APPLICATION_ADAPTER_REGISTRY)
+      .filter((adapter) => adapter.id !== 'custom')
+      .some((adapter) => adapter.allowedDomains.some((domain) =>
+        host === domain || host.endsWith('.' + domain)
+      ));
+    if (belongsToRegisteredAdapter ||
+        [...CUSTOM_BLOCKED_HOSTS, 'example.com', 'example.net', 'example.org'].some((domain) => host === domain || host.endsWith('.' + domain))) return false;
     const normalized = normalizePublicHttpsUrl('https://' + host + '/');
     return Boolean(normalized && detectApplicationPlatform(normalized).category !== 'Job board');
   }
