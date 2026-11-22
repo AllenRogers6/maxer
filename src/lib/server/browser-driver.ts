@@ -927,46 +927,61 @@ class PlaywrightPage implements BrowserPage {
     await Promise.race(waits);
   }
   async inspect(): Promise<BrowserPageInspection> {
-    const data = await this.page.evaluate(() => {
-      const helpers = window.__maxerBrowserPageHelpers;
-      if (!helpers) throw new Error('The assisted browser page helpers were not initialized.');
-      const captchaChallengeVisible = Array.from(document.querySelectorAll('iframe')).some((frame) => {
-        if (!helpers.isVisible(frame, 120, 50)) return false;
-        const source = frame.getAttribute('src') ?? '';
-        const title = frame.getAttribute('title') ?? '';
-        return /recaptcha\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\.cloudflare\.com\/.*turnstile/i.test(source) ||
-          /captcha challenge|human verification/i.test(title);
-      });
-      const otpInputVisible = Array.from(document.querySelectorAll('input')).some((input) => {
-        if (!helpers.isVisible(input, 120, 50)) return false;
-        const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase();
-        if (autocomplete === 'one-time-code') return true;
-        const hint = [
-          input.getAttribute('aria-label'), input.getAttribute('name'), input.id,
-          input.getAttribute('placeholder')
-        ].filter(Boolean).join(' ');
-        const maxLength = input.maxLength;
-        return /one[- ]?time|verification|security|authentication|authenticator|passcode|\botp\b/i.test(hint) &&
-          (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
-          maxLength >= 4 && maxLength <= 8;
-      });
-      const applicationFormVisible = helpers.hasApplicationForm();
-      return {
-        title: document.title.slice(0, 300),
-        text: helpers.textSnapshot(8000),
-        applicationFormVisible,
-        verificationSignals: { captchaChallengeVisible, otpInputVisible }
-      };
-    });
+    const permittedFrames = this.page.frames()
+      .filter((frame) => frame === this.page.mainFrame() ||
+        isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost))
+      .slice(0, 6);
+    const frameData = await Promise.all(permittedFrames.map(async (frame) => {
+      try {
+        return await frame.evaluate(() => {
+          const helpers = window.__maxerBrowserPageHelpers;
+          if (!helpers) return null;
+          const captchaChallengeVisible = Array.from(document.querySelectorAll('iframe')).some((element) => {
+            if (!helpers.isVisible(element, 120, 50)) return false;
+            const source = element.getAttribute('src') ?? '';
+            const title = element.getAttribute('title') ?? '';
+            return /recaptcha\/.*bframe|hcaptcha.*(?:challenge|frame=challenge)|challenges\.cloudflare\.com\/.*turnstile/i.test(source) ||
+              /captcha challenge|human verification/i.test(title);
+          });
+          const otpInputVisible = Array.from(document.querySelectorAll('input')).some((input) => {
+            if (!helpers.isVisible(input, 120, 50)) return false;
+            const autocomplete = (input.getAttribute('autocomplete') ?? '').toLowerCase();
+            if (autocomplete === 'one-time-code') return true;
+            const hint = [
+              input.getAttribute('aria-label'), input.getAttribute('name'), input.id,
+              input.getAttribute('placeholder')
+            ].filter(Boolean).join(' ');
+            const maxLength = input.maxLength;
+            return /one[- ]?time|verification|security|authentication|authenticator|passcode|\botp\b/i.test(hint) &&
+              (input.type === 'text' || input.type === 'tel' || input.type === 'number') &&
+              maxLength >= 4 && maxLength <= 8;
+          });
+          return {
+            title: document.title.slice(0, 300),
+            text: helpers.textSnapshot(8000),
+            applicationFormVisible: helpers.hasApplicationForm(),
+            verificationSignals: { captchaChallengeVisible, otpInputVisible }
+          };
+        });
+      } catch {
+        return null;
+      }
+    }));
+    const inspected = frameData.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    const combinedText = [...new Set(inspected.map((entry) => entry.text).filter(Boolean))].join('\n').slice(0, 8000);
+    const mainFrameData = inspected[0];
     return {
       url: this.page.url(),
-      title: data.title,
-      text: data.text,
+      title: mainFrameData?.title ?? '',
+      text: combinedText,
       httpStatus: this.responseStatus(),
       geocodingNetworkIssues: this.geocodingIssues(),
-      applicationFormVisible: data.applicationFormVisible,
+      applicationFormVisible: inspected.some((entry) => entry.applicationFormVisible),
       submissionResponseStatus: this.submissionPayloadGate.matchedResponseStatus(),
-      verificationSignals: data.verificationSignals
+      verificationSignals: {
+        captchaChallengeVisible: inspected.some((entry) => entry.verificationSignals.captchaChallengeVisible),
+        otpInputVisible: inspected.some((entry) => entry.verificationSignals.otpInputVisible)
+      }
     };
   }
   async scrollTo(x: number, y: number): Promise<void> {

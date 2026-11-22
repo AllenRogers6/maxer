@@ -550,6 +550,21 @@ describe('active popup browser connectivity', () => {
   });
 });
 
+describe('same-host iframe page inspection', () => {
+  it('aggregates text, form visibility, and verification signals from permitted employer frames only', () => {
+    const source = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('async inspect(): Promise<BrowserPageInspection>', source.indexOf('class PlaywrightPage'));
+    const end = source.indexOf('async scrollTo', start);
+    const inspect = source.slice(start, end);
+    expect(inspect).toContain('this.page.frames()');
+    expect(inspect).toContain('isPermittedApplicationFrameUrl(frame.url(), this.provider, this.expectedHost)');
+    expect(inspect).toContain('.slice(0, 6)');
+    expect(inspect).toContain('inspected.some((entry) => entry.applicationFormVisible)');
+    expect(inspect).toContain('inspected.map((entry) => entry.text)');
+    expect(inspect).toContain('inspected.some((entry) => entry.verificationSignals.otpInputVisible)');
+  });
+});
+
 describe('popup and dialog guardrails', () => {
   it('handles same-host popup adoption and dismisses JavaScript dialogs', () => {
     const driver = readFileSync(new URL('./browser-driver.ts', import.meta.url), 'utf8');
