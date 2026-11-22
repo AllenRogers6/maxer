@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import { getReusableApplicationQuestionKey } from './application-question-intents.js';
-import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
+import { BrowserAssistanceError, isCurrentEmploymentCheckbox, validateInternationalPhoneValue, applicationAnswerMatchesOption, applicationCityOptionMatches, browserTextValueFitsMaxLength, formatProfileDateForControl, parseConfirmedProfileName, parseInternationalPhoneValue, parseProfileMonthYear, splitApplicationMultiSelectAnswer, buildBrowserApplicationQuestions, buildBrowserReviewFields, createBrowserFormCheckpointHash, createBrowserReviewValueFingerprint, findMissingRequiredGreenhouseSchemaFields, reviewedApplicationValueReadbackMatches, isEmployerFileInputAvailable, resolveEmployerAttachmentReviewFiles, classifyConfirmedProfileField, confirmedProfileFieldValue, confirmedProfileFieldValueForControl, confirmedProfileValueForMaxLength, confirmedProfileOptionMatches, isConfirmedCurrentResidenceCountry, isConfirmedPhoneCountryControl, detectBrowserVerification, classifyBrowserPageKind, matchesConfirmedProfileControl, resolveConfirmedProfileControlIndex, resolveBrowserQuestionControlIndices, shouldRetryBrowserComboboxPointerOpen, shouldRetryBrowserComboboxKeyboardOpen, parseGreenhouseJobBoardSchema, resolveGreenhouseBoardJobIdentifiers, handoffExternalCredentialToActiveBrowser, isPermittedBrowserRequestUrl, hasSuccessfulGreenhouseUploadStorageResponse, isConfirmedGreenhouseUploadAttachment, hasBrowserFormAdvanced, hasNewBrowserFormValidation, resolveEmployerApplicationLandingUrl, resolveSupportedApplicationUrl, resolveSupportedApplicationUrlFromCandidates, cleanBrowserLabel, fieldSignal } from './browser-assistance.js';
 
 describe('structured international phone values', () => {
   it('normalizes E.164 values and preserves phone extensions', () => {
@@ -2724,13 +2724,10 @@ describe('form-less ATS application controls', () => {
 
 describe('confirmed profile control scan reuse', () => {
   it('stamps controls once per pass and only rescans after a stamp is lost', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const scan = source.slice(
-      source.indexOf('export async function autofillConfirmedProfile'),
-      source.indexOf('export async function fillReviewedApplicationAnswers')
-    );
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const scan = source.slice(source.indexOf('export async function autofillConfirmedProfileForSession'));
     expect(scan).toContain("control.setAttribute('data-maxer-uid', uid)");
-    expect(scan).toContain("const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]')");
+    expect(scan).toContain(`const stampedLocator = session.page.locator('[data-maxer-uid="' + control.uid + '"]')`);
     expect(scan).toContain('if (stampedCount === 1)');
     expect(scan).toContain('const currentControls = await session.page.locator(selector).evaluateAll');
     expect(scan).toContain('currentMaxLength = currentControls[controlIndex]!.maxLength');
@@ -2740,11 +2737,8 @@ describe('confirmed profile control scan reuse', () => {
 
 describe('native profile select prompt matching', () => {
   it('uses the visible employer label rather than the internal profile field key', () => {
-    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
-    const profileFill = source.slice(
-      source.indexOf('export async function autofillConfirmedProfile'),
-      source.indexOf('export async function fillReviewedApplicationAnswers')
-    );
+    const source = readFileSync(new URL('./browser-assistance-autofill.ts', import.meta.url), 'utf8');
+    const profileFill = source.slice(source.indexOf('export async function autofillConfirmedProfileForSession'));
     expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, option.label, option.value)');
     expect(profileFill).toContain('applicationAnswerMatchesOption(fieldLabel, value, selectedLabel, retainedValue)');
     expect(profileFill).not.toContain('applicationAnswerMatchesOption(field, value, option.label, option.value)');
@@ -2805,7 +2799,7 @@ describe('education degree equivalency matching', () => {
   it('matches high-school equivalency labels without conflating them with diplomas at other levels', () => {
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'GED', 'High School Equivalency', 'secondary')).toBe(true);
     expect(applicationAnswerMatchesOption('Highest degree or qualification', 'High School Diploma', 'Secondary School Diploma', 'secondary')).toBe(true);
-    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'High School Diploma', 'Bachelor\\'s Degree', 'bachelor')).toBe(false);
+    expect(applicationAnswerMatchesOption('Highest degree or qualification', 'High School Diploma', "Bachelor's Degree", 'bachelor')).toBe(false);
   });
 
   it('retains Juris Doctor as a doctoral-level credential', () => {
@@ -2894,7 +2888,7 @@ describe('profile date control normalization', () => {
       ['2020-01-15', '2020-01'],
       ['01/2020', '2020-01'],
       ['2020/01', '2020-01']
-    ]) {
+    ] as const) {
       expect(parseProfileMonthYear(source)).toBe(expected);
       expect(formatProfileDateForControl('experienceStartDate', source, 'month', 'Employment start date', '')).toBe(expected);
     }
