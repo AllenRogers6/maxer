@@ -39,9 +39,6 @@ export async function triggerEmployerResumeAutofillForSession(
       (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     return { triggered: false, reason: 'The assisted employer browser is not available.' };
   }
-  if (session.details.provider !== 'greenhouse') {
-    return { triggered: false, reason: 'No native resume-autofill integration is enabled for this ATS.' };
-  }
   try { runtime.requireApplicationCapability(applicationId, 'autofill'); }
   catch {
     return { triggered: false, reason: 'Employer autofill permission is disabled.' };
