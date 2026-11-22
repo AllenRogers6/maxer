@@ -2023,7 +2023,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(attachment).toContain('const liveInputs = await inspectEmployerFileInputs(current.page)');
     expect(attachment).toContain('const liveInput = findEmployerFileInput(liveInputs, expectedInput)');
     expect(attachment).not.toContain('uploadInput.evaluate(');
-    expect(attachment).toContain('current.details.provider === \'greenhouse\' ? renderedUploadConfirmed');
+    expect(attachment).toContain("uploadSpec.confirmation === 'rendered-item-and-storage-evidence' ? renderedUploadConfirmed");
     expect(attachment).toContain('isConfirmedGreenhouseUploadAttachment(');
     expect(source).toContain("return filenameVisible && !uploadPending && uploadErrorCategory === 'none'");
     expect(source).toContain('hasSuccessfulGreenhouseUploadStorageResponse(events)');
@@ -2083,7 +2083,7 @@ describe('Auto Apply browser and form progression', () => {
     expect(validation).toContain('const maxFileBytes = uploadSpec.maxFileBytes');
     expect(validation).toContain('const maxTotalBytes = uploadSpec.maxTotalBytes');
     expect(validation).toContain('uploadSpec.maxFileCount');
-    expect(validation).toContain("current.details.provider === 'greenhouse'");
+    expect(validation).toContain("uploadSpec.confirmation === 'rendered-item-and-storage-evidence'");
     expect(validation).toContain('document.bytes.length > maxFileBytes');
     expect(validation).toContain('total > maxTotalBytes');
     expect(validation).toContain('Files over the \' + formatSize(maxFileBytes) + \' per-file limit:');
