@@ -79,9 +79,18 @@ export async function triggerEmployerResumeAutofillForSession(
     }).length
   );
   const verifiedResumeAttachmentCount = countVerifiedEmployerResumeAttachments(session.verifiedAttachments ?? []);
-  const selectedResumeCount = Math.max(selectedResumeInputCount, verifiedResumeAttachmentCount);
-  if (selectedResumeCount !== 1) {
-    return { triggered: false, reason: 'A single attached resume field could not be identified.' };
+  if (verifiedResumeAttachmentCount !== 1 || selectedResumeInputCount > 1) {
+    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill skipped without one verified resume attachment', {
+      provider: session.details.provider,
+      selectedResumeInputCount,
+      verifiedResumeAttachmentCount
+    }, 'warn');
+    return {
+      triggered: false,
+      reason: verifiedResumeAttachmentCount > 1 || selectedResumeInputCount > 1
+        ? 'More than one resume attachment or resume input is present; Maxer did not choose one.'
+        : 'Maxer has not verified a resume attachment in the employer form yet.'
+    };
   }
 
   const selector = 'button[type="button"], input[type="button"], [role="button"]';
