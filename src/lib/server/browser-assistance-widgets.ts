@@ -301,12 +301,33 @@ export function readBrowserControlValidity(element: Element): BrowserControlVali
     !native.typeMismatch && !native.patternMismatch && !native.tooShort && !native.tooLong &&
     !native.badInput && !native.customError);
   const nativeValid = input.checkValidity() || nativeValueMissingOnly;
-  const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && !hiddenRequiredInput.checkValidity());
-  const invalid = input.getAttribute('aria-invalid') === 'true';
+  const hiddenRequiredInvalid = Boolean(hiddenRequiredInput && (
+    hiddenRequiredInput.getAttribute('aria-invalid') === 'true' || !hiddenRequiredInput.checkValidity()
+  ));
+  const fieldContainer = input.closest(
+    'fieldset, [role="group"], #application_form .field, #application_form .application-field, ' +
+    '[data-automation-id="formField"], [data-testid*="field"], [data-test*="field"], [data-qa*="field"], ' +
+    '.field, .form-field, .form-group, .application-field, .application-question'
+  );
+  const validationErrors = Array.from(fieldContainer?.querySelectorAll(
+    '[role="alert"], [data-field-error], .error-message, .field-error, [aria-live="assertive"], [class*="error"]'
+  ) ?? []).filter((node) => {
+    const style = getComputedStyle(node);
+    return node.getClientRects().length > 0 && style.visibility !== 'hidden' &&
+      style.display !== 'none' && node.getAttribute('aria-hidden') !== 'true' &&
+      !node.closest('[aria-hidden="true"]');
+  }).map((node) => (node.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const employerValidationMessage = validationErrors.find((message) =>
+    /\b(?:required|incomplete|invalid|please check|please select|must be|is required|not valid|failed validation)\b/i.test(message)
+  ) ?? '';
+  const invalid = input.getAttribute('aria-invalid') === 'true' ||
+    container?.getAttribute('aria-invalid') === 'true' ||
+    fieldContainer?.getAttribute('aria-invalid') === 'true' ||
+    hiddenRequiredInvalid || Boolean(employerValidationMessage);
   return {
     valid: nativeValid && !hiddenRequiredInvalid && !invalid && intlTelInputValid !== false,
-    message: nativeValueMissingOnly ? hiddenRequiredInput?.validationMessage ?? '' :
-      input.validationMessage || hiddenRequiredInput?.validationMessage || '',
+    message: employerValidationMessage || (nativeValueMissingOnly ? hiddenRequiredInput?.validationMessage ?? '' :
+      input.validationMessage || hiddenRequiredInput?.validationMessage || ''),
     invalid,
     hiddenRequiredInvalid,
     nativeFlags: {
