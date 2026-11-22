@@ -19,6 +19,13 @@ describe('employer submission confirmation email matching', () => {
     expect(mailboxSource).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
     expect(mailboxSource).toContain('messageConfirmationScanned(key, uid)');
     expect(mailboxSource).toContain('Supplemental email matching must not block normal mailbox ingestion.');
+    const scan = mailboxSource.slice(
+      mailboxSource.indexOf('if (!messageConfirmationScanned(mailboxKey, uid))'),
+      mailboxSource.indexOf('if (priorUidProcessed)', mailboxSource.indexOf('if (!messageConfirmationScanned(mailboxKey, uid))'))
+    );
+    expect(scan).toContain('captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })');
+    expect(scan).toContain('markMessageConfirmationScanned(mailboxKey, uid)');
+    expect(scan).not.toContain('if (captureApplicationConfirmationEmail');
   });
 
   it('matches only a post-attempt confirmation that names both the employer and role', () => {

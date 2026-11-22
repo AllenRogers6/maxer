@@ -4,6 +4,7 @@ import {
   compareSubmissionPayloadRequest,
   createSubmissionPayloadFingerprint,
   createSubmissionPayloadSnapshot,
+  createSubmissionPayloadSnapshotFromRequest,
   type SubmissionPayloadSnapshot
 } from './application-submission-payload.js';
 

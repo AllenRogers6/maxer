@@ -7,6 +7,7 @@ import {
   getApplicationAdapterUploadSpec,
   isApplicationAdapterHost,
   isApplicationAdapterUploadFileAllowed,
+  isApplicationAdapterUploadContentAllowed,
   resolveApplicationAdapterUrl
 } from './application-adapters.js';
 

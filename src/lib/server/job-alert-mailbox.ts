@@ -324,7 +324,7 @@ function captureApplicationConfirmationEmail(input: {
   contentHash: string;
   parsed: ReturnType<typeof parseRawEmailMessage>;
   raw: string;
-}): boolean {
+}): void {
   const sender = normalizeEmailSender(input.parsed.sender);
   const messageDate = parseMessageDate(input.raw);
   if (!sender || !messageDate) return true;
@@ -335,7 +335,7 @@ function captureApplicationConfirmationEmail(input: {
   const uncertain = client.prepare(
     "SELECT r.id AS runId, r.application_id AS applicationId, r.started_at AS startedAt, j.employer_name AS employerName, j.title FROM application_submission_runs r JOIN applications a ON a.id = r.application_id JOIN job_postings j ON j.id = a.job_posting_id WHERE r.status = 'uncertain' AND r.started_at IS NOT NULL ORDER BY r.started_at DESC LIMIT 100"
   ).all() as Array<{ runId: string; applicationId: string; startedAt: string; employerName: string; title: string }>;
-  if (!uncertain.length) return false;
+  if (!uncertain.length) return;
   const matches = uncertain.flatMap((run) => {
     const matchedSignals = matchApplicationConfirmationEmail({
       subject: input.parsed.subject,
@@ -348,7 +348,7 @@ function captureApplicationConfirmationEmail(input: {
     });
     return matchedSignals ? [{ ...run, matchedSignals }] : [];
   });
-  if (matches.length !== 1) return true;
+  if (matches.length !== 1) return;
   const match = matches[0]!;
   client.prepare(
     'INSERT OR IGNORE INTO application_submission_email_evidence (id, submission_run_id, application_id, mailbox_key, message_uid, message_id, content_hash, sender_domain, subject, message_date, matched_signals_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -357,7 +357,6 @@ function captureApplicationConfirmationEmail(input: {
     input.contentHash, senderDomain, input.parsed.subject.replace(/[\r\n\0]/g, ' ').slice(0, 240),
     messageDate, JSON.stringify(match.matchedSignals), new Date().toISOString()
   );
-  return true;
 }
 
 async function importRawMessage(mailboxKey: string, uid: string, raw: string): Promise<MailboxResult> {
@@ -371,9 +370,8 @@ async function importRawMessage(mailboxKey: string, uid: string, raw: string): P
     parsed = parseRawEmailMessage(raw);
     if (!messageConfirmationScanned(mailboxKey, uid)) {
       try {
-        if (captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw })) {
-          markMessageConfirmationScanned(mailboxKey, uid);
-        }
+        captureApplicationConfirmationEmail({ mailboxKey, uid, contentHash: hash, parsed, raw });
+        markMessageConfirmationScanned(mailboxKey, uid);
       } catch {
         // Supplemental email matching must not block normal mailbox ingestion.
       }
