@@ -22,13 +22,13 @@ export interface EmployerResumeAutofillResult {
   reason: string;
 }
 
-const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: with (?:my )?resume)?|autofill(?: with)? (?:my )?resume|use (?:my )?resume to autofill|fill application from (?:my )?resume|populate application from (?:my )?resume)$/i;
+const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: (?:with|using|from) (?:my|your )?resume)?|autofill application(?: (?:with|using|from) (?:my|your )?resume)?|autofill(?: with| using| from) (?:my|your )?resume|use (?:my|your )?resume to autofill|(?:fill|populate) (?:the )?application (?:from|using|with) (?:my|your )?resume)$/i;
 
 export function countVerifiedEmployerResumeAttachments(
   attachments: readonly { label: string; files: readonly { name: string }[] }[]
 ): number {
   return attachments.filter((attachment) =>
-    attachment.files.length > 0 && /\\b(?:resume|cv|curriculum vitae)\\b/i.test(attachment.label)
+    attachment.files.length > 0 && /\b(?:resume|cv|curriculum vitae)\b/i.test(attachment.label)
   ).length;
 }
 
