@@ -14,8 +14,101 @@ import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { buildStructuredResumeEntries } from './structured-resume.js';
 import { getConfirmedResumeProfile } from './resumes.js';
 import { recordBrowserDebug } from './browser-debug.js';
-import type { BrowserLocator } from './browser-driver.js';
+import type { BrowserLocator, BrowserPage } from './browser-driver.js';
 import type { BrowserAutofillRuntime } from './browser-assistance-runtime.js';
+
+export interface EmployerResumeAutofillResult {
+  triggered: boolean;
+  reason: string;
+}
+
+const RESUME_AUTOFILL_LABEL = /^(?:autofill(?: my| your)? application(?: with (?:my )?resume)?|autofill(?: with)? (?:my )?resume|use (?:my )?resume to autofill|fill application from (?:my )?resume|populate application from (?:my )?resume)$/i;
+
+export function isEmployerResumeAutofillControlLabel(value: string): boolean {
+  const label = value.normalize('NFKC').replace(/[\\u200B-\\u200D\\uFEFF]/g, '')
+    .replace(/\\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  return RESUME_AUTOFILL_LABEL.test(label);
+}
+
+export async function triggerEmployerResumeAutofillForSession(
+  applicationId: string,
+  runtime: BrowserAutofillRuntime
+): Promise<EmployerResumeAutofillResult> {
+  const session = runtime.getSession(applicationId);
+  if (!session || session.details.applicationId !== applicationId ||
+      (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
+    return { triggered: false, reason: 'The assisted employer browser is not available.' };
+  }
+  if (session.details.provider !== 'greenhouse') {
+    return { triggered: false, reason: 'No native resume-autofill integration is enabled for this ATS.' };
+  }
+  try { runtime.requireApplicationCapability(applicationId, 'autofill'); }
+  catch {
+    return { triggered: false, reason: 'Employer autofill permission is disabled.' };
+  }
+  await runtime.requireRunningBrowserSession(session);
+  if (!isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
+    return { triggered: false, reason: 'The employer page is outside the permitted application host.' };
+  }
+
+  const selectedResumeCount = await session.page.locator('input[type="file"]').evaluateAll((elements) =>
+    elements.filter((element) => {
+      const input = element as HTMLInputElement;
+      if (!input.files?.length) return false;
+      const labels = [
+        input.name, input.id, input.getAttribute('aria-label') ?? '',
+        input.getAttribute('data-testid') ?? '', input.getAttribute('data-automation-id') ?? '',
+        ...Array.from(document.querySelectorAll('label')).filter((label) => label.htmlFor === input.id && Boolean(input.id))
+          .map((label) => label.textContent ?? ''),
+        input.parentElement?.textContent ?? '',
+        input.parentElement?.parentElement?.textContent ?? ''
+      ].join(' ').replace(/\\s+/g, ' ').slice(0, 1200);
+      return /\\b(?:resume|cv|curriculum vitae)\\b/i.test(labels);
+    }).length
+  );
+  if (selectedResumeCount !== 1) {
+    return { triggered: false, reason: 'A single attached resume field could not be identified.' };
+  }
+
+  const selector = 'button[type="button"], input[type="button"], [role="button"]';
+  const candidates = await session.page.locator(selector).evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const control = element as HTMLElement | HTMLInputElement;
+      const style = getComputedStyle(control);
+      if (control.getClientRects().length === 0 || style.visibility === 'hidden' ||
+          style.display === 'none' || control.getAttribute('aria-hidden') === 'true' ||
+          control.getAttribute('aria-disabled') === 'true' ||
+          (control instanceof HTMLButtonElement && (control.disabled || control.type !== 'button')) ||
+          (control instanceof HTMLInputElement && control.disabled)) return [];
+      const label = control instanceof HTMLInputElement
+        ? control.value
+        : [control.innerText, control.getAttribute('aria-label'), control.getAttribute('title')]
+            .filter(Boolean).join(' ');
+      return [{ index, label: label.replace(/\\s+/g, ' ').trim() }];
+    })
+  );
+  const matches = candidates.filter((candidate) => isEmployerResumeAutofillControlLabel(candidate.label));
+  if (matches.length !== 1) {
+    const reason = matches.length
+      ? 'More than one native resume-autofill action was found; none was clicked.'
+      : 'The employer does not expose a supported native resume-autofill action.';
+    recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill unavailable', {
+      provider: session.details.provider,
+      selectedResumeCount,
+      candidateCount: matches.length
+    }, 'info');
+    return { triggered: false, reason };
+  }
+
+  await session.page.locator(selector).nth(matches[0]!.index).click({ timeout: 2000 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  recordBrowserDebug(runtime.isBrowserDebugEnabled(), 'browser', 'employer native resume autofill triggered', {
+    provider: session.details.provider,
+    selectedResumeCount,
+    candidateCount: matches.length
+  });
+  return { triggered: true, reason: 'The employer native resume-autofill action ran before Maxer profile autofill.' };
+}
 
 export interface BrowserAutofillResult {
   filledCount: number;
