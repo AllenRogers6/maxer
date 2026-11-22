@@ -369,3 +369,30 @@ describe('duplicate match priority', () => {
     expect(duplicate).toContain('return possibleDuplicate');
   });
 });
+
+
+describe('bounded Auto Apply form convergence', () => {
+  it('rescans profile and reviewed answers up to three passes before advancing', () => {
+    const stepLoop = run.slice(
+      run.indexOf('for (let step = 0; step < MAX_AUTOMATED_APPLICATION_STEPS'),
+      run.indexOf('const review = await getBrowserFinalApplicationReview')
+    );
+    const convergenceStart = stepLoop.indexOf('for (let convergencePass = 0; convergencePass < 3; convergencePass += 1)');
+    const convergenceEnd = stepLoop.indexOf('const stepResult = await advanceApplicationFormStep(applicationId)');
+    expect(convergenceStart).toBeGreaterThan(-1);
+    expect(convergenceEnd).toBeGreaterThan(convergenceStart);
+    const convergence = stepLoop.slice(convergenceStart, convergenceEnd);
+    expect(convergence).toContain('autofillConfirmedProfile(applicationId)');
+    expect(convergence).toContain('getApplicationBrowserQuestions(applicationId)');
+    expect(convergence).toContain('fillReviewedApplicationAnswers(applicationId, reviewedKeys)');
+    expect(convergence).toContain('convergenceEndHash === convergenceStartHash');
+    expect(stepLoop.indexOf('attachSelectedApplicationDocuments(applicationId)')).toBeLessThan(convergenceStart);
+    expect(convergenceEnd).toBeLessThan(stepLoop.indexOf('advanceApplicationFormStep(applicationId)'));
+  });
+
+  it('records only the bounded pass number and structural-change flag in diagnostics', () => {
+    expect(source).toContain("'autofill convergence pass completed'");
+    expect(source).toContain('pass: convergencePass + 1');
+    expect(source).toContain('changed: convergenceEndHash !== convergenceStartHash');
+  });
+});

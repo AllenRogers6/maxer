@@ -2405,3 +2405,36 @@ describe('confirmed profile postal length normalization', () => {
     expect(confirmedProfileValueForMaxLength('postalCode', 'ABCDEF-1234', 5)).toBe('ABCDEF-1234');
   });
 });
+
+
+describe('confirmed profile classifier abstention boundaries', () => {
+  const classify = (label: string, tagName = 'textarea', type = tagName) =>
+    classifyConfirmedProfileField({ tagName, type, label });
+
+  it('does not map behavioral strengths prompts to the resume skills summary', () => {
+    expect(classify('What are your strengths and weaknesses?')).toBeNull();
+    expect(classify('Describe a time you used your strengths to resolve a conflict.')).toBeNull();
+    expect(classify('Summarize your technical skills')).toBe('skillsSummary');
+    expect(classify('List your core strengths')).toBe('skillsSummary');
+  });
+
+  it('does not map narrative work-experience questions without an explicit list or summary request', () => {
+    expect(classify('Tell us about your work experience')).toBeNull();
+    expect(classify('Describe your professional background')).toBeNull();
+    expect(classify('Summarize your previous work experience')).toBe('experienceSummary');
+    expect(classify('List your employment history')).toBe('experienceSummary');
+  });
+
+  it('does not fill target job location questions from the current residence profile', () => {
+    for (const label of [
+      'Which city do you intend to work in?',
+      'Select the state for this position',
+      'What postal code is the job location?',
+      'Preferred work location'
+    ]) {
+      expect(classifyConfirmedProfileField({ tagName:'input',type:'text',label })).toBeNull();
+    }
+    expect(classifyConfirmedProfileField({ tagName:'input',type:'text',label:'Current city' })).toBe('city');
+    expect(classifyConfirmedProfileField({ tagName:'input',type:'text',label:'Current state' })).toBe('state');
+  });
+});
