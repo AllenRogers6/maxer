@@ -61,6 +61,7 @@ export function resolveEmployerApplicationLandingUrl(value: string | null | unde
   return 'https://job-boards.greenhouse.io/embed/job_app?for=stripe&token=' + jobId;
 }
 
+export const APPLICATION_ADAPTER_REGISTRY: Readonly<Record<ApplicationAdapterId, ApplicationAdapterDefinition>> = {
   greenhouse: {
     id: 'greenhouse',
     displayName: 'Greenhouse',
