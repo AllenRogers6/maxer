@@ -2506,3 +2506,16 @@ describe('localized confirmed profile field labels', () => {
     }
   });
 });
+
+
+describe('application form validation signal identity', () => {
+  it('distinguishes otherwise identical anonymous invalid controls and alert nodes', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const progress = source.slice(
+      source.indexOf('async function inspectBrowserFormProgress'),
+      source.indexOf('async function collectBrowserValidationErrors')
+    );
+    expect(progress).toContain(".filter(visible).map((element, index) => identity(element) + '|' + index)");
+    expect(progress).toContain("identity(element) + '|' + index + '|' + clean(element.textContent ?? '')");
+  });
+});

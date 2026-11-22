@@ -4937,10 +4937,12 @@ async function inspectBrowserFormProgress(page: BrowserPage): Promise<BrowserFor
     );
     const invalid = Array.from(document.querySelectorAll(
       'input:invalid, textarea:invalid, select:invalid, [aria-invalid="true"]'
-    )).filter(visible).map(identity);
+    )).filter(visible).map((element, index) => identity(element) + '|' + index);
     const alerts = Array.from(document.querySelectorAll(
       '[role="alert"], [aria-live], [data-field-error], .error, .error-message, .field-error'
-    )).filter(visible).map((element) => identity(element) + '|' + clean(element.textContent ?? ''));
+    )).filter(visible).map((element, index) =>
+      identity(element) + '|' + index + '|' + clean(element.textContent ?? '')
+    );
     return { controls, steps, invalid, alerts };
   });
   return {
