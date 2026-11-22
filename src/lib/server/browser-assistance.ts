@@ -2024,6 +2024,68 @@ export async function fillReviewedApplicationAnswers(
   const filledQuestions: string[] = [];
   const skipped: Array<{ prompt: string; reason: string }> = [];
 
+  const liveIdentities = await session.page.locator(selector).evaluateAll((elements) =>
+    elements.map((element, index) => {
+      const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      const uid = 'maxer-reviewed-' + index;
+      control.setAttribute('data-maxer-reviewed-uid', uid);
+      const tagName = control.tagName.toLowerCase();
+      const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
+      const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
+      const group = control.closest('fieldset, [role="group"]');
+      const container = control.closest(
+        '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
+      );
+      const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+      const containerLabel = container?.querySelector(
+        '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
+      )?.textContent ?? '';
+      const label = [labels.join(' '), labelledBy, control.getAttribute('aria-label') ?? '',
+        control.getAttribute('aria-description') ?? '', control.getAttribute('placeholder') ?? '',
+        group?.querySelector('legend')?.textContent ?? '', containerLabel]
+        .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+      return {
+        uid,
+        index,
+        id: control.id,
+        name: control.getAttribute('name') ?? '',
+        testId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
+        automationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
+        dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
+        dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
+        fieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
+        labelledBy: control.getAttribute('aria-labelledby') ?? '',
+        tagName,
+        type,
+        role: (() => {
+          const rawRole = control.getAttribute('role') ?? '';
+          const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
+            Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
+            ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
+            Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
+          );
+          return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
+        })(),
+        label,
+        optionLabel: type === 'radio' || type === 'checkbox'
+          ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\s+/g, ' ').trim()
+          : '',
+        optionValue: type === 'radio' || type === 'checkbox' ? control.value : ''
+      };
+    })
+  );
+  const knownComboboxControls = questions
+    .filter((question) => question.options.length > 0)
+    .flatMap((question) => question.controlIdentities);
+  for (const identity of liveIdentities) {
+    if (identity.tagName !== 'input' || identity.type !== 'text' || identity.role) continue;
+    const expected = knownComboboxControls.find((item) =>
+      (item.id && item.id === identity.id) || (item.name && item.name === identity.name)
+    );
+    if (expected) identity.role = 'combobox';
+  }
+
   for (const key of questionKeys) {
     const question = questions.find((item) => item.id === key) ??
       (() => {
@@ -2047,62 +2109,6 @@ export async function fillReviewedApplicationAnswers(
       skipped.push({ prompt: question.prompt, reason: 'Save and mark your answer as reviewed first.' });
       continue;
     }
-    const liveIdentities = await session.page.locator(selector).evaluateAll((elements) =>
-      elements.map((element, index) => {
-        const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-        const tagName = control.tagName.toLowerCase();
-        const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
-        const labels = Array.from(control.labels ?? []).map((label) => label.textContent ?? '');
-        const group = control.closest('fieldset, [role="group"]');
-        const container = control.closest(
-          '[data-automation-id="formField"], [data-testid*="field"], [data-testid*="question"], [data-test*="field"], [data-test*="question"], [data-qa*="field"], [data-qa*="question"], [data-field], [data-field-id], .field, .form-field, .form-group, .application-field, .application-question, .iCIMS_JobAppFormField, .iCIMS_JobApplication_FormField'
-        );
-        const labelledBy = (control.getAttribute('aria-labelledby') ?? '').split(/\s+/)
-          .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-        const containerLabel = container?.querySelector(
-          '[data-automation-id="prompt"], [data-automation-id="label"], [data-testid*="label"], [data-test*="label"], [data-qa*="label"], .application-field__label, .application-question__label, .iCIMS_JobAppFormFieldLabel, label, legend'
-        )?.textContent ?? '';
-        const label = [labels.join(' '), labelledBy, control.getAttribute('aria-label') ?? '',
-          control.getAttribute('aria-description') ?? '', control.getAttribute('placeholder') ?? '',
-          group?.querySelector('legend')?.textContent ?? '', containerLabel]
-          .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400);
-        return {
-          index,
-          id: control.id,
-          name: control.getAttribute('name') ?? '',
-          testId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
-          automationId: control.getAttribute('data-automation-id') ?? container?.getAttribute('data-automation-id') ?? '',
-          dataTest: control.getAttribute('data-test') ?? container?.getAttribute('data-test') ?? '',
-          dataQa: control.getAttribute('data-qa') ?? container?.getAttribute('data-qa') ?? '',
-          fieldId: control.getAttribute('data-field-id') ?? container?.getAttribute('data-field-id') ?? '',
-          labelledBy: control.getAttribute('aria-labelledby') ?? '',
-          tagName,
-          type,
-          role: (() => {
-            const rawRole = control.getAttribute('role') ?? '';
-            const hasComboboxSignals = control instanceof HTMLInputElement && control.type === 'text' && (
-              Boolean(control.getAttribute('aria-controls') || control.getAttribute('aria-owns')) ||
-              ['list', 'both'].includes((control.getAttribute('aria-autocomplete') ?? '').toLowerCase()) ||
-              Boolean(control.closest('[class*="select__container"], [class*="select__control"], [class*="select__input"], [data-testid*="select"], [data-automation-id*="select"]'))
-            );
-            return rawRole === 'combobox' || (!rawRole && hasComboboxSignals) ? 'combobox' : rawRole;
-          })(),
-          label,
-          optionLabel: type === 'radio' || type === 'checkbox'
-            ? (labels.join(' ') || control.getAttribute('aria-label') || labelledBy).replace(/\s+/g, ' ').trim()
-            : '',
-          optionValue: type === 'radio' || type === 'checkbox' ? control.value : ''
-        };
-      })
-    );
-    for (const identity of liveIdentities) {
-      if (identity.tagName === 'input' && identity.type === 'text' && question.options.length) {
-        const expected = question.controlIdentities.find((item) =>
-          (item.id && item.id === identity.id) || (item.name && item.name === identity.name)
-        );
-        if (expected && !identity.role) identity.role = 'combobox';
-      }
-    }
     const resolvedIndexes = resolveBrowserQuestionControlIndices(question.controlIdentities, liveIdentities);
     recordBrowserDebug(debugEnabled, 'browser', 'saved answer control identity resolved', {
       questionKind: question.kind,
@@ -2111,9 +2117,17 @@ export async function fillReviewedApplicationAnswers(
       matchedControls: resolvedIndexes?.length ?? 0,
       resolved: resolvedIndexes !== null
     }, resolvedIndexes ? 'info' : 'warn');
-    const locators = (resolvedIndexes ?? []).map((index) => session.page.locator(selector).nth(index));
-    if (!locators.length) {
+    const locators = (resolvedIndexes ?? []).map((index) => {
+      const identity = liveIdentities[index];
+      return identity ? session.page.locator('[data-maxer-reviewed-uid="' + identity.uid + '"]') : null;
+    });
+    if (!locators.length || locators.some((locator) => locator === null)) {
       skipped.push({ prompt: question.prompt, reason: 'Maxer could not uniquely re-identify the current employer controls. The answer was left unchanged.' });
+      continue;
+    }
+    const controlCounts = await Promise.all(locators.map((locator) => locator!.count()));
+    if (controlCounts.some((count) => count !== 1)) {
+      skipped.push({ prompt: question.prompt, reason: 'The employer rerendered a control during this answer batch. Rescan the current form before retrying this answer.' });
       continue;
     }
     try {

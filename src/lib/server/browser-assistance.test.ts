@@ -1595,6 +1595,21 @@ describe('DOM-first ATS control handling', () => {
 
 
 
+describe('reviewed application answer scan reuse', () => {
+  it('scans controls once per answer batch and resolves stamped locators instead of stale indexes', () => {
+    const source = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
+    const fill = source.slice(
+      source.indexOf('export async function fillReviewedApplicationAnswers'),
+      source.indexOf('interface BrowserComboboxOption')
+    );
+    expect((fill.match(/\.evaluateAll\(\(elements\)/g) ?? [])).toHaveLength(1);
+    expect(fill).toContain("control.setAttribute('data-maxer-reviewed-uid', uid)");
+    expect(fill).toContain('data-maxer-reviewed-uid="');
+    expect(fill).toContain('locator!.count()');
+    expect(fill).not.toContain('session.page.locator(selector).nth(index)');
+  });
+});
+
 describe('value-bound application review fields', () => {
   const secret = Buffer.alloc(32, 17).toString('hex');
 
