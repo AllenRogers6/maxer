@@ -15,6 +15,22 @@ import { getCoverLetter } from './cover-letters.js';
 import { getApplicationPreparationReview } from './application-preparation.js';
 import { buildCoverLetterDocumentBlocks, buildResumeDocumentBlocks, renderDocumentPdf } from './document-rendering.js';
 
+export function shouldClearUnconfirmedEmployerFileSelection(input: {
+  hadExistingSelection: boolean;
+  fileInputRetained: boolean;
+  uploadPending: boolean;
+  pageLevelPending: boolean;
+  hasRemoveAction: boolean;
+  filenameVisible: boolean;
+  networkEventCount: number;
+  uploadFailed: boolean;
+}): boolean {
+  return !input.hadExistingSelection && input.fileInputRetained &&
+    !input.uploadPending && !input.pageLevelPending &&
+    !input.hasRemoveAction && !input.filenameVisible &&
+    input.networkEventCount === 0 && !input.uploadFailed;
+}
+
 export interface VerifiedEmployerAttachment {
   controlIdentity: string;
   label: string;
@@ -821,6 +837,42 @@ export async function attachSelectedApplicationDocumentsForSession(applicationId
           networkEventCount: uploadNetworkEvents.length
         }, confirmedUpload || pageLevelUploadConfirmed ? 'info' : 'warn');
         if (!confirmedUpload && !pageLevelUploadConfirmed) {
+          const clearUnconfirmedSelection = shouldClearUnconfirmedEmployerFileSelection({
+            hadExistingSelection: expectedInput.existingSelection,
+            fileInputRetained: Boolean(lastObservedInput?.hasFiles),
+            uploadPending: Boolean(lastObservedInput?.uploadPending),
+            pageLevelPending,
+            hasRemoveAction: Boolean(lastObservedInput?.hasRemoveAction),
+            filenameVisible: pageLevelFilenameVisible ||
+              Boolean(lastObservedInput && expectedMetadata.every((expected) => lastObservedInput.contextText.includes(expected.name))),
+            networkEventCount: uploadNetworkEvents.length,
+            uploadFailed: Boolean(uploadFailure) || pageLevelErrorCategory !== 'none'
+          });
+          if (clearUnconfirmedSelection) {
+            try {
+              const cleanupInput = await resolveCurrentEmployerFileInput(current.page, expectedInput);
+              const retainedFiles = await cleanupInput.evaluate((element) =>
+                Array.from((element as HTMLInputElement).files ?? []).map((file) => ({ name: file.name, size: file.size }))
+              );
+              const matchesAttempt = retainedFiles.length === expectedMetadata.length &&
+                expectedMetadata.every((expected, index) =>
+                  retainedFiles[index]?.name === expected.name && retainedFiles[index]?.size === expected.size
+                );
+              if (matchesAttempt) {
+                await cleanupInput.setInputFiles([]);
+                recordBrowserDebug(debugEnabled, 'browser', 'unconfirmed employer file selection cleared for retry', {
+                  provider: current.details.provider,
+                  controlIndex: inputIndex,
+                  fileCount: retainedFiles.length
+                }, 'warn');
+              }
+            } catch {
+              recordBrowserDebug(debugEnabled, 'browser', 'unconfirmed employer file selection cleanup failed', {
+                provider: current.details.provider,
+                controlIndex: inputIndex
+              }, 'warn');
+            }
+          }
           recordBrowserDebug(debugEnabled, 'browser', 'employer upload confirmation missing', {
             provider: current.details.provider,
             expectedDocumentCount: expectedMetadata.length,
