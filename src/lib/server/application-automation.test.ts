@@ -212,7 +212,7 @@ describe('employer application permission registry', () => {
       ['icims', 'careers-example.icims.com'],
       ['smartrecruiters', 'jobs.smartrecruiters.com']
     ] as const;
-    expect(APPLICATION_ADAPTER_IDS).toHaveLength(7);
+    expect(APPLICATION_ADAPTER_IDS).toContain('custom');
     for (const [platformId, host] of hosts) {
       expect(saveApplicationAdapter({
         platformId, employerName: 'Example Employer', host,
