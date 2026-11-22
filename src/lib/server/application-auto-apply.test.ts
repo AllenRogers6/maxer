@@ -9,6 +9,7 @@ const resumeSelection = source.slice(
   source.indexOf('\nfunction resolveAccount')
 );
 const migrationRegistry = readFileSync(new URL('./db/index.ts', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('./worker.ts', import.meta.url), 'utf8');
 const browserAssistanceSource = readFileSync(new URL('./browser-assistance.ts', import.meta.url), 'utf8');
 const automationSchema = readFileSync(new URL('./db/schema.ts', import.meta.url), 'utf8');
 const checkpointMigration = readFileSync(new URL('../../../drizzle/0097_application_form_checkpoints.sql', import.meta.url), 'utf8');
@@ -73,6 +74,28 @@ describe('resumable Auto Apply orchestration', () => {
     expect(checkpointMigration).toContain('ADD COLUMN checkpoint_step INTEGER NOT NULL DEFAULT 0');
     expect(checkpointMigration).toContain('ADD COLUMN checkpoint_answer_hash TEXT');
     expect(migrationRegistry).toContain("'0097_application_form_checkpoints.sql'");
+  });
+
+  it('persists resume prewarm jobs and processes them through an expiring worker lease', () => {
+    const prewarm = source.slice(
+      source.indexOf('function scheduleNextQueuedResumePrewarm'),
+      source.indexOf('export interface ApplicationResumePrewarmResult')
+    );
+    expect(prewarm).toContain('INSERT INTO application_resume_prewarms');
+    expect(prewarm).toContain('ON CONFLICT(item_id)');
+    expect(prewarm).not.toContain('setTimeout(');
+    const processor = source.slice(
+      source.indexOf('export function processQueuedApplicationResumePrewarms'),
+      source.indexOf('export function runApplicationAutoApply')
+    );
+    expect(processor).toContain("p.status = 'running'");
+    expect(processor).toContain('lease_expires_at');
+    expect(processor).toContain("i.status = 'queued'");
+    expect(processor).toContain('selectApplicationResume(claim.applicationId)');
+    expect(processor).not.toContain('startApplicationBrowserAssistance(');
+    expect(processor).not.toContain('approveAndSubmitApplication(');
+    expect(worker).toContain('processQueuedApplicationResumePrewarms(workerId, 2)');
+    expect(migrationRegistry).toContain("'0102_application_resume_prewarms.sql'");
   });
 
   it('prewarms only the next queued resume when the existing Auto Tailor preference is enabled', () => {

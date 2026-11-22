@@ -850,6 +850,25 @@ export const applicationSessionItems = sqliteTable('application_session_items', 
     .where(sql`${table.status} in ('queued','preparing','ready','awaiting_approval','submitting','needs_user','paused')`)
 ]);
 
+export const applicationResumePrewarms = sqliteTable('application_resume_prewarms', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => applicationSessions.id, { onDelete: 'cascade' }),
+  itemId: text('item_id').notNull().unique().references(() => applicationSessionItems.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  availableAt: text('available_at').notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseExpiresAt: text('lease_expires_at'),
+  lastError: text('last_error'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('application_resume_prewarms_status_check', sql.raw("status in ('queued','running','completed','skipped','failed')")),
+  check('application_resume_prewarms_attempts_check', sql`${table.attempts} between 0 and 8`),
+  index('application_resume_prewarms_due_idx').on(table.status, table.availableAt, table.leaseExpiresAt)
+]);
+
 export const applicationSubmissionRuns = sqliteTable('application_submission_runs', {
   id: text('id').primaryKey(),
   applicationId: text('application_id').notNull().references(() => applications.id, { onDelete: 'cascade' }),

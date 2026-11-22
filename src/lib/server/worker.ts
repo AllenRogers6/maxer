@@ -13,6 +13,7 @@ import { embedRecommendationJobsBatch, embedRecommendationProfile, getRecommenda
 import { refreshNationalLaborMarketData } from './labor-market.js';
 import { dispatchProgressReminder } from './gamification.js';
 import { installProcessDiagnostics, recordException } from './diagnostics.js';
+import { processQueuedApplicationResumePrewarms } from './application-auto-apply.js';
 
 installProcessDiagnostics('worker');
 
@@ -38,6 +39,8 @@ let mailboxSyncBusy = false;
 let lastLaborMarketRefreshCheck = 0;
 let laborMarketRefreshBusy = false;
 let lastProgressReminderCheck = 0;
+let resumePrewarmBusy = false;
+let lastResumePrewarmCheck = 0;
 
 function waitForPollOrStop(): Promise<void> {
   return new Promise((resolve) => {
@@ -181,6 +184,17 @@ async function poll(): Promise<void> {
     lastProgressReminderCheck = Date.now();
     try { dispatchProgressReminder(); } catch (error) {
       logWorkerFailure('worker.progress_reminder.failed', error);
+    }
+  }
+  if (!resumePrewarmBusy && Date.now() - lastResumePrewarmCheck >= 15000) {
+    lastResumePrewarmCheck = Date.now();
+    resumePrewarmBusy = true;
+    try {
+      processQueuedApplicationResumePrewarms(workerId, 2);
+    } catch (error) {
+      logWorkerFailure('worker.application_resume_prewarm.failed', error);
+    } finally {
+      resumePrewarmBusy = false;
     }
   }
   if (recommendationBusy) return;

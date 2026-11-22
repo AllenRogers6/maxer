@@ -323,33 +323,95 @@ function scheduleNextQueuedResumePrewarm(sessionId: string, currentItemId: strin
   const next = client.prepare(
     "SELECT id, application_id AS applicationId FROM application_session_items WHERE session_id = ? AND id <> ? AND status = 'queued' ORDER BY created_at, id LIMIT 1"
   ).get(sessionId, currentItemId) as { id: string; applicationId: string } | undefined;
-  if (!next || prewarmingApplicationIds.has(next.applicationId)) return;
-  prewarmingApplicationIds.add(next.applicationId);
+  if (!next) return;
+  const timestamp = new Date().toISOString();
+  client.prepare(
+    "INSERT INTO application_resume_prewarms (id, session_id, item_id, application_id, status, attempts, available_at, created_at, updated_at) " +
+    "SELECT ?, ?, ?, ?, 'queued', 0, ?, ?, ? WHERE EXISTS (SELECT 1 FROM application_session_items WHERE id = ? AND session_id = ? AND application_id = ? AND status = 'queued') " +
+    "ON CONFLICT(item_id) DO UPDATE SET status = CASE WHEN application_resume_prewarms.status IN ('failed','skipped') THEN 'queued' ELSE application_resume_prewarms.status END, " +
+    "attempts = CASE WHEN application_resume_prewarms.status IN ('failed','skipped') THEN 0 ELSE application_resume_prewarms.attempts END, " +
+    "available_at = excluded.available_at, last_error = NULL, updated_at = excluded.updated_at " +
+    "WHERE application_resume_prewarms.status IN ('failed','skipped')"
+  ).run(next.id, sessionId, next.id, next.applicationId, timestamp, timestamp, timestamp, next.id, sessionId, next.applicationId);
+}
 
-  const timer = setTimeout(() => {
+export interface ApplicationResumePrewarmResult {
+  claimed: number;
+  completed: number;
+  skipped: number;
+  retried: number;
+  failed: number;
+}
+
+export function processQueuedApplicationResumePrewarms(workerId: string, limit = 2): ApplicationResumePrewarmResult {
+  if (!/^[a-zA-Z0-9-]{8,80}$/.test(workerId)) throw new Error('The resume prewarm worker ID is invalid.');
+  const client = getDatabase().sqlite;
+  const boundedLimit = Math.max(1, Math.min(8, Math.floor(limit)));
+  const result: ApplicationResumePrewarmResult = { claimed: 0, completed: 0, skipped: 0, retried: 0, failed: 0 };
+
+  for (let index = 0; index < boundedLimit; index += 1) {
+    const timestamp = new Date().toISOString();
+    const claim = client.transaction(() => {
+      const row = client.prepare(
+        "SELECT p.id, p.session_id AS sessionId, p.item_id AS itemId, p.application_id AS applicationId, p.attempts " +
+        "FROM application_resume_prewarms p JOIN application_session_items i ON i.id = p.item_id " +
+        "WHERE i.status = 'queued' AND p.attempts < 8 AND ((p.status = 'queued' AND p.available_at <= ?) OR " +
+        "(p.status = 'running' AND (p.lease_expires_at IS NULL OR p.lease_expires_at <= ?))) " +
+        "ORDER BY p.available_at, p.created_at, p.id LIMIT 1"
+      ).get(timestamp, timestamp) as {
+        id: string; sessionId: string; itemId: string; applicationId: string; attempts: number;
+      } | undefined;
+      if (!row) return undefined;
+      const leaseExpiresAt = new Date(Date.now() + 120_000).toISOString();
+      const changed = client.prepare(
+        "UPDATE application_resume_prewarms SET status = 'running', attempts = attempts + 1, lease_owner = ?, " +
+        "lease_expires_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND " +
+        "((status = 'queued' AND available_at <= ?) OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= ?)))"
+      ).run(workerId, leaseExpiresAt, timestamp, row.id, timestamp, timestamp).changes;
+      return changed === 1 ? row : undefined;
+    }).immediate();
+    if (!claim) break;
+    result.claimed += 1;
+    if (prewarmingApplicationIds.has(claim.applicationId)) {
+      client.prepare("UPDATE application_resume_prewarms SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL, available_at = ?, updated_at = ? WHERE id = ? AND lease_owner = ?")
+        .run(new Date(Date.now() + 5000).toISOString(), new Date().toISOString(), claim.id, workerId);
+      result.skipped += 1;
+      continue;
+    }
+    prewarmingApplicationIds.add(claim.applicationId);
     try {
       const current = client.prepare(
         "SELECT 1 FROM application_session_items WHERE id = ? AND session_id = ? AND application_id = ? AND status = 'queued'"
-      ).get(next.id, sessionId, next.applicationId);
-      if (!current || !getSearchPreferences().autoTailorApplications || !getConfirmedResumeProfile()) return;
-      const preparation = getApplicationPreparationReview(next.applicationId);
-      if (preparation.selection.resumeId || preparation.selection.tailoringId) return;
-      selectApplicationResume(next.applicationId);
-      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'prewarmed next queued application resume', {
-        sessionId,
-        queueItemId: next.id
-      });
+      ).get(claim.itemId, claim.sessionId, claim.applicationId);
+      if (!current || !getSearchPreferences().autoTailorApplications || !getConfirmedResumeProfile()) {
+        client.prepare("UPDATE application_resume_prewarms SET status = 'skipped', lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ? AND lease_owner = ?")
+          .run(new Date().toISOString(), claim.id, workerId);
+        result.skipped += 1;
+        continue;
+      }
+      const preparation = getApplicationPreparationReview(claim.applicationId);
+      if (!preparation.selection.resumeId && !preparation.selection.tailoringId) {
+        selectApplicationResume(claim.applicationId);
+      }
+      const updated = getApplicationPreparationReview(claim.applicationId);
+      const completed = Boolean(updated.selection.resumeId || updated.selection.tailoringId);
+      client.prepare("UPDATE application_resume_prewarms SET status = ?, lease_owner = NULL, lease_expires_at = NULL, last_error = NULL, updated_at = ? WHERE id = ? AND lease_owner = ?")
+        .run(completed ? 'completed' : 'skipped', new Date().toISOString(), claim.id, workerId);
+      if (completed) result.completed += 1;
+      else result.skipped += 1;
     } catch (error) {
-      recordBrowserDebug(getSearchPreferences().browserDebugEnabled ?? false, 'auto-apply', 'next queued resume prewarm skipped', {
-        sessionId,
-        queueItemId: next.id,
-        errorType: error instanceof Error ? error.name : 'UnknownError'
-      }, 'warn');
+      const retry = claim.attempts + 1 < 5;
+      const nextAttempt = new Date(Date.now() + Math.min(300_000, 10_000 * Math.pow(2, claim.attempts))).toISOString();
+      const errorType = error instanceof Error ? error.name.slice(0, 80) : 'UnknownError';
+      client.prepare("UPDATE application_resume_prewarms SET status = ?, available_at = ?, lease_owner = NULL, lease_expires_at = NULL, last_error = ?, updated_at = ? WHERE id = ? AND lease_owner = ?")
+        .run(retry ? 'queued' : 'failed', nextAttempt, errorType, new Date().toISOString(), claim.id, workerId);
+      if (retry) result.retried += 1;
+      else result.failed += 1;
     } finally {
-      prewarmingApplicationIds.delete(next.applicationId);
+      prewarmingApplicationIds.delete(claim.applicationId);
     }
-  }, 0);
-  timer.unref?.();
+  }
+  return result;
 }
 
 export function runApplicationAutoApply(input: {
