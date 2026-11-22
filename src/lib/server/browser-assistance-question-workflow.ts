@@ -4,7 +4,8 @@ import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from 
 import { requireRecentVaultAuthentication } from './vault.js';
 import { BrowserAssistanceError } from './browser-assistance-errors.js';
 import { isPermittedBrowserRequestUrl } from './browser-assistance-page.js';
-import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, isEmployerScopedApplicationQuestion } from './browser-assistance-questions.js';
+import { resolveApplicationFormFieldSelector, buildBrowserApplicationQuestions, browserTextValueFitsMaxLength, reviewedApplicationValueReadbackMatches, normalizeApplicationAnswerOption, applicationAnswerMatchesOption, splitApplicationMultiSelectAnswer } from './browser-assistance-questions.js';
+import { isEmployerScopedApplicationQuestion } from './application-question-intents.js';
 import type { BrowserApplicationQuestion } from './browser-assistance-questions.js';
 import { loadGreenhouseApplicationSchema } from './browser-assistance-greenhouse.js';
 import { recordBrowserDebug } from './browser-debug.js';
@@ -418,7 +419,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const controls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
     const helper = window.__maxerBrowserPageHelpers;
-    const scannedControls = helper?.scanControls(selector) ?? elements;
+    const scannedControls = helper?.scanControls(selector ?? 'input, textarea, select') ?? elements;
     return scannedControls.flatMap((element, controlIndex) => {
       const control = element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
@@ -537,8 +538,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         ariaLabelledBy: control.getAttribute('aria-labelledby') ?? '',
         title: control.getAttribute('title') ?? '',
         optionValue: isChoice && control instanceof HTMLInputElement ? control.value : '',
-        label: [fieldMetadata?.label, ariaDescribedBy, ariaDescription, containerDescription, labels.join(' '), associatedLabel, ariaLabelledBy, containerLabel].filter(Boolean).join(' ')
-          .filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
+        label: [fieldMetadata?.label, ariaDescribedBy, ariaDescription, containerDescription, labels.join(' '), associatedLabel, ariaLabelledBy, containerLabel].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
         labels,
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
