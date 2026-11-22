@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { APPLICATION_PROFILE_FIELDS, resolveConfiguredProfileField, type ApplicationProfileField } from '../application-adapter-config.js';
+import { parsePhoneExtension, phoneNumberWithoutExtension } from '../international-profile.js';
 import { readBrowserControlValidity, selectBrowserComboboxOption, ensureInternationalPhoneCountry, phoneWidgetNationalValue, confirmedProfileReadbackMatches } from './browser-assistance-widgets.js';
 import { cleanBrowserLabel, fieldSignal, isCurrentEmploymentCheckbox, classifyConfirmedProfileField, isConfirmedPhoneCountryControl, isConfirmedCurrentResidenceCountry, formatProfileDateForControl, profileCollectionValues, confirmedProfileOptionMatches, confirmedProfileFieldValueForControl, resolveConfirmedProfileControlIndex } from './browser-assistance-profile.js';
 import type { ConfirmedProfileField, BrowserFormField } from './browser-assistance-profile.js';
@@ -427,7 +428,7 @@ export async function autofillConfirmedProfileForSession(applicationId: string, 
       continue;
     }
     const rawValue = confirmedProfileFieldValueForControl(field, control, profile, controls);
-    const value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
+    let value = formatProfileDateForControl(field, rawValue, control.type, control.label ?? '', control.placeholder ?? '');
     const phoneExtension = field === 'phone' ? parsePhoneExtension(rawValue) : '';
     const hasVisiblePhoneExtensionField = controls.some((candidate) =>
       candidate.visible && classifyConfirmedProfileField(candidate) === 'phoneExtension'
