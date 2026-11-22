@@ -2586,9 +2586,13 @@ async function selectBrowserComboboxOption(
   let selected = '';
   let selectedMatches = false;
   while (Date.now() < selectedDeadline) {
-    selected = await locator.evaluate(selectedBrowserComboboxValue);
+    selected = await locator.evaluate((element) =>
+      selectedBrowserComboboxValue(element) ||
+      (element instanceof HTMLInputElement ? element.value.trim() : '')
+    );
     selectedMatches = profileField === 'city' && location?.city
-      ? applicationCityOptionMatches(location.city, location.state, selected)
+      ? applicationCityOptionMatches(location.city, location.state, selected) ||
+        confirmedProfileReadbackMatches('city', location.city, selected)
       : applicationAnswerMatchesOption(prompt, answer, selected, selected) ||
         (profileField ? confirmedProfileOptionMatches(profileField, answer, selected, selected) : false);
     if (selected && selectedMatches) break;
