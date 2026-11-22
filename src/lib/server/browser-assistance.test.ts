@@ -2270,7 +2270,9 @@ describe('user-controlled final application action', () => {
     expect(submit).toContain("if (payloadGate.status !== 'matched')");
     expect(submit).toContain('const finalPayloadGate: BrowserSubmissionPayloadGateResult = await session.page.waitForSubmissionPayloadGate(1000)');
     expect(submit).toContain("if (finalPayloadGate.status !== 'matched')");
-    expect(submit).toContain('confirmationUiSignals >= 2 || (confirmationUiSignals >= 1 && successfulResponse)');
+    expect(submit).toContain('automaticConfirmationAllowed: false');
+    expect(submit).toContain("confirmed: false");
+    expect(submit).toContain("possible_success_requires_manual_verification");
     expect(submit).toContain('await session.page.waitForSubmissionUiChange(');
     expect(submit).not.toContain('setTimeout(resolve, 250)');
     expect(submit.indexOf('await session.page.armSubmissionPayloadGate')).toBeLessThan(submit.indexOf('await control.click'));
