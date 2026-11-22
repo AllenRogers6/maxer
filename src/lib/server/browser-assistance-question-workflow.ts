@@ -401,8 +401,17 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   if (!session || session.details.applicationId !== applicationId || (await session.page.isClosed()) || !(await session.driverSession.isConnected())) {
     throw new BrowserAssistanceError('Open the assisted browser for this application before reviewing its questions.', 409);
   }
+  let screeningAllowed = true;
   try { runtime.requireApplicationCapability(applicationId, 'screening'); }
-  catch (error) { throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Screening review is not permitted.', 403); }
+  catch {
+    screeningAllowed = false;
+    try { runtime.requireApplicationCapability(applicationId, 'autofill'); }
+    catch (error) {
+      throw new BrowserAssistanceError(error instanceof Error ? error.message : 'Application question review is not permitted.', 403);
+    }
+  }
+  const visibleQuestions = (questions: BrowserApplicationQuestion[]) =>
+    screeningAllowed ? questions : questions.filter((question) => Boolean(question.profileField));
   await runtime.requireRunningBrowserSession(session);
   if (!runtime.isPermittedBrowserRequestUrl(await session.page.url(), session.details.provider, session.details.host)) {
     throw new BrowserAssistanceError('The employer page is no longer on a supported destination. Question review was stopped.', 409);
@@ -414,7 +423,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const cachedQuestions = session.questionCache;
   if (mutationVersion && cachedQuestions?.pageUrl === pageUrl &&
       cachedQuestions.selector === fieldSelector && cachedQuestions.mutationVersion === mutationVersion) {
-    return cachedQuestions.questions;
+    return visibleQuestions(cachedQuestions.questions);
   }
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const controls = await session.page.locator(fieldSelector).evaluateAll((elements, selector) => {
@@ -584,7 +593,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   } else {
     session.questionCache = null;
   }
-  return questions;
+  return visibleQuestions(questions);
 }
 
 
