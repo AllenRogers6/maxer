@@ -1738,6 +1738,18 @@ function normalizeApplicationCountryOption(value: string): string {
   return aliases[normalized] ?? normalized;
 }
 
+export function confirmedProfileValueForMaxLength(
+  field: ConfirmedProfileField,
+  value: string,
+  maxLength: number
+): string {
+  if (field === 'postalCode' && maxLength === 5) {
+    const zipPlusFour = /^(\d{5})-\d{4}$/.exec(value.trim());
+    if (zipPlusFour) return zipPlusFour[1]!;
+  }
+  return value;
+}
+
 export function browserTextValueFitsMaxLength(value: string, maxLength: number): boolean {
   return !Number.isInteger(maxLength) || maxLength < 0 || value.length <= maxLength;
 }
@@ -5495,7 +5507,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
       if (control.required) skipped.push({ field: fieldLabel, reason: 'This country field does not clearly identify current residence. Maxer will not assume it is your residence country.' });
       continue;
     }
-    const value = confirmedProfileFieldValueForControl(field, control, profile, controls);
+    let value = confirmedProfileFieldValueForControl(field, control, profile, controls);
     if (!value || (control.type.toLowerCase() === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
       if (control.required) skipped.push({ field: fieldLabel, reason: value
         ? 'The confirmed profile does not contain a complete date accepted by this employer date control.'
@@ -5615,6 +5627,9 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
           controlType: control.type
         });
       }
+      const normalizedValue = confirmedProfileValueForMaxLength(field, value, currentMaxLength);
+      const usedKnownPostalFormat = normalizedValue !== value;
+      value = normalizedValue;
       if (!browserTextValueFitsMaxLength(value, currentMaxLength)) {
         skipped.push({ field: fieldLabel, reason: 'The confirmed profile value exceeds the employer field character limit. Maxer did not truncate it.' });
         continue;
@@ -5742,6 +5757,7 @@ export async function autofillConfirmedProfile(applicationId: string): Promise<B
         }
       }
       operationStage = 'verify_readback';
+      if (usedKnownPostalFormat && field === 'postalCode') evidenceMappingRule = 'closed_alias';
       if (!retainedValue || !readbackMatchesSource) {
         recordEvidence('failed', retainedValue ? 'dom_value_mismatch' : 'dom_value_not_retained');
         recordBrowserDebug(debugEnabled, 'browser', 'confirmed profile field readback empty or mismatched', {

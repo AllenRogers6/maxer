@@ -2384,3 +2384,13 @@ describe('native profile select prompt matching', () => {
     expect(profileFill).not.toContain('applicationAnswerMatchesOption(field, value, option.label, option.value)');
   });
 });
+
+
+describe('confirmed profile postal length normalization', () => {
+  it('uses the ZIP5 prefix only for an exact ZIP+4 value and a five-character postal input', () => {
+    expect(confirmedProfileValueForMaxLength('postalCode', '55101-1234', 5)).toBe('55101');
+    expect(confirmedProfileValueForMaxLength('postalCode', '55101-1234', 10)).toBe('55101-1234');
+    expect(confirmedProfileValueForMaxLength('city', 'Minneapolis', 5)).toBe('Minneapolis');
+    expect(confirmedProfileValueForMaxLength('postalCode', 'ABCDEF-1234', 5)).toBe('ABCDEF-1234');
+  });
+});
